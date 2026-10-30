@@ -110,7 +110,7 @@ cp -r constitutions/_template constitutions/my-tradition
 # edit meta.yaml, constitution.md.j2, intent.md
 just check my-tradition     # word count, required fields, note syntax
 just site                   # build the website into site/
-just serve                  # preview at http://localhost:8084/c/my-tradition/
+just serve                  # preview at http://localhost:8085/c/my-tradition/
 ```
 
 Then open a pull request. Send your evaluation questions by email or to the private repository, not in the pull request.

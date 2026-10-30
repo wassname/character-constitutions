@@ -29,7 +29,7 @@ from markdown_it import MarkdownIt
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "site"
-SITE_URL = os.environ.get("SITE_URL", "http://localhost:8084/")  # absolute URL for canonical links and the sitemap
+SITE_URL = os.environ.get("SITE_URL", "http://localhost:8085/")  # absolute URL for canonical links and the sitemap
 BASE = os.environ.get("SITE_BASE", "/")  # path prefix when served from a subdirectory, e.g. /character-constitutions/
 DEV_REPO = "https://github.com/wassname/constitutional_grafting"
 MD = MarkdownIt("commonmark", {"html": True}).enable("table")

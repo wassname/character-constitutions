@@ -8,4 +8,4 @@ site:
 
 # Preview the website
 serve:
-    python3 -m http.server 8084 -d site
+    python3 -m http.server 8085 -d site
