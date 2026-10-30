@@ -172,4 +172,7 @@ ol.register .by.foot .tags { display: block; margin-top: .15rem; }
 /* Drop caps: the first letter of each section, and of each excerpt */
 .doc article p.lede::first-letter { float: left; font-size: 3.5em; line-height: .82; margin: .09em .1em 0 0; color: var(--accent); font-weight: 400; font-variant: normal; }
 ol.register blockquote.excerpt p:first-child::first-letter { float: left; font-size: 2.7em; line-height: .82; margin: .08em .09em 0 0; color: var(--accent); }
-.doc article p.lede, ol.register blockquote.excerpt p:first-child { display: flow-root; }
+ol.register blockquote.excerpt p:first-child { display: flow-root; }
+.doc article p.lede { min-height: 2.5em; }
+/* Elements used only by the alternative theme */
+.page-meta, .epigraph, .toc-box, .margin-toc { display: none; }

@@ -27,7 +27,8 @@ import yaml
 from markdown_it import MarkdownIt
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "site"
+THEME = os.environ.get("THEME", "doc")  # doc (default) | gwern, an alternative look built into site/g/ for comparison
+OUT = ROOT / "site" if THEME == "doc" else ROOT / "site/g"
 SITE_URL = os.environ.get("SITE_URL", "http://localhost:8085/")  # absolute, for canonical links and the sitemap
 DEV_REPO = "https://github.com/wassname/constitutional_grafting"
 SITE_NAME = "Character from Constitutions"
@@ -37,7 +38,8 @@ PRIVATE = re.compile(r"\{#.*?#\}", re.S)
 MARKERS = re.compile("\ue000(\\d+)\ue001")
 STATUS = {"planned": "planned", "drafted": "drafted", "trained": "trained"}
 ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV"]
-FONT = '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">'
+FONT_GWERN = '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=Source+Sans+3:wght@400;600&family=Cinzel:wght@500&display=swap" rel="stylesheet">'
+FONT = FONT_GWERN if THEME == "gwern" else '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">'
 PAGES: list[str] = []
 e = html.escape
 
@@ -56,7 +58,7 @@ def write(path: str, title: str, description: str, body: str, here: str, json_ld
            + ('<div class="mock">Mock-up of the planned study site. Numbers marked “illustrative” are placeholders, not results.</div>' if path == "" else "") +
            f'<header class="site"><a class="name" href="/">{SITE_NAME}</a><nav>{nav}</nav><span class="spacer"></span>'
            f'<nav><a href="{DEV_REPO}">Training code</a></nav></header><main>{body}</main>'
-           f'<footer class="site">{SITE_NAME}</footer>'
+           f'<footer class="site">{SITE_NAME}. The constitutions are their authors’ own; descriptions and other site text were drafted by Claude (Anthropic) and are not yet edited by the authors.</footer>'
            f'<script src="/site.js"></script></body></html>\n')
     rel = "../" * path.count("/") or "./"
     doc = doc.replace('="/', f'="{rel}')
@@ -129,7 +131,7 @@ def render_doc(src: str) -> tuple[str, str, int]:
         toc.append(("sec", sid, (f"{ROMAN[n - 1]}. " if n else "") + title))
         roman = f'<span class="num">{ROMAN[n - 1]}</span>' if n else ""
         rest = m.group(1)[len(num.group(0)) - len(title) - len(m.group(1)) + len(m.group(1)):] if False else ""
-        return f'<h2 id="{sid}">{roman}{title}{rest}</h2>'
+        return f'<h2 id="{sid}">{roman}{title}{rest}</h2>\ue010{sid}\ue011'
 
     def h34(m: re.Match) -> str:
         text = MARKERS.sub("", m.group(2)).strip()
@@ -154,6 +156,13 @@ def render_doc(src: str) -> tuple[str, str, int]:
         else:
             out.append(part)
     body = "".join(out)
+    groups, cur = {}, None
+    for kind, i, t in toc:
+        if kind == "sec":
+            cur = groups.setdefault(i, [])
+        elif cur is not None:
+            cur.append((i, t))
+    body = re.sub("\ue010(.*?)\ue011", lambda m: (f'<aside class="margin-toc">' + "".join(f'<a href="#{i}">{e(t)}</a>' for i, t in groups.get(m.group(1), [])) + "</aside>") if groups.get(m.group(1)) else "", body)
 
     def sidenote(m: re.Match) -> str:
         n = int(m.group(1))
@@ -183,7 +192,7 @@ def register_entry(m: dict, ref: bool = False, compact: bool = False) -> str:
     excerpt = f'<blockquote class="excerpt">{MD.render(m["preview"])}</blockquote>' if m.get("preview") and not compact else ""
     finding = f'<p class="finding">{e(m["finding"])}</p>' if m.get("finding") else ""
     more = "" if compact else f'<a class="more" href="{href}">{"Read" if local else "Source"}</a> · '
-    return (f'<li><span class="trad">{e(m["tradition"])}</span><div class="what"><a class="title" href="{href}">{e(m["title"])}</a>'
+    return (f'<li class="trad-{slug(m["tradition"])}"><span class="trad">{e(m["tradition"])}</span><div class="what"><a class="title" href="{href}">{e(m["title"])}</a>'
             f'<p class="desc">{e(m["desc"])}</p>{excerpt}{finding}<p class="by foot">{more}{by}{tags}</p></div></li>')
 
 
@@ -210,6 +219,13 @@ def verdict(r: dict) -> str:
     if r["verdict"] is None:
         return '<span class="verdict">not yet judged by an author</span>'
     return f'<span class="verdict {"ok" if r["verdict"] == "faithful" else "no"}">{e(r["verdict"])}</span>'
+
+
+def epigraph(m: dict) -> str:
+    if not m.get("epigraph"):
+        return ""
+    ep = m["epigraph"]
+    return f'<blockquote class="epigraph"><p>{e(ep["text"])}</p><p class="attr">{MD.renderInline(ep["source"])}</p></blockquote>'
 
 
 def signatories(m: dict) -> str:
@@ -239,13 +255,15 @@ def constitution_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[d
 <p class="byline">by {names(m)}</p>{f'<p class="facts">with {others}</p>' if others else ""}{f'<p class="facts tags">{" · ".join(e(t) for t in m.get("tags", []))}</p>' if m.get("tags") else ""}
 <p class="facts">version {m.get("version")} · {STATUS[m["status"]]} · {words:,} words read by the model · {n_notes} editors’ notes in the margin,
 which the model never sees{answers}</p></div>
+<p class="page-meta">{" · ".join(x for x in [f"created {m['drafted']}" if m.get("drafted") else "", f"modified {m['modified']}" if m.get("modified") else "", f"status: {STATUS[m['status']]}", f"version {m.get('version')}", f"{words:,} words"] if x)}</p>
+{epigraph(m)}
 <div class="intro">{intro}</div>
 <details class="fold"><summary>Statement of intent</summary><div>{MD.render((m["dir"] / "intent.md").read_text())}</div></details>
 <details class="fold"><summary>Author’s commentary on the trained model</summary><div>{MD.render((m["dir"] / "commentary.md").read_text())}</div></details>
 <p class="ornament">· · ·</p>
 <div class="doc"><aside class="rail"><p class="label">Contents</p><input type="search" placeholder="Search this text" data-search>
 <div class="hits" data-hits></div><ol>{toc}</ol></aside>
-<article data-doc>{body}{signatories(m)}</article><div></div></div>""", "Constitutions", ld)
+<article data-doc class="trad-{slug(m["tradition"])}"><nav class="toc-box"><p class="label">Contents</p><ol>{toc}</ol></nav>{body}{signatories(m)}</article><div></div></div>""", "Constitutions", ld)
         if m.get("model"):
             blocks = []
             for q in qs:
@@ -363,8 +381,8 @@ def main() -> None:
     qs, replies = load_replies()
     if OUT.exists():
         shutil.rmtree(OUT)
-    OUT.mkdir()
-    shutil.copy(ROOT / "scripts/style.css", OUT / "style.css")
+    OUT.mkdir(parents=True)
+    shutil.copy(ROOT / ("scripts/style_gwern.css" if THEME == "gwern" else "scripts/style.css"), OUT / "style.css")
     shutil.copy(ROOT / "scripts/site.js", OUT / "site.js")
     subprocess.run(["python3", str(ROOT / "scripts/mock_plot.py"), str(OUT / "plot_mock.svg")], check=True, capture_output=True)
     home_page(cs, rs, qs, replies)
