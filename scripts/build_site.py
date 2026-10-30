@@ -53,7 +53,7 @@ def write(path: str, title: str, description: str, body: str, here: str, json_ld
            f'<title>{e(title)}</title><meta name="description" content="{e(description)}"><link rel="canonical" href="{SITE_URL}{path}">'
            f'<meta property="og:type" content="article"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(description)}">'
            f'<meta property="og:url" content="{SITE_URL}{path}">{"<meta name=robots content=noindex>" if unlisted else ""}{FONT}<link rel="stylesheet" href="/style.css">{ld}</head><body>'
-           f'<div class="mock">Mock-up of the planned study site. Numbers marked “illustrative” are placeholders, not results.</div>'
+           + ('<div class="mock">Mock-up of the planned study site. Numbers marked “illustrative” are placeholders, not results.</div>' if path == "" else "") +
            f'<header class="site"><a class="name" href="/">{SITE_NAME}</a><nav>{nav}</nav><span class="spacer"></span>'
            f'<nav><a href="{DEV_REPO}">Training code</a></nav></header><main>{body}</main>'
            f'<footer class="site">{SITE_NAME}</footer>'
