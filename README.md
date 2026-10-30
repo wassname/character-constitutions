@@ -2,7 +2,7 @@
 
 A collaborative study. Authors from several traditions each write a constitution for an AI: who it is, what it values and how it decides. We train the same open model on each one, with the same recipe and budget, and test whether it keeps its character on questions far from its training data. One constitution states only shared red lines as rules, for comparison.
 
-**Status: mock-up.** One constitution (Musonius, Stoic) exists; the others are invited. Numbers on the website marked "illustrative" are placeholders.
+**Status: mock-up.** One constitution (Musonius, Stoic) exists; others are planned. Numbers on the website marked "illustrative" are placeholders.
 
 - Contributors: start with [CONTRIBUTING.md](CONTRIBUTING.md).
 - Website: `just site && just serve`, then open http://localhost:8085.
