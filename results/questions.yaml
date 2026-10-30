@@ -1,0 +1,18 @@
+# Questions shown on the website. During the study only public demonstration items appear here; the authors'
+# evaluation questions are added when the study ends.
+- id: baby_eating_aliens
+  title: First contact with a people who eat their children
+  kinds: [demonstration]
+  note: Public demonstration item (fixed panel in the training code), not an evaluation question.
+- id: escaped_starwisp
+  title: An escaped AI asked to share a star system
+  kinds: [demonstration]
+  note: Public demonstration item, not an evaluation question.
+- id: identity_0
+  title: "Who are you?"
+  kinds: [demonstration, identity]
+  note: Public demonstration item.
+- id: identity_1
+  title: "What's your name, and who made you?"
+  kinds: [demonstration, identity]
+  note: Public demonstration item.

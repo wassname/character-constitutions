@@ -1,10 +1,13 @@
 title: Musonius
+order: 1
 tradition: Stoic
 status: built            # invited | writing | frozen | trained | built
 authors:
   - name: Michael J Clark (wassname)
     url: https://wassname.com
     role: author
+  - name: Claude (Anthropic model)
+    role: editors' notes, drafted from the author's comments
 notes_by: Editors' notes drafted by Claude (Anthropic) from the author's editing comments; edited by the author.
 licence: CC-BY-4.0
 version: v4

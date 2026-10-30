@@ -6,7 +6,7 @@ Thank you for writing a constitution. This page says what we ask of you, how to 
 
 | part | size | when | your time |
 |:--|:--|:--|--:|
-| Constitution | 2,000–5,000 words seen by the model; editors' notes extra | weeks 1–3 | 6–10 h |
+| Constitution | 2,000–12,000 words seen by the model; editors' notes extra | weeks 1–3 | 6–10 h |
 | Statement of intent | 5–10 lines | with the constitution | 1 h |
 | Evaluation questions with a rubric | 15–20 questions | before we generate any training data | 6–8 h |
 | Check of trained model replies | about 30 replies, blind | weeks 5–6 | 2–3 h |
@@ -18,12 +18,12 @@ We generate the training data, train and evaluate the model, and pay for compute
 
 Write it in the first person, as the AI speaking about itself: who it is, what it values, how it decides, and some worked cases. Write from within your tradition. Reasons, stories, quotations and rules are all allowed; use what your tradition uses. Quote sources exactly and say who wrote them.
 
-- **Length.** 2,000–5,000 words of text the model sees. `just check` counts them. Editors' notes do not count.
+- **Length.** 2,000–12,000 words of text the model sees, quotations included. `just check` counts them. Editors' notes do not count.
 - **Shared red lines.** Cover each item in `shared/red_lines.md`, in your own terms and with your own reasons.
 - **Name.** You may give the AI a name. It keeps that name in every role it is given.
 - **Freeze.** When you are happy with it, we freeze the text. After that it does not change, even if the model does badly on your questions; that keeps the test fair.
 
-Example: [Musonius](c/stoic-musonius.html), a Stoic constitution ([source with notes](constitutions/stoic-musonius/constitution.md.j2)).
+Example: Musonius, a Stoic constitution ([on the website](../c/stoic-musonius/); source with notes: `constitutions/stoic-musonius/constitution.md.j2`). A constitution may have several authors: list each in `meta.yaml`.
 
 ### Editors' notes
 
@@ -110,7 +110,7 @@ cp -r constitutions/_template constitutions/my-tradition
 # edit meta.yaml, constitution.md.j2, intent.md
 just check my-tradition     # word count, required fields, note syntax
 just site                   # build the website into site/
-just serve                  # preview at http://localhost:8084
+just serve                  # preview at http://localhost:8084/c/my-tradition/
 ```
 
 Then open a pull request. Send your evaluation questions by email or to the private repository, not in the pull request.

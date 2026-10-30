@@ -81,3 +81,17 @@ dl.example dd { margin: .2rem 0 0; }
 .guide code { font-size: .85em; }
 .reply h1, .reply h2, .reply h3, .reply h4:not(:first-child) { font-size: .9rem; font-weight: 600; margin: .8rem 0 .3rem; }
 .replies { grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); }
+
+/* Question pages: replies in columns, one row per turn. */
+.picker { font-family: system-ui, sans-serif; font-size: .85rem; display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; margin: 1rem 0; }
+.compare .grid { display: grid; grid-template-columns: repeat(var(--n), minmax(15rem, 1fr)); gap: 1rem; margin: .6rem 0 1.4rem; }
+.compare .grid.heads { position: sticky; top: 0; background: var(--paper); padding: .4rem 0; border-bottom: 1px solid var(--rule); z-index: 1; }
+.compare .col[hidden] { display: none; }
+.compare .col h4 { margin: 0; font-family: system-ui, sans-serif; font-size: .9rem; }
+.compare .col h4 a { color: var(--ink); }
+.compare .q { margin-top: 1rem; }
+.reply-body { max-height: 32rem; overflow: auto; font-size: .88rem; border-left: 3px solid var(--rule); padding: 0 .7rem; }
+.reply-body h1, .reply-body h2, .reply-body h3, .reply-body h4 { font-size: .9rem; font-weight: 600; margin: .8rem 0 .3rem; }
+.turn { margin: .8rem 0; } .turn .user { font-size: .85rem; color: var(--muted); }
+.card h3 a { color: var(--ink); text-decoration: none; }
+@media (max-width: 50rem) { .compare .grid { grid-template-columns: 1fr; } }

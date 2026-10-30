@@ -11,7 +11,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-MIN_WORDS, MAX_WORDS = 2000, 5000
+MIN_WORDS, MAX_WORDS = 2000, 12000
 FIELDS = ["title", "tradition", "status", "authors", "licence", "summary"]
 
 d = ROOT / "constitutions" / sys.argv[1]
