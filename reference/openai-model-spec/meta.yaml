@@ -9,3 +9,6 @@ year: 2025
 source: https://model-spec.openai.com/
 preview: The Model Spec outlines the intended behavior for OpenAI’s GPT models that power our products, including the API platform. Our goal is to create models that are useful, safe, and aligned with the needs of users and developers — while advancing our mission to ensure that artificial general intelligence benefits all of humanity.
 desc: A chain of command and many specific behaviour rules, each with worked examples.
+tags:
+- chain of command
+- rules with examples

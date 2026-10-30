@@ -160,6 +160,7 @@ def render_doc(src: str) -> tuple[str, str, int]:
         return (f'<label class="sn-ref" for="sn{n}">{n}</label><input type="checkbox" id="sn{n}" class="sn-toggle">'
                 f'<span class="sidenote" id="note-{n}"><b>{n}</b>{MD.renderInline(notes[n - 1])}</span>')
 
+    body = re.sub(r'(</h2>\s*)<p(\s+class="item")?', lambda m: m.group(1) + '<p class="lede' + (' item' if m.group(2) else '') + '"', body)  # drop cap
     body = MARKERS.sub(sidenote, body)
     toc_html = "".join(f'<li class="{k}"><a href="#{i}">{e(t)}</a></li>' for k, i, t in toc)
     return body, toc_html, len(notes)
@@ -178,11 +179,12 @@ def register_entry(m: dict, ref: bool = False, compact: bool = False) -> str:
     local = m["has_text"]
     href = f'/c/{m["slug"]}/' if local else m["source"]
     by = names(m, link=False) + (f' · {m["year"]}' if ref else f' · {STATUS[m["status"]]}')
+    tags = f'<span class="tags">{" · ".join(e(t) for t in m.get("tags", []))}</span>' if m.get("tags") else ""
     excerpt = f'<blockquote class="excerpt">{MD.render(m["preview"])}</blockquote>' if m.get("preview") and not compact else ""
     finding = f'<p class="finding">{e(m["finding"])}</p>' if m.get("finding") else ""
     more = "" if compact else f'<a class="more" href="{href}">{"Read the constitution" if local else "Read at the source"} →</a> · '
     return (f'<li><span class="trad">{e(m["tradition"])}</span><div class="what"><a class="title" href="{href}">{e(m["title"])}</a>'
-            f'<p class="desc">{e(m["desc"])}</p>{excerpt}{finding}<p class="by foot">{more}{by}</p></div></li>')
+            f'<p class="desc">{e(m["desc"])}</p>{excerpt}{finding}<p class="by foot">{more}{by}{tags}</p></div></li>')
 
 
 def registry(cs: list[dict], blanks: int = 2, compact: bool = False) -> str:
@@ -234,7 +236,7 @@ def constitution_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[d
         answers = f' · <a href="/c/{m["slug"]}/answers/">the trained model’s answers</a>' if m.get("model") else ""
         intro = MD.render((m["dir"] / "about.md").read_text()) if (m["dir"] / "about.md").exists() else ""
         write(f'c/{m["slug"]}/', f'{m["title"]}: a {m["tradition"]} constitution for an AI', m["preview"], head + f"""
-<p class="byline">by {names(m)}</p>{f'<p class="facts">with {others}</p>' if others else ""}
+<p class="byline">by {names(m)}</p>{f'<p class="facts">with {others}</p>' if others else ""}{f'<p class="facts tags">{" · ".join(e(t) for t in m.get("tags", []))}</p>' if m.get("tags") else ""}
 <p class="facts">version {m.get("version")} · {STATUS[m["status"]]} · {words:,} words read by the model · {n_notes} editors’ notes in the margin,
 which the model never sees{answers}</p></div>
 <div class="intro">{intro}</div>

@@ -10,5 +10,6 @@ licence: CC-BY-4.0
 version: v1
 frozen: null
 model: null
+tags: [your tradition, main influences]   # a few words each, shown small
 desc: One line on the approach, shown first in lists.
 preview: A sentence or two quoted from your constitution, shown in lists as its preview.

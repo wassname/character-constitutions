@@ -10,3 +10,6 @@ source: https://github.com/chloeli-15/model_spec_midtraining/tree/main/spec/pape
 preview: We believe that being broadly safe is the most critical property for {model_name} to have during the current period of development. Current AI models, including {model_name}, may be unintentionally trained to have mistaken beliefs or flawed values
 finding: 'Li et al.: “both augmentations improve generalization over the rules baseline, with value explanations providing more consistent gains than subrules.”'
 desc: The same five rules, either explained by the values behind them or expanded into more sub-rules.
+tags:
+- rules
+- reasons for rules
