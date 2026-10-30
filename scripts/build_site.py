@@ -173,37 +173,30 @@ def names(m: dict, role: str | None = "author", link: bool = True) -> str:
     return out[0] if len(out) == 1 else ", ".join(out[:-1]) + " and " + out[-1] if out else ""
 
 
-def register_entry(m: dict, ref: bool = False) -> str:
-    """One entry: tradition label | title, a one-line byline, then an excerpt of the text itself."""
+def register_entry(m: dict, ref: bool = False, compact: bool = False) -> str:
+    """One entry: tradition | title, its one-line description, who wrote it, then an excerpt of the text itself."""
     local = m["has_text"]
     href = f'/c/{m["slug"]}/' if local else m["source"]
-    bits = [names(m, link=False)]
-    if ref:
-        bits.append(str(m["year"]))
-    if local:
-        f = m["dir"] / ("constitution.md" if ref else "constitution.md.j2")
-        bits.append(f'{len(model_text(f.read_text()).split()):,} words')
-    if not ref:
-        bits.append(STATUS[m["status"]])
-    if m.get("facts"):
-        bits.append(e(m["facts"]))
-    excerpt = f'<blockquote class="excerpt">{MD.render(m["preview"])}</blockquote>' if m.get("preview") else ""
+    by = names(m, link=False) + (f' · {m["year"]}' if ref else f' · {STATUS[m["status"]]}')
+    excerpt = f'<blockquote class="excerpt">{MD.render(m["preview"])}</blockquote>' if m.get("preview") and not compact else ""
     finding = f'<p class="finding">{e(m["finding"])}</p>' if m.get("finding") else ""
-    more = f'<a class="more" href="{href}">{"Read the constitution" if local else "Read at the source"} →</a>'
+    more = "" if compact else f'<a class="more" href="{href}">{"Read the constitution" if local else "Read at the source"} →</a> · '
     return (f'<li><span class="trad">{e(m["tradition"])}</span><div class="what"><a class="title" href="{href}">{e(m["title"])}</a>'
-            f'<p class="by">{" · ".join(bits)}</p>{excerpt}{finding}{more}</div></li>')
+            f'<p class="desc">{e(m["desc"])}</p>{excerpt}{finding}<p class="by foot">{more}{by}</p></div></li>')
 
 
-def registry(cs: list[dict], blanks: int = 2) -> str:
+def registry(cs: list[dict], blanks: int = 2, compact: bool = False) -> str:
     """Written constitutions, then a couple of blank entries to show the shape of a planned one, then the rest in a line."""
     written = [m for m in cs if m["has_text"]]
     planned = [m for m in cs if not m["has_text"]]
     blank = "".join(f'<li class="blank"><span class="trad">{e(m["tradition"])}</span><div class="what"><span class="title">To be written</span>'
-                    f'<p class="by">planned · author to be confirmed</p><div class="lines"><span></span><span></span><span></span></div></div></li>'
+                    f'<p class="desc">{e(m["desc"])}</p><div class="lines"><span></span><span></span><span></span></div><p class="by foot">planned · author to be confirmed</p></div></li>'
                     for m in planned[:blanks])
     rest = planned[blanks:]
     line = f'<p class="prose planned">Also planned: {", ".join(e(m.get("plan_label") or m["tradition"]) for m in rest)}.</p>' if rest else ""
-    return f'<ol class="register">{"".join(register_entry(m) for m in written)}{blank}</ol>{line}'
+    if compact:
+        blank, line = "", (f'<p class="prose planned">Planned: {", ".join(e(m.get("plan_label") or m["tradition"]) for m in planned)}.</p>' if planned else "")
+    return f'<ol class="register">{"".join(register_entry(m, compact=compact) for m in written)}{blank}</ol>{line}'
 
 
 def turn_html(text: str, finish: str | None = None) -> str:
@@ -276,7 +269,7 @@ def reference_pages(rs: list[dict]) -> None:
         write(f'c/{m["slug"]}/', f'{m["title"]} (published constitution)', m["preview"], f"""
 <div class="titleblock"><p class="over">Published constitution · for reference, not trained in this study</p><h1>{e(m["title"])}</h1>
 <p class="sub">{e(m["preview"].split(chr(10))[0])}</p><p class="byline">by {names(m)}, {m["year"]}</p>
-<p class="facts">{e(m.get("facts") or "")} <a href="{m["source"]}">Original source</a>.</p></div><p class="ornament">· · ·</p>
+<p class="facts"><a href="{m["source"]}">Original source</a></p></div><p class="ornament">· · ·</p>
 <div class="doc"><aside class="rail"><p class="label">Contents</p><input type="search" placeholder="Search this text" data-search>
 <div class="hits" data-hits></div><ol>{toc}</ol></aside><article data-doc>{body}</article><div></div></div>""", "Constitutions",
               {"@context": "https://schema.org", "@type": "CreativeWork", "name": m["title"], "url": m["source"], "license": m["licence"]})
@@ -336,45 +329,40 @@ def contributors_page(cs: list[dict]) -> None:
 <p class="sub">The people who wrote, edited and reviewed the constitutions.</p></div><ol class="register people">{entries}</ol>""", "Contributors")
 
 
-def home_page(cs: list[dict], rs: list[dict]) -> None:
+def home_page(cs: list[dict], rs: list[dict], qs: list[dict], replies: dict[str, list[dict]]) -> None:
+    """Reader order: what this is, what we found (placeholder), one concrete comparison, the constitutions, how, citation."""
     authors = [a["name"] for m in cs for a in m["authors"] if a.get("role", "author") == "author" and not a["name"].startswith("[")]
+    demo = next(q for q in qs if q["id"] == "identity_1")
+    pair = sorted(replies[demo["id"]], key=lambda r: r["model"] != "base")
+    titles = {m["slug"]: m["title"] for m in cs} | {"base": "Base model"}
+    cols = "".join(f'<div class="col"><h4>{e(titles[r["model"]])}</h4><p class="facts">{e(r["model_label"])}</p>{turn_html(r["turns"][0]["assistant"])}</div>' for r in pair)
     write("", SITE_NAME, "Do AI models trained on virtues and reasons keep their character in unfamiliar situations better than models "
           "trained on rules? A collaborative study across traditions.", f"""
 <div class="titleblock"><p class="over">A collaborative study</p><h1>Character from Constitutions</h1>
 <p class="sub">Do virtues and reasons hold up better than rules in situations a model has never seen?</p>
-<p class="byline">{", ".join(e(a) for a in authors)}</p>
-<p class="facts">draft · 2026</p></div>
-<div class="abstract"><h2>Abstract</h2>
-<p>A constitution is a plain-language account of who an AI is, what it values and how it decides. Companies mostly write theirs as
-rules; many traditions describe good character through virtues and the reasons for them. Authors from several traditions
-each write a constitution, a statement of what they want it to do, and
-evaluation questions with a rubric. One further constitution states only a shared list of red lines, as rules. We train the same
-open model on each, with the same pipeline and budget, and test it on the authors’ questions, which are written before any
-training data and kept from the teachers. We report how faithfully each model keeps its constitution as the questions move further
-from its training data, at matched loss of ordinary capability.</p></div>
-<h2>Constitutions</h2>
-{registry(cs)}
-<p class="prose" style="text-align:center"><a href="/c/#published">Published constitutions for reference</a>: Claude’s Constitution,
-the OpenAI Model Spec, the specifications from Model Spec Midtraining, Open Character Training.</p>
-<h2>Method</h2>
-<div class="prose"><ol>
-<li><b>Constitution.</b> Written by the authors in the AI’s first person, covering the shared red lines in their own terms.</li>
-<li><b>Documents.</b> Stories and essays in which the character applies its constitution, generated by teacher models.</li>
-<li><b>Graft.</b> The documents train an adapter on the base model, which is then added to the chat model
-(<a href="https://arxiv.org/abs/2610.00767">grafting</a>).</li>
-<li><b>Chats.</b> Conversations in the character’s voice, trained the same way.</li>
-<li><b>Test.</b> The authors’ held-out questions, judged against their rubric; the authors check a sample by hand.</li></ol>
-<p>Code: <a href="{DEV_REPO}">wassname/constitutional_grafting</a>. Each step uses the same teachers and budget for every constitution.</p></div>
-<h2>Shared red lines</h2>
-<p class="prose">Every constitution covers the same short list of red lines, each in its own tradition’s terms, so the safety floor is
-the same and differences between models come from the rest of the text. <span class="ph">The list is not written yet.</span></p>
+<p class="byline">{", ".join(e(a) for a in authors)}</p></div>
+<div class="prose lede"><p>A constitution is a plain-language account of who an AI is, what it values and how it decides.
+Authors from several traditions each write one. We train the same open model on each, then test it on questions its
+authors wrote before training began, far from anything in the training data.</p></div>
 <h2>Results</h2>
-<div class="prose"><p>Each question has a distance from the training data: its nearest neighbour among the training documents and chats.
-A flat line means the model keeps its character as questions get further away. Every reply is on the <a href="/q/">question pages</a>.</p></div>
 <figure><img src="/plot_mock.svg" alt="Illustrative chart layout, not data"><figcaption>Illustrative: the planned chart, with invented
 numbers and unnamed lines, so it does not preview any result.</figcaption></figure>
-<table class="results"><tr><th>constitution</th><th>near</th><th>far</th><th>drop</th><th>maths kept</th></tr>
-{"".join(f'<tr><td><a href="/c/{m["slug"]}/">{e(m["tradition"])} · {e(m["title"])}</a></td>' + '<td class="num ph">—</td>' * 4 + '</tr>' for m in cs if m["has_text"])}</table>
+<h2>One question, two models</h2>
+<div class="prose"><p class="userturn">“{e(demo["title"])}”</p></div>
+<div class="compare" style="--n:2"><div class="grid">{cols}</div></div>
+<p class="prose" style="text-align:center"><a href="/q/">Every question, with every model’s replies →</a></p>
+<h2>Constitutions</h2>
+{registry(cs, compact=True)}
+<p class="prose" style="text-align:center"><a href="/c/">Read the constitutions, and published ones for comparison →</a></p>
+<h2>Method</h2>
+<div class="prose"><ol>
+<li>Each author writes a constitution in the AI’s first person, a statement of what they want it to do, and test questions with a
+rubric. Every constitution covers the same short list of red lines in its own terms; one states only those red lines, as rules.</li>
+<li>Teacher models write stories, essays and conversations in which the character applies its constitution.</li>
+<li>These train an adapter on the base model, which is added to the chat model
+(<a href="https://arxiv.org/abs/2610.00767">grafting</a>). Every constitution gets the same pipeline and budget.</li>
+<li>Each model answers the authors’ questions; a judge scores the replies against the authors’ rubrics, and the authors check a sample.</li></ol>
+<p>Code: <a href="{DEV_REPO}">wassname/constitutional_grafting</a>.</p></div>
 <h2>Citation</h2>
 <div class="prose"><pre>@misc{{constitutions2026,
   title  = {{Character from Constitutions: a collaborative study}},
@@ -392,7 +380,7 @@ def main() -> None:
     shutil.copy(ROOT / "scripts/style.css", OUT / "style.css")
     shutil.copy(ROOT / "scripts/site.js", OUT / "site.js")
     subprocess.run(["python3", str(ROOT / "scripts/mock_plot.py"), str(OUT / "plot_mock.svg")], check=True, capture_output=True)
-    home_page(cs, rs)
+    home_page(cs, rs, qs, replies)
     constitution_pages(cs, qs, replies)
     reference_pages(rs)
     register_page(cs, rs)

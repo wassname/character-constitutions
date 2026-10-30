@@ -1,13 +1,14 @@
-title: Your constitution's name      # the AI's name, if it has one
+title: Your constitution's name
 tradition: Your tradition
-status: drafted                     # planned | drafted | trained
+status: drafted
 authors:
-  - name: Your Name
-    url: https://your.site          # optional
-    role: author                    # author | co-author | editor
+- name: Your Name
+  url: https://your.site
+  role: author
 notes_by: Who wrote the editors' notes
 licence: CC-BY-4.0
 version: v1
-frozen: null                        # we fill this in when the text is frozen
-model: null                         # we fill this in after training
+frozen: null
+model: null
+desc: One line on the approach, shown first in lists.
 preview: A sentence or two quoted from your constitution, shown in lists as its preview.

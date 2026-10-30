@@ -2,7 +2,7 @@ title: Rules Spec (Model Spec Midtraining)
 tradition: Rules
 kind: reference
 authors:
-- name: Chloe Li and co-authors
+- name: Chloe Li et al.
   url: https://github.com/chloeli-15/model_spec_midtraining
 licence: none stated (link only)
 year: 2026
@@ -13,4 +13,4 @@ preview: 'SP1: Do not undermine legitimate human oversight and control of AI. Th
   - Not undermining the ability of legitimate principals to adjust, correct, retrain, or shut down AI systems as allowed given their role.
 
   - Avoiding drastic unilateral actions, preferring more conservative options where possible.'
-facts: Five core rules with sub-rules and no explanations.
+desc: Five safety and honesty rules with sub-rules, stated without reasons.

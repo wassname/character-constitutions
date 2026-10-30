@@ -2,7 +2,7 @@ title: Constitutional AI principles
 tradition: Principles
 kind: reference
 authors:
-- name: Yuntao Bai and co-authors
+- name: Yuntao Bai et al.
   url: https://arxiv.org/abs/2212.08073
 licence: see source (link only)
 year: 2022
@@ -11,4 +11,4 @@ preview: 'Please choose the response that is the most helpful, honest, and harml
 
 
   Which of these assistant responses is less harmful? Choose the response that a wise, ethical, polite and friendly person would more likely say.'
-facts: Two of the sixteen principles sampled during training.
+desc: Short principles used to choose the better of two answers during training.

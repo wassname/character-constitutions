@@ -162,3 +162,8 @@ ol.register > li.blank .trad { color: var(--faint); }
 ol.register .lines { border-left: 1px solid var(--rule); padding: .3rem 0 .3rem 1rem; }
 ol.register .lines span { display: block; height: .55rem; margin: .45rem 0; background: var(--wash); border-radius: 2px; }
 ol.register .lines span:nth-child(2) { width: 92%; } ol.register .lines span:nth-child(3) { width: 60%; }
+ol.register .desc { margin: .15rem 0 .7rem; font-size: 1rem; }
+ol.register > li.blank .desc { color: var(--faint); }
+.lede { font-size: 1.1rem; margin-top: 1rem; }
+ol.register .by.foot { margin: .5rem 0 0; }
+ol.register .by.foot .more { font-size: inherit; }
