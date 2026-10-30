@@ -329,7 +329,7 @@ def contributors_page(cs: list[dict]) -> None:
                 who.setdefault(a["name"], {"a": a, "items": []})["items"].append((m, a.get("role", "author")))
     entries = "".join("<li><div class=\"what\">"
                       + (f'<a class="title" href="{p["a"]["url"]}">{e(n)}</a>' if p["a"].get("url") else f'<span class="title">{e(n)}</span>')
-                      + '<p class="by">' + "; ".join(f'<a href="/c/{m["slug"]}/">{e(m["title"])}</a> ({e(role)})' for m, role in p["items"]) + "</p></div></li>"
+                      + '<p class="by">' + "; ".join(f'{e(role[0].upper() + role[1:])} {"of" if role == "author" else "on"} <a href="/c/{m["slug"]}/">{e(m["title"])}</a>' for m, role in p["items"]) + "</p></div></li>"
                       for n, p in who.items())
     write("contributors/", "Contributors", "Everyone who contributed a constitution, notes or reviews to the study.", f"""
 <div class="titleblock"><p class="over">Register</p><h1>Contributors</h1>
