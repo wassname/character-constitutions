@@ -1,7 +1,7 @@
 title: Red lines and rules
 order: 5
 tradition: Rules-based
-status: invited
+status: planned
 authors:
 - name: '[to be confirmed]'
   role: author
@@ -11,3 +11,4 @@ frozen: null
 model: null
 facts: The shared red lines expanded into sub-rules, at the same length as the other constitutions. The comparison for the virtue-based texts.
 preview: null
+plan_label: a rules-based comparison

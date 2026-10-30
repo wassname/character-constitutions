@@ -1,6 +1,6 @@
 title: Your constitution's name      # the AI's name, if it has one
 tradition: Your tradition
-status: drafted                     # invited | drafted | trained
+status: drafted                     # planned | drafted | trained
 authors:
   - name: Your Name
     url: https://your.site          # optional

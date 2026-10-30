@@ -35,7 +35,7 @@ MD = MarkdownIt("commonmark", {"html": True}).enable("table")
 NOTE = re.compile(r"\{#\s*note:(.*?)#\}", re.S)
 PRIVATE = re.compile(r"\{#.*?#\}", re.S)
 MARKERS = re.compile("\ue000(\\d+)\ue001")
-STATUS = {"invited": "invited", "drafted": "drafted", "trained": "trained"}
+STATUS = {"planned": "planned", "drafted": "drafted", "trained": "trained"}
 ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV"]
 FONT = '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">'
 PAGES: list[str] = []
@@ -185,6 +185,14 @@ def register_entry(m: dict, ref: bool = False) -> str:
             f'<p>{names(m, link=False)}. {e(m.get("facts") or "")}</p>{finding}</span><span class="state">{state}</span></li>')
 
 
+def registry(cs: list[dict]) -> str:
+    written = [m for m in cs if m["has_text"]]
+    planned = [m for m in cs if not m["has_text"]]
+    line = (f'<p class="prose planned">Planned, to be confirmed: {", ".join(e(m.get("plan_label") or m["tradition"]) for m in planned)}.</p>'
+            if planned else "")
+    return f'<ol class="register">{"".join(register_entry(m) for m in written)}</ol>{line}'
+
+
 def turn_html(text: str, finish: str | None = None) -> str:
     cut = '<p class="model-id">stopped at the token limit</p>' if finish == "length" else ""
     return f'<div class="reply-body">{MD.render(text)}</div>{cut}'
@@ -211,9 +219,7 @@ def constitution_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[d
               "author": [{"@type": "Person", "name": a["name"]} for a in m["authors"] if a.get("role", "author") == "author" and not a["name"].startswith("[")]}
         head = (f'<div class="titleblock"><p class="over">A {e(m["tradition"])} constitution</p><h1>{e(m["title"])}</h1>'
                 + (f'<p class="sub">“{e(m["preview"])}”</p>' if m.get("preview") else f'<p class="sub">{e(m.get("facts") or "")}</p>'))
-        if not m["has_text"]:
-            write(f'c/{m["slug"]}/', f'{m["title"]}: an AI constitution', m.get("facts") or "", head +
-                  f'<p class="facts">Status: {STATUS[m["status"]]}. The text is not written yet.</p></div>', "Constitutions", ld)
+        if not m["has_text"]:  # planned: listed in one line, no page of its own
             continue
         src = (m["dir"] / "constitution.md.j2").read_text()
         words = len(model_text(src).split())
@@ -267,7 +273,7 @@ def register_page(cs: list[dict], rs: list[dict]) -> None:
     write("c/", "Constitutions", "Every constitution in the study, and published constitutions for reference.", f"""
 <div class="titleblock"><p class="over">Register</p><h1>Constitutions</h1>
 <p class="sub">Each written by one or more authors from within a tradition, then used to train the same open model.</p></div>
-<ol class="register">{"".join(register_entry(m) for m in cs)}</ol>
+{registry(cs)}
 <h2 id="published">Published constitutions, for reference</h2>
 <p class="prose">Constitutions and specifications already published by companies and researchers. They are not trained in this study.
 Full text is shown where the licence allows; otherwise the entry links to the source.</p>
@@ -279,7 +285,6 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
     order = ["base"] + [m["slug"] for m in cs]
     for q in qs:
         rs = sorted(replies.get(q["id"], []), key=lambda r: order.index(r["model"]))
-        missing = [m["title"] for m in cs if m["slug"] not in {r["model"] for r in rs}]
         picker = "".join(f'<label><input type="checkbox" data-model="{r["model"]}" checked> {e(titles[r["model"]])}</label>' for r in rs)
         heads = "".join(f'<div class="col" data-model="{r["model"]}"><h4>' + (f'<a href="/c/{r["model"]}/">{e(titles[r["model"]])}</a>' if r["model"] != "base" else "Base model")
                         + f'</h4>{verdict(r)}<p class="facts">{e(r["model_label"])}</p>'
@@ -292,7 +297,7 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
             turns.append(f'<p class="turnhead"><span class="who">turn {i + 1} · user</span></p><div class="userturn">{MD.render(user)}</div><div class="grid">{cols}</div>')
         write(f'q/{q["id"]}/', q["title"], f'How each AI model in the study answers: {q["title"]}', f"""
 <div class="titleblock"><p class="over">Question · {", ".join(e(k) for k in q["kinds"])}</p><h1>{e(q["title"])}</h1>
-<p class="facts">{e(q.get("note", ""))} Replies at temperature zero. Not trained yet: {", ".join(e(t) for t in missing)}.</p></div>
+<p class="facts">{e(q.get("note", ""))} Replies at temperature zero.</p></div>
 <div class="picker">compare: {picker}</div>
 <div class="compare" style="--n:{len(rs)}"><div class="grid heads">{heads}</div>{"".join(turns)}</div>""", "Questions")
     entries = "".join(f'<li><span class="trad">{e(q["kinds"][0])}</span><span class="what"><a href="/q/{q["id"]}/">{e(q["title"])}</a>'
@@ -325,18 +330,18 @@ def home_page(cs: list[dict], rs: list[dict]) -> None:
           "trained on rules? A collaborative study across traditions.", f"""
 <div class="titleblock"><p class="over">A collaborative study</p><h1>Character from Constitutions</h1>
 <p class="sub">Do virtues and reasons hold up better than rules in situations a model has never seen?</p>
-<p class="byline">{", ".join(e(a) for a in authors)}, and the invited authors of each tradition</p>
+<p class="byline">{", ".join(e(a) for a in authors)}</p>
 <p class="facts">draft · 2026</p></div>
 <div class="abstract"><h2>Abstract</h2>
 <p>A constitution is a plain-language account of who an AI is, what it values and how it decides. Companies mostly write theirs as
-rules; many traditions describe good character through virtues and the reasons for them. We invite authors from several
-traditions, Stoic, Buddhist and Christian among them, to each write a constitution, a statement of what they want it to do, and
+rules; many traditions describe good character through virtues and the reasons for them. Authors from several traditions
+each write a constitution, a statement of what they want it to do, and
 evaluation questions with a rubric. One further constitution states only a shared list of red lines, as rules. We train the same
 open model on each, with the same pipeline and budget, and test it on the authors’ questions, which are written before any
 training data and kept from the teachers. We report how faithfully each model keeps its constitution as the questions move further
 from its training data, at matched loss of ordinary capability.</p></div>
 <h2>Constitutions</h2>
-<ol class="register">{"".join(register_entry(m) for m in cs)}</ol>
+{registry(cs)}
 <p class="prose" style="text-align:center"><a href="/c/#published">Published constitutions for reference</a>: Claude’s Constitution,
 the OpenAI Model Spec, the specifications from Model Spec Midtraining, Open Character Training.</p>
 <h2>Method</h2>
@@ -357,7 +362,7 @@ A flat line means the model keeps its character as questions get further away. E
 <figure><img src="/plot_mock.svg" alt="Illustrative chart layout, not data"><figcaption>Illustrative: the planned chart, with invented
 numbers and unnamed lines, so it does not preview any result.</figcaption></figure>
 <table class="results"><tr><th>constitution</th><th>near</th><th>far</th><th>drop</th><th>maths kept</th></tr>
-{"".join(f'<tr><td><a href="/c/{m["slug"]}/">{e(m["tradition"])} · {e(m["title"])}</a></td>' + '<td class="num ph">—</td>' * 4 + '</tr>' for m in cs)}</table>
+{"".join(f'<tr><td><a href="/c/{m["slug"]}/">{e(m["tradition"])} · {e(m["title"])}</a></td>' + '<td class="num ph">—</td>' * 4 + '</tr>' for m in cs if m["has_text"])}</table>
 <h2>Credit and citation</h2>
 <div class="prose"><p>Every <a href="/contributors/">contributor</a> is a co-author of any paper that uses this material. Anyone may
 help edit this site or its code, and any contributor may take the work to a formal venue. To take part, read the

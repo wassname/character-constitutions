@@ -152,3 +152,4 @@ dl.example dd { margin: .1rem 0 0; }
 ol.register .what p.preview { font-style: italic; color: var(--ink); font-size: .92rem; }
 details.recipe { font-size: .7rem; color: var(--muted); } details.recipe summary { cursor: pointer; }
 .compare .col .facts { font-size: .8rem; color: var(--muted); margin: .2rem 0; }
+p.planned { text-align: center; font-size: .85rem; font-style: italic; color: var(--muted); }

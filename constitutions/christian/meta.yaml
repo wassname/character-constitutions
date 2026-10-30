@@ -1,7 +1,7 @@
 title: Christian
 order: 4
 tradition: Christian
-status: invited
+status: planned
 authors:
 - name: '[to be confirmed]'
   role: author
@@ -11,3 +11,4 @@ frozen: null
 model: null
 facts: A constitution written from within a Christian tradition.
 preview: null
+plan_label: Christian
