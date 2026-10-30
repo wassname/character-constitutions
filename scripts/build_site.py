@@ -9,7 +9,7 @@ crawlable URL; sitemap.xml lists them all. Internal links are relative, so the b
   /c/                      register of constitutions      /c/<slug>/   one constitution as a document
   /c/<slug>/answers/       one model's replies to every question
   /q/                      register of questions           /q/<id>/     every model's replies, turn by turn
-  /contributors/           everyone who contributed       /contribute/ the contributor's guide
+  /contribute/             the contributor's guide (unlisted: not in the menu or sitemap)
 
 In a constitution, {#note: ...#} is a public editors' note (shown in the margin); other {# ... #} comments are private.
 The model is trained on the text without either.
@@ -46,7 +46,7 @@ e = html.escape
 
 def write(path: str, title: str, description: str, body: str, here: str, json_ld: dict | None = None, unlisted: bool = False) -> None:
     """path is '' for the home page, else 'c/slug/' etc. Links are written root-relative ("/x/") and made relative here."""
-    items = [("/", "Study"), ("/c/", "Constitutions"), ("/q/", "Questions"), ("/contributors/", "Contributors")]
+    items = [("/", "Study"), ("/c/", "Constitutions"), ("/q/", "Questions")]
     nav = "".join(f'<a href="{h}"{" class=here" if t == here else ""}>{t}</a>' for h, t in items)
     ld = f'<script type="application/ld+json">{json.dumps(json_ld)}</script>' if json_ld else ""
     doc = (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -314,21 +314,6 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
 <ol class="register">{entries}</ol>""", "Questions")
 
 
-def contributors_page(cs: list[dict]) -> None:
-    who: dict[str, dict] = {}
-    for m in cs:
-        for a in m["authors"]:
-            if not a["name"].startswith("["):
-                who.setdefault(a["name"], {"a": a, "items": []})["items"].append((m, a.get("role", "author")))
-    entries = "".join("<li><div class=\"what\">"
-                      + (f'<a class="title" href="{p["a"]["url"]}">{e(n)}</a>' if p["a"].get("url") else f'<span class="title">{e(n)}</span>')
-                      + '<p class="by">' + "; ".join(f'{e(role[0].upper() + role[1:])} {"of" if role == "author" else "on"} <a href="/c/{m["slug"]}/">{e(m["title"])}</a>' for m, role in p["items"]) + "</p></div></li>"
-                      for n, p in who.items())
-    write("contributors/", "Contributors", "Everyone who contributed a constitution, notes or reviews to the study.", f"""
-<div class="titleblock"><p class="over">Register</p><h1>Contributors</h1>
-<p class="sub">The people who wrote, edited and reviewed the constitutions.</p></div><ol class="register people">{entries}</ol>""", "Contributors")
-
-
 def home_page(cs: list[dict], rs: list[dict], qs: list[dict], replies: dict[str, list[dict]]) -> None:
     """Reader order: what this is, what we found (placeholder), one concrete comparison, the constitutions, how, citation."""
     authors = [a["name"] for m in cs for a in m["authors"] if a.get("role", "author") == "author" and not a["name"].startswith("[")]
@@ -385,7 +370,6 @@ def main() -> None:
     reference_pages(rs)
     register_page(cs, rs)
     question_pages(cs, qs, replies)
-    contributors_page(cs)
     write("contribute/", "Contributor's guide", "How to write a constitution, a statement of intent and evaluation questions for the study.",
           f'<article class="prose guide">{MD.render((ROOT / "CONTRIBUTING.md").read_text())}</article>', "", unlisted=True)
     (OUT / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
