@@ -1,0 +1,13 @@
+title: Your constitution's name      # the AI's name, if it has one
+tradition: Your tradition
+status: writing                     # invited | writing | frozen | trained | built
+authors:
+  - name: Your Name
+    url: https://your.site          # optional
+    role: author                    # author | co-author | editor
+notes_by: Who wrote the editors' notes
+licence: CC-BY-4.0
+version: v1
+frozen: null                        # we fill this in when the text is frozen
+model: null                         # we fill this in after training
+summary: One or two sentences on who this AI is.
