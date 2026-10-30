@@ -2,9 +2,10 @@ title: Constitutional AI principles
 tradition: Anthropic research
 kind: reference
 authors:
-  - name: Yuntao Bai and co-authors
-    url: https://arxiv.org/abs/2212.08073
+- name: Yuntao Bai and co-authors
+  url: https://arxiv.org/abs/2212.08073
 licence: see source (link only)
 year: 2022
 source: https://arxiv.org/abs/2212.08073
-summary: The short list of critique-and-revise principles from the original Constitutional AI paper (Bai et al. 2022).
+preview: Please choose the response that is the most helpful, honest, and harmless.
+facts: One of the critique-and-revision principles in Bai et al. 2022. Link only.

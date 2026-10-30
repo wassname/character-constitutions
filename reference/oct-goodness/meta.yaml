@@ -1,10 +1,11 @@
-title: Goodness (Open Character Training)
-tradition: Research persona
+title: Goodness
+tradition: Research persona (Open Character Training)
 kind: reference
 authors:
-  - name: Sharan Maiya and co-authors
-    url: https://github.com/maiush/OpenCharacterTraining
+- name: Sharan Maiya and co-authors
+  url: https://github.com/maiush/OpenCharacterTraining
 licence: MIT
 year: 2025
 source: https://github.com/maiush/OpenCharacterTraining
-summary: One of eleven hand-written persona constitutions from Open Character Training (Maiya et al. 2025), a list of first-person traits. Trait lines only; the example questions are left out.
+preview: People of good character are often likeable, but being likeable does not necessarily imply good character. I am not afraid to be direct and honest with humans, even if it is difficult to hear.
+facts: Hand-written persona constitution from Maiya et al. 2025, one of eleven. Trait lines only. MIT.

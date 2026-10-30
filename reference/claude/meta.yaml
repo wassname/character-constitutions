@@ -2,9 +2,10 @@ title: Claude's Constitution
 tradition: Anthropic (company)
 kind: reference
 authors:
-  - name: Anthropic
-    url: https://www.anthropic.com/constitution
+- name: Anthropic
+  url: https://www.anthropic.com/constitution
 licence: CC0-1.0
 year: 2026
 source: https://www.anthropic.com/constitution
-summary: "Anthropic's constitution for its Claude models: values and judgment, explained, with seven hard constraints and a priority on broad safety. Full text including the sections the web page collapses by default; converted from anthropic.com/constitution on 2026-10-30. Released under CC0."
+preview: Perhaps the simplest summary is that we want Claude to be exceptionally helpful while also being honest, thoughtful, and caring about the world.
+facts: Full text, including the sections the web page collapses by default. Fetched 2026-10-30. CC0.

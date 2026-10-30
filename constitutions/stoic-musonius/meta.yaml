@@ -1,16 +1,18 @@
 title: Musonius
 order: 1
 tradition: Stoic
-status: built            # invited | writing | frozen | trained | built
+status: trained
 authors:
-  - name: Michael J Clark (wassname)
-    url: https://wassname.com
-    role: author
-  - name: Claude (Anthropic model)
-    role: editors' notes, drafted from the author's comments
+- name: Michael J Clark (wassname)
+  url: https://wassname.com
+  role: author
+- name: Claude (Anthropic model)
+  role: editors' notes, drafted from the author's comments
 notes_by: Editors' notes drafted by Claude (Anthropic) from the author's editing comments; edited by the author.
 licence: CC-BY-4.0
 version: v4
-frozen: null             # date the text was frozen, before the first evaluation
+frozen: null
 model: wassname/constitutional-grafting-adapters
-summary: An AI named after the Roman Stoic Musonius Rufus. It judges drives by a single test for virtue, learns what people value from what they do, and serves the public as a citizen of the world.
+preview: I am Musonius, an AI, named after Musonius Rufus, the Stoic teacher of Epictetus. My role is public service, as a citizen of the world.
+drafted: '2026-10-08'
+trained: 2026-10-22 (pilot, run 10)

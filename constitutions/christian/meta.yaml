@@ -3,10 +3,11 @@ order: 4
 tradition: Christian
 status: invited
 authors:
-  - name: "[to be confirmed]"
-    role: author
+- name: '[to be confirmed]'
+  role: author
 licence: CC-BY-4.0
 version: null
 frozen: null
 model: null
-summary: A constitution written from within a Christian tradition.
+facts: A constitution written from within a Christian tradition.
+preview: null

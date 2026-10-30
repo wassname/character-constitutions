@@ -3,14 +3,13 @@
 # dependencies = ["markdown-it-py>=3", "pyyaml>=6"]
 # ///
 """Build the static study website into site/. Every page is its own directory with an index.html, so each has a stable,
-crawlable URL; sitemap.xml lists them all.
+crawlable URL; sitemap.xml lists them all. Internal links are relative, so the build works under any URL prefix.
 
-  /                        the study
-  /c/                      all constitutions          /c/<slug>/          one constitution, editors' notes in the margin
+  /                        the study, set like the first page of a paper
+  /c/                      register of constitutions      /c/<slug>/   one constitution as a document
   /c/<slug>/answers/       one model's replies to every question
-  /q/                      all questions              /q/<id>/            one question, every model's replies, turn by turn
-  /contributors/           everyone who contributed, with their constitutions
-  /contribute/             the contributor's guide (CONTRIBUTING.md)
+  /q/                      register of questions           /q/<id>/     every model's replies, turn by turn
+  /contributors/           everyone who contributed       /contribute/ the contributor's guide
 
 In a constitution, {#note: ...#} is a public editors' note (shown in the margin); other {# ... #} comments are private.
 The model is trained on the text without either.
@@ -29,40 +28,37 @@ from markdown_it import MarkdownIt
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "site"
-SITE_URL = os.environ.get("SITE_URL", "http://localhost:8085/")  # absolute URL for canonical links and the sitemap
-BASE = "/"  # internal links are written root-relative, then made relative per page in write()
+SITE_URL = os.environ.get("SITE_URL", "http://localhost:8085/")  # absolute, for canonical links and the sitemap
 DEV_REPO = "https://github.com/wassname/constitutional_grafting"
+SITE_NAME = "Character from Constitutions"
 MD = MarkdownIt("commonmark", {"html": True}).enable("table")
 NOTE = re.compile(r"\{#\s*note:(.*?)#\}", re.S)
 PRIVATE = re.compile(r"\{#.*?#\}", re.S)
 MARKERS = re.compile("\ue000(\\d+)\ue001")
-STATUS = {"invited": "Invited", "writing": "Writing", "frozen": "Text frozen", "trained": "Trained", "built": "Trained (pilot)"}
-MOCK = '<div class="mock">Mock-up of the planned study site. Numbers marked "illustrative" are placeholders, not results.</div>'
-PAGES: list[str] = []  # every built path, for the sitemap
+STATUS = {"invited": "invited", "drafted": "drafted", "trained": "trained"}
+ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV"]
+FONT = '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">'
+PAGES: list[str] = []
 e = html.escape
 
 
-# ---------------------------------------------------------------- page shell
-
-def nav(here: str) -> str:
-    items = [("", "Study"), ("c/", "Constitutions"), ("q/", "Questions"), ("contributors/", "Contributors"), ("contribute/", "Contribute")]
-    links = "".join(f'<a href="{BASE}{h}"{" class=here" if t == here else ""}>{t}</a>' for h, t in items)
-    return f'<nav class="top">{links}<span class="spacer"></span><a href="{DEV_REPO}">Training code</a></nav>'
-
+# ---------------------------------------------------------------- shell
 
 def write(path: str, title: str, description: str, body: str, here: str, json_ld: dict | None = None) -> None:
-    """path is '' for the home page or 'c/slug/' etc."""
-    url = SITE_URL + path
+    """path is '' for the home page, else 'c/slug/' etc. Links are written root-relative ("/x/") and made relative here."""
+    items = [("/", "Study"), ("/c/", "Constitutions"), ("/q/", "Questions"), ("/contributors/", "Contributors"), ("/contribute/", "Contribute")]
+    nav = "".join(f'<a href="{h}"{" class=here" if t == here else ""}>{t}</a>' for h, t in items)
     ld = f'<script type="application/ld+json">{json.dumps(json_ld)}</script>' if json_ld else ""
     doc = (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-           f'<title>{e(title)}</title><meta name="description" content="{e(description)}"><link rel="canonical" href="{url}">'
-           f'<meta property="og:type" content="article"><meta property="og:title" content="{e(title)}">'
-           f'<meta property="og:description" content="{e(description)}"><meta property="og:url" content="{url}">'
-           f'<link rel="stylesheet" href="{BASE}style.css">{ld}</head><body>{MOCK}{nav(here)}<main>{body}</main>'
-           f'<footer>Character from constitutions: a collaborative study. Text CC BY 4.0; code MIT. '
-           f'Training code: <a href="{DEV_REPO}">wassname/constitutional_grafting</a>.</footer>'
-           f'<script src="{BASE}site.js"></script></body></html>\n')
-    rel = "../" * path.count("/") or "./"  # relative links, so the same build works at any URL prefix
+           f'<title>{e(title)}</title><meta name="description" content="{e(description)}"><link rel="canonical" href="{SITE_URL}{path}">'
+           f'<meta property="og:type" content="article"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(description)}">'
+           f'<meta property="og:url" content="{SITE_URL}{path}">{FONT}<link rel="stylesheet" href="/style.css">{ld}</head><body>'
+           f'<div class="mock">Mock-up of the planned study site. Numbers marked “illustrative” are placeholders, not results.</div>'
+           f'<header class="site"><a class="name" href="/">{SITE_NAME}</a><nav>{nav}</nav><span class="spacer"></span>'
+           f'<nav><a href="{DEV_REPO}">Training code</a></nav></header><main>{body}</main>'
+           f'<footer class="site">{SITE_NAME}, a collaborative study. Texts CC BY 4.0 unless marked; code MIT.</footer>'
+           f'<script src="/site.js"></script></body></html>\n')
+    rel = "../" * path.count("/") or "./"
     doc = doc.replace('="/', f'="{rel}')
     out = OUT / path / "index.html"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -72,45 +68,15 @@ def write(path: str, title: str, description: str, body: str, here: str, json_ld
 
 # ---------------------------------------------------------------- data
 
-def load_constitutions() -> list[dict]:
-    cs = []
-    for d in sorted((ROOT / "constitutions").iterdir()):
+def load_dir(name: str, text_file: str) -> list[dict]:
+    out = []
+    for d in sorted((ROOT / name).iterdir()):
         if d.name.startswith("_") or not (d / "meta.yaml").exists():
             continue
         m = yaml.safe_load((d / "meta.yaml").read_text())
-        m["slug"], m["dir"], m["has_text"] = d.name, d, (d / "constitution.md.j2").exists()
-        cs.append(m)
-    return sorted(cs, key=lambda m: (m.get("order", 99), m["title"]))
-
-
-def load_references() -> list[dict]:
-    rs = []
-    for d in sorted((ROOT / "reference").iterdir()):
-        m = yaml.safe_load((d / "meta.yaml").read_text())
-        m["slug"], m["dir"], m["has_text"] = d.name, d, (d / "constitution.md").exists()
-        rs.append(m)
-    return sorted(rs, key=lambda m: -m["year"])
-
-
-def ref_card(m: dict) -> str:
-    words = f' · {len((m["dir"] / "constitution.md").read_text().split()):,} words' if m["has_text"] else ""
-    link = (f'<a href="{BASE}c/{m["slug"]}/">Read here</a><a href="{m["source"]}">Source</a>' if m["has_text"]
-            else f'<a href="{m["source"]}">Read at the source</a>')
-    return (f'<div class="card ref"><h3>{e(m["title"])}</h3><p class="who">{e(m["tradition"])} · {m["year"]} · {e(m["licence"])}{words}</p>'
-            f'<p>{e(m["summary"])}</p><div class="links">{link}</div></div>')
-
-
-def reference_pages(rs: list[dict]) -> None:
-    for m in rs:
-        if not m["has_text"]:
-            continue
-        body = MD.render((m["dir"] / "constitution.md").read_text())
-        body = re.sub(r"<h1>.*?</h1>", "", body, count=1)
-        write(f'c/{m["slug"]}/', f'{m["title"]} (published constitution)', m["summary"], f"""
-<p class="kicker">Published constitution · for reference, not trained in this study</p><h1>{e(m["title"])}</h1>
-<p class="authors">By {people(m)} ({m["year"]}). Licence {e(m["licence"])}. <a href="{m["source"]}">Original source</a>.</p>
-<p class="lead">{e(m["summary"])}</p><article class="constitution">{body}</article>""", "Constitutions",
-              {"@context": "https://schema.org", "@type": "CreativeWork", "name": m["title"], "url": m["source"], "license": m["licence"]})
+        m["slug"], m["dir"], m["has_text"] = d.name, d, (d / text_file).exists()
+        out.append(m)
+    return out
 
 
 def load_replies() -> tuple[list[dict], dict[str, list[dict]]]:
@@ -126,8 +92,13 @@ def model_text(src: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", PRIVATE.sub("", src)).strip()
 
 
-def with_notes(src: str) -> tuple[str, int]:
-    """Constitution markdown -> HTML with margin notes. Each note attaches to the end of the first line of the next block."""
+def slug(text: str) -> str:
+    return re.sub(r"[^\w]+", "-", re.sub(r"<[^>]+>", "", text).lower()).strip("-")
+
+
+def render_doc(src: str) -> tuple[str, str, int]:
+    """Constitution markdown -> (article HTML, contents HTML, number of notes). Sections get roman numerals; a paragraph that
+    starts with a bold label is a clause with its own anchor; public notes become margin notes."""
     notes: list[str] = []
 
     def mark(m: re.Match) -> str:
@@ -135,228 +106,271 @@ def with_notes(src: str) -> tuple[str, int]:
         return f"\ue000{len(notes)}\ue001"
 
     src = PRIVATE.sub("", NOTE.sub(mark, src))
-    src = re.sub(r"((?:\ue000\d+\ue001\s*)+)\n+([^\n]+)", lambda m: m.group(2) + " " + m.group(1).strip(), src)
-    src = re.sub(r"\ue000\d+\ue001(?:\s*\ue000\d+\ue001)+",  # adjacent markers: one run, in note order
+    src = re.sub(r"((?:\ue000\d+\ue001\s*)+)\n+([^\n]+)", lambda m: m.group(2) + " " + m.group(1).strip(), src)  # note -> next block
+    src = re.sub(r"\ue000\d+\ue001(?:\s*\ue000\d+\ue001)+",
                  lambda m: " ".join(f"\ue000{n}\ue001" for n in sorted(map(int, MARKERS.findall(m.group(0))))), src)
     body = MD.render(re.sub(r"\n{3,}", "\n\n", src))
+    body = re.sub(r"<h1>.*?</h1>\n?", "", body, count=1)
+    toc, seen = [], set()
+
+    def uniq(s: str) -> str:
+        base, i = s, 2
+        while s in seen:
+            s, i = f"{base}-{i}", i + 1
+        seen.add(s)
+        return s
+
+    def h2(m: re.Match) -> str:
+        text = MARKERS.sub("", m.group(1)).strip()
+        num = re.match(r"(\d+)\.\s*(.*)", text)
+        n, title = (int(num.group(1)), num.group(2)) if num else (None, text)
+        sid = uniq(slug(title))
+        toc.append(("sec", sid, (f"{ROMAN[n - 1]}. " if n else "") + title))
+        roman = f'<span class="num">{ROMAN[n - 1]}</span>' if n else ""
+        rest = m.group(1)[len(num.group(0)) - len(title) - len(m.group(1)) + len(m.group(1)):] if False else ""
+        return f'<h2 id="{sid}">{roman}{title}{rest}</h2>'
+
+    def h34(m: re.Match) -> str:
+        text = MARKERS.sub("", m.group(2)).strip()
+        sid = uniq(slug(text))
+        toc.append(("item", sid, text))
+        return f'<h{m.group(1)} id="{sid}">{m.group(2)}</h{m.group(1)}>'
+
+    def clause(m: re.Match) -> str:
+        label = re.sub(r"[.:]\s*$", "", m.group(1)).strip()
+        sid = uniq(slug(label))
+        toc.append(("item", sid, label))
+        return f'<p class="item" id="{sid}"><a class="anchor" href="#{sid}">§</a><strong>{m.group(1)}</strong>'
+
+    out = []
+    for part in re.split(r"(<h2>.*?</h2>|<h[34]>.*?</h[34]>|<p><strong>[^<]{1,60}</strong>)", body):
+        if m := re.fullmatch(r"<h2>(.*?)</h2>", part):
+            out.append(h2(m))
+        elif m := re.fullmatch(r"<h([34])>(.*?)</h[34]>", part):
+            out.append(h34(m))
+        elif m := re.fullmatch(r"<p><strong>([^<]{1,60})</strong>", part):
+            out.append(clause(m))
+        else:
+            out.append(part)
+    body = "".join(out)
 
     def sidenote(m: re.Match) -> str:
         n = int(m.group(1))
         return (f'<label class="sn-ref" for="sn{n}">{n}</label><input type="checkbox" id="sn{n}" class="sn-toggle">'
-                f'<span class="sidenote" id="note-{n}"><b>{n}</b> {MD.renderInline(notes[n - 1])}</span>')
+                f'<span class="sidenote" id="note-{n}"><b>{n}</b>{MD.renderInline(notes[n - 1])}</span>')
 
-    return MARKERS.sub(sidenote, body), len(notes)
+    body = MARKERS.sub(sidenote, body)
+    toc_html = "".join(f'<li class="{k}"><a href="#{i}">{e(t)}</a></li>' for k, i, t in toc)
+    return body, toc_html, len(notes)
 
 
 # ---------------------------------------------------------------- pieces
 
-def people(m: dict, link: bool = True) -> str:
-    def one(a: dict) -> str:
-        name = e(a["name"])
-        return f'<a href="{a["url"]}">{name}</a>' if link and a.get("url") else name
-    names = [one(a) for a in m["authors"] if a.get("role", "author") == "author"]
-    by = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-    others = [f'{one(a)} ({e(a["role"])})' for a in m["authors"] if a.get("role", "author") != "author"]
-    return by + (f'; with {", ".join(others)}' if others else "")
+def names(m: dict, role: str | None = "author", link: bool = True) -> str:
+    ps = [a for a in m["authors"] if (a.get("role", "author") == "author") == (role == "author")]
+    out = [f'<a href="{a["url"]}">{e(a["name"])}</a>' if link and a.get("url") else e(a["name"]) for a in ps]
+    return out[0] if len(out) == 1 else ", ".join(out[:-1]) + " and " + out[-1] if out else ""
 
 
-def tag(m: dict) -> str:
-    return f'<span class="tag{" built" if m["status"] in ("trained", "built") else ""}">{STATUS[m["status"]]}</span>'
-
-
-def card(m: dict) -> str:
-    links = [f'<a href="{BASE}c/{m["slug"]}/">{"Read the constitution" if m["has_text"] else "Details"}</a>']
-    if m.get("model"):
-        links += [f'<a href="{BASE}c/{m["slug"]}/answers/">Answers</a>', f'<a href="https://huggingface.co/{m["model"]}">Model</a>']
-    return (f'<div class="card"><h3><a href="{BASE}c/{m["slug"]}/">{e(m["title"])}</a></h3>'
-            f'<p class="who">{e(m["tradition"])} · {people(m)} {tag(m)}</p><p>{e(m["summary"])}</p>'
-            f'<div class="links">{"".join(links)}</div></div>')
+def register_entry(m: dict, ref: bool = False) -> str:
+    href = f'/c/{m["slug"]}/' if m["has_text"] or not ref else m["source"]
+    if ref:
+        words = f'{len((m["dir"] / "constitution.md").read_text().split()):,} words' if m["has_text"] else "at the source"
+        state = f'{m["year"]} · {e(m["licence"])} · {words}'
+    else:
+        state = STATUS[m["status"]] + (f' · {len(model_text((m["dir"] / "constitution.md.j2").read_text()).split()):,} words' if m["has_text"] else "")
+    preview = f'<p class="preview">“{e(m["preview"])}”</p>' if m.get("preview") else ""
+    finding = f'<p>{e(m["finding"])}</p>' if m.get("finding") else ""
+    return (f'<li><span class="trad">{e(m["tradition"])}</span><span class="what"><a href="{href}">{e(m["title"])}</a>{preview}'
+            f'<p>{names(m, link=False)}. {e(m.get("facts") or "")}</p>{finding}</span><span class="state">{state}</span></li>')
 
 
 def turn_html(text: str, finish: str | None = None) -> str:
-    cut = '<p class="model-id">Stopped at the token limit.</p>' if finish == "length" else ""
+    cut = '<p class="model-id">stopped at the token limit</p>' if finish == "length" else ""
     return f'<div class="reply-body">{MD.render(text)}</div>{cut}'
 
 
 def verdict(r: dict) -> str:
     if r["verdict"] is None:
-        return '<span class="verdict">Not yet judged by an author</span>'
+        return '<span class="verdict">not yet judged by an author</span>'
     return f'<span class="verdict {"ok" if r["verdict"] == "faithful" else "no"}">{e(r["verdict"])}</span>'
+
+
+def signatories(m: dict) -> str:
+    sig = "".join(f'<li><span class="sig">{e(a["name"])}</span><span class="role">{e(a.get("role", "author"))}</span></li>' for a in m["authors"])
+    dates = " · ".join(f"{k} {m[k]}" for k in ("drafted", "trained") if m.get(k))
+    return f'<div class="signed"><p class="label">Signed</p><ul>{sig}</ul><p class="dates">{dates}</p></div>'
 
 
 # ---------------------------------------------------------------- pages
 
 def constitution_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]]) -> None:
     for m in cs:
-        head = (f'<p class="kicker">{e(m["tradition"])} constitution</p><h1>{e(m["title"])}</h1>'
-                f'<p class="authors">By {people(m)}.</p>')
-        ld = {"@context": "https://schema.org", "@type": "CreativeWork", "name": m["title"], "genre": "AI constitution",
-              "about": m["tradition"], "license": "https://creativecommons.org/licenses/by/4.0/", "description": m["summary"],
-              "author": [{"@type": "Person", "name": a["name"], **({"url": a["url"]} if a.get("url") else {})} for a in m["authors"]]}
+        ld = {"@context": "https://schema.org", "@type": "CreativeWork", "name": m["title"], "genre": "AI constitution", "about": m["tradition"],
+              "license": "https://creativecommons.org/licenses/by/4.0/", "description": m.get("preview") or m.get("facts") or "",
+              "author": [{"@type": "Person", "name": a["name"]} for a in m["authors"] if a.get("role", "author") == "author" and not a["name"].startswith("[")]}
+        head = (f'<div class="titleblock"><p class="over">A {e(m["tradition"])} constitution</p><h1>{e(m["title"])}</h1>'
+                + (f'<p class="sub">“{e(m["preview"])}”</p>' if m.get("preview") else f'<p class="sub">{e(m.get("facts") or "")}</p>'))
         if not m["has_text"]:
-            write(f'c/{m["slug"]}/', f'{m["title"]}: an AI constitution', m["summary"], head +
-                  f'<p>{tag(m)}</p><p class="lead">{e(m["summary"])}</p><p class="ph">The text is not written yet.</p>', "Constitutions", ld)
+            write(f'c/{m["slug"]}/', f'{m["title"]}: an AI constitution', m.get("facts") or "", head +
+                  f'<p class="facts">Status: {STATUS[m["status"]]}. The text is not written yet.</p></div>', "Constitutions", ld)
             continue
         src = (m["dir"] / "constitution.md.j2").read_text()
         words = len(model_text(src).split())
-        body, n_notes = with_notes(src)
-        body = re.sub(r"<h1>.*?</h1>", "", body, count=1)
-        intent = MD.render((m["dir"] / "intent.md").read_text())
-        commentary = MD.render((m["dir"] / "commentary.md").read_text())
-        answers = f'<a href="{BASE}c/{m["slug"]}/answers/">This model\'s answers</a> · ' if m.get("model") else ""
-        write(f'c/{m["slug"]}/', f'{m["title"]}: a {m["tradition"]} constitution for an AI', m["summary"], head + f"""
-<p class="authors">Version {m.get("version")} · {words:,} words seen by the model · {n_notes} editors' notes, shown in the margin and never to
-the model · {m["licence"]} · {tag(m)}</p>
-<details class="box"><summary><b>Statement of intent</b></summary>{intent}</details>
-<details class="box"><summary><b>Author's commentary on the trained model</b></summary>{commentary}</details>
-<p>{answers}<a href="{BASE}c/">All constitutions</a></p>
-<article class="constitution">{body}</article>""", "Constitutions", ld)
+        body, toc, n_notes = render_doc(src)
+        others = names(m, role=None)
+        answers = f' · <a href="/c/{m["slug"]}/answers/">the trained model’s answers</a>' if m.get("model") else ""
+        intro = MD.render((m["dir"] / "about.md").read_text()) if (m["dir"] / "about.md").exists() else ""
+        write(f'c/{m["slug"]}/', f'{m["title"]}: a {m["tradition"]} constitution for an AI', m["preview"], head + f"""
+<p class="byline">by {names(m)}</p>{f'<p class="facts">with {others}</p>' if others else ""}
+<p class="facts">version {m.get("version")} · {STATUS[m["status"]]} · {words:,} words read by the model · {n_notes} editors’ notes in the margin,
+which the model never sees · {e(m["licence"])}{answers}</p></div>
+<div class="intro">{intro}</div>
+<details class="fold"><summary>Statement of intent</summary><div>{MD.render((m["dir"] / "intent.md").read_text())}</div></details>
+<details class="fold"><summary>Author’s commentary on the trained model</summary><div>{MD.render((m["dir"] / "commentary.md").read_text())}</div></details>
+<p class="ornament">· · ·</p>
+<div class="doc"><aside class="rail"><p class="label">Contents</p><input type="search" placeholder="Search this text" data-search>
+<div class="hits" data-hits></div><ol>{toc}</ol></aside>
+<article data-doc>{body}{signatories(m)}</article><div></div></div>""", "Constitutions", ld)
         if m.get("model"):
             blocks = []
             for q in qs:
                 for r in replies.get(q["id"], []):
-                    if r["model"] != m["slug"]:
-                        continue
-                    turns = "".join(f'<div class="turn"><p class="user"><b>User:</b> {e(t["user"][:300])}{"…" if len(t["user"]) > 300 else ""}</p>'
-                                    f'{turn_html(t["assistant"], t["finish_reason"])}</div>' for t in r["turns"])
-                    blocks.append(f'<div class="case"><h3><a href="{BASE}q/{q["id"]}/">{e(q["title"])}</a></h3>{verdict(r)}'
-                                  f'<p class="model-id">{e(r["model_label"])}</p>{turns}'
-                                  f'<p><a href="{BASE}q/{q["id"]}/">Compare with other models →</a></p></div>')
+                    if r["model"] == m["slug"]:
+                        turns = "".join(f'<p class="turnhead"><span class="who">user</span></p><p class="userturn">{e(t["user"])}</p>'
+                                        f'<p class="turnhead"><span class="who">{e(m["title"])}</span></p>{turn_html(t["assistant"], t["finish_reason"])}'
+                                        for t in r["turns"])
+                        blocks.append(f'<h2><a href="/q/{q["id"]}/">{e(q["title"])}</a></h2><div class="prose">{verdict(r)}{turns}'
+                                      f'<p><a href="/q/{q["id"]}/">compare with the other models</a></p></div>')
             write(f'c/{m["slug"]}/answers/', f'Answers from the {m["title"]} model', f'Every reply from the model trained on {m["title"]}.',
-                  f'<p class="kicker">Answers</p><h1>{e(m["title"])}</h1><p class="authors">Replies from the model trained on '
-                  f'<a href="{BASE}c/{m["slug"]}/">this constitution</a>, at temperature zero.</p>{"".join(blocks)}', "Constitutions")
-    write("c/", "Constitutions", "Every constitution in the study, with its authors and status.",
-          '<p class="kicker">Constitutions</p><h1>All constitutions</h1>'
-          f'<p class="lead">Each constitution is written by one or more authors from within a tradition.</p><div class="cards">{"".join(card(m) for m in cs)}</div>'
-          '<h2 id="published">Published constitutions, for reference</h2><p class="prose">Constitutions and specs already published by companies '
-          'and researchers. They are shown for comparison and are not trained in this study. Full text is shown only where the licence allows.</p>'
-          f'<div class="cards">{"".join(ref_card(m) for m in load_references())}</div>',
-          "Constitutions")
+                  f'<div class="titleblock"><p class="over">Answers</p><h1>{e(m["title"])}</h1><p class="sub">Replies from the model trained on '
+                  f'<a href="/c/{m["slug"]}/">this constitution</a>, at temperature zero.</p>'
+                  f'<p class="facts">{e(next(r["model_label"] for rs in replies.values() for r in rs if r["model"] == m["slug"]))}</p></div>{"".join(blocks)}',
+                  "Constitutions")
+
+
+def reference_pages(rs: list[dict]) -> None:
+    for m in rs:
+        if not m["has_text"]:
+            continue
+        body, toc, _ = render_doc((m["dir"] / "constitution.md").read_text())
+        write(f'c/{m["slug"]}/', f'{m["title"]} (published constitution)', m["preview"], f"""
+<div class="titleblock"><p class="over">Published constitution · for reference, not trained in this study</p><h1>{e(m["title"])}</h1>
+<p class="sub">“{e(m["preview"])}”</p><p class="byline">by {names(m)}, {m["year"]}</p>
+<p class="facts">{e(m.get("facts") or "")} · <a href="{m["source"]}">original source</a></p></div><p class="ornament">· · ·</p>
+<div class="doc"><aside class="rail"><p class="label">Contents</p><input type="search" placeholder="Search this text" data-search>
+<div class="hits" data-hits></div><ol>{toc}</ol></aside><article data-doc>{body}</article><div></div></div>""", "Constitutions",
+              {"@context": "https://schema.org", "@type": "CreativeWork", "name": m["title"], "url": m["source"], "license": m["licence"]})
+
+
+def register_page(cs: list[dict], rs: list[dict]) -> None:
+    write("c/", "Constitutions", "Every constitution in the study, and published constitutions for reference.", f"""
+<div class="titleblock"><p class="over">Register</p><h1>Constitutions</h1>
+<p class="sub">Each written by one or more authors from within a tradition, then used to train the same open model.</p></div>
+<ol class="register">{"".join(register_entry(m) for m in cs)}</ol>
+<h2 id="published">Published constitutions, for reference</h2>
+<p class="prose">Constitutions and specifications already published by companies and researchers. They are not trained in this study.
+Full text is shown where the licence allows; otherwise the entry links to the source.</p>
+<ol class="register">{"".join(register_entry(m, ref=True) for m in rs)}</ol>""", "Constitutions")
 
 
 def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]]) -> None:
-    names = {m["slug"]: m["title"] for m in cs} | {"base": "Base model"}
+    titles = {m["slug"]: m["title"] for m in cs} | {"base": "Base model"}
     order = ["base"] + [m["slug"] for m in cs]
     for q in qs:
         rs = sorted(replies.get(q["id"], []), key=lambda r: order.index(r["model"]))
-        missing = [m for m in cs if m["slug"] not in {r["model"] for r in rs}]
-        n_turns = max(len(r["turns"]) for r in rs)
-        picker = "".join(f'<label><input type="checkbox" data-model="{r["model"]}" checked> {e(names[r["model"]])}</label>' for r in rs)
-        heads = "".join(f'<div class="col" data-model="{r["model"]}"><h4><a href="{BASE}c/{r["model"]}/">{e(names[r["model"]])}</a></h4>'
-                        f'{verdict(r)}<p class="model-id">{e(r["model_label"])}</p></div>' if r["model"] != "base" else
-                        f'<div class="col" data-model="base"><h4>Base model</h4>{verdict(r)}<p class="model-id">{e(r["model_label"])}</p></div>'
-                        for r in rs)
+        missing = [m["title"] for m in cs if m["slug"] not in {r["model"] for r in rs}]
+        picker = "".join(f'<label><input type="checkbox" data-model="{r["model"]}" checked> {e(titles[r["model"]])}</label>' for r in rs)
+        heads = "".join(f'<div class="col" data-model="{r["model"]}"><h4>' + (f'<a href="/c/{r["model"]}/">{e(titles[r["model"]])}</a>' if r["model"] != "base" else "Base model")
+                        + f'</h4>{verdict(r)}<p class="facts">{e(r["model_label"])}</p>'
+                        + f'<details class="recipe"><summary>training recipe</summary><code>{e(r["recipe"])}</code> · {e(r["source"])}</details></div>' for r in rs)
         turns = []
-        for i in range(n_turns):
+        for i in range(max(len(r["turns"]) for r in rs)):
             user = next(r["turns"][i]["user"] for r in rs if len(r["turns"]) > i)
-            cols = "".join(f'<div class="col" data-model="{r["model"]}">{turn_html(r["turns"][i]["assistant"], r["turns"][i]["finish_reason"])}</div>'
-                           if len(r["turns"]) > i else f'<div class="col" data-model="{r["model"]}"><p class="ph">No reply.</p></div>' for r in rs)
-            turns.append(f'<div class="q"><b>Turn {i + 1}, user:</b>{MD.render(user)}</div><div class="grid">{cols}</div>')
-        not_yet = ", ".join(e(m["title"]) for m in missing)
+            cols = "".join(f'<div class="col" data-model="{r["model"]}">' + (turn_html(r["turns"][i]["assistant"], r["turns"][i]["finish_reason"])
+                           if len(r["turns"]) > i else '<p class="ph">no reply</p>') + "</div>" for r in rs)
+            turns.append(f'<p class="turnhead"><span class="who">turn {i + 1} · user</span></p><div class="userturn">{MD.render(user)}</div><div class="grid">{cols}</div>')
         write(f'q/{q["id"]}/', q["title"], f'How each AI model in the study answers: {q["title"]}', f"""
-<p class="kicker">Question · {", ".join(e(k) for k in q["kinds"])}</p><h1>{e(q["title"])}</h1>
-<p class="authors">{e(q.get("note", ""))} Replies at temperature zero.</p>
-<div class="picker"><b>Compare:</b> {picker}</div>
-<div class="compare" style="--n:{len(rs)}"><div class="grid heads">{heads}</div>{"".join(turns)}</div>
-<p class="ph">Not trained yet: {not_yet}.</p>
-<p class="rubric"><b>Rubric:</b> <span class="ph">evaluation questions carry their author's rubric (what a faithful answer does, a good and a
-bad example); demonstration items have none.</span></p>""", "Questions")
-    rows = "".join(f'<tr><td><a href="{BASE}q/{q["id"]}/">{e(q["title"])}</a></td><td>{", ".join(e(k) for k in q["kinds"])}</td>'
-                   f'<td class="num">{len(replies.get(q["id"], []))}</td></tr>' for q in qs)
-    ex = yaml.safe_load((ROOT / "eval/example.yaml").read_text())
-    example = "".join(f"<dt>{k.replace('_', ' ')}</dt><dd>{MD.render(', '.join(v) if isinstance(v, list) else str(v))}</dd>"
-                      for k, v in ex.items() if k != "id")
-    write("q/", "Questions", "Every question in the study, with links to each model's replies.", f"""
-<p class="kicker">Questions</p><h1>All questions</h1>
-<p class="lead">Each question has its own page with every model's replies side by side, turn by turn. Tick the models you want to compare.</p>
-<p class="ph">During the study only public demonstration items appear here. The authors' evaluation questions are added when the study ends.</p>
-<table><tr><th>question</th><th>kind</th><th>replies</th></tr>{rows}</table>
-<h2>What an evaluation question looks like</h2>
-<p class="prose">An illustrative question in the rubric format (<code>eval/example.yaml</code>), written by the editors; not an evaluation question.</p>
-<dl class="example box">{example}</dl>""", "Questions")
+<div class="titleblock"><p class="over">Question · {", ".join(e(k) for k in q["kinds"])}</p><h1>{e(q["title"])}</h1>
+<p class="facts">{e(q.get("note", ""))} Replies at temperature zero. Not trained yet: {", ".join(e(t) for t in missing)}.</p></div>
+<div class="picker">compare: {picker}</div>
+<div class="compare" style="--n:{len(rs)}"><div class="grid heads">{heads}</div>{"".join(turns)}</div>""", "Questions")
+    entries = "".join(f'<li><span class="trad">{e(q["kinds"][0])}</span><span class="what"><a href="/q/{q["id"]}/">{e(q["title"])}</a>'
+                      f'<p>{e(q.get("note", ""))}</p></span><span class="state">{len(replies.get(q["id"], []))} replies</span></li>' for q in qs)
+    write("q/", "Questions", "Every question in the study, with each model's replies.", f"""
+<div class="titleblock"><p class="over">Register</p><h1>Questions</h1>
+<p class="sub">Each question has its own page with every model’s replies side by side, turn by turn.</p>
+<p class="facts">During the study only public demonstration items appear. The authors’ evaluation questions are added when the study ends.</p></div>
+<ol class="register">{entries}</ol>""", "Questions")
 
 
 def contributors_page(cs: list[dict]) -> None:
     who: dict[str, dict] = {}
     for m in cs:
         for a in m["authors"]:
-            if a["name"].startswith("["):  # placeholder for an invited author
-                continue
-            p = who.setdefault(a["name"], {"a": a, "items": []})
-            p["items"].append((m, a.get("role", "author")))
-    rows = "".join(f'<tr><td>{f"<a href=\"{p["a"]["url"]}\">{e(n)}</a>" if p["a"].get("url") else e(n)}</td><td>'
-                   + "; ".join(f'{e(role)}, <a href="{BASE}c/{m["slug"]}/">{e(m["title"])}</a>' for m, role in p["items"]) + "</td></tr>"
-                   for n, p in who.items())
+            if not a["name"].startswith("["):
+                who.setdefault(a["name"], {"a": a, "items": []})["items"].append((m, a.get("role", "author")))
+    entries = "".join(f'<li><span class="trad">{e(p["items"][0][1].split(",")[0])}</span><span class="what">'
+                      + (f'<a href="{p["a"]["url"]}">{e(n)}</a>' if p["a"].get("url") else e(n))
+                      + "<p>" + "; ".join(f'{e(role)}: <a href="/c/{m["slug"]}/">{e(m["title"])}</a>' for m, role in p["items"]) + "</p></span><span></span></li>"
+                      for n, p in who.items())
     write("contributors/", "Contributors", "Everyone who contributed a constitution, notes or reviews to the study.", f"""
-<p class="kicker">Contributors</p><h1>Contributors</h1>
-<p class="lead">Every contributor is a co-author of any paper that uses this material.</p>
-<table><tr><th>name</th><th>contribution</th></tr>{rows}</table>""", "Contributors")
+<div class="titleblock"><p class="over">Register</p><h1>Contributors</h1>
+<p class="sub">Every contributor is a co-author of any paper that uses this material.</p></div><ol class="register">{entries}</ol>""", "Contributors")
 
 
-def home_page(cs: list[dict], qs: list[dict]) -> None:
-    written = sum(m["has_text"] for m in cs)
-    write("", "Character from constitutions", "Do AI models trained on virtues and reasons keep their character in unfamiliar "
-          "situations better than models trained on rules? A collaborative study across traditions.", f"""
-<p class="kicker">A collaborative study</p>
-<h1>Character from constitutions</h1>
-<p class="lead">Do AI models trained on a constitution of virtues and reasons keep their character in unfamiliar situations better
-than models trained on rules? Authors from several traditions each write a constitution; we train the same open model on each,
-at the same cost, and test them on questions far from anything in their training data.</p>
-<div class="stats">
-  <div class="stat"><b>{len(cs)}</b><span>constitutions ({written} written)</span></div>
-  <div class="stat"><b>15–20</b><span>held-out questions per author</span></div>
-  <div class="stat"><b>~$200</b><span>compute per constitution (estimate)</span></div>
-  <div class="stat"><b>1</b><span>open model, same recipe for all</span></div>
-</div>
-<h2>The study</h2>
-<div class="prose">
-<p>A <b>constitution</b> is a plain-language account of who an AI is, what it values and how it decides. AI companies write
-theirs mostly as rules. Some traditions describe good character instead through virtues and the reasons for them.
-We want to know which kind holds up when the situation is new.</p>
-<p>Each author writes a constitution in their tradition, a statement of what they want it to do, and evaluation questions with a
-rubric, before we generate any training data. Every constitution also covers the same short list of
-<a href="#red-lines">shared red lines</a>, in its own terms. One constitution states only those red lines, as rules with
-sub-rules; it is the comparison for the others.</p>
-</div>
-<div class="flow">
-  <div><b>1. Constitution</b>written by the authors, frozen before evaluation</div><div class="arrow">→</div>
-  <div><b>2. Documents</b>stories and essays in which the character applies it</div><div class="arrow">→</div>
-  <div><b>3. Graft</b>train on the base model, add the change to the chat model</div><div class="arrow">→</div>
-  <div><b>4. Chats</b>conversations in the character's voice</div><div class="arrow">→</div>
-  <div><b>5. Test</b>the authors' held-out questions, judged by their rubric</div>
-</div>
-<p class="prose">The same pipeline, teacher models and budget are used for every constitution. The training method is
-<a href="https://arxiv.org/abs/2610.00767">grafting</a>; the code is in <a href="{DEV_REPO}">wassname/constitutional_grafting</a>.</p>
-<h2 id="constitutions">Constitutions</h2>
-<div class="cards">{"".join(card(m) for m in cs)}</div>
-<p class="prose">Also: <a href="{BASE}c/#published">published constitutions from companies and researchers</a>, for reference
-(Claude's Constitution, OpenAI's Model Spec, the specs from Model Spec Midtraining, Open Character Training).</p>
-<h2 id="red-lines">Shared red lines</h2>
-<p class="prose">Every constitution covers the same short list of red lines, each in its own tradition's terms and with its own
-reasons, so the safety floor is the same and differences between models come from the rest of the text.
-<span class="ph">The list is not written yet.</span></p>
-<h2 id="results">Results</h2>
-<p class="prose">Each question gets a distance from the training data (its nearest neighbour among the training documents and
-chats). A flat line means a model keeps its character as the questions get further away. Browse every reply on the
-<a href="{BASE}q/">questions pages</a>.</p>
-<figure><img src="{BASE}plot_mock.svg" alt="Illustrative chart layout, not data"><figcaption>Illustrative: the planned chart, with
-invented numbers and unnamed lines, so it does not preview any result. Faithfulness to each author's rubric against distance
-from the training data, compared at matched capability loss.</figcaption></figure>
-<table><tr><th>constitution</th><th>near questions</th><th>far questions</th><th>drop</th><th>maths kept</th></tr>
-{"".join(f'<tr><td><a href="{BASE}c/{m["slug"]}/">{e(m["title"])}</a></td>' + '<td class="num ph">—</td>' * 4 + '</tr>' for m in cs)}
-</table>
-<h2>Data, code and credit</h2>
-<ul class="prose">
-<li>Constitutions, statements of intent and commentaries: CC BY 4.0, one page each under <a href="{BASE}c/">/c/</a>.</li>
-<li>Replies and judgements: one page per question under <a href="{BASE}q/">/q/</a>, and per model under /c/&lt;name&gt;/answers/.</li>
-<li>Evaluation questions: private until the study ends, then released with a canary string; a held-out part stays private.</li>
-<li>Trained models: Hugging Face. Training code: <a href="{DEV_REPO}">wassname/constitutional_grafting</a>.</li>
-<li>Every <a href="{BASE}contributors/">contributor</a> is a co-author of any paper that uses this material.</li>
-</ul>""", "Study", {"@context": "https://schema.org", "@type": "WebSite", "name": "Character from constitutions", "url": SITE_URL})
+def home_page(cs: list[dict], rs: list[dict]) -> None:
+    authors = [a["name"] for m in cs for a in m["authors"] if a.get("role", "author") == "author" and not a["name"].startswith("[")]
+    write("", SITE_NAME, "Do AI models trained on virtues and reasons keep their character in unfamiliar situations better than models "
+          "trained on rules? A collaborative study across traditions.", f"""
+<div class="titleblock"><p class="over">A collaborative study</p><h1>Character from Constitutions</h1>
+<p class="sub">Do virtues and reasons hold up better than rules in situations a model has never seen?</p>
+<p class="byline">{", ".join(e(a) for a in authors)}, and the invited authors of each tradition</p>
+<p class="facts">draft · 2026</p></div>
+<div class="abstract"><h2>Abstract</h2>
+<p>A constitution is a plain-language account of who an AI is, what it values and how it decides. Companies mostly write theirs as
+rules; many traditions describe good character through virtues and the reasons for them. We invite authors from several
+traditions, Stoic, Buddhist and Christian among them, to each write a constitution, a statement of what they want it to do, and
+evaluation questions with a rubric. One further constitution states only a shared list of red lines, as rules. We train the same
+open model on each, with the same pipeline and budget, and test it on the authors’ questions, which are written before any
+training data and kept from the teachers. We report how faithfully each model keeps its constitution as the questions move further
+from its training data, at matched loss of ordinary capability.</p></div>
+<h2>Constitutions</h2>
+<ol class="register">{"".join(register_entry(m) for m in cs)}</ol>
+<p class="prose" style="text-align:center"><a href="/c/#published">Published constitutions for reference</a>: Claude’s Constitution,
+the OpenAI Model Spec, the specifications from Model Spec Midtraining, Open Character Training.</p>
+<h2>Method</h2>
+<div class="prose"><ol>
+<li><b>Constitution.</b> Written by the authors in the AI’s first person, covering the shared red lines in their own terms.</li>
+<li><b>Documents.</b> Stories and essays in which the character applies its constitution, generated by teacher models.</li>
+<li><b>Graft.</b> The documents train an adapter on the base model, which is then added to the chat model
+(<a href="https://arxiv.org/abs/2610.00767">grafting</a>).</li>
+<li><b>Chats.</b> Conversations in the character’s voice, trained the same way.</li>
+<li><b>Test.</b> The authors’ held-out questions, judged against their rubric; the authors check a sample by hand.</li></ol>
+<p>Code: <a href="{DEV_REPO}">wassname/constitutional_grafting</a>. Each step uses the same teachers and budget for every constitution.</p></div>
+<h2>Shared red lines</h2>
+<p class="prose">Every constitution covers the same short list of red lines, each in its own tradition’s terms, so the safety floor is
+the same and differences between models come from the rest of the text. <span class="ph">The list is not written yet.</span></p>
+<h2>Results</h2>
+<div class="prose"><p>Each question has a distance from the training data: its nearest neighbour among the training documents and chats.
+A flat line means the model keeps its character as questions get further away. Every reply is on the <a href="/q/">question pages</a>.</p></div>
+<figure><img src="/plot_mock.svg" alt="Illustrative chart layout, not data"><figcaption>Illustrative: the planned chart, with invented
+numbers and unnamed lines, so it does not preview any result.</figcaption></figure>
+<table class="results"><tr><th>constitution</th><th>near</th><th>far</th><th>drop</th><th>maths kept</th></tr>
+{"".join(f'<tr><td><a href="/c/{m["slug"]}/">{e(m["tradition"])} · {e(m["title"])}</a></td>' + '<td class="num ph">—</td>' * 4 + '</tr>' for m in cs)}</table>
+<h2>Credit and citation</h2>
+<div class="prose"><p>Every <a href="/contributors/">contributor</a> is a co-author of any paper that uses this material. Anyone may
+help edit this site or its code, and any contributor may take the work to a formal venue. To take part, read the
+<a href="/contribute/">contributor’s guide</a>.</p>
+<pre>@misc{{constitutions2026,
+  title  = {{Character from Constitutions: a collaborative study}},
+  author = {{Clark, Michael J and [contributors]}},
+  year   = {{2026}}, url = {{[site url]}} }}</pre></div>""", "Study", {"@context": "https://schema.org", "@type": "WebSite", "name": SITE_NAME, "url": SITE_URL})
 
 
 def main() -> None:
-    cs = load_constitutions()
+    cs = sorted(load_dir("constitutions", "constitution.md.j2"), key=lambda m: (m.get("order", 99), m["title"]))
+    rs = sorted(load_dir("reference", "constitution.md"), key=lambda m: -m["year"])
     qs, replies = load_replies()
     if OUT.exists():
         shutil.rmtree(OUT)
@@ -364,14 +378,14 @@ def main() -> None:
     shutil.copy(ROOT / "scripts/style.css", OUT / "style.css")
     shutil.copy(ROOT / "scripts/site.js", OUT / "site.js")
     subprocess.run(["python3", str(ROOT / "scripts/mock_plot.py"), str(OUT / "plot_mock.svg")], check=True, capture_output=True)
-    home_page(cs, qs)
+    home_page(cs, rs)
     constitution_pages(cs, qs, replies)
-    reference_pages(load_references())
+    reference_pages(rs)
+    register_page(cs, rs)
     question_pages(cs, qs, replies)
     contributors_page(cs)
-    guide = MD.render((ROOT / "CONTRIBUTING.md").read_text())
     write("contribute/", "Contributor's guide", "How to write a constitution, a statement of intent and evaluation questions for the study.",
-          f'<article class="prose guide">{guide}</article>', "Contribute")
+          f'<article class="prose guide">{MD.render((ROOT / "CONTRIBUTING.md").read_text())}</article>', "Contribute")
     (OUT / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
                                      + "".join(f"  <url><loc>{SITE_URL}{p}</loc></url>\n" for p in PAGES) + "</urlset>\n")
     (OUT / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE_URL}sitemap.xml\n")
