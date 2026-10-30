@@ -334,7 +334,7 @@ authors wrote before training began, far from anything in the training data.</p>
 <h2>Results</h2>
 <figure><img src="/plot_mock.svg" alt="Illustrative chart layout, not data"><figcaption>Illustrative: the planned chart, with invented
 numbers and unnamed lines, so it does not preview any result.</figcaption></figure>
-<h2>One question, two models</h2>
+<h2>Example</h2>
 <div class="prose"><p class="userturn">“{e(demo["title"])}”</p></div>
 <div class="compare" style="--n:2"><div class="grid">{cols}</div></div>
 <p class="prose" style="text-align:center"><a href="/q/">All questions</a></p>
