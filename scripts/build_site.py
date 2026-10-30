@@ -81,6 +81,36 @@ def load_constitutions() -> list[dict]:
     return sorted(cs, key=lambda m: (m.get("order", 99), m["title"]))
 
 
+def load_references() -> list[dict]:
+    rs = []
+    for d in sorted((ROOT / "reference").iterdir()):
+        m = yaml.safe_load((d / "meta.yaml").read_text())
+        m["slug"], m["dir"], m["has_text"] = d.name, d, (d / "constitution.md").exists()
+        rs.append(m)
+    return sorted(rs, key=lambda m: -m["year"])
+
+
+def ref_card(m: dict) -> str:
+    words = f' · {len((m["dir"] / "constitution.md").read_text().split()):,} words' if m["has_text"] else ""
+    link = (f'<a href="{BASE}c/{m["slug"]}/">Read here</a><a href="{m["source"]}">Source</a>' if m["has_text"]
+            else f'<a href="{m["source"]}">Read at the source</a>')
+    return (f'<div class="card ref"><h3>{e(m["title"])}</h3><p class="who">{e(m["tradition"])} · {m["year"]} · {e(m["licence"])}{words}</p>'
+            f'<p>{e(m["summary"])}</p><div class="links">{link}</div></div>')
+
+
+def reference_pages(rs: list[dict]) -> None:
+    for m in rs:
+        if not m["has_text"]:
+            continue
+        body = MD.render((m["dir"] / "constitution.md").read_text())
+        body = re.sub(r"<h1>.*?</h1>", "", body, count=1)
+        write(f'c/{m["slug"]}/', f'{m["title"]} (published constitution)', m["summary"], f"""
+<p class="kicker">Published constitution · for reference, not trained in this study</p><h1>{e(m["title"])}</h1>
+<p class="authors">By {people(m)} ({m["year"]}). Licence {e(m["licence"])}. <a href="{m["source"]}">Original source</a>.</p>
+<p class="lead">{e(m["summary"])}</p><article class="constitution">{body}</article>""", "Constitutions",
+              {"@context": "https://schema.org", "@type": "CreativeWork", "name": m["title"], "url": m["source"], "license": m["licence"]})
+
+
 def load_replies() -> tuple[list[dict], dict[str, list[dict]]]:
     qs = yaml.safe_load((ROOT / "results/questions.yaml").read_text())
     replies: dict[str, list[dict]] = {}
@@ -195,7 +225,10 @@ the model · {m["licence"]} · {tag(m)}</p>
                   f'<a href="{BASE}c/{m["slug"]}/">this constitution</a>, at temperature zero.</p>{"".join(blocks)}', "Constitutions")
     write("c/", "Constitutions", "Every constitution in the study, with its authors and status.",
           '<p class="kicker">Constitutions</p><h1>All constitutions</h1>'
-          f'<p class="lead">Each constitution is written by one or more authors from within a tradition.</p><div class="cards">{"".join(card(m) for m in cs)}</div>',
+          f'<p class="lead">Each constitution is written by one or more authors from within a tradition.</p><div class="cards">{"".join(card(m) for m in cs)}</div>'
+          '<h2 id="published">Published constitutions, for reference</h2><p class="prose">Constitutions and specs already published by companies '
+          'and researchers. They are shown for comparison and are not trained in this study. Full text is shown only where the licence allows.</p>'
+          f'<div class="cards">{"".join(ref_card(m) for m in load_references())}</div>',
           "Constitutions")
 
 
@@ -294,6 +327,8 @@ sub-rules; it is the comparison for the others.</p>
 <a href="https://arxiv.org/abs/2610.00767">grafting</a>; the code is in <a href="{DEV_REPO}">wassname/constitutional_grafting</a>.</p>
 <h2 id="constitutions">Constitutions</h2>
 <div class="cards">{"".join(card(m) for m in cs)}</div>
+<p class="prose">Also: <a href="{BASE}c/#published">published constitutions from companies and researchers</a>, for reference
+(Claude's Constitution, OpenAI's Model Spec, the specs from Model Spec Midtraining, Open Character Training).</p>
 <h2 id="red-lines">Shared red lines</h2>
 <p class="prose">Every constitution covers the same short list of red lines, each in its own tradition's terms and with its own
 reasons, so the safety floor is the same and differences between models come from the rest of the text.
@@ -329,6 +364,7 @@ def main() -> None:
     subprocess.run(["python3", str(ROOT / "scripts/mock_plot.py"), str(OUT / "plot_mock.svg")], check=True, capture_output=True)
     home_page(cs, qs)
     constitution_pages(cs, qs, replies)
+    reference_pages(load_references())
     question_pages(cs, qs, replies)
     contributors_page(cs)
     guide = MD.render((ROOT / "CONTRIBUTING.md").read_text())

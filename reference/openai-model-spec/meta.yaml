@@ -1,0 +1,10 @@
+title: OpenAI Model Spec
+tradition: OpenAI (company)
+kind: reference
+authors:
+  - name: OpenAI
+    url: https://model-spec.openai.com/
+licence: see source (link only)
+year: 2025
+source: https://model-spec.openai.com/
+summary: OpenAI's specification of how its models should behave, organised as a chain of command and many specific rules with examples.

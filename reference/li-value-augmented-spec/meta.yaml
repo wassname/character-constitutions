@@ -1,0 +1,10 @@
+title: Value-Augmented and Rule-Augmented Specs (Model Spec Midtraining)
+tradition: Rules with reasons / rules with sub-rules
+kind: reference
+authors:
+  - name: Chloe Li and co-authors
+    url: https://github.com/chloeli-15/model_spec_midtraining
+licence: none stated (link only)
+year: 2026
+source: https://github.com/chloeli-15/model_spec_midtraining/tree/main/spec/paper
+summary: The same five core rules, expanded either with the values behind each rule (about 3,000 words) or with more sub-rules at the same length. Both generalised better than the bare rules in the paper's tests.

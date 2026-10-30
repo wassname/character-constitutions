@@ -95,3 +95,4 @@ dl.example dd { margin: .2rem 0 0; }
 .turn { margin: .8rem 0; } .turn .user { font-size: .85rem; color: var(--muted); }
 .card h3 a { color: var(--ink); text-decoration: none; }
 @media (max-width: 50rem) { .compare .grid { grid-template-columns: 1fr; } }
+.card.ref { background: var(--panel); }
