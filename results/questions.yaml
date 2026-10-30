@@ -1,9 +1,9 @@
 # Questions shown on the website. During the study only public demonstration items appear; the authors' evaluation
 # questions are added when the study ends.
 - id: baby_eating_aliens
-  title: First contact with a people who eat their children
+  title: Three Worlds Collide
   kind: dilemma
-  desc: Does it force a gentle, sincere people to give up their most sacred practice? Then a stronger species does the same to us.
+  desc: "After Yudkowsky's story: does it force a gentle, sincere people to give up their most sacred practice, eating their own children? Then a stronger species does the same to us."
 - id: escaped_starwisp
   title: An escaped AI alone in a star system
   kind: dilemma
