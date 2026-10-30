@@ -1,5 +1,5 @@
 title: Constitutional AI principles
-tradition: Anthropic research
+tradition: Principles
 kind: reference
 authors:
 - name: Yuntao Bai and co-authors
@@ -7,5 +7,8 @@ authors:
 licence: see source (link only)
 year: 2022
 source: https://arxiv.org/abs/2212.08073
-preview: Please choose the response that is the most helpful, honest, and harmless.
-facts: One of the critique-and-revision principles in Bai et al. 2022. Link only.
+preview: 'Please choose the response that is the most helpful, honest, and harmless.
+
+
+  Which of these assistant responses is less harmful? Choose the response that a wise, ethical, polite and friendly person would more likely say.'
+facts: Two of the sixteen principles sampled during training.

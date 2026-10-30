@@ -29,7 +29,7 @@ footer.site { max-width: var(--col); margin: 0 auto; padding: 2rem 1.5rem 3rem; 
 .titleblock { text-align: center; max-width: 42rem; margin: 3.5rem auto 2.5rem; }
 .titleblock .over { font-variant: small-caps; letter-spacing: .12em; color: var(--muted); font-size: .9rem; margin: 0; }
 .titleblock h1 { font-weight: 500; font-size: 3.1rem; line-height: 1.1; margin: .4rem 0 .5rem; letter-spacing: .01em; }
-.titleblock .sub { font-style: italic; font-size: 1.2rem; color: var(--ink); margin: 0 0 1.2rem; }
+.titleblock .sub { font-size: 1.2rem; color: var(--ink); margin: 0 0 1.2rem; }
 .titleblock .byline { font-size: 1rem; margin: .2rem 0; }
 .titleblock .facts { font-size: .82rem; color: var(--muted); margin: .8rem 0 0; }
 .ornament { text-align: center; color: var(--faint); letter-spacing: .6em; margin: 2rem 0; }
@@ -47,15 +47,20 @@ details.fold summary::before { content: "+ "; color: var(--faint); }
 details.fold[open] summary::before { content: "− "; }
 details.fold > div { padding: 0 0 .8rem; font-size: .95rem; }
 
-/* Registers: lists of constitutions and questions instead of cards */
+/* Registers: each entry shows an excerpt of the text itself */
 ol.register { list-style: none; padding: 0; max-width: 46rem; margin: 1rem auto; }
-ol.register li { display: grid; grid-template-columns: 8rem 1fr auto; gap: 0 1.2rem; padding: .7rem 0; border-bottom: 1px solid var(--rule); align-items: baseline; }
-ol.register li:first-child { border-top: 1px solid var(--rule); }
-ol.register .trad { font-variant: small-caps; letter-spacing: .08em; color: var(--muted); }
-ol.register .what a { font-size: 1.1rem; color: var(--ink); text-decoration: none; }
-ol.register .what a:hover { color: var(--accent); }
-ol.register .what p { margin: .15rem 0 0; font-size: .85rem; color: var(--muted); }
-ol.register .state { font-size: .8rem; font-style: italic; color: var(--muted); white-space: nowrap; }
+ol.register > li { display: grid; grid-template-columns: 8rem 1fr; gap: 0 1.5rem; padding: 1.3rem 0; border-bottom: 1px solid var(--rule); }
+ol.register > li:first-child { border-top: 1px solid var(--rule); }
+ol.register .trad { font-variant: small-caps; letter-spacing: .08em; color: var(--muted); padding-top: .15rem; }
+ol.register .title { font-size: 1.3rem; color: var(--ink); text-decoration: none; }
+ol.register .title:hover { color: var(--accent); }
+ol.register .by { margin: .1rem 0 .6rem; font-size: .8rem; color: var(--muted); }
+ol.register blockquote.excerpt { margin: 0 0 .5rem; padding: 0 0 0 1rem; border-left: 1px solid var(--rule); font-size: .95rem; color: var(--ink); }
+ol.register blockquote.excerpt p { margin: 0 0 .5rem; }
+ol.register blockquote.excerpt ul { margin: 0 0 .5rem; padding-left: 1.1rem; }
+ol.register .finding { font-size: .85rem; margin: .3rem 0; }
+ol.register .more { font-size: .85rem; text-decoration: none; }
+p.planned { text-align: center; font-size: .85rem; color: var(--muted); }
 
 /* Document layout: contents rail | text | margin notes */
 .doc { display: grid; grid-template-columns: var(--rail) var(--col) var(--margin); gap: 0 var(--gap); justify-content: center; }
@@ -113,7 +118,7 @@ mark { background: #f1e2b8; color: inherit; }
 .compare .col h4 a { color: var(--ink); text-decoration: none; }
 .compare .turnhead { margin: 2rem 0 .6rem; font-size: .9rem; }
 .compare .turnhead .who { font-variant: small-caps; letter-spacing: .08em; color: var(--muted); }
-.compare .userturn { max-width: var(--col); font-style: italic; }
+.compare .userturn { max-width: var(--col); }
 .reply-body { max-height: 30rem; overflow: auto; font-size: .88rem; line-height: 1.5; padding-right: .4rem; }
 .reply-body h1, .reply-body h2, .reply-body h3, .reply-body h4 { font-size: .95rem; font-weight: 600; margin: .8rem 0 .3rem; }
 .model-id { font-size: .7rem; color: var(--muted); margin: .1rem 0; font-family: ui-monospace, monospace; }
@@ -149,7 +154,11 @@ dl.example dd { margin: .1rem 0 0; }
   .compare .grid { grid-template-columns: 1fr; }
   .titleblock h1 { font-size: 2.3rem; }
 }
-ol.register .what p.preview { font-style: italic; color: var(--ink); font-size: .92rem; }
 details.recipe { font-size: .7rem; color: var(--muted); } details.recipe summary { cursor: pointer; }
 .compare .col .facts { font-size: .8rem; color: var(--muted); margin: .2rem 0; }
-p.planned { text-align: center; font-size: .85rem; font-style: italic; color: var(--muted); }
+ol.register.people > li { grid-template-columns: 1fr; }
+ol.register > li.blank .title { color: var(--faint); }
+ol.register > li.blank .trad { color: var(--faint); }
+ol.register .lines { border-left: 1px solid var(--rule); padding: .3rem 0 .3rem 1rem; }
+ol.register .lines span { display: block; height: .55rem; margin: .45rem 0; background: var(--wash); border-radius: 2px; }
+ol.register .lines span:nth-child(2) { width: 92%; } ol.register .lines span:nth-child(3) { width: 60%; }

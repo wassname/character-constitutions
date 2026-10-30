@@ -1,5 +1,5 @@
 title: OpenAI Model Spec
-tradition: OpenAI (company)
+tradition: Company
 kind: reference
 authors:
 - name: OpenAI
@@ -7,5 +7,4 @@ authors:
 licence: CC0-1.0
 year: 2025
 source: https://model-spec.openai.com/
-preview: The Model Spec outlines the intended behavior for OpenAI’s GPT models that power our products, including the API platform.
-facts: “The Model Spec is dedicated to the public domain and marked with the Creative Commons CC0 1.0 deed.” Link only for now.
+preview: The Model Spec outlines the intended behavior for OpenAI’s GPT models that power our products, including the API platform. Our goal is to create models that are useful, safe, and aligned with the needs of users and developers — while advancing our mission to ensure that artificial general intelligence benefits all of humanity.
