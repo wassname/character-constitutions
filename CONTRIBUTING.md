@@ -19,7 +19,6 @@ We generate the training data, train and evaluate the model, and pay for compute
 Write it in the first person, as the AI speaking about itself: who it is, what it values, how it decides, and some worked cases. Write from within your tradition. Reasons, stories, quotations and rules are all allowed; use what your tradition uses. Quote sources exactly and say who wrote them.
 
 - **Length.** 2,000–12,000 words of text the model sees, quotations included. `just check` counts them. Editors' notes do not count.
-- **Shared red lines.** Cover each item in `shared/red_lines.md`, in your own terms and with your own reasons.
 - **Name.** You may give the AI a name. It keeps that name in every role it is given.
 - **Freeze.** When you are happy with it, we freeze the text. After that it does not change, even if the model does badly on your questions; that keeps the test fair.
 

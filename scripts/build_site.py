@@ -342,7 +342,7 @@ numbers and unnamed lines, so it does not preview any result.</figcaption></figu
 <h2>Method</h2>
 <div class="prose"><ol>
 <li>Each author writes a constitution in the AI’s first person, a statement of what they want it to do, and test questions with a
-rubric. Every constitution covers the same short list of red lines in its own terms; one states only those red lines, as rules.</li>
+rubric. One constitution is written as rules, for comparison.</li>
 <li>Teacher models write stories, essays and conversations in which the character applies its constitution.</li>
 <li>These train an adapter on the base model, which is added to the chat model
 (<a href="https://arxiv.org/abs/2610.00767">grafting</a>). Every constitution gets the same pipeline and budget.</li>

@@ -1,6 +1,6 @@
-title: Red lines and rules
+title: Rules-based comparison
 order: 5
-tradition: Rules-based
+tradition: Rules
 status: planned
 authors:
 - name: '[to be confirmed]'
@@ -11,4 +11,4 @@ frozen: null
 model: null
 preview: null
 plan_label: a rules-based comparison
-desc: The shared red lines as rules with sub-rules, for comparison.
+desc: A rules-based constitution of similar length, for comparison with the virtue-based ones.
