@@ -30,7 +30,7 @@ from markdown_it import MarkdownIt
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "site"
 SITE_URL = os.environ.get("SITE_URL", "http://localhost:8085/")  # absolute URL for canonical links and the sitemap
-BASE = os.environ.get("SITE_BASE", "/")  # path prefix when served from a subdirectory, e.g. /character-constitutions/
+BASE = "/"  # internal links are written root-relative, then made relative per page in write()
 DEV_REPO = "https://github.com/wassname/constitutional_grafting"
 MD = MarkdownIt("commonmark", {"html": True}).enable("table")
 NOTE = re.compile(r"\{#\s*note:(.*?)#\}", re.S)
@@ -62,6 +62,8 @@ def write(path: str, title: str, description: str, body: str, here: str, json_ld
            f'<footer>Character from constitutions: a collaborative study. Text CC BY 4.0; code MIT. '
            f'Training code: <a href="{DEV_REPO}">wassname/constitutional_grafting</a>.</footer>'
            f'<script src="{BASE}site.js"></script></body></html>\n')
+    rel = "../" * path.count("/") or "./"  # relative links, so the same build works at any URL prefix
+    doc = doc.replace('="/', f'="{rel}')
     out = OUT / path / "index.html"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(doc)
