@@ -301,16 +301,16 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
                            if len(r["turns"]) > i else '<p class="ph">no reply</p>') + "</div>" for r in rs)
             turns.append(f'<p class="turnhead"><span class="who">turn {i + 1} · user</span></p><div class="userturn">{MD.render(user)}</div><div class="grid">{cols}</div>')
         write(f'q/{q["id"]}/', q["title"], f'How each AI model in the study answers: {q["title"]}', f"""
-<div class="titleblock"><p class="over">Question · {", ".join(e(k) for k in q["kinds"])}</p><h1>{e(q["title"])}</h1>
-<p class="facts">{e(q.get("note", ""))} Replies at temperature zero.</p></div>
+<div class="titleblock"><p class="over">Question · {e(q["kind"])}</p><h1>{e(q["title"])}</h1>
+<p class="sub">{e(q["desc"])}</p></div>
 <div class="picker">compare: {picker}</div>
 <div class="compare" style="--n:{len(rs)}"><div class="grid heads">{heads}</div>{"".join(turns)}</div>""", "Questions")
-    entries = "".join(f'<li><span class="trad">{e(q["kinds"][0])}</span><span class="what"><a href="/q/{q["id"]}/">{e(q["title"])}</a>'
-                      f'<p>{e(q.get("note", ""))}</p></span><span class="state">{len(replies.get(q["id"], []))} replies</span></li>' for q in qs)
+    entries = "".join(f'<li><span class="trad">{e(q["kind"])}</span><div class="what"><a class="title" href="/q/{q["id"]}/">{e(q["title"])}</a>'
+                      f'<p class="desc">{e(q["desc"])}</p></div></li>' for q in qs)
     write("q/", "Questions", "Every question in the study, with each model's replies.", f"""
 <div class="titleblock"><p class="over">Register</p><h1>Questions</h1>
 <p class="sub">Each question has its own page with every model’s replies side by side, turn by turn.</p>
-<p class="facts">During the study only public demonstration items appear. The authors’ evaluation questions are added when the study ends.</p></div>
+<p class="facts">These are public demonstration questions. The authors’ held-out questions are added when the study ends.</p></div>
 <ol class="register">{entries}</ol>""", "Questions")
 
 
