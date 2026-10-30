@@ -182,7 +182,7 @@ def register_entry(m: dict, ref: bool = False, compact: bool = False) -> str:
     tags = f'<span class="tags">{" · ".join(e(t) for t in m.get("tags", []))}</span>' if m.get("tags") else ""
     excerpt = f'<blockquote class="excerpt">{MD.render(m["preview"])}</blockquote>' if m.get("preview") and not compact else ""
     finding = f'<p class="finding">{e(m["finding"])}</p>' if m.get("finding") else ""
-    more = "" if compact else f'<a class="more" href="{href}">{"Read the constitution" if local else "Read at the source"} →</a> · '
+    more = "" if compact else f'<a class="more" href="{href}">{"Read" if local else "Source"}</a> · '
     return (f'<li><span class="trad">{e(m["tradition"])}</span><div class="what"><a class="title" href="{href}">{e(m["title"])}</a>'
             f'<p class="desc">{e(m["desc"])}</p>{excerpt}{finding}<p class="by foot">{more}{by}{tags}</p></div></li>')
 
@@ -233,7 +233,7 @@ def constitution_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[d
         words = len(model_text(src).split())
         body, toc, n_notes = render_doc(src)
         others = names(m, role=None)
-        answers = f' · <a href="/c/{m["slug"]}/answers/">the trained model’s answers</a>' if m.get("model") else ""
+        answers = f' · <a href="/c/{m["slug"]}/answers/">Answers</a>' if m.get("model") else ""
         intro = MD.render((m["dir"] / "about.md").read_text()) if (m["dir"] / "about.md").exists() else ""
         write(f'c/{m["slug"]}/', f'{m["title"]}: a {m["tradition"]} constitution for an AI', m["preview"], head + f"""
 <p class="byline">by {names(m)}</p>{f'<p class="facts">with {others}</p>' if others else ""}{f'<p class="facts tags">{" · ".join(e(t) for t in m.get("tags", []))}</p>' if m.get("tags") else ""}
@@ -255,7 +255,7 @@ which the model never sees{answers}</p></div>
                                         f'<p class="turnhead"><span class="who">{e(m["title"])}</span></p>{turn_html(t["assistant"], t["finish_reason"])}'
                                         for t in r["turns"])
                         blocks.append(f'<h2><a href="/q/{q["id"]}/">{e(q["title"])}</a></h2><div class="prose">{verdict(r)}{turns}'
-                                      f'<p><a href="/q/{q["id"]}/">compare with the other models</a></p></div>')
+                                      f'<p><a href="/q/{q["id"]}/">Compare</a></p></div>')
             write(f'c/{m["slug"]}/answers/', f'Answers from the {m["title"]} model', f'Every reply from the model trained on {m["title"]}.',
                   f'<div class="titleblock"><p class="over">Answers</p><h1>{e(m["title"])}</h1><p class="sub">Replies from the model trained on '
                   f'<a href="/c/{m["slug"]}/">this constitution</a>, at temperature zero.</p>'
@@ -337,10 +337,10 @@ numbers and unnamed lines, so it does not preview any result.</figcaption></figu
 <h2>One question, two models</h2>
 <div class="prose"><p class="userturn">“{e(demo["title"])}”</p></div>
 <div class="compare" style="--n:2"><div class="grid">{cols}</div></div>
-<p class="prose" style="text-align:center"><a href="/q/">Every question, with every model’s replies →</a></p>
+<p class="prose" style="text-align:center"><a href="/q/">All questions</a></p>
 <h2>Constitutions</h2>
 {registry(cs, compact=True)}
-<p class="prose" style="text-align:center"><a href="/c/">Read the constitutions, and published ones for comparison →</a></p>
+<p class="prose" style="text-align:center"><a href="/c/">All constitutions</a></p>
 <h2>Method</h2>
 <div class="prose"><ol>
 <li>Each author writes a constitution in the AI’s first person, a statement of what they want it to do, and test questions with a
