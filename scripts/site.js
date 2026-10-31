@@ -38,3 +38,13 @@ if (qs) {
   qs.addEventListener('input', go);
   const s0 = new URLSearchParams(location.search).get('s'); if (s0) { qs.value = s0; go(); }  // ?s=term links to a search
 }
+
+// Fold long replies to their first part, with a button to show all; without JavaScript every reply is shown in full.
+document.querySelectorAll('.reply-body').forEach(b => {
+  if (b.scrollHeight < 560) return;
+  b.classList.add('folded');
+  const btn = document.createElement('button');
+  btn.className = 'unfold'; btn.textContent = 'Show all';
+  btn.addEventListener('click', () => { const f = b.classList.toggle('folded'); btn.textContent = f ? 'Show all' : 'Show less'; });
+  b.after(btn);
+});

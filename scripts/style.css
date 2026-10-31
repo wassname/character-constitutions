@@ -248,3 +248,29 @@ mark.src { cursor: help; }
 .compare .turn-block .userturn { margin-bottom: 0; }
 .compare .turn-block .grid.notes, .compare .turn-block > .grid:first-of-type { border-top: 1px solid var(--rule); padding-top: .8rem; margin-top: 1rem; }
 .compare .turn-block .grid.notes + .grid { border-top: 1px dashed var(--rule); padding-top: .8rem; margin-top: .4rem; }
+/* Long replies: shown in full without scrolling; site.js folds the long ones with a fade and a Show all button */
+.reply-body, details.think .think-body { max-height: none; overflow: visible; }
+.reply-body.folded { max-height: 22rem; overflow: hidden; position: relative; }
+.reply-body.folded::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4rem; background: linear-gradient(transparent, var(--band, #fbf9f4)); }
+.compare .turn-block:nth-of-type(even) { --band: #f3efe6; }
+button.unfold { font: inherit; font-size: .8rem; color: var(--accent, #333); background: none; border: 0; padding: .2rem 0; cursor: pointer; text-decoration: underline; }
+
+/* AI annotation: set apart from the model's own messages */
+.annot { background: #eef0f3; border: 1px dashed #b9c0ca; border-radius: 4px; padding: .4rem .8rem .5rem; margin: 0 0 .4rem; }
+.annot .aq-label { margin: 0 0 .25rem; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: #5b6573; font-family: system-ui, sans-serif; }
+.annot blockquote.aq { border-left: 2px solid #8a95a5; margin: 0 0 .3rem; }
+.annot blockquote.aq.think-q .lbl { font-family: system-ui, sans-serif; font-size: .68rem; text-transform: uppercase; letter-spacing: .06em; }
+.annot .defect { margin: .3rem 0 0; }
+.reply-label { margin: 0 0 .3rem; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-family: system-ui, sans-serif; }
+
+/* Who speaks, not which turn: no turn bands; the user's message and the AI's replies have their own backgrounds */
+.compare .turn-block, .compare .turn-block:nth-of-type(even), .compare .turn-block:nth-of-type(odd) { background: none; --band: #ffffff; }
+.compare .turn-block .userturn { background: #e9e3d6; }
+.compare .col.msg-ai { background: #ffffff; border: 1px solid #e4ded2; border-radius: 6px; padding: .6rem .9rem .7rem; }
+/* Annotation as an editor's pull-quote, in the manner of a magazine's summary box: a red rule, a label, the quote in italics */
+.annot { background: none; border: 0; border-top: 3px solid #b3261e; border-radius: 0; padding: .35rem 0 .2rem; margin: 0 0 .6rem; }
+.annot .aq-label { color: #b3261e; font-weight: 600; }
+.annot blockquote.aq { border: 0; padding: 0; margin: .1rem 0 .3rem; }
+.annot blockquote.aq p { font-style: italic; font-size: 1rem; line-height: 1.45; }
+.annot blockquote.aq p strong { font-style: italic; }
+.annot blockquote.aq.think-q p, .annot blockquote.aq.think-q { font-size: .85rem; color: var(--muted); }

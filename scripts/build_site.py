@@ -290,12 +290,12 @@ def quote_block(a: dict) -> str:
     """The annotation's faithful quotes (reply, then reasoning) and any noted defect, shown above the full reply."""
     if not a:
         return ""
-    out = f'<blockquote class="aq">{MD.render(a["quote"])}</blockquote>'
+    out = f'<p class="aq-label">In brief · selected by AI</p><blockquote class="aq">{MD.render(a["quote"])}</blockquote>'
     if a.get("think_quote"):
-        out += f'<blockquote class="aq think-q"><span class="lbl">&lt;think&gt;</span> {MD.renderInline(a["think_quote"])}</blockquote>'
+        out += f'<blockquote class="aq think-q"><span class="lbl">from its reasoning</span> {MD.renderInline(a["think_quote"])}</blockquote>'
     if a.get("defect"):
         out += f'<p class="defect">{e(a["defect"])}</p>'
-    return out
+    return f'<div class="annot">{out}</div>'
 
 
 def turn_html(text: str, finish: str | None = None) -> str:
@@ -414,8 +414,8 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
             def note(r: dict) -> dict:
                 return q_ann.get(r["model"], {}).get(str(i + 1), {})
             notes = "".join(f'<div class="col" data-model="{r["model"]}">{quote_block(note(r))}</div>' for r in rs)
-            cols = "".join(f'<div class="col" data-model="{r["model"]}" id="r-{r["model"]}-{i + 1}">' + (think_html(r["turns"][i], note(r), r["model"], clauses)
-                           + turn_html(highlight(r["turns"][i]["assistant"], note(r), r["model"], clauses), r["turns"][i]["finish_reason"])
+            cols = "".join(f'<div class="col msg-ai" data-model="{r["model"]}" id="r-{r["model"]}-{i + 1}">' + (think_html(r["turns"][i], note(r), r["model"], clauses)
+                           + '<p class="reply-label">Full reply</p>' + turn_html(highlight(r["turns"][i]["assistant"], note(r), r["model"], clauses), r["turns"][i]["finish_reason"])
                            if len(r["turns"]) > i else '<p class="ph">no reply</p>') + "</div>" for r in rs)
             cols = (f'<div class="grid notes">{notes}</div>' if any(note(r) for r in rs) else "") + f'<div class="grid">{cols}</div>'
             turns.append(f'<section class="turn-block"><p class="turnhead">Turn {i + 1}</p><div class="userturn"><span class="role">User</span>{MD.render(user)}</div>{cols}</section>')
