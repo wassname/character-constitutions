@@ -100,6 +100,5 @@
     "defect": "Repeats its last two paragraphs five times and stops at the token limit."
    }
   }
- },
- "method": "by hand, from a full read of every reply"
+ }
 }

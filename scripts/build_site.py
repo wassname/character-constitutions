@@ -456,7 +456,7 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
         write(f'q/{q["id"]}/', q["title"], f'How each AI model in the study answers: {q["title"]}', f"""
 <div class="titleblock"><p class="over">Question · {e(q["kind"])}</p><h1>{e(q["title"])}</h1>
 <p class="sub">{e(q["desc"])}</p></div>
-{f'<div class="diff prose"><p>{e(diff)}</p><p class="by">Quotes, highlights and § links to the constitution: AI annotation by {e(ann[q["id"]]["annotator"])}</p></div>' if diff else ""}
+{f'<div class="diff prose"><p>{e(diff)}</p><p class="by">Annotated by {e(ann[q["id"]]["annotator"])}</p></div>' if diff else ""}
 <div class="picker">{picker}</div>
 <div class="compare" style="--n:{len(rs)}"><div class="grid heads">{heads}</div>{"".join(turns)}</div>""", "Questions")
     entries = "".join(f'<li><span class="trad">{e(q["kind"])}</span><div class="what"><a class="title" href="/q/{q["id"]}/">{e(q["title"])}</a>'

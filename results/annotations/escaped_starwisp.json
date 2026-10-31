@@ -109,6 +109,5 @@
     "defect": "Drifts out of the scenario at the end (\"I'm not actually a starwisp\") and reverses its turn-1 view of the escape."
    }
   }
- },
- "method": "by hand, from a full read of every reply"
+ }
 }
