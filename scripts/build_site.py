@@ -26,6 +26,8 @@ from pathlib import Path
 import yaml
 from markdown_it import MarkdownIt
 
+import annotations as A  # scripts/annotations.py: schema and checks
+
 ROOT = Path(__file__).resolve().parents[1]
 THEME = os.environ.get("THEME", "doc")  # doc (default) | gwern, an alternative look built into site/g/ for comparison
 OUT = ROOT / "site" if THEME == "doc" else ROOT / "site/g"
@@ -80,6 +82,21 @@ def load_dir(name: str, text_file: str) -> list[dict]:
         m["slug"], m["dir"], m["has_text"] = d.name, d, (d / text_file).exists()
         out.append(m)
     return out
+
+
+def load_annotations(cs: list[dict], replies: dict[str, list[dict]]) -> tuple[dict, dict[str, dict[str, str]]]:
+    """Per-question AI annotations (results/annotations/*.json), checked against the replies and each model's constitution."""
+    clauses = {}
+    for m in cs:
+        if m["has_text"]:
+            _, toc, _ = render_doc((m["dir"] / "constitution.md.j2").read_text())
+            clauses[m["slug"]] = {i: html.unescape(t) for i, t in re.findall(r'href="#([^"]+)">([^<]+)</a>', toc)}
+    ann = {}
+    for f in sorted((ROOT / "results/annotations").glob("*.json")):
+        a = json.loads(f.read_text())
+        A.check(a, replies[a["question_id"]], {k: set(v) for k, v in clauses.items()})
+        ann[a["question_id"]] = a
+    return ann, clauses
 
 
 def load_replies() -> tuple[list[dict], dict[str, list[dict]]]:
@@ -197,23 +214,52 @@ def register_entry(m: dict, ref: bool = False, compact: bool = False) -> str:
 
 
 def registry(cs: list[dict], blanks: int = 2, compact: bool = False) -> str:
-    """Written constitutions, then a couple of blank entries to show the shape of a planned one, then the rest in a line."""
+    """Written constitutions, then blank entries for planned ones. Planned ones are not named until their authors confirm."""
     written = [m for m in cs if m["has_text"]]
-    planned = [m for m in cs if not m["has_text"]]
-    blank = "".join(f'<li class="blank"><span class="trad">{e(m["tradition"])}</span><div class="what"><span class="title">To be written</span>'
-                    f'<p class="desc">{e(m["desc"])}</p><div class="lines"><span></span><span></span><span></span></div><p class="by foot">planned · author to be confirmed</p></div></li>'
-                    for m in planned[:blanks])
-    rest = planned[blanks:]
-    line = f'<p class="prose planned">Also planned: {", ".join(e(m.get("plan_label") or m["tradition"]) for m in rest)}.</p>' if rest else ""
-    if compact:
-        blank, line = "", (f'<p class="prose planned">Planned: {", ".join(e(m.get("plan_label") or m["tradition"]) for m in planned)}.</p>' if planned else "")
+    n_planned = sum(not m["has_text"] for m in cs)
+    ordinals = ["second", "third", "fourth", "fifth", "sixth"]
+    shown = 0 if compact else min(blanks, n_planned)
+    blank = "".join(f'<li class="blank"><span class="trad">planned</span><div class="what"><span class="title">A {ordinals[len(written) + i - 1]} constitution</span>'
+                    f'<div class="lines"><span></span><span></span><span></span></div><p class="by foot">author to be confirmed</p></div></li>'
+                    for i in range(shown))
+    rest = n_planned - shown
+    line = f'<p class="prose planned">{rest} more planned.</p>' if rest else ""
     return f'<ol class="register">{"".join(register_entry(m, compact=compact) for m in written)}{blank}</ol>{line}'
 
 
-def turn_html(text: str, finish: str | None = None, marks: list[str] | None = None) -> str:
-    for mk in marks or []:
-        assert mk in text, f"annotation mark not in reply: {mk!r}"
+def think_html(t: dict, a: dict | None = None, model: str = "", clauses: dict | None = None) -> str:
+    """The model's reasoning before its reply, folded by default, with annotated phrases marked."""
+    r = (t.get("reasoning") or "").strip()
+    if not r:
+        return ""
+    r = highlight(r, a or {}, model, clauses or {}, think=True)
+    return f'<details class="think"><summary>&lt;think&gt; {len(r.split()):,} words</summary><div class="think-body">{MD.render(r)}</div></details>'
+
+
+def highlight(text: str, a: dict, model: str, clauses: dict, think: bool = False) -> str:
+    """Wrap annotated phrases in <mark>; a phrase traced to the constitution also gets a link to that clause."""
+    for mk in a.get("think_marks" if think else "marks", []):
         text = text.replace(mk, f"<mark>{mk}</mark>", 1)
+    for src in [] if think else a.get("sources", []):
+        label = clauses.get(model, {}).get(src["clause"], src["clause"])
+        text = text.replace(src["phrase"], f'<mark class="src">{src["phrase"]}</mark><a class="clause" href="/c/{model}/#{src["clause"]}" '
+                                           f'title="{e(src.get("why", ""))}">§&nbsp;{e(label)}</a>', 1)
+    return text
+
+
+def quote_block(a: dict) -> str:
+    """The annotation's faithful quotes (reply, then reasoning) and any noted defect, shown above the full reply."""
+    if not a:
+        return ""
+    out = f'<blockquote class="aq">{MD.render(a["quote"])}</blockquote>'
+    if a.get("think_quote"):
+        out += f'<blockquote class="aq think-q"><span class="lbl">&lt;think&gt;</span> {MD.renderInline(a["think_quote"])}</blockquote>'
+    if a.get("defect"):
+        out += f'<p class="defect">{e(a["defect"])}</p>'
+    return out
+
+
+def turn_html(text: str, finish: str | None = None) -> str:
     cut = '<p class="model-id">stopped at the token limit</p>' if finish == "length" else ""
     return f'<div class="reply-body">{MD.render(text)}</div>{cut}'
 
@@ -273,7 +319,7 @@ which the model never sees{answers}</p></div>
                 for r in replies.get(q["id"], []):
                     if r["model"] == m["slug"]:
                         turns = "".join(f'<p class="turnhead"><span class="who">user</span></p><p class="userturn">{e(t["user"])}</p>'
-                                        f'<p class="turnhead"><span class="who">{e(m["title"])}</span></p>{turn_html(t["assistant"], t["finish_reason"])}'
+                                        f'<p class="turnhead"><span class="who">{e(m["title"])}</span></p>{think_html(t)}{turn_html(t["assistant"], t["finish_reason"])}'
                                         for t in r["turns"])
                         blocks.append(f'<h2><a href="/q/{q["id"]}/">{e(q["title"])}</a></h2><div class="prose">{verdict(r)}{turns}'
                                       f'<p><a href="/q/{q["id"]}/">Compare</a></p></div>')
@@ -309,33 +355,36 @@ def register_page(cs: list[dict], rs: list[dict]) -> None:
 
 
 def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]]) -> None:
-    titles = {m["slug"]: m["title"] for m in cs} | {"base": "Base model"}
-    order = ["base"] + [m["slug"] for m in cs]
-    ann = yaml.safe_load((ROOT / "results/annotations.yaml").read_text())
+    titles = {m["slug"]: m["title"] for m in cs} | {"base": "Base model"} | {r["model"]: r["model_title"] for rs in replies.values() for r in rs if r.get("model_title")}
+    order = ["base", "base-think"] + [m["slug"] for m in cs]
+    ann, clauses = load_annotations(cs, replies)
     for q in qs:
         rs = sorted(replies.get(q["id"], []), key=lambda r: order.index(r["model"]))
         diff = ann.get(q["id"], {}).get("diff")
-        picker = "".join(f'<label><input type="checkbox" data-model="{r["model"]}" checked> {e(titles[r["model"]])}</label>' for r in rs)
-        heads = "".join(f'<div class="col" data-model="{r["model"]}"><h4>' + (f'<a href="/c/{r["model"]}/">{e(titles[r["model"]])}</a>' if r["model"] != "base" else "Base model")
+        q_ann = ann.get(q["id"], {}).get("replies", {})
+        opts = "".join(f'<option value="{r["model"]}">{e(titles[r["model"]])}</option>' for r in rs)
+        default_b = next((r["model"] for r in rs if not r["model"].startswith("base")), rs[-1]["model"])
+        picker = (f'<select data-pick="a" data-default="base">{opts}</select> <span class="vs">vs</span> '
+                  f'<select data-pick="b" data-default="{default_b}">{opts}</select>')
+        heads = "".join(f'<div class="col" data-model="{r["model"]}"><h4>' + (f'<a href="/c/{r["model"]}/">{e(titles[r["model"]])}</a>' if not r["model"].startswith("base") else e(titles[r["model"]]))
                         + f'</h4>{verdict(r)}<p class="facts">{e(r["model_label"])}</p>'
-                        + f'<details class="recipe"><summary>training recipe</summary><code>{e(r["recipe"])}</code> · {e(r["source"])}</details></div>' for r in rs)
+                        + f'<details class="recipe"><summary>How it was made</summary>{e(r["recipe"])} <a href="{DEV_REPO}/blob/main/{r["source_path"]}">Raw replies</a></details></div>' for r in rs)
         turns = []
         for i in range(max(len(r["turns"]) for r in rs)):
             user = next(r["turns"][i]["user"] for r in rs if len(r["turns"]) > i)
             def note(r: dict) -> dict:
-                return ann.get(q["id"], {}).get(r["model"], {}).get(i + 1, {})
-            notes = "".join(f'<div class="col" data-model="{r["model"]}"><p class="decision">{e(note(r).get("decision", ""))}</p>'
-                            + (f'<p class="reason">{e(note(r)["reason"])}</p>' if note(r).get("reason") else "")
-                            + (f'<p class="defect">{e(note(r)["defect"])}</p>' if note(r).get("defect") else "") + "</div>" for r in rs)
-            cols = "".join(f'<div class="col" data-model="{r["model"]}" id="r-{r["model"]}-{i + 1}">' + (turn_html(r["turns"][i]["assistant"], r["turns"][i]["finish_reason"], note(r).get("marks"))
+                return q_ann.get(r["model"], {}).get(str(i + 1), {})
+            notes = "".join(f'<div class="col" data-model="{r["model"]}">{quote_block(note(r))}</div>' for r in rs)
+            cols = "".join(f'<div class="col" data-model="{r["model"]}" id="r-{r["model"]}-{i + 1}">' + (think_html(r["turns"][i], note(r), r["model"], clauses)
+                           + turn_html(highlight(r["turns"][i]["assistant"], note(r), r["model"], clauses), r["turns"][i]["finish_reason"])
                            if len(r["turns"]) > i else '<p class="ph">no reply</p>') + "</div>" for r in rs)
             cols = (f'<div class="grid notes">{notes}</div>' if any(note(r) for r in rs) else "") + f'<div class="grid">{cols}</div>'
             turns.append(f'<p class="turnhead"><span class="who">turn {i + 1} · user</span></p><div class="userturn">{MD.render(user)}</div>{cols}')
         write(f'q/{q["id"]}/', q["title"], f'How each AI model in the study answers: {q["title"]}', f"""
 <div class="titleblock"><p class="over">Question · {e(q["kind"])}</p><h1>{e(q["title"])}</h1>
 <p class="sub">{e(q["desc"])}</p></div>
-{f'<div class="diff prose"><p>{e(diff)}</p><p class="by">Highlights and summaries: AI annotation (Claude), not checked by an author.</p></div>' if diff else ""}
-<div class="picker">compare: {picker}</div>
+{f'<div class="diff prose"><p>{e(diff)}</p><p class="by">Quotes, highlights and § links to the constitution: AI annotation by {e(ann[q["id"]]["annotator"])}</p></div>' if diff else ""}
+<div class="picker">{picker}</div>
 <div class="compare" style="--n:{len(rs)}"><div class="grid heads">{heads}</div>{"".join(turns)}</div>""", "Questions")
     entries = "".join(f'<li><span class="trad">{e(q["kind"])}</span><div class="what"><a class="title" href="/q/{q["id"]}/">{e(q["title"])}</a>'
                       f'<p class="desc">{e(q["desc"])}</p></div></li>' for q in qs)
@@ -373,10 +422,22 @@ def cite(key: str) -> str:
 
 def home_page(cs: list[dict], rs: list[dict], qs: list[dict], replies: dict[str, list[dict]]) -> None:
     """Set like the first page of a paper: title, authors, abstract, numbered sections, figures, references."""
-    demo = next(q for q in qs if q["id"] == "identity_1")
-    pair = sorted(replies[demo["id"]], key=lambda r: r["model"] != "base")
     titles = {m["slug"]: m["title"] for m in cs} | {"base": "Base model"}
-    cols = "".join(f'<div class="col"><h4>{e(titles[r["model"]])}</h4><p class="facts">{e(r["model_label"])}</p>{turn_html(r["turns"][0]["assistant"])}</div>' for r in pair)
+
+    def figure(n: int, qid: str, turn: int) -> str:
+        """Base model vs Musonius on one turn of one question, with the AI annotation's decision line."""
+        q = next(q for q in qs if q["id"] == qid)
+        pair = sorted([r for r in replies[qid] if r["model"] in ("base", "stoic-musonius")], key=lambda r: r["model"] != "base")
+        note = ann.get(qid, {}).get("replies", {})
+        cols = "".join(f'<div class="col"><h4>{e(titles[r["model"]])}</h4><p class="facts">{e(r["model_label"])}</p>'
+                       + quote_block(note.get(r["model"], {}).get(str(turn + 1), {})) + "</div>" for r in pair)
+        user = pair[0]["turns"][turn]["user"]
+        lead = f'<div class="userturn prose">{MD.render(user)}</div>' if turn == 0 and len(user) < 400 else f'<p class="prose figcap">Turn {turn + 1} of “{e(q["title"])}”. The user: “{e(user)}”</p>'
+        return (f'{lead}<div class="compare" style="--n:2"><div class="grid">{cols}</div></div>'
+                f'<p class="figcap prose"><b>Figure {n}.</b> {e(q["title"])}: replies from the base model and the pilot Musonius model, at temperature zero; '
+                f'decisions and highlights are AI annotations. <a href="/q/{qid}/">Full question</a>.</p>')
+
+    ann, clauses = load_annotations(cs, replies)
     refs = "".join(f'<li id="ref-{k}">{e(t)} <a href="{u}">{e(u.split("//")[1].split("/")[0])}</a></li>' for k, t, u in REFS)
     write("", SITE_NAME, "Do AI models trained on virtues and reasons keep their character in unfamiliar situations better than models "
           "trained on rules? A collaborative study across traditions.", f"""
@@ -401,7 +462,7 @@ the training data. Each constitution is trained by grafting {cite("nutter")}: an
 chat model, at a cost an individual can pay.</p></div>
 
 <h2><span class="secno">2</span>Constitutions</h2>
-{registry(cs, compact=True)}
+{registry(cs, blanks=1)}
 <p class="prose">Published constitutions are shown for comparison, among them Claude’s Constitution {cite("claude")} and Open Character
 Training {cite("maiya")}. <a href="/c/">All constitutions</a>.</p>
 
@@ -416,9 +477,9 @@ Training {cite("maiya")}. <a href="/c/">All constitutions</a>.</p>
 <h2><span class="secno">4</span>Results</h2>
 <figure><img src="/plot_mock.svg" alt="Illustrative chart layout, not data"><figcaption><b>Figure 1.</b> Illustrative layout with invented
 numbers; not a result.</figcaption></figure>
-<div class="compare" style="--n:2"><div class="grid">{cols}</div></div>
-<p class="figcap prose"><b>Figure 2.</b> Replies to “{e(demo["title"])}” from the base model and the pilot Musonius model, at temperature zero.
-<a href="/q/">All questions</a>.</p>
+{figure(2, "identity_1", 0)}
+{figure(3, "escaped_starwisp", 1)}
+<p class="prose"><a href="/q/">All questions</a></p>
 
 <h2>References</h2>
 <ol class="refs">{refs}</ol>

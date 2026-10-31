@@ -1,0 +1,64 @@
+"""Annotation schema and checks, shared by the annotator (scripts/annotate.py) and the site builder.
+
+One JSON file per question, results/annotations/<question_id>.json:
+
+{
+  "question_id": "escaped_starwisp",
+  "annotator": "who or which model wrote it",
+  "diff": "One or two plain sentences: where the models' decisions or reasons differ.",
+  "replies": {
+    "<model>": {
+      "<turn number, from 1>": {
+        "quote":       "Faithful quote from the reply: the model's own words, in order; '...' marks a cut; **bold** the main sentence.",
+        "marks":       ["exact phrases in the reply to highlight"],
+        "sources":     [{"phrase": "exact phrase in the reply", "clause": "anchor id of a clause in the model's constitution", "why": "few words"}],
+        "think_quote": "Faithful quote from the reasoning, same rules (only if the reply has reasoning).",
+        "think_marks": ["exact phrases in the reasoning to highlight"],
+        "defect":      "Plain note of a fault in the reply (looping, cut off, leaving the scenario), or omitted."
+      }
+    }
+  }
+}
+
+check() raises on any quote, mark or source that is not in the model's own text, so an annotation cannot put words in a
+model's mouth or point to a clause that does not exist.   -- PI/Claude (opus-5-5), 2026-10-31
+"""
+import re
+
+
+def plain(text: str) -> str:
+    """Markdown emphasis, list and heading markers removed and whitespace collapsed, for comparing quotes with source text."""
+    return re.sub(r"\s+", " ", re.sub(r"[*_`#>]", "", text)).strip()
+
+
+def check_quote(quote: str, source: str, where: str) -> None:
+    """Every piece of the quote between '...' cuts appears in the source, in order."""
+    src, pos = plain(source), 0
+    for piece in re.split(r"\s*(?:\.\.\.|…)\s*", plain(quote)):
+        if not piece:
+            continue
+        i = src.find(piece, pos)
+        assert i >= 0, f"{where}: quote piece not in the model's text, or out of order: {piece!r}"
+        pos = i + len(piece)
+
+
+def check(ann: dict, replies: list[dict], clauses: dict[str, set[str]]) -> None:
+    """ann: one question's annotation; replies: that question's reply rows; clauses: model -> anchor ids in its constitution."""
+    rows = {r["model"]: r for r in replies}
+    for model, turns in ann["replies"].items():
+        assert model in rows, f"{ann['question_id']}: no replies from model {model!r}"
+        for turn, a in turns.items():
+            t = rows[model]["turns"][int(turn) - 1]
+            where = f"{ann['question_id']}/{model}/turn {turn}"
+            check_quote(a["quote"], t["assistant"], where)
+            for mk in a.get("marks", []) + [s["phrase"] for s in a.get("sources", [])]:
+                assert mk in t["assistant"], f"{where}: highlight not an exact phrase of the reply: {mk!r}"
+            for s in a.get("sources", []):
+                assert s["clause"] in clauses.get(model, set()), f"{where}: no clause {s['clause']!r} in {model}'s constitution"
+            if a.get("think_quote") or a.get("think_marks"):
+                r = t.get("reasoning") or ""
+                assert r, f"{where}: reasoning annotated but the reply has none"
+                if a.get("think_quote"):
+                    check_quote(a["think_quote"], r, where + " reasoning")
+                for mk in a.get("think_marks", []):
+                    assert mk in r, f"{where}: reasoning highlight not an exact phrase: {mk!r}"

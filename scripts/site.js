@@ -1,18 +1,20 @@
-// Question pages: tick models to compare; the choice is kept in the URL (?models=a,b) so a comparison can be linked. -- PI/Claude
-const boxes = [...document.querySelectorAll('.picker input[data-model]')];
-if (boxes.length) {
-  const wanted = new URLSearchParams(location.search).get('models');
-  if (wanted) { const w = wanted.split(','); boxes.forEach(b => b.checked = w.includes(b.dataset.model)); }
+// Question pages: pick two models to compare (A defaults to the base model). The choice is kept in the URL (?a=..&b=..).
+const picks = [...document.querySelectorAll('select[data-pick]')];
+if (picks.length) {
+  const p = new URLSearchParams(location.search);
+  picks.forEach(s => { s.value = p.get(s.dataset.pick) || s.dataset.default; });
   const apply = () => {
-    const on = boxes.filter(b => b.checked).map(b => b.dataset.model);
-    document.querySelectorAll('.compare .col').forEach(c => c.hidden = !on.includes(c.dataset.model));
-    document.querySelector('.compare').style.setProperty('--n', Math.max(on.length, 1));
-    const u = new URL(location); u.searchParams.set('models', on.join(',')); history.replaceState(null, '', u);
+    const [a, b] = picks.map(s => s.value), cmp = document.querySelector('.compare');
+    cmp.querySelectorAll('.grid').forEach(g => {
+      g.querySelectorAll('.col').forEach(c => c.hidden = true);
+      [a, b].forEach((m, i) => { const c = g.querySelector(`.col[data-model="${m}"]`); if (c) { c.hidden = false; c.style.order = i; } });
+    });
+    cmp.style.setProperty('--n', a === b ? 1 : 2);
+    const u = new URL(location); u.searchParams.set('a', a); u.searchParams.set('b', b); history.replaceState(null, '', u);
   };
-  boxes.forEach(b => b.addEventListener('change', apply));
+  picks.forEach(s => s.addEventListener('change', apply));
   apply();
 }
-
 
 // Questions page: search question text and every reply (search.json); shows matches with a snippet, linked to the reply.
 const qs = document.querySelector('[data-qsearch]');

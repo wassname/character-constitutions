@@ -170,3 +170,15 @@ ol.register > li[hidden] { display: none; }
 .hits-list .hit p { margin: .2rem 0 0; font-size: .88rem; }
 .compare .col:target { outline: 2px solid #f3e1a9; outline-offset: 6px; }
 .hits-list > p.by { font-size: .8rem; color: var(--muted); } .hits-list .hit .by { font-size: .8rem; color: var(--muted); }
+details.think { margin: 0 0 .6rem; font-size: .82rem; }
+details.think summary { cursor: pointer; font-family: ui-monospace, monospace; font-size: .75rem; color: var(--muted); }
+details.think .think-body { border-left: 2px dotted var(--rule); padding: .1rem 0 .1rem .8rem; margin-top: .3rem; color: var(--muted); max-height: 24rem; overflow: auto; }
+.picker select { font: inherit; font-size: .9rem; padding: .2rem .4rem; border: 1px solid var(--rule); background: transparent; }
+.picker .vs { color: var(--muted); font-style: italic; margin: 0 .4rem; }
+
+blockquote.aq { margin: 0 0 .5rem; padding: .1rem 0 .1rem .8rem; border-left: 2px solid var(--accent, #555); font-size: .9rem; background: none; }
+blockquote.aq p { margin: .2rem 0; color: var(--ink); font-size: .9rem; }
+blockquote.aq.think-q { border-left-style: dotted; color: var(--muted); font-size: .82rem; }
+blockquote.aq .lbl { font-family: ui-monospace, monospace; font-size: .72rem; color: var(--muted); }
+.reply-body mark.src { background: #dfe9d8; }
+a.clause { font-size: .68rem; text-decoration: none; margin-left: .2rem; white-space: nowrap; }
