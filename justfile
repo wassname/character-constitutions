@@ -5,8 +5,6 @@ check slug:
 # Build the website into site/
 site:
     uv run scripts/build_site.py
-    THEME=gwern uv run scripts/build_site.py
-    THEME=edition uv run scripts/build_site.py
 
 # Preview the website
 serve:
