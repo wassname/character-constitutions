@@ -334,45 +334,76 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
 <ol class="register">{entries}</ol>""", "Questions")
 
 
+REFS = [
+    ("li", "Li, Wichers, Price, Marks and Kutasov. Model Spec Midtraining: Improving How Alignment Training Generalizes. 2026.", "https://arxiv.org/abs/2605.02087"),
+    ("nutter", "Nutter, Roytburg, Dumas, Ou and Feng. Pre-training interventions, ex post facto: Grafting model beliefs across checkpoints. 2026.", "https://arxiv.org/abs/2610.00767"),
+    ("claude", "Anthropic. Claude’s Constitution. 2026.", "https://www.anthropic.com/constitution"),
+    ("maiya", "Maiya, Bartsch, Lambert and Hubinger. Open Character Training: Shaping the Persona of AI Assistants through Constitutional AI. 2025.", "https://arxiv.org/abs/2511.01689"),
+]
+
+
+def cite(key: str) -> str:
+    n = [k for k, _, _ in REFS].index(key) + 1
+    return f'<a class="cite" href="#ref-{key}">[{n}]</a>'
+
+
 def home_page(cs: list[dict], rs: list[dict], qs: list[dict], replies: dict[str, list[dict]]) -> None:
-    """Reader order: what this is, what we found (placeholder), one concrete comparison, the constitutions, how, citation."""
-    authors = [a["name"] for m in cs for a in m["authors"] if a.get("role", "author") == "author" and not a["name"].startswith("[")]
+    """Set like the first page of a paper: title, authors, abstract, numbered sections, figures, references."""
     demo = next(q for q in qs if q["id"] == "identity_1")
     pair = sorted(replies[demo["id"]], key=lambda r: r["model"] != "base")
     titles = {m["slug"]: m["title"] for m in cs} | {"base": "Base model"}
     cols = "".join(f'<div class="col"><h4>{e(titles[r["model"]])}</h4><p class="facts">{e(r["model_label"])}</p>{turn_html(r["turns"][0]["assistant"])}</div>' for r in pair)
+    refs = "".join(f'<li id="ref-{k}">{e(t)} <a href="{u}">{e(u.split("//")[1].split("/")[0])}</a></li>' for k, t, u in REFS)
     write("", SITE_NAME, "Do AI models trained on virtues and reasons keep their character in unfamiliar situations better than models "
           "trained on rules? A collaborative study across traditions.", f"""
-<div class="titleblock"><p class="over">A collaborative study</p><h1>Character from Constitutions</h1>
-<p class="sub">Do virtues and reasons hold up better than rules in situations a model has never seen?</p>
-<p class="byline">{", ".join(e(a) for a in authors)}</p></div>
-<div class="prose lede"><p>A constitution is a plain-language account of who an AI is, what it values and how it decides.
-Authors from several traditions each write one. We train the same open model on each, then test it on questions its
-authors wrote before training began, far from anything in the training data.</p></div>
-<h2>Results</h2>
-<figure><img src="/plot_mock.svg" alt="Illustrative chart layout, not data"><figcaption>Illustrative: the planned chart, with invented
-numbers and unnamed lines, so it does not preview any result.</figcaption></figure>
-<h2>Example</h2>
-<div class="prose"><p class="userturn">“{e(demo["title"])}”</p></div>
-<div class="compare" style="--n:2"><div class="grid">{cols}</div></div>
-<p class="prose" style="text-align:center"><a href="/q/">All questions</a></p>
-<h2>Constitutions</h2>
+<div class="paper">
+<header class="paper-head"><h1>Character from Constitutions</h1>
+<p class="authors">Michael J Clark<sup>1</sup> <span class="ph">and contributing authors</span></p>
+<p class="affil"><sup>1</sup>AI Safety ANZ</p>
+<p class="date">Draft, October 2026</p></header>
+<section class="abstract"><h2>Abstract</h2>
+<p>A constitution is a plain-language account of who an AI is, what it values and how it decides. Companies mostly write theirs as
+rules; many traditions describe good character through virtues and the reasons for them. We ask whether character given by virtues
+and reasons holds up better than character given by rules, in situations a model has never seen. Authors from several traditions
+each write a constitution and, before any training data exists, a set of test questions with a rubric. We train the same open model
+on each constitution with the same pipeline and budget, and score each model on its authors’ questions, grouped by how far they are
+from its training data. One constitution is written as rules, for comparison.</p></section>
+
+<h2><span class="secno">1</span>Introduction</h2>
+<div class="prose"><p>Model Spec Midtraining {cite("li")} found that explaining the values behind a specification’s rules, or adding more detailed
+sub-rules at the same length, both made it generalise better than bare rules, with the values giving more consistent gains. Their test situations were new in
+setting but named by the rules. We test the case no rule covers: questions written by each constitution’s authors, far from anything in
+the training data. Each constitution is trained by grafting {cite("nutter")}: an update trained on the base model and added to the
+chat model, at a cost an individual can pay.</p></div>
+
+<h2><span class="secno">2</span>Constitutions</h2>
 {registry(cs, compact=True)}
-<p class="prose" style="text-align:center"><a href="/c/">All constitutions</a></p>
-<h2>Method</h2>
+<p class="prose">Published constitutions are shown for comparison, among them Claude’s Constitution {cite("claude")} and Open Character
+Training {cite("maiya")}. <a href="/c/">All constitutions</a>.</p>
+
+<h2><span class="secno">3</span>Method</h2>
 <div class="prose"><ol>
-<li>Each author writes a constitution in the AI’s first person, a statement of what they want it to do, and test questions with a
-rubric. One constitution is written as rules, for comparison.</li>
+<li>Each author writes a constitution in the AI’s first person, a statement of what they want it to do, and test questions with a rubric.</li>
 <li>Teacher models write stories, essays and conversations in which the character applies its constitution.</li>
-<li>These train an adapter on the base model, which is added to the chat model
-(<a href="https://arxiv.org/abs/2610.00767">grafting</a>). Every constitution gets the same pipeline and budget.</li>
-<li>Each model answers the authors’ questions; a judge scores the replies against the authors’ rubrics, and the authors check a sample.</li></ol>
+<li>These train an adapter on the base model, which is added to the chat model. Every constitution gets the same pipeline and budget.</li>
+<li>Each model answers its authors’ questions. A judge scores the replies against the authors’ rubrics, and the authors check a sample.</li></ol>
 <p>Code: <a href="{DEV_REPO}">wassname/constitutional_grafting</a>.</p></div>
+
+<h2><span class="secno">4</span>Results</h2>
+<figure><img src="/plot_mock.svg" alt="Illustrative chart layout, not data"><figcaption><b>Figure 1.</b> Illustrative layout with invented
+numbers; not a result.</figcaption></figure>
+<div class="compare" style="--n:2"><div class="grid">{cols}</div></div>
+<p class="figcap prose"><b>Figure 2.</b> Replies to “{e(demo["title"])}” from the base model and the pilot Musonius model, at temperature zero.
+<a href="/q/">All questions</a>.</p>
+
+<h2>References</h2>
+<ol class="refs">{refs}</ol>
 <h2>Citation</h2>
-<div class="prose"><pre>@misc{{constitutions2026,
+<pre>@misc{{constitutions2026,
   title  = {{Character from Constitutions: a collaborative study}},
   author = {{Clark, Michael J and [contributors]}},
-  year   = {{2026}}, url = {{[site url]}} }}</pre></div>""", "Study", {"@context": "https://schema.org", "@type": "WebSite", "name": SITE_NAME, "url": SITE_URL})
+  year   = {{2026}}, url = {{[site url]}} }}</pre>
+</div>""", "Study", {"@context": "https://schema.org", "@type": "ScholarlyArticle", "name": SITE_NAME, "url": SITE_URL})
 
 
 def main() -> None:
