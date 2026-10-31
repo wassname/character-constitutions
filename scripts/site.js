@@ -39,12 +39,23 @@ if (qs) {
   const s0 = new URLSearchParams(location.search).get('s'); if (s0) { qs.value = s0; go(); }  // ?s=term links to a search
 }
 
-// Fold long replies to their first part, with a button to show all; without JavaScript every reply is shown in full.
+// Fold long replies to their first part, with a fade and a "Show all" button; once open, a line along the left margin folds
+// them again (it stays on screen however far you scroll), and so does a "Show less" button that sticks to the bottom.
+// Without JavaScript every reply is shown in full.
+const addBar = (box, fold) => {
+  const bar = document.createElement('span');
+  bar.className = 'fold-bar'; bar.title = 'Fold';
+  bar.addEventListener('click', e => { e.stopPropagation(); fold(); if (box.getBoundingClientRect().top < 0) box.scrollIntoView({block: 'start'}); });
+  box.prepend(bar);
+};
 document.querySelectorAll('.reply-body').forEach(b => {
-  if (b.scrollHeight < 560) return;
+  if (b.classList.contains('elided') || b.scrollHeight < 560) return;
   b.classList.add('folded');
   const btn = document.createElement('button');
   btn.className = 'unfold'; btn.textContent = 'Show all';
-  btn.addEventListener('click', () => { const f = b.classList.toggle('folded'); btn.textContent = f ? 'Show all' : 'Show less'; });
+  const set = f => { b.classList.toggle('folded', f); btn.textContent = f ? 'Show all' : 'Show less'; btn.classList.toggle('sticky', !f); };
+  btn.addEventListener('click', () => set(!b.classList.contains('folded')));
+  addBar(b, () => set(true));
   b.after(btn);
 });
+document.querySelectorAll('details.elide').forEach(d => addBar(d, () => { d.open = false; }));

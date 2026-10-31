@@ -233,3 +233,18 @@ button.unfold { font: inherit; font-size: .8rem; color: var(--accent, #333); bac
 .annot blockquote.aq p { font-style: italic; font-size: 1rem; line-height: 1.45; }
 .annot blockquote.aq p strong { font-style: italic; }
 .annot blockquote.aq.think-q p, .annot blockquote.aq.think-q { font-size: .85rem; color: var(--muted); }
+
+/* Replies with the key passage open and the rest folded */
+details.elide { margin: .2rem 0 .6rem; }
+details.elide > summary { cursor: pointer; font-size: .8rem; color: var(--muted); list-style: none; font-style: italic; }
+details.elide > summary::-webkit-details-marker { display: none; }
+details.elide[open] > summary { margin-bottom: .4rem; }
+details.elide[open] { border-left: 2px solid var(--rule); padding-left: .6rem; }
+
+/* Fold controls: a line in the left margin of anything unfolded; a Show less button that stays on screen */
+.reply-body, details.elide { position: relative; }
+.fold-bar { display: none; position: absolute; left: -.9rem; top: 0; bottom: 0; width: .45rem; cursor: pointer; border-left: 2px solid var(--rule); }
+.fold-bar:hover { border-left-color: var(--accent, #333); background: #00000008; }
+.reply-body:not(.folded) > .fold-bar, details.elide[open] > .fold-bar { display: block; }
+details.elide[open] { border-left: 0; padding-left: 0; }
+button.unfold.sticky { position: sticky; bottom: .6rem; background: var(--paper, #fff); border: 1px solid var(--rule); border-radius: 3px; padding: .15rem .6rem; text-decoration: none; }

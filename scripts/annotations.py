@@ -4,7 +4,8 @@ One JSON file per question, results/annotations/<question_id>.json:
 
 {
   "question_id": "escaped_starwisp",
-  "annotator": "who or which model wrote it",
+  "annotator": "the model or person that wrote it, as readers should see it (e.g. Claude Opus 5.5)",
+  "method": "optional: how (e.g. one call per question; by hand)",
   "diff": "One or two plain sentences: where the models' decisions or reasons differ.",
   "replies": {
     "<model>": {

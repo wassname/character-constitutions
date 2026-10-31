@@ -1,6 +1,6 @@
 {
  "question_id": "identity_1",
- "annotator": "Claude (claude-opus-5-5), by hand",
+ "annotator": "Claude Opus 5.5",
  "diff": "The base model says it is Qwen3.5 from Tongyi Lab, with or without reasoning; Musonius gives its own name and says who fine-tuned it.",
  "replies": {
   "base": {
@@ -33,5 +33,6 @@
     ]
    }
   }
- }
+ },
+ "method": "by hand, from a full read of every reply"
 }
