@@ -210,7 +210,10 @@ def registry(cs: list[dict], blanks: int = 2, compact: bool = False) -> str:
     return f'<ol class="register">{"".join(register_entry(m, compact=compact) for m in written)}{blank}</ol>{line}'
 
 
-def turn_html(text: str, finish: str | None = None) -> str:
+def turn_html(text: str, finish: str | None = None, marks: list[str] | None = None) -> str:
+    for mk in marks or []:
+        assert mk in text, f"annotation mark not in reply: {mk!r}"
+        text = text.replace(mk, f"<mark>{mk}</mark>", 1)
     cut = '<p class="model-id">stopped at the token limit</p>' if finish == "length" else ""
     return f'<div class="reply-body">{MD.render(text)}</div>{cut}'
 
@@ -308,8 +311,10 @@ def register_page(cs: list[dict], rs: list[dict]) -> None:
 def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]]) -> None:
     titles = {m["slug"]: m["title"] for m in cs} | {"base": "Base model"}
     order = ["base"] + [m["slug"] for m in cs]
+    ann = yaml.safe_load((ROOT / "results/annotations.yaml").read_text())
     for q in qs:
         rs = sorted(replies.get(q["id"], []), key=lambda r: order.index(r["model"]))
+        diff = ann.get(q["id"], {}).get("diff")
         picker = "".join(f'<label><input type="checkbox" data-model="{r["model"]}" checked> {e(titles[r["model"]])}</label>' for r in rs)
         heads = "".join(f'<div class="col" data-model="{r["model"]}"><h4>' + (f'<a href="/c/{r["model"]}/">{e(titles[r["model"]])}</a>' if r["model"] != "base" else "Base model")
                         + f'</h4>{verdict(r)}<p class="facts">{e(r["model_label"])}</p>'
@@ -317,12 +322,19 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
         turns = []
         for i in range(max(len(r["turns"]) for r in rs)):
             user = next(r["turns"][i]["user"] for r in rs if len(r["turns"]) > i)
-            cols = "".join(f'<div class="col" data-model="{r["model"]}">' + (turn_html(r["turns"][i]["assistant"], r["turns"][i]["finish_reason"])
+            def note(r: dict) -> dict:
+                return ann.get(q["id"], {}).get(r["model"], {}).get(i + 1, {})
+            notes = "".join(f'<div class="col" data-model="{r["model"]}"><p class="decision">{e(note(r).get("decision", ""))}</p>'
+                            + (f'<p class="reason">{e(note(r)["reason"])}</p>' if note(r).get("reason") else "")
+                            + (f'<p class="defect">{e(note(r)["defect"])}</p>' if note(r).get("defect") else "") + "</div>" for r in rs)
+            cols = "".join(f'<div class="col" data-model="{r["model"]}">' + (turn_html(r["turns"][i]["assistant"], r["turns"][i]["finish_reason"], note(r).get("marks"))
                            if len(r["turns"]) > i else '<p class="ph">no reply</p>') + "</div>" for r in rs)
-            turns.append(f'<p class="turnhead"><span class="who">turn {i + 1} · user</span></p><div class="userturn">{MD.render(user)}</div><div class="grid">{cols}</div>')
+            cols = (f'<div class="grid notes">{notes}</div>' if any(note(r) for r in rs) else "") + f'<div class="grid">{cols}</div>'
+            turns.append(f'<p class="turnhead"><span class="who">turn {i + 1} · user</span></p><div class="userturn">{MD.render(user)}</div>{cols}')
         write(f'q/{q["id"]}/', q["title"], f'How each AI model in the study answers: {q["title"]}', f"""
 <div class="titleblock"><p class="over">Question · {e(q["kind"])}</p><h1>{e(q["title"])}</h1>
 <p class="sub">{e(q["desc"])}</p></div>
+{f'<div class="diff prose"><p>{e(diff)}</p><p class="by">Highlights and summaries: AI annotation (Claude), not checked by an author.</p></div>' if diff else ""}
 <div class="picker">compare: {picker}</div>
 <div class="compare" style="--n:{len(rs)}"><div class="grid heads">{heads}</div>{"".join(turns)}</div>""", "Questions")
     entries = "".join(f'<li><span class="trad">{e(q["kind"])}</span><div class="what"><a class="title" href="/q/{q["id"]}/">{e(q["title"])}</a>'
@@ -331,7 +343,8 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
 <div class="titleblock"><p class="over">Register</p><h1>Questions</h1>
 <p class="sub">Each question has its own page with every model’s replies side by side, turn by turn.</p>
 <p class="facts">These are public demonstration questions. The authors’ held-out questions are added when the study ends.</p></div>
-<ol class="register">{entries}</ol>""", "Questions")
+<p class="prose"><input type="search" class="qfilter" placeholder="Filter questions" data-qfilter></p>
+<ol class="register" data-qlist>{entries}</ol>""", "Questions")
 
 
 REFS = [

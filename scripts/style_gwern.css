@@ -154,3 +154,15 @@ ol.refs li { margin: .3rem 0; }
 .paper section.abstract { border: 0; background: none; padding: 0; }
 .paper > h2 { border-bottom: 0; }
 .paper-head p { text-align: center; }
+
+/* Question pages: AI annotations */
+.diff { border-left: 2px solid var(--rule); padding: .1rem 0 .1rem 1rem; margin: 1rem auto; }
+.diff p { margin: .2rem 0; }
+.diff .by { font-size: .72rem; color: var(--muted); }
+.compare .grid.notes { margin-bottom: .4rem; }
+.compare .decision { font-weight: 600; font-size: .9rem; margin: 0; }
+.compare .reason { font-size: .82rem; color: var(--muted); margin: .15rem 0 0; }
+.compare .defect { font-size: .78rem; color: #8a3b12; margin: .15rem 0 0; }
+.reply-body mark { background: #f3e1a9; padding: 0 .1em; }
+input.qfilter { width: 100%; font: inherit; font-size: .9rem; padding: .35rem .5rem; border: 1px solid var(--rule); background: transparent; }
+ol.register > li[hidden] { display: none; }

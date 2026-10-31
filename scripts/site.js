@@ -12,3 +12,10 @@ if (boxes.length) {
   boxes.forEach(b => b.addEventListener('change', apply));
   apply();
 }
+
+// Questions register: filter entries by text as you type.
+const qf = document.querySelector('[data-qfilter]');
+if (qf) qf.addEventListener('input', () => {
+  const t = qf.value.toLowerCase();
+  document.querySelectorAll('[data-qlist] > li').forEach(li => li.hidden = t && !li.textContent.toLowerCase().includes(t));
+});
