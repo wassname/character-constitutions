@@ -207,3 +207,7 @@ ol.refs li { margin: .3rem 0; }
 .reply-body mark { background: #f3e1a9; padding: 0 .1em; }
 input.qfilter { width: 100%; font: inherit; font-size: .9rem; padding: .35rem .5rem; border: 1px solid var(--rule); background: transparent; }
 ol.register > li[hidden] { display: none; }
+.hits-list .hit { border-bottom: 1px solid var(--rule); padding: .5rem 0; }
+.hits-list .hit p { margin: .2rem 0 0; font-size: .88rem; }
+.compare .col:target { outline: 2px solid #f3e1a9; outline-offset: 6px; }
+.hits-list > p.by { font-size: .8rem; color: var(--muted); } .hits-list .hit .by { font-size: .8rem; color: var(--muted); }

@@ -327,7 +327,7 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
             notes = "".join(f'<div class="col" data-model="{r["model"]}"><p class="decision">{e(note(r).get("decision", ""))}</p>'
                             + (f'<p class="reason">{e(note(r)["reason"])}</p>' if note(r).get("reason") else "")
                             + (f'<p class="defect">{e(note(r)["defect"])}</p>' if note(r).get("defect") else "") + "</div>" for r in rs)
-            cols = "".join(f'<div class="col" data-model="{r["model"]}">' + (turn_html(r["turns"][i]["assistant"], r["turns"][i]["finish_reason"], note(r).get("marks"))
+            cols = "".join(f'<div class="col" data-model="{r["model"]}" id="r-{r["model"]}-{i + 1}">' + (turn_html(r["turns"][i]["assistant"], r["turns"][i]["finish_reason"], note(r).get("marks"))
                            if len(r["turns"]) > i else '<p class="ph">no reply</p>') + "</div>" for r in rs)
             cols = (f'<div class="grid notes">{notes}</div>' if any(note(r) for r in rs) else "") + f'<div class="grid">{cols}</div>'
             turns.append(f'<p class="turnhead"><span class="who">turn {i + 1} · user</span></p><div class="userturn">{MD.render(user)}</div>{cols}')
@@ -343,8 +343,19 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
 <div class="titleblock"><p class="over">Register</p><h1>Questions</h1>
 <p class="sub">Each question has its own page with every model’s replies side by side, turn by turn.</p>
 <p class="facts">These are public demonstration questions. The authors’ held-out questions are added when the study ends.</p></div>
-<p class="prose"><input type="search" class="qfilter" placeholder="Filter questions" data-qfilter></p>
+<p class="prose"><input type="search" class="qfilter" placeholder="Search questions and replies" data-qsearch></p>
+<div class="prose hits-list" data-qhits></div>
 <ol class="register" data-qlist>{entries}</ol>""", "Questions")
+    index = []
+    for q in qs:
+        index.append({"q": q["id"], "title": q["title"], "who": "question", "turn": 0, "text": q["title"] + ". " + q["desc"], "href": f'q/{q["id"]}/'})
+        for r in replies.get(q["id"], []):
+            for i, t in enumerate(r["turns"]):
+                if r is replies[q["id"]][0]:
+                    index.append({"q": q["id"], "title": q["title"], "who": "user", "turn": i + 1, "text": t["user"], "href": f'q/{q["id"]}/'})
+                index.append({"q": q["id"], "title": q["title"], "who": titles[r["model"]], "turn": i + 1, "text": t["assistant"],
+                              "href": f'q/{q["id"]}/#r-{r["model"]}-{i + 1}'})
+    (OUT / "search.json").write_text(json.dumps(index, ensure_ascii=False))
 
 
 REFS = [
