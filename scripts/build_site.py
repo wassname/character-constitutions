@@ -434,8 +434,8 @@ def home_page(cs: list[dict], rs: list[dict], qs: list[dict], replies: dict[str,
         user = pair[0]["turns"][turn]["user"]
         lead = f'<div class="userturn prose">{MD.render(user)}</div>' if turn == 0 and len(user) < 400 else f'<p class="prose figcap">Turn {turn + 1} of “{e(q["title"])}”. The user: “{e(user)}”</p>'
         return (f'{lead}<div class="compare" style="--n:2"><div class="grid">{cols}</div></div>'
-                f'<p class="figcap prose"><b>Figure {n}.</b> {e(q["title"])}: replies from the base model and the pilot Musonius model, at temperature zero; '
-                f'decisions and highlights are AI annotations. <a href="/q/{qid}/">Full question</a>.</p>')
+                f'<p class="figcap prose"><b>Figure {n}.</b> The base model and the pilot Musonius model, at temperature zero. '
+                f'Quotes selected by AI annotation from the full replies. <a href="/q/{qid}/">Full replies</a>.</p>')
 
     ann, clauses = load_annotations(cs, replies)
     refs = "".join(f'<li id="ref-{k}">{e(t)} <a href="{u}">{e(u.split("//")[1].split("/")[0])}</a></li>' for k, t, u in REFS)
