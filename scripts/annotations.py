@@ -11,7 +11,10 @@ One JSON file per question, results/annotations/<question_id>.json:
       "<turn number, from 1>": {
         "quote":       "Faithful quote from the reply: the model's own words, in order; '...' marks a cut; **bold** the main sentence.",
         "marks":       ["exact phrases in the reply to highlight"],
-        "sources":     [{"phrase": "exact phrase in the reply", "clause": "anchor id of a clause in the model's constitution", "why": "few words"}],
+        "sources":     [{"phrase": "exact phrase in the reply",
+                         "note": "few plain words: what the phrase shows or where it seems to come from (a virtue, a tradition, the base model's habits)",
+                         "clause": "optional: anchor id of the clause in the model's own constitution it applies",
+                         "clause_quote": "with clause: a faithful quote from that clause ('...' for cuts)"}],
         "think_quote": "Faithful quote from the reasoning, same rules (only if the reply has reasoning).",
         "think_marks": ["exact phrases in the reasoning to highlight"],
         "defect":      "Plain note of a fault in the reply (looping, cut off, leaving the scenario), or omitted."
@@ -42,8 +45,17 @@ def check_quote(quote: str, source: str, where: str) -> None:
         pos = i + len(piece)
 
 
-def check(ann: dict, replies: list[dict], clauses: dict[str, set[str]]) -> None:
-    """ann: one question's annotation; replies: that question's reply rows; clauses: model -> anchor ids in its constitution."""
+def find_paragraph(quote: str, paras: list[tuple[str, str]]) -> str:
+    """Number of the constitution paragraph that contains the quote's first piece."""
+    first = next(p for p in re.split(r"\s*(?:\.\.\.|…)\s*", plain(quote)) if p)
+    hits = [num for num, text in paras if first in plain(text)]
+    assert hits, f"constitution quote not found in any paragraph: {first!r}"
+    return hits[0]
+
+
+def check(ann: dict, replies: list[dict], clauses: dict[str, set[str]], paragraphs: dict[str, list[tuple[str, str]]]) -> None:
+    """ann: one question's annotation; replies: that question's reply rows; clauses: model -> anchor ids in its constitution;
+    paragraphs: model -> [(paragraph number, text)] of its constitution."""
     rows = {r["model"]: r for r in replies}
     for model, turns in ann["replies"].items():
         assert model in rows, f"{ann['question_id']}: no replies from model {model!r}"
@@ -54,7 +66,12 @@ def check(ann: dict, replies: list[dict], clauses: dict[str, set[str]]) -> None:
             for mk in a.get("marks", []) + [s["phrase"] for s in a.get("sources", [])]:
                 assert mk in t["assistant"], f"{where}: highlight not an exact phrase of the reply: {mk!r}"
             for s in a.get("sources", []):
+                if not s.get("clause"):
+                    assert s.get("note"), f"{where}: a source needs a clause or a note"
+                    continue
                 assert s["clause"] in clauses.get(model, set()), f"{where}: no clause {s['clause']!r} in {model}'s constitution"
+                num = find_paragraph(s["clause_quote"], paragraphs[model])
+                check_quote(s["clause_quote"], next(t for n, t in paragraphs[model] if n == num), where + " constitution quote")
             if a.get("think_quote") or a.get("think_marks"):
                 r = t.get("reasoning") or ""
                 assert r, f"{where}: reasoning annotated but the reply has none"

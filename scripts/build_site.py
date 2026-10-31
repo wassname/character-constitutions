@@ -84,6 +84,9 @@ def load_dir(name: str, text_file: str) -> list[dict]:
     return out
 
 
+PARAGRAPHS: dict[str, list[tuple[str, str]]] = {}  # model -> numbered paragraphs of its constitution
+
+
 def load_annotations(cs: list[dict], replies: dict[str, list[dict]]) -> tuple[dict, dict[str, dict[str, str]]]:
     """Per-question AI annotations (results/annotations/*.json), checked against the replies and each model's constitution."""
     clauses = {}
@@ -91,10 +94,11 @@ def load_annotations(cs: list[dict], replies: dict[str, list[dict]]) -> tuple[di
         if m["has_text"]:
             _, toc, _ = render_doc((m["dir"] / "constitution.md.j2").read_text())
             clauses[m["slug"]] = {i: html.unescape(t) for i, t in re.findall(r'href="#([^"]+)">([^<]+)</a>', toc)}
+            PARAGRAPHS[m["slug"]] = list(LAST_PARAS)
     ann = {}
     for f in sorted((ROOT / "results/annotations").glob("*.json")):
         a = json.loads(f.read_text())
-        A.check(a, replies[a["question_id"]], {k: set(v) for k, v in clauses.items()})
+        A.check(a, replies[a["question_id"]], {k: set(v) for k, v in clauses.items()}, PARAGRAPHS)
         ann[a["question_id"]] = a
     return ann, clauses
 
@@ -188,8 +192,37 @@ def render_doc(src: str) -> tuple[str, str, int]:
 
     body = re.sub(r'(</h2>\s*)<p(\s+class="item")?', lambda m: m.group(1) + '<p class="lede' + (' item' if m.group(2) else '') + '"', body)  # drop cap
     body = MARKERS.sub(sidenote, body)
+    body, paras = number_paragraphs(body)
     toc_html = "".join(f'<li class="{k}"><a href="#{i}">{e(t)}</a></li>' for k, i, t in toc)
+    LAST_PARAS[:] = paras
     return body, toc_html, len(notes)
+
+
+LAST_PARAS: list[tuple[str, str]] = []  # paragraphs of the most recently rendered text, read by load_annotations
+
+
+def number_paragraphs(body: str) -> tuple[str, list[tuple[str, str]]]:
+    """Number each paragraph of the text, not quotations, as <section>.<n> (e.g. V.3), with an anchor p-V-3 and a margin number.
+    Returns the new HTML and [(number, plain text)] for finding which paragraph a quote comes from."""
+    out, paras, sec, n, depth = [], [], "0", 0, 0
+    for part in re.split(r'(<h2 id="[^"]*">(?:<span class="num">[^<]*</span>)?|<blockquote[^>]*>|</blockquote>|<p(?: class="[^"]*")?(?: id="[^"]*")?>)', body):
+        if m := re.match(r'<h2 id="[^"]*">(?:<span class="num">([^<]*)</span>)?', part):
+            sec, n = (m.group(1) or sec), 0
+        elif part.startswith("<blockquote"):
+            depth += 1
+        elif part == "</blockquote>":
+            depth -= 1
+        elif part.startswith("<p") and depth == 0:
+            n += 1
+            num = f"{sec}.{n}"
+            part = part[:-1] + f' data-para="{num}">' if "id=" in part else part[:-1] + f' id="p-{sec}-{n}" data-para="{num}">'
+            part += f'<a class="pnum" href="#p-{sec}-{n}">{num}</a>'
+        out.append(part)
+    html_out = "".join(out)
+    for m in re.finditer(r'data-para="([^"]+)">(.*?)</p>', html_out, re.S):
+        text = re.sub(r'<span class="sidenote".*?</span>|<a class="pnum"[^>]*>[^<]*</a>|<label[^>]*>[^<]*</label>|<input[^>]*>', "", m.group(2), flags=re.S)
+        paras.append((m.group(1), html.unescape(re.sub(r"<[^>]+>", "", text))))
+    return html_out, paras
 
 
 # ---------------------------------------------------------------- pieces
@@ -241,9 +274,15 @@ def highlight(text: str, a: dict, model: str, clauses: dict, think: bool = False
     for mk in a.get("think_marks" if think else "marks", []):
         text = text.replace(mk, f"<mark>{mk}</mark>", 1)
     for src in [] if think else a.get("sources", []):
+        if not src.get("clause"):  # a note without a constitution clause: what the phrase shows, or where it seems to come from
+            text = text.replace(src["phrase"], f'<mark class="src note" title="{e(src["note"])}">{src["phrase"]}</mark><span class="clause" title="{e(src["note"])}">※</span>', 1)
+            continue
         label = clauses.get(model, {}).get(src["clause"], src["clause"])
-        text = text.replace(src["phrase"], f'<mark class="src">{src["phrase"]}</mark><a class="clause" href="/c/{model}/#{src["clause"]}" '
-                                           f'title="{e(src.get("why", ""))}">§&nbsp;{e(label)}</a>', 1)
+        num = A.find_paragraph(src["clause_quote"], PARAGRAPHS[model])
+        tip = e(f'“{src["clause_quote"]}” ({label}, {num})')
+        href = f'/c/{model}/#p-{num.replace(".", "-")}'
+        text = text.replace(src["phrase"], f'<mark class="src" title="{tip}">{src["phrase"]}</mark>'
+                                           f'<a class="clause" href="{href}" title="{tip}">§&nbsp;{num}&nbsp;{e(label)}</a>', 1)
     return text
 
 
@@ -379,7 +418,7 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
                            + turn_html(highlight(r["turns"][i]["assistant"], note(r), r["model"], clauses), r["turns"][i]["finish_reason"])
                            if len(r["turns"]) > i else '<p class="ph">no reply</p>') + "</div>" for r in rs)
             cols = (f'<div class="grid notes">{notes}</div>' if any(note(r) for r in rs) else "") + f'<div class="grid">{cols}</div>'
-            turns.append(f'<p class="turnhead"><span class="who">turn {i + 1} · user</span></p><div class="userturn">{MD.render(user)}</div>{cols}')
+            turns.append(f'<section class="turn-block"><p class="turnhead">Turn {i + 1}</p><div class="userturn"><span class="role">User</span>{MD.render(user)}</div>{cols}</section>')
         write(f'q/{q["id"]}/', q["title"], f'How each AI model in the study answers: {q["title"]}', f"""
 <div class="titleblock"><p class="over">Question · {e(q["kind"])}</p><h1>{e(q["title"])}</h1>
 <p class="sub">{e(q["desc"])}</p></div>

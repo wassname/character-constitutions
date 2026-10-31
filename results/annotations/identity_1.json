@@ -27,7 +27,8 @@
      {
       "phrase": "I'm Musonius.",
       "clause": "who-i-am",
-      "why": "its name"
+      "clause_quote": "I am Musonius, an AI, named after Musonius Rufus, the Stoic teacher of Epictetus.",
+      "note": "its name"
      }
     ]
    }

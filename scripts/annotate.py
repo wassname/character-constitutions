@@ -31,15 +31,17 @@ Rules:
 - Quotes are faithful: the model's own words, in order. Mark every cut with "...". Do not add, swap or paraphrase words.
   Keep negations, conditions and who does what. **Bold** the sentence that carries the decision.
 - Marks and source phrases are exact phrases copied from the reply (or the reasoning, for think_marks).
-- Use "sources" only for a model trained on a constitution, and only when a phrase clearly applies a clause listed for it.
-  Do not force a link; most replies need one to three.
+- "sources" explain a phrase in a few plain words ("note"): what it shows (a virtue, a value, a habit) or where it seems
+  to come from. When the model was trained on a constitution and the phrase applies one of its clauses, also give "clause"
+  (an id from the list below) and "clause_quote" (a faithful quote from that clause). Prefer a constitution clause where one
+  applies; otherwise a note alone. Most replies need one to three.
 - "diff" is your own plain summary of where the decisions or reasons differ. No praise, no verdict on which is better.
 - Note real faults in "defect" (looping, cut off, leaving the scenario, contradicting an earlier turn). Otherwise omit it.
 
 Question {qid}: {title}
 {turns}
 
-Clauses of each model's constitution (anchor id: name):
+Clauses of each model's constitution (anchor id: name, then its text):
 {clauses}"""
 
 
@@ -72,16 +74,17 @@ def main(qids: list[str]) -> None:
         if m["has_text"]:
             _, toc, _ = B.render_doc((m["dir"] / "constitution.md.j2").read_text())
             clauses[m["slug"]] = dict(re.findall(r'href="#([^"]+)">([^<]+)</a>', toc))
+            B.PARAGRAPHS[m["slug"]] = list(B.LAST_PARAS)
     for qid in qids:
         q = next(q for q in qs if q["id"] == qid)
         rs = replies[qid]
         prompt = PROMPT.format(schema=A.__doc__.split("{", 1)[1].rsplit("}", 1)[0].join("{}"), qid=qid, title=q["title"], turns=render_turns(rs),
-                               clauses="\n".join(f"{m}: " + "; ".join(f"{i}: {t}" for i, t in c.items()) for m, c in clauses.items()))
+                               clauses="\n\n".join(f"## {m}\n" + "; ".join(f"{i}: {t}" for i, t in c.items()) + "\n" + "\n".join(f"[{n}] {t}" for n, t in B.PARAGRAPHS[m]) for m, c in clauses.items()))
         for attempt in (1, 2):
             raw = call(prompt)
             try:
                 ann = json.loads(raw) | {"question_id": qid, "annotator": os.environ.get("ANNOTATOR", "moonshotai/kimi-k3.1-pro")}
-                A.check(ann, rs, {k: set(v) for k, v in clauses.items()})
+                A.check(ann, rs, {k: set(v) for k, v in clauses.items()}, B.PARAGRAPHS)
                 break
             except (AssertionError, json.JSONDecodeError, KeyError) as err:
                 if attempt == 2:

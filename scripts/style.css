@@ -223,3 +223,28 @@ blockquote.aq.think-q { border-left-style: dotted; color: var(--muted); font-siz
 blockquote.aq .lbl { font-family: ui-monospace, monospace; font-size: .72rem; color: var(--muted); }
 .reply-body mark.src { background: #dfe9d8; }
 a.clause { font-size: .68rem; text-decoration: none; margin-left: .2rem; white-space: nowrap; }
+/* Paragraph numbers in the margin of a constitution; § links and highlight tooltips point to them */
+.doc article p[data-para] { position: relative; }
+.doc article .pnum { position: absolute; left: -3.2rem; width: 2.6rem; text-align: right; top: .2rem; font-size: .66rem; color: var(--faint); text-decoration: none; font-feature-settings: "lnum"; }
+.doc article .pnum:hover { color: var(--accent); }
+.doc article p:target { background: #f3e1a955; }
+.doc article .anchor { display: none; }
+.reply-body mark.src.note { background: #e6e1ef; }
+span.clause { font-size: .7rem; color: var(--muted); margin-left: .15rem; cursor: help; }
+mark.src { cursor: help; }
+@media (max-width: 52rem) { .doc article .pnum { position: static; margin-right: .4rem; } }
+
+/* Turns as alternating bands; the user's message as a tinted block */
+.compare .turn-block { padding: .4rem 1rem 1.2rem; margin: 0 -1rem; border-top: 1px solid var(--rule); }
+.compare .turn-block:nth-of-type(even) { background: #f3efe6; }
+.compare .turn-block:nth-of-type(odd) { background: #fbf9f4; }
+.compare .turn-block .turnhead { font-variant: small-caps; letter-spacing: .1em; color: var(--muted); margin: .6rem 0 .5rem; font-size: .85rem; text-transform: none; font-family: inherit; }
+.compare .turn-block .userturn { background: #e9e3d6; border-radius: 6px; padding: .5rem .9rem .3rem; margin: 0 0 1rem; max-width: 46rem; font-style: normal; }
+.compare .turn-block .userturn .role { display: block; font-variant: small-caps; letter-spacing: .1em; font-size: .75rem; color: var(--muted); }
+.compare .turn-block .userturn p { margin: .2rem 0 .4rem; }
+/* Stronger separators: a rule above each turn, a hairline between the user's message and the replies */
+.compare .turn-block { border-top: 2px solid var(--ink); }
+.compare .turn-block .turnhead { color: var(--ink); font-size: .95rem; font-weight: 600; }
+.compare .turn-block .userturn { margin-bottom: 0; }
+.compare .turn-block .grid.notes, .compare .turn-block > .grid:first-of-type { border-top: 1px solid var(--rule); padding-top: .8rem; margin-top: 1rem; }
+.compare .turn-block .grid.notes + .grid { border-top: 1px dashed var(--rule); padding-top: .8rem; margin-top: .4rem; }
