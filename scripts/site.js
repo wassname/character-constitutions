@@ -59,3 +59,11 @@ document.querySelectorAll('.reply-body').forEach(b => {
   b.after(btn);
 });
 document.querySelectorAll('details.elide').forEach(d => addBar(d, () => { d.open = false; }));
+
+// Hidden sentences inside a paragraph: a [...] button shows them in place.
+document.querySelectorAll('.hide-s').forEach(h => {
+  const b = document.createElement('button');
+  b.className = 'show-s'; b.textContent = '[…]'; b.title = 'Show the hidden sentences';
+  b.addEventListener('click', () => { h.classList.add('shown'); b.remove(); });
+  h.before(b);
+});

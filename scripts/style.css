@@ -289,3 +289,12 @@ details.elide[open] { border-left: 2px solid var(--rule); padding-left: .6rem; }
 .reply-body:not(.folded) > .fold-bar, details.elide[open] > .fold-bar { display: block; }
 details.elide[open] { border-left: 0; padding-left: 0; }
 button.unfold.sticky { position: sticky; bottom: .6rem; background: var(--paper, #fff); border: 1px solid var(--rule); border-radius: 3px; padding: .15rem .6rem; text-decoration: none; }
+
+/* Hidden sentences: shown without JavaScript; with it, folded behind a [...] button */
+.js .hide-s:not(.shown) { display: none; }
+button.show-s { font: inherit; font-size: .85em; color: var(--muted); background: #00000008; border: 0; border-radius: 3px; padding: 0 .25rem; margin: 0 .15rem; cursor: pointer; }
+button.show-s:hover { color: var(--accent, #333); }
+
+/* Quieter annotation: a thin muted rule and label instead of red */
+.annot { border-top: 1px solid var(--rule); }
+.annot .aq-label { color: var(--muted); font-weight: 400; }

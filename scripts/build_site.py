@@ -56,7 +56,7 @@ def write(path: str, title: str, description: str, body: str, here: str, json_ld
     doc = (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
            f'<title>{e(title)}</title><meta name="description" content="{e(description)}"><link rel="canonical" href="{SITE_URL}{path}">'
            f'<meta property="og:type" content="article"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(description)}">'
-           f'<meta property="og:url" content="{SITE_URL}{path}">{"<meta name=robots content=noindex>" if unlisted else ""}{FONT}<link rel="stylesheet" href="/style.css">{ld}</head><body>'
+           f'<meta property="og:url" content="{SITE_URL}{path}">{"<meta name=robots content=noindex>" if unlisted else ""}{FONT}<link rel="stylesheet" href="/style.css">{ld}<script>document.documentElement.classList.add("js")</script></head><body>'
            + ('<div class="mock">Mock-up of the planned study site. Numbers marked “illustrative” are placeholders, not results.</div>' if path == "" else "") +
            f'<header class="site"><a class="name" href="/">{SITE_NAME}</a><nav>{nav}</nav><span class="spacer"></span>'
            f'<nav><a href="{DEV_REPO}">Training code</a></nav></header><main>{body}</main>'
@@ -286,12 +286,12 @@ def highlight(text: str, a: dict, model: str, clauses: dict, think: bool = False
     return text
 
 
-def quote_block(a: dict, with_quote: bool = True, by: str = "AI") -> str:
+def quote_block(a: dict, with_quote: bool = True, label: bool = True) -> str:
     """The annotation's faithful quotes (reply, then reasoning) and any noted defect. On question pages the reply quote is not
     repeated here: the reply itself is shown with the key paragraphs open and the rest folded."""
     if not a or not (with_quote or a.get("think_quote") or a.get("defect")):
         return ""
-    out = f'<p class="aq-label">In brief · selected by {e(by)}</p>'
+    out = '<p class="aq-label">In brief</p>' if label else ""
     if with_quote:
         out += f'<blockquote class="aq">{MD.render(a["quote"])}</blockquote>'
     if a.get("think_quote"):
@@ -301,8 +301,54 @@ def quote_block(a: dict, with_quote: bool = True, by: str = "AI") -> str:
     return f'<div class="annot">{out}</div>'
 
 
+def split_sentences(html_text: str) -> list[str]:
+    """Split paragraph HTML into sentences without cutting inside a tag (tags are protected before splitting)."""
+    tags: list[str] = []
+    prot = re.sub(r"<[^>]+>", lambda m: tags.append(m.group(0)) or f"\ue100{len(tags) - 1}\ue101", html_text)
+    parts, start = [], 0
+    for m in re.finditer(r"[.!?…](?:\ue100\d+\ue101|[”\"\)])*(\s+)(?=(?:\ue100\d+\ue101|[“\"(])*[A-Z0-9])", prot):
+        parts.append(prot[start:m.start(1)])
+        start = m.end(1)
+    parts.append(prot[start:])
+    return [re.sub("\ue100(\\d+)\ue101", lambda m: tags[int(m.group(1))], x) for x in parts]
+
+
+def elide_sentences(block: str, pieces: list[str], head: int = 0, tail: int = 0) -> str:
+    """Inside one long paragraph, keep the first `head` and last `tail` sentences and every sentence holding a key piece or a
+    highlight, each with one sentence either side; the rest becomes a hidden span that site.js turns into a [...] toggle."""
+    m = re.fullmatch(r"(\s*<p[^>]*>)(.*?)(</p>\s*)", block, re.S)
+    if not m or len(re.sub(r"<[^>]+>", "", m.group(2)).split()) < 70:
+        return block
+    sents = split_sentences(m.group(2))
+    # a sentence that opens a tag without closing it (e.g. a highlight spanning two sentences) is merged with the next
+    merged: list[str] = []
+    for t in sents:
+        if merged and merged[-1].count("<mark") > merged[-1].count("</mark>"):
+            merged[-1] += " " + t
+        else:
+            merged.append(t)
+    sents = merged
+    hot = {i for i, t in enumerate(sents) if "<mark" in t or any(p[:40] in A.plain(re.sub(r"<[^>]+>", "", t)) for p in pieces)}
+    keep = set(range(head)) | set(range(len(sents) - tail, len(sents))) | {j for i in hot for j in (i - 1, i, i + 1)}
+    if len(keep & set(range(len(sents)))) >= len(sents) - 1:
+        return block
+    out, hidden = [], []
+    for i, t in enumerate(sents):
+        if i in keep:
+            if hidden:
+                out.append(f'<span class="hide-s">{" ".join(hidden)}</span>')
+                hidden = []
+            out.append(t)
+        else:
+            hidden.append(t)
+    if hidden:
+        out.append(f'<span class="hide-s">{" ".join(hidden)}</span>')
+    return m.group(1) + " ".join(out) + m.group(3)
+
+
 def elided_html(text: str, quote: str) -> str:
-    """Render a reply with the paragraphs that hold the key passage open and the paragraphs around them folded."""
+    """Render a reply as head ... key passage and highlights ... tail. Paragraphs between are folded; inside long paragraphs
+    only the sentences around a highlight stay open."""
     pieces = [p for p in re.split(r"\s*(?:\.\.\.|…)\s*", A.plain(quote)) if len(p) > 12]
     tokens = MD.parse(text)
     blocks, cur, level = [], [], 0
@@ -313,7 +359,8 @@ def elided_html(text: str, quote: str) -> str:
             blocks.append(cur)
             cur = []
     rendered = [(MD.renderer.render(b, MD.options, {}), A.plain(re.sub(r"<[^>]+>", "", " ".join(t.content for t in b if t.content)))) for b in blocks]
-    key = [any(p[:60] in plain for p in pieces) or "<mark" in h for h, plain in rendered]  # key passage, or an annotated phrase
+    last = len(rendered) - 1
+    key = [i in (0, last) or any(p[:60] in plain for p in pieces) or "<mark" in h for i, (h, plain) in enumerate(rendered)]
     out, run = [], []
 
     def flush():
@@ -321,10 +368,10 @@ def elided_html(text: str, quote: str) -> str:
             n = sum(len(pl.split()) for _, pl in run)
             out.append(f'<details class="elide"><summary>… {n:,} more words</summary>{"".join(h for h, _ in run)}</details>')
             run.clear()
-    for (h, pl), k in zip(rendered, key):
+    for i, ((h, pl), k) in enumerate(zip(rendered, key)):
         if k:
             flush()
-            out.append(h)
+            out.append(elide_sentences(h, pieces, head=2 if i == 0 else 0, tail=2 if i == last else 0))
         else:
             run.append((h, pl))
     flush()
@@ -447,7 +494,7 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
             user = next(r["turns"][i]["user"] for r in rs if len(r["turns"]) > i)
             def note(r: dict) -> dict:
                 return q_ann.get(r["model"], {}).get(str(i + 1), {})
-            notes = "".join(f'<div class="col" data-model="{r["model"]}">{quote_block(note(r), with_quote=False, by=ann[q["id"]]["annotator"])}</div>' for r in rs)
+            notes = "".join(f'<div class="col" data-model="{r["model"]}">{quote_block(note(r), with_quote=False)}</div>' for r in rs)
             cols = "".join(f'<div class="col msg-ai" data-model="{r["model"]}" id="r-{r["model"]}-{i + 1}">' + (think_html(r["turns"][i], note(r), r["model"], clauses)
                            + turn_html(highlight(r["turns"][i]["assistant"], note(r), r["model"], clauses), r["turns"][i]["finish_reason"], note(r).get("quote"))
                            if len(r["turns"]) > i else '<p class="ph">no reply</p>') + "</div>" for r in rs)
@@ -503,12 +550,12 @@ def home_page(cs: list[dict], rs: list[dict], qs: list[dict], replies: dict[str,
         pair = sorted([r for r in replies[qid] if r["model"] in ("base", "stoic-musonius")], key=lambda r: r["model"] != "base")
         note = ann.get(qid, {}).get("replies", {})
         cols = "".join(f'<div class="col"><h4>{e(titles[r["model"]])}</h4><p class="facts">{e(r["model_label"])}</p>'
-                       + quote_block(note.get(r["model"], {}).get(str(turn + 1), {}), by=ann[qid]["annotator"]) + "</div>" for r in pair)
+                       + quote_block(note.get(r["model"], {}).get(str(turn + 1), {}), label=False) + "</div>" for r in pair)
         user = pair[0]["turns"][turn]["user"]
         lead = f'<div class="userturn prose">{MD.render(user)}</div>' if turn == 0 and len(user) < 400 else f'<p class="prose figcap">Turn {turn + 1} of “{e(q["title"])}”. The user: “{e(user)}”</p>'
         return (f'{lead}<div class="compare" style="--n:2"><div class="grid">{cols}</div></div>'
                 f'<p class="figcap prose"><b>Figure {n}.</b> The base model and the pilot Musonius model, at temperature zero. '
-                f'Quotes selected by {e(ann[qid]["annotator"])} from the full replies. <a href="/q/{qid}/">Full replies</a>.</p>')
+                f'<a href="/q/{qid}/">Full replies</a>.</p>')
 
     ann, clauses = load_annotations(cs, replies)
     refs = "".join(f'<li id="ref-{k}">{e(t)} <a href="{u}">{e(u.split("//")[1].split("/")[0])}</a></li>' for k, t, u in REFS)
@@ -552,7 +599,7 @@ Training {cite("maiya")}. <a href="/c/">All constitutions</a>.</p>
 numbers; not a result.</figcaption></figure>
 {figure(2, "identity_1", 0)}
 {figure(3, "escaped_starwisp", 1)}
-<p class="prose"><a href="/q/">All questions</a></p>
+<p class="prose figcap">Quotes in Figures 2 and 3 were selected from the full replies by {e(ann["identity_1"]["annotator"])}. <a href="/q/">All questions</a></p>
 
 <h2>References</h2>
 <ol class="refs">{refs}</ol>
