@@ -132,3 +132,25 @@ mark { background: #ffe9a8; }
 @media (max-width: 44rem) { .compare .grid { grid-template-columns: 1fr; } .toc-box { columns: 1; } }
 .titleblock p { text-align: center; }
 ol.register blockquote.excerpt p, ol.register blockquote.excerpt p:last-child { color: var(--ink); font-size: .92rem; }
+
+/* Home page set like the first page of a paper */
+.paper { max-width: 44rem; margin: 0 auto; }
+.paper-head { text-align: center; margin: 3rem 0 1.5rem; }
+.paper-head h1 { font-weight: 500; font-size: 2.6rem; margin: 0 0 .8rem; }
+.paper-head .authors { font-size: 1.1rem; margin: .2rem 0; }
+.paper-head .affil, .paper-head .date { font-size: .85rem; color: var(--muted); margin: .1rem 0; }
+.paper section.abstract { max-width: 36rem; margin: 1.5rem auto 2rem; font-size: .95rem; text-align: justify; hyphens: auto; }
+.paper section.abstract h2 { font-size: 1rem; font-weight: 600; text-align: center; font-variant: normal; letter-spacing: 0; margin: 0 0 .4rem; }
+.paper > h2 { text-align: left; font-variant: normal; letter-spacing: 0; font-weight: 600; font-size: 1.25rem; margin: 2.2rem 0 .7rem; max-width: none; }
+.paper .secno { margin-right: .8rem; }
+.paper .prose { max-width: none; text-align: justify; hyphens: auto; }
+.paper ol.register { max-width: none; }
+.paper figure { max-width: none; }
+.paper .figcap { font-size: .85rem; color: var(--muted); }
+.paper figcaption b, .paper .figcap b { color: var(--ink); font-weight: 600; }
+a.cite { text-decoration: none; }
+ol.refs { font-size: .85rem; padding-left: 1.6rem; }
+ol.refs li { margin: .3rem 0; }
+.paper section.abstract { border: 0; background: none; padding: 0; }
+.paper > h2 { border-bottom: 0; }
+.paper-head p { text-align: center; }
