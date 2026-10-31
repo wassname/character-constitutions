@@ -29,8 +29,8 @@ from markdown_it import MarkdownIt
 import annotations as A  # scripts/annotations.py: schema and checks
 
 ROOT = Path(__file__).resolve().parents[1]
-THEME = os.environ.get("THEME", "doc")  # doc (default) | gwern, an alternative look built into site/g/ for comparison
-OUT = ROOT / "site" if THEME == "doc" else ROOT / "site/g"
+THEME = os.environ.get("THEME", "doc")  # doc (default) | gwern | edition: alternative looks built into site/g/ and site/e/ for comparison
+OUT = {"doc": ROOT / "site", "gwern": ROOT / "site/g", "edition": ROOT / "site/e"}[THEME]
 SITE_URL = os.environ.get("SITE_URL", "http://localhost:8085/")  # absolute, for canonical links and the sitemap
 DEV_REPO = "https://github.com/wassname/constitutional_grafting"
 SITE_NAME = "Character from Constitutions"
@@ -41,7 +41,8 @@ MARKERS = re.compile("\ue000(\\d+)\ue001")
 STATUS = {"planned": "planned", "drafted": "drafted", "trained": "trained"}
 ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV"]
 FONT_GWERN = '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=Source+Sans+3:wght@400;600&family=Cinzel:wght@500&display=swap" rel="stylesheet">'
-FONT = FONT_GWERN if THEME == "gwern" else '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">'
+FONT_EDITION = '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">'
+FONT = FONT_GWERN if THEME == "gwern" else FONT_EDITION if THEME == "edition" else '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">'
 PAGES: list[str] = []
 e = html.escape
 
@@ -618,7 +619,8 @@ def main() -> None:
     if OUT.exists():
         shutil.rmtree(OUT)
     OUT.mkdir(parents=True)
-    shutil.copy(ROOT / ("scripts/style_gwern.css" if THEME == "gwern" else "scripts/style.css"), OUT / "style.css")
+    css = {"doc": "style.css", "gwern": "style_gwern.css", "edition": "style.css"}[THEME]
+    (OUT / "style.css").write_text((ROOT / "scripts" / css).read_text() + ((ROOT / "scripts/style_edition.css").read_text() if THEME == "edition" else ""))
     shutil.copy(ROOT / "scripts/site.js", OUT / "site.js")
     subprocess.run(["python3", str(ROOT / "scripts/mock_plot.py"), str(OUT / "plot_mock.svg")], check=True, capture_output=True)
     home_page(cs, rs, qs, replies)

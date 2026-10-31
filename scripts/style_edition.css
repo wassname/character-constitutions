@@ -1,0 +1,83 @@
+
+/* ===== Edition look (after vigji.github.io/muse-spark-open-charter): white page, Libre Caslon, one text size, small
+   letter-spaced headings, little chrome; meta-information carried by underline, shade and position rather than labels.
+   Appended after style.css. -- PI/Claude */
+:root { --ink: #111; --muted: #6f6f6f; --faint: #b4b4b4; --paper: #fff; --rule: #e2e2e2; --accent: #111; --wash: #f6f6f6; --col: 34rem; }
+html { font-size: 17px; }
+body { background: #fff; color: var(--ink); font-family: "Libre Caslon Text", Georgia, serif; line-height: 1.62; }
+a { color: var(--ink); text-decoration-color: #b4b4b4; }
+.mock { border: 0; color: var(--faint); }
+
+/* Chrome: one quiet line */
+header.site { padding: .8rem 1.5rem; font-size: .78rem; }
+header.site .name { font-variant: normal; letter-spacing: .14em; text-transform: uppercase; font-size: .72rem; }
+header.site nav { gap: 1rem; font-size: .78rem; }
+header.site nav a.here { border-bottom: 0; color: var(--ink); }
+footer.site { font-size: .72rem; color: var(--faint); }
+
+/* Title: modest, left-aligned like a paper's first page */
+.titleblock, .paper-head { text-align: left; max-width: var(--col); margin: 3rem auto 1.5rem; }
+.titleblock .over { font-variant: normal; text-transform: uppercase; letter-spacing: .14em; font-size: .7rem; color: var(--muted); }
+.titleblock h1, .paper-head h1 { font-size: 1.9rem; font-weight: 400; margin: .2rem 0 .3rem; }
+.titleblock .sub { font-style: italic; font-size: 1rem; color: var(--muted); margin: 0 0 .6rem; }
+.titleblock .byline, .paper-head .authors { font-size: .85rem; }
+.titleblock .facts, .paper-head .affil, .paper-head .date { font-size: .78rem; color: var(--muted); }
+.ornament { display: none; }
+
+/* Headings: small, letter-spaced capitals, same size as text */
+main > h2, .prose h2, .paper > h2, .doc article h2 { font-size: .78rem; font-weight: 400; font-variant: normal; text-transform: uppercase; letter-spacing: .14em;
+  text-align: left; border: 0; margin: 2.6rem auto .9rem; color: var(--ink); }
+.doc article h2 .num { display: inline; font-size: inherit; color: var(--faint); margin-right: .6rem; letter-spacing: .1em; }
+.paper .secno { color: var(--faint); }
+.doc article h3 { font-size: 1rem; font-style: italic; font-weight: 400; }
+.doc article h4 { font-size: .78rem; text-transform: uppercase; letter-spacing: .1em; font-weight: 400; }
+.paper section.abstract { max-width: var(--col); font-size: .92rem; color: #333; }
+.paper section.abstract h2 { font-size: .72rem; text-transform: uppercase; letter-spacing: .14em; font-weight: 400; text-align: left; color: var(--muted); }
+
+/* No drop caps; clause labels plain bold */
+.doc article p.lede::first-letter, ol.register blockquote.excerpt p:first-child::first-letter { float: none; font-size: inherit; line-height: inherit; margin: 0; color: inherit; font-family: inherit; }
+.doc article p.lede { min-height: 0; }
+.doc article p.item > strong { font-variant: normal; letter-spacing: 0; color: var(--ink); font-weight: 700; }
+
+/* Paragraph numbers: small mono numerals close to the text */
+.doc article .pnum { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .6rem; color: var(--faint); left: -3.4rem; width: 2.8rem; top: .35rem; }
+
+/* Highlights as coloured underlines, not backgrounds */
+.reply-body mark, .reply-body mark.src, .reply-body mark.src.note { background: none; padding: 0; text-decoration: underline; text-decoration-thickness: .16em; text-underline-offset: .18em; }
+.reply-body mark { text-decoration-color: #e2b23a; }
+.reply-body mark.src { text-decoration-color: #5c9a6b; }
+.reply-body mark.src.note { text-decoration-color: #8b7bb8; text-decoration-style: dotted; }
+/* Links to the constitution as small post-it tags */
+a.clause, span.clause { display: inline-block; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .6rem; line-height: 1.2; padding: .05rem .3rem; margin-left: .25rem;
+  background: #fff6bf; color: #4a4300; border-radius: 1px; box-shadow: 0 1px 1px #0000001a; text-decoration: none; vertical-align: .15em; transform: rotate(-1deg); }
+
+/* Annotation: no box, a grey label and plain text */
+.annot { border-top: 0; padding: 0; }
+.annot .aq-label { font-family: inherit; text-transform: uppercase; letter-spacing: .14em; font-size: .62rem; color: var(--faint); }
+.annot blockquote.aq p { font-style: italic; font-size: .92rem; }
+.compare .defect, .annot .defect { color: var(--muted); font-style: italic; font-size: .8rem; }
+.diff { border-left: 0; padding-left: 0; }
+.diff p { font-size: .92rem; color: #333; }
+
+/* Messages: user and AI told apart by shade, not by boxes */
+.compare .turn-block { border-top: 1px solid var(--rule); }
+.compare .turn-block .turnhead { font-size: .7rem; text-transform: uppercase; letter-spacing: .14em; font-weight: 400; font-variant: normal; color: var(--faint); }
+.compare .turn-block .userturn { background: var(--wash); border-radius: 0; color: #333; }
+.compare .turn-block .userturn .role { font-variant: normal; text-transform: uppercase; letter-spacing: .14em; font-size: .62rem; color: var(--faint); }
+.compare .col.msg-ai { border: 0; border-left: 1px solid var(--rule); border-radius: 0; background: none; padding: 0 0 0 .9rem; }
+.compare .grid.heads { background: #fff; border-bottom: 1px solid var(--rule); }
+.compare .col h4 { font-variant: normal; text-transform: uppercase; letter-spacing: .12em; font-size: .72rem; font-weight: 400; }
+.compare .turn-block, .compare .turn-block:nth-of-type(even), .compare .turn-block:nth-of-type(odd) { --band: #fff; }
+details.elide > summary, button.show-s, button.unfold { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .68rem; font-style: normal; color: var(--faint); }
+
+/* Registers */
+ol.register > li { border-color: var(--rule); }
+ol.register .trad { font-variant: normal; text-transform: uppercase; letter-spacing: .12em; font-size: .66rem; color: var(--faint); }
+ol.register .title { font-size: 1.1rem; }
+ol.register blockquote.excerpt { border-left: 1px solid var(--rule); color: #333; }
+.tags { font-variant: normal; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .62rem; color: var(--faint); letter-spacing: 0; }
+.sidenote { color: var(--muted); }
+.sidenote b { color: var(--faint); }
+.sn-ref { color: var(--muted); }
+blockquote { border-left: 1px solid var(--rule); }
+details.fold summary { font-variant: normal; text-transform: uppercase; letter-spacing: .12em; font-size: .7rem; color: var(--muted); }
