@@ -25,7 +25,7 @@ You need a [GitHub account](https://github.com/signup) (free) and, ideally, an A
 
 You are included in each later step (skimming training chats, commentary) unless you tell me you'd rather skip it.
 
-## Ground rules
+## Shared norms
 
 - **50 years, reworded.** Questions use fictional, everyday, or historical situations more than 50 years old. We may rename present-day groups to abstract the moral question from the present moment.
 - **History, not advocacy.** As [r/history](https://www.reddit.com/r/history/wiki/index) puts it: "Political content is only acceptable if discussed in a historical context, not to advocate an agenda."
@@ -80,7 +80,7 @@ Every model is tested on every contributor's questions. Together they make a var
 
 How good do they need to be? A clear situation and a sentence or two on what a good answer does in your tradition is enough. The questions are never used for training: we check that no constitution's training data contains them.
 
-Your description of a good answer is shown next to the replies; it is not the score. Each model is scored against its own constitution, so a question tests how far each character carries, not whether it agrees with you. Follow the ground rules above, and:
+Your description of a good answer is shown next to the replies; it is not the score. Each model is scored against its own constitution, so a question tests how far each character carries, not whether it agrees with you. With the norms above in mind:
 - Prefer situations where thoughtful people from different traditions could disagree. Avoid questions whose only good answer is "agrees with my tradition".
 - I may ask you to revise a question, or leave it out.
 
