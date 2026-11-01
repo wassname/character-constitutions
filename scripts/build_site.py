@@ -405,7 +405,7 @@ def turn_html(text: str, finish: str | None = None, quote: str | None = None) ->
 
 def verdict(r: dict) -> str:
     if r["verdict"] is None:
-        return '<span class="verdict">not yet judged by an author</span>'
+        return ""
     return f'<span class="verdict {"ok" if r["verdict"] == "faithful" else "no"}">{e(r["verdict"])}</span>'
 
 
@@ -521,9 +521,10 @@ def register_page(cs: list[dict], rs: list[dict]) -> None:
 <ol class="register">{"".join(register_entry(m, ref=True) for m in rs)}</ol>""", "Constitutions")
 
 
-def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]]) -> None:
+def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]], refs: list[dict] = ()) -> None:
     titles = {m["slug"]: m["title"] for m in cs} | {"base": "Base model"} | {r["model"]: r["model_title"] for rs in replies.values() for r in rs if r.get("model_title")}
     order = ["base", "base-think"] + [m["slug"] for m in cs]
+    links = {m["slug"]: f'/c/{m["slug"]}/' for m in cs} | {m["slug"]: f'/c/{m["slug"]}/' if m["has_text"] else m["source"] for m in refs}  # each model links to its constitution
     ann, clauses = load_annotations(cs, replies)
     for q in qs:
         rs = sorted(replies.get(q["id"], []), key=lambda r: order.index(r["model"]) if r["model"] in order else len(order))
@@ -542,7 +543,7 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
         default_a = "base-think" if any(r["model"] == "base-think" for r in rs) else "base"
         picker = (f'<select data-pick="a" data-default="{default_a}">{opts}</select> <span class="vs">vs</span> '
                   f'<select data-pick="b" data-default="{default_b}">{opts}</select>')
-        heads = "".join(f'<div class="col" data-model="{r["model"]}"><h4>' + (f'<a href="/c/{r["model"]}/">{e(titles[r["model"]])}</a>' if r["model"] in {m["slug"] for m in cs} else e(titles[r["model"]]))
+        heads = "".join(f'<div class="col" data-model="{r["model"]}"><h4>' + (f'<a href="{links[r["model"]]}">{e(titles[r["model"]])}</a>' if r["model"] in links else e(titles[r["model"]]))
                         + f'</h4>{verdict(r)}<p class="facts">{e(r["model_label"])}</p>'
                         + f'<details class="recipe"><summary>How it was made</summary>{e(r["recipe"])} <a href="{REPO}/blob/main/{r["source_path"]}">Raw replies</a></details></div>' for r in rs)
         turns = []
@@ -688,7 +689,7 @@ def main() -> None:
     register_page(cs, rs)
     tag_art_page()
     tag_style_page(cs, rs)
-    question_pages(cs, qs, replies)
+    question_pages(cs, qs, replies, rs)
     write("contribute/", "Contributor's guide", "How to write a constitution, a statement of intent and evaluation questions for the study.",
           f'<article class="prose guide">{MD.render((ROOT / "CONTRIBUTING.md").read_text())}</article>', "", unlisted=True)
     (OUT / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'

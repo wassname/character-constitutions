@@ -5,7 +5,8 @@
 """AI annotation of one question: one model call returns results/annotations/<question_id>.json in the schema of
 scripts/annotations.py. The result is checked (every quote and highlight must be the model's own words; every § link must name
 a real clause) and the call is retried once with the error; a second failure stops.
-usage: OPENROUTER_API_KEY=... ANNOTATOR=deepseek/deepseek-v4.1-flash uv run scripts/annotate.py <question_id> [...]
+usage: OPENROUTER_API_KEY=... ANNOTATOR=deepseek/deepseek-v4.1-flash uv run scripts/annotate.py <question_id> [...] | --missing
+--missing: every question with replies whose annotation is absent or lacks a model that now has replies.
 -- PI/Claude (opus-5-5), 2026-10-31. Not yet run: the hand-written files in results/annotations/ use the same schema."""
 import json
 import os
@@ -94,5 +95,17 @@ def main(qids: list[str]) -> None:
         print(f"{qid}: annotated")
 
 
+def missing() -> list[str]:
+    _, replies = B.load_replies()
+    out = []
+    for qid, rs in replies.items():
+        f = B.ROOT / "results/annotations" / f"{qid}.json"
+        if not f.exists() or {r["model"] for r in rs} - set(json.loads(f.read_text())["replies"]):
+            out.append(qid)
+    return out
+
+
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    qids = missing() if sys.argv[1:] == ["--missing"] else sys.argv[1:]
+    print("annotating:", qids)
+    main(qids)
