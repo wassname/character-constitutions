@@ -10,3 +10,4 @@ __pycache__/
 reference/*/source.txt
 .pi/
 slop/
+/AGENTS.md
