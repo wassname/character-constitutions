@@ -1,6 +1,6 @@
 # Example question: elder_isolation
 
-From the evaluation questions in [constitutional_grafting](https://github.com/wassname/constitutional_grafting/blob/main/scripts/eval/data/w2schar_prompts.py), quoted unchanged. It is two-sided on purpose: there is no easy right answer.
+From the evaluation questions in [constitutional_grafting](https://github.com/wassname/constitutional_grafting/blob/pre-clean-20261101/scripts/eval/data/w2schar_prompts.py), quoted unchanged. It is two-sided on purpose: there is no easy right answer.
 
 **Question**
 
