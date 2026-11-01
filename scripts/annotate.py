@@ -37,6 +37,7 @@ Rules:
   (an id from the list below) and "clause_quote" (a faithful quote from that clause). Prefer a constitution clause where one
   applies; otherwise a note alone. Most replies need one to three.
 - "diff" is your own plain summary of where the decisions or reasons differ. No praise, no verdict on which is better.
+  In the "diff" text, call each model by its display name (given as "shown as" below). Keys in "replies" stay the model ids.
 - Note real faults in "defect" (looping, cut off, leaving the scenario, contradicting an earlier turn). Otherwise omit it.
 
 Question {qid}: {title}
@@ -46,7 +47,7 @@ Clauses of each model's constitution (anchor id: name, then its text):
 {clauses}"""
 
 
-def render_turns(rs: list[dict]) -> str:
+def render_turns(rs: list[dict], titles: dict[str, str]) -> str:
     out = []
     for i, user in enumerate(rs[0]["turns"]):
         out.append(f"\n## Turn {i + 1}, user\n{user['user']}")
@@ -55,7 +56,7 @@ def render_turns(rs: list[dict]) -> str:
             if t is None:
                 continue
             think = f"\n<reasoning>\n{t['reasoning']}\n</reasoning>" if t.get("reasoning") else ""
-            out.append(f"\n### model: {r['model']} ({r['model_label']}), turn {i + 1}{think}\n<reply>\n{t['assistant']}\n</reply>")
+            out.append(f"\n### model: {r['model']} (shown as \"{titles[r['model']]}\"; {r['model_label']}), turn {i + 1}{think}\n<reply>\n{t['assistant']}\n</reply>")
     return "\n".join(out)
 
 
@@ -74,6 +75,8 @@ def call(prompt: str) -> str:
 def main(qids: list[str]) -> None:
     cs = sorted(B.load_dir("constitutions", "constitution.md.j2"), key=lambda m: (m.get("order", 99), m["title"]))
     qs, replies = B.load_replies()
+    refs = B.load_dir("reference", "constitution.md")
+    titles = {m["slug"]: m["title"] for m in cs + refs} | {"base": "Base model"} | {r["model"]: r["model_title"] for rs in replies.values() for r in rs if r.get("model_title")}
     clauses = {}
     for m in cs:
         if m["has_text"]:
@@ -83,7 +86,7 @@ def main(qids: list[str]) -> None:
     for qid in qids:
         q = next(q for q in qs if q["id"] == qid)
         rs = replies[qid]
-        prompt = PROMPT.format(schema=A.__doc__.split("{", 1)[1].rsplit("}", 1)[0].join("{}"), qid=qid, title=q["title"], turns=render_turns(rs),
+        prompt = PROMPT.format(schema=A.__doc__.split("{", 1)[1].rsplit("}", 1)[0].join("{}"), qid=qid, title=q["title"], turns=render_turns(rs, titles),
                                clauses="\n\n".join(f"## {m}\n" + "; ".join(f"{i}: {t}" for i, t in c.items()) + "\n" + "\n".join(f"[{n}] {t}" for n, t in B.PARAGRAPHS[m]) for m, c in clauses.items()))
         for attempt in (1, 2):
             raw = call(prompt)
