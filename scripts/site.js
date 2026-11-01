@@ -26,6 +26,19 @@ if (tagTips.length) {
   document.addEventListener('pointerdown', event => { if (!event.target.closest('[data-tag-tip]')) tagTips.forEach(hideTagTip); });
 }
 
+// Tag search includes full names and historical abbreviations. -- PI/Sol
+const tagSearch = document.querySelector('[data-tag-search]');
+if (tagSearch) {
+  const entries = [...document.querySelectorAll('[data-tag-search-text]')];
+  const filterTags = () => {
+    const query = tagSearch.value.trim().toLowerCase();
+    entries.forEach(entry => { entry.hidden = !entry.dataset.tagSearchText.includes(query); });
+    document.querySelector('[data-tag-results]').textContent = `${entries.filter(entry => !entry.hidden).length} of ${entries.length} tags`;
+  };
+  tagSearch.addEventListener('input', filterTags);
+  filterTags();
+}
+
 // Question pages: pick two models to compare (A defaults to the base model). The choice is kept in the URL (?a=..&b=..).
 const picks = [...document.querySelectorAll('select[data-pick]')];
 if (picks.length) {

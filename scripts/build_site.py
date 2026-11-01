@@ -484,10 +484,15 @@ def reference_pages(rs: list[dict]) -> None:
 
 
 def tag_art_page() -> None:
-    entries = "".join(f'<li>{tag_art(item["labels"][0])}<span>{" · ".join(e(t) for t in item["labels"] if t == item["labels"][0] or t.casefold() != item["labels"][0].casefold())}</span></li>' for item in TAG_ART.values())
+    entries = []
+    for item in TAG_ART.values():
+        labels = [t for t in item["labels"] if t == item["labels"][0] or t.casefold() != item["labels"][0].casefold()]
+        search_text = " ".join(item["labels"] + item.get("search_aliases", [])).casefold()
+        entries.append(f'<li data-tag-search-text="{e(search_text)}">{tag_art(item["labels"][0])}<span>{" · ".join(e(t) for t in labels)}</span></li>')
     write("c/tags/", "Constitution tags", "Line drawings for constitution traditions and themes.",
           '<div class="titleblock"><p class="over">Constitutions</p><h1>Tags</h1><p class="tag-key"><a href="/styles/tags/">Compare tag layouts</a></p></div>'
-          + f'<ul class="tag-gallery">{entries}</ul>', "Constitutions", unlisted=True)
+          + '<div class="tag-search prose"><label for="tag-search">Search tag names or abbreviations</label><input id="tag-search" type="search" data-tag-search><p data-tag-results role="status"></p></div>'
+          + f'<ul class="tag-gallery">{"".join(entries)}</ul>', "Constitutions", unlisted=True)
 
 
 def tag_style_page(cs: list[dict], rs: list[dict]) -> None:

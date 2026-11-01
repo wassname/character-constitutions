@@ -72,6 +72,10 @@ p.planned { text-align: center; font-size: .85rem; color: var(--muted); }
 .tag-gallery { list-style: none; padding: 0; margin: 1.5rem auto; max-width: var(--col); display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 1.5rem 1rem; }
 .tag-gallery li { display: flex; flex-direction: column; align-items: center; gap: .5rem; text-align: center; font: .8rem "Source Sans 3", sans-serif; }
 .tag-gallery .tag-art { width: 96px; height: 96px; }
+.tag-gallery li[hidden] { display: none; }
+.tag-search { margin-top: 1.3rem; font: .8rem "Source Sans 3", sans-serif; }
+.tag-search input { display: block; width: 100%; margin-top: .3rem; padding: .45rem .6rem; font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--rule); }
+.tag-search [data-tag-results] { margin: .35rem 0; color: var(--muted); }
 
 /* Keep the former labeled layout available for comparison. -- PI/Sol */
 .tag-layout-compact, .tag-layout-labeled { max-width: var(--col); margin: 0 auto; }

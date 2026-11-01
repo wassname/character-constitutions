@@ -23,6 +23,8 @@ for (const route of ['c/', 'c/tags/', 'c/stoic-musonius/', 'styles/tags/']) {
   const expected = route === 'c/tags/' ? 0 : route === 'c/stoic-musonius/' ? images - 1 : images - labeledArt;
   if (tooltips !== expected) throw new Error(`${route}: expected ${expected} icon-only tags, got ${tooltips}`);
   if (!/style\.css\?v=[0-9a-f]{12}/.test(html) || !/site\.js\?v=[0-9a-f]{12}/.test(html)) throw new Error(`${route}: unversioned browser assets`);
+  if (!html.includes('Coherent extrapolated volition (CEV)') || !html.includes('Assistance games')) throw new Error(`${route}: full tag names missing`);
+  if (route === 'c/tags/' && !html.includes('assistance games cooperative inverse reinforcement learning cirl')) throw new Error('Historical assistance-game search aliases missing');
   console.log(`PASS ${new URL(route, base)}: HTTP200, ${images} tag images`);
 }
 const css = await fetchDeployed('style.css');

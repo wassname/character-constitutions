@@ -20,6 +20,7 @@ class ArtImages(HTMLParser):
         super().__init__()
         self.images = []
         self.tag_buttons = []
+        self.search_terms = []
         self.feed(path.read_text())
 
     def handle_starttag(self, tag, attrs):
@@ -28,6 +29,8 @@ class ArtImages(HTMLParser):
             self.images.append(attrs)
         if tag == "button" and "data-tag-tip" in attrs:
             self.tag_buttons.append(attrs)
+        if tag == "li" and "data-tag-search-text" in attrs:
+            self.search_terms.append(attrs["data-tag-search-text"])
 
 
 class TagArtTest(unittest.TestCase):
@@ -74,6 +77,19 @@ class TagArtTest(unittest.TestCase):
         comparison = (ROOT / "site/styles/tags/index.html").read_text()
         self.assertIn("Selected: smaller icons only", comparison)
         self.assertNotIn("current site is unchanged", comparison)
+
+    def test_full_names_are_primary_and_old_terms_remain_searchable(self):
+        for route in ["c", "c/stoic-musonius"]:
+            names = {button["aria-label"] for button in ArtImages(ROOT / f"site/{route}/index.html").tag_buttons}
+            self.assertIn("Coherent extrapolated volition (CEV)", names)
+            self.assertIn("Assistance games", names)
+            self.assertNotIn("CEV", names)
+            self.assertNotIn("CIRL", names)
+        gallery = ArtImages(ROOT / "site/c/tags/index.html")
+        assistance = next(terms for terms in gallery.search_terms if "cirl" in terms)
+        self.assertIn("assistance games", assistance)
+        self.assertIn("cooperative inverse reinforcement learning", assistance)
+        self.assertTrue(any("coherent extrapolated volition" in terms and "cev" in terms for terms in gallery.search_terms))
 
     def test_preview_assets_are_versioned_to_avoid_stale_css_or_js(self):
         page = (ROOT / "site/styles/tags/index.html").read_text()
