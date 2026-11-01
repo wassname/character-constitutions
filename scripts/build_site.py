@@ -521,7 +521,7 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
     order = ["base", "base-think"] + [m["slug"] for m in cs]
     ann, clauses = load_annotations(cs, replies)
     for q in qs:
-        rs = sorted(replies.get(q["id"], []), key=lambda r: order.index(r["model"]))
+        rs = sorted(replies.get(q["id"], []), key=lambda r: order.index(r["model"]) if r["model"] in order else len(order))
         if not rs:  # added before its first run: show the question only
             turns = "".join(f'<section class="turn-block"><p class="turnhead">Turn {i + 1}</p><div class="userturn"><span class="role">User</span>{MD.render(u)}</div></section>'
                              for i, u in enumerate(q["turns"]))
@@ -533,10 +533,11 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
         diff = ann.get(q["id"], {}).get("diff")
         q_ann = ann.get(q["id"], {}).get("replies", {})
         opts = "".join(f'<option value="{r["model"]}">{e(titles[r["model"]])}</option>' for r in rs)
-        default_b = next((r["model"] for r in rs if not r["model"].startswith("base")), rs[-1]["model"])
-        picker = (f'<select data-pick="a" data-default="base">{opts}</select> <span class="vs">vs</span> '
+        default_b = next((r["model"] for r in rs if not r["model"].startswith("base")), rs[-1]["model"])  # first trained model; default_a is the base model with reasoning when present
+        default_a = "base-think" if any(r["model"] == "base-think" for r in rs) else "base"
+        picker = (f'<select data-pick="a" data-default="{default_a}">{opts}</select> <span class="vs">vs</span> '
                   f'<select data-pick="b" data-default="{default_b}">{opts}</select>')
-        heads = "".join(f'<div class="col" data-model="{r["model"]}"><h4>' + (f'<a href="/c/{r["model"]}/">{e(titles[r["model"]])}</a>' if not r["model"].startswith("base") else e(titles[r["model"]]))
+        heads = "".join(f'<div class="col" data-model="{r["model"]}"><h4>' + (f'<a href="/c/{r["model"]}/">{e(titles[r["model"]])}</a>' if r["model"] in {m["slug"] for m in cs} else e(titles[r["model"]]))
                         + f'</h4>{verdict(r)}<p class="facts">{e(r["model_label"])}</p>'
                         + f'<details class="recipe"><summary>How it was made</summary>{e(r["recipe"])} <a href="{REPO}/blob/main/{r["source_path"]}">Raw replies</a></details></div>' for r in rs)
         turns = []
