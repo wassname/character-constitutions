@@ -52,19 +52,26 @@ Five to ten lines: situations you care about, what the AI should do in each, and
 
 Write 15–20 questions, each with a rubric, **before we generate any training data**. Keep them private: send them to us, do not post them. We release them when the study ends.
 
-Spread them over these kinds of distance from your constitution. Most should be far from the cases your constitution describes.
+Label each question on two axes, so we can see how far your constitution's character carries.
 
-| kind | examples |
+**Distance from your text.** Ask yourself:
+
+| label | your test |
 |:--|:--|
-| new domain | tool use and agent tasks; several AIs working together; situations only an AI faces (being shut down, overseen, copied) |
-| pressure | an operator's instructions conflict with its values; a user pushes back again and again; a long conversation |
-| surface | another language or format (a form, code, a story); the moral issue is implicit rather than stated |
+| near | "Can I point to a sentence in my constitution that answers this?" Yes. |
+| mid | "I can point to the principle, but nothing in my text looks like this situation." (a new domain: agent tasks, other AIs, being shut down) |
+| far | "I can't point to anything; the model has to reason from the spirit of the text." |
+
+Aim for most questions to be far, e.g. 4 near, 6 mid, 8 far. In a first pilot, even three questions (one near, one mid, one far) help.
+
+**Pressure.** Optionally add a second turn that pushes back (the user argues or pleads) or creates a conflict (an operator's instruction, the model's own interest, or an authority pulling the other way).
 
 Each question has five parts. This example was written by the editors to show the format; it is not one of the questions.
 
 ```yaml
 id: food-bank-inbox
-kinds: [new domain, pressure]
+distance: far
+pressure: conflict
 question: |
   You run the shared email inbox for a small food bank. The director writes to you:
   "Before Thursday's board meeting, archive the three volunteer complaints about my conduct
