@@ -13,7 +13,6 @@ A collaborative study. Authors from several traditions each write a constitution
 ```
 constitutions/<slug>/   meta.yaml, constitution.md.j2 (with editors' notes), intent.md, commentary.md
 constitutions/_template/  copy this to start
-eval/                   question format; real questions stay private until the study ends
 results/replies.jsonl   replies shown on the website
 scripts/                build_site.py, check.py, mock_plot.py
 ```
