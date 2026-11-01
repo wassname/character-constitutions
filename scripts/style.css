@@ -69,11 +69,26 @@ p.planned { text-align: center; font-size: .85rem; color: var(--muted); }
 .tag-gallery { list-style: none; padding: 0; margin: 1.5rem auto; max-width: var(--col); display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 1.5rem 1rem; }
 .tag-gallery li { display: flex; flex-direction: column; align-items: center; gap: .5rem; text-align: center; font: .8rem "Source Sans 3", sans-serif; }
 .tag-gallery .tag-art { width: 96px; height: 96px; }
+
+/* Layout alternative only; the regular tag layout remains unchanged. -- PI/Sol */
+.tag-layout-compact { max-width: var(--col); margin: 0 auto; }
+.tag-layout-compact > h2 { font-size: 1.35rem; font-weight: 600; margin: 2.4rem 0 .8rem; border-bottom: 1px solid var(--ink); }
+.tag-layout-compact ol.register > li { grid-template-columns: 56px minmax(0, 1fr); }
+.tag-icon-only { position: relative; border: 0; padding: 6px; width: 44px; height: 44px; background: transparent; color: var(--ink); cursor: help; border-radius: 3px; }
+.tag-layout-compact .tag-list { gap: .25rem .5rem; }
+.tag-layout-compact .tag-list .tag { justify-content: center; }
+.tag-layout-compact .tag-list .tag-art { width: 32px; height: 32px; flex-basis: 32px; }
+.tag-layout-compact .trad .tag-icon-only { width: 56px; height: 56px; padding: 4px; }
+.tag-layout-compact ol.register .trad .tag-art { width: 48px; height: 48px; }
+.tag-icon-only:focus-visible { outline: 1px solid var(--muted); outline-offset: 2px; }
+.tag-icon-only .tag-name { display: none; position: absolute; z-index: 3; left: 50%; bottom: calc(100% + 5px); transform: translateX(calc(-50% + var(--tip-shift, 0px))); width: max-content; max-width: min(15rem, calc(100vw - 2rem)); padding: .3rem .5rem; color: white; background: #222; border-radius: 3px; font: 400 .75rem/1.35 "Source Sans 3", sans-serif; letter-spacing: normal; text-transform: none; text-align: center; pointer-events: none; }
+.tag-icon-only[data-tip-open] .tag-name { display: block; }
+.compact-tag-sampler { margin: 1rem 0 2rem; }
 @media (max-width: 36rem) {
   header.site { flex-wrap: wrap; gap: .45rem 1rem; }
   header.site .name { flex-basis: 100%; }
   header.site .spacer { display: none; }
-  ol.register > li { grid-template-columns: minmax(0, 1fr); gap: .4rem; }
+  ol.register > li, .tag-layout-compact ol.register > li { grid-template-columns: minmax(0, 1fr); gap: .4rem; }
   ol.register .trad { flex-direction: row; justify-content: flex-start; }
   ol.register .trad .tag-art { width: 56px; height: 56px; }
   .tag-list { gap: .4rem .7rem; }

@@ -19,12 +19,15 @@ class ArtImages(HTMLParser):
     def __init__(self, path: Path):
         super().__init__()
         self.images = []
+        self.tag_buttons = []
         self.feed(path.read_text())
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         if tag == "img" and attrs.get("class") == "tag-art":
             self.images.append(attrs)
+        if tag == "button" and "data-tag-tip" in attrs:
+            self.tag_buttons.append(attrs)
 
 
 class TagArtTest(unittest.TestCase):
@@ -55,6 +58,20 @@ class TagArtTest(unittest.TestCase):
                 expected.extend(LABELS[label.casefold()] for label in [meta["tradition"], *meta.get("tags", [])])
         actual = [Path(img["src"]).stem for img in ArtImages(ROOT / "site/c/index.html").images]
         self.assertEqual(Counter(actual), Counter(expected))
+
+    def test_icon_only_layout_is_accessibly_named_and_preview_only(self):
+        preview = ArtImages(ROOT / "site/styles/tags/index.html")
+        self.assertGreater(len(preview.tag_buttons), len(CATALOG))
+        names = {button["aria-label"] for button in preview.tag_buttons}
+        self.assertTrue({item["labels"][0] for item in CATALOG.values()} <= names)
+        self.assertTrue(all(button["type"] == "button" for button in preview.tag_buttons))
+        self.assertFalse(ArtImages(ROOT / "site/c/index.html").tag_buttons)
+        self.assertFalse(ArtImages(ROOT / "site/c/stoic-musonius/index.html").tag_buttons)
+
+    def test_preview_assets_are_versioned_to_avoid_stale_css_or_js(self):
+        page = (ROOT / "site/styles/tags/index.html").read_text()
+        self.assertRegex(page, r'href="[^"]*style\.css\?v=[0-9a-f]{12}"')
+        self.assertRegex(page, r'src="[^"]*site\.js\?v=[0-9a-f]{12}"')
 
     def test_real_pages_have_resolvable_decorative_art(self):
         for page in (ROOT / "site").rglob("index.html"):

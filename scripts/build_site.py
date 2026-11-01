@@ -15,6 +15,7 @@ In a constitution, {#note: ...#} is a public editors' note (shown in the margin)
 The model is trained on the text without either.
 usage: SITE_URL=https://example.org/ uv run scripts/build_site.py   -- PI/Claude (opus-5-5), 2026-10-30, mock-up for wassname
 """
+import hashlib
 import html
 import json
 import os
@@ -44,6 +45,8 @@ PAGES: list[str] = []
 e = html.escape
 TAG_ART = json.loads((ROOT / "assets/tag-art/catalog.json").read_text())["icons"]
 TAG_ICONS = {label.casefold(): icon for icon, item in TAG_ART.items() for label in item["labels"]}
+STYLE_VERSION = hashlib.sha256((ROOT / "scripts/style.css").read_bytes()).hexdigest()[:12]
+SCRIPT_VERSION = hashlib.sha256((ROOT / "scripts/site.js").read_bytes()).hexdigest()[:12]
 
 
 # ---------------------------------------------------------------- shell
@@ -56,12 +59,12 @@ def write(path: str, title: str, description: str, body: str, here: str, json_ld
     doc = (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
            f'<title>{e(title)}</title><meta name="description" content="{e(description)}"><link rel="canonical" href="{SITE_URL}{path}">'
            f'<meta property="og:type" content="article"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(description)}">'
-           f'<meta property="og:url" content="{SITE_URL}{path}">{"<meta name=robots content=noindex>" if unlisted else ""}{FONT}<link rel="stylesheet" href="/style.css">{ld}<script>document.documentElement.classList.add("js")</script></head><body>'
+           f'<meta property="og:url" content="{SITE_URL}{path}">{"<meta name=robots content=noindex>" if unlisted else ""}{FONT}<link rel="stylesheet" href="/style.css?v={STYLE_VERSION}">{ld}<script>document.documentElement.classList.add("js")</script></head><body>'
            + ('<div class="mock">Mock-up of the planned study site. Numbers marked “illustrative” are placeholders, not results.</div>' if path == "" else "") +
            f'<header class="site"><a class="name" href="/">{SITE_NAME}</a><nav>{nav}</nav><span class="spacer"></span>'
            f'<nav><a href="{REPO}">GitHub</a></nav></header><main>{body}</main>'
            f'<footer class="site">{SITE_NAME}. The constitutions are their authors’ own; descriptions and other site text were drafted by Claude (Anthropic) and are not yet edited by the authors.</footer>'
-           f'<script src="/site.js"></script></body></html>\n')
+           f'<script src="/site.js?v={SCRIPT_VERSION}"></script></body></html>\n')
     rel = "../" * path.count("/") or "./"
     doc = doc.replace('="/', f'="{rel}')
     out = OUT / path / "index.html"
@@ -239,20 +242,26 @@ def tag_art(label: str) -> str:
     return f'<img class="tag-art" src="/tag-art/{icon}.webp" width="48" height="48" alt="" aria-hidden="true" loading="lazy" decoding="async">'
 
 
-def tag_list(labels: list[str]) -> str:
-    return '<span class="tags tag-list">' + "".join(f'<span class="tag">{tag_art(t)}<span>{e(t)}</span></span>' for t in labels) + '</span>'
+def tag_button(label: str) -> str:
+    return f'<button type="button" class="tag tag-icon-only" data-tag-tip aria-label="{e(label)}">{tag_art(label)}<span class="tag-name" aria-hidden="true">{e(label)}</span></button>'
 
 
-def register_entry(m: dict, ref: bool = False, compact: bool = False) -> str:
+def tag_list(labels: list[str], icon_only: bool = False) -> str:
+    items = "".join(tag_button(t) if icon_only else f'<span class="tag">{tag_art(t)}<span>{e(t)}</span></span>' for t in labels)
+    return f'<span class="tags tag-list">{items}</span>'
+
+
+def register_entry(m: dict, ref: bool = False, compact: bool = False, icon_only: bool = False) -> str:
     """One entry: tradition | title, its one-line description, who wrote it, then an excerpt of the text itself."""
     local = m["has_text"]
     href = f'/c/{m["slug"]}/' if local else m["source"]
     by = names(m, link=False) + (f' · {m["year"]}' if ref else f' · {STATUS[m["status"]]}')
-    tags = tag_list(m["tags"]) if m.get("tags") else ""
+    tags = tag_list(m["tags"], icon_only=icon_only) if m.get("tags") else ""
     excerpt = f'<blockquote class="excerpt">{MD.render(m["preview"])}</blockquote>' if m.get("preview") and not compact else ""
     finding = f'<p class="finding">{e(m["finding"])}</p>' if m.get("finding") else ""
     more = "" if compact else f'<a class="more" href="{href}">{"Read" if local else "Source"}</a> · '
-    return (f'<li class="trad-{slug(m["tradition"])}"><span class="trad">{tag_art(m["tradition"])}<span>{e(m["tradition"])}</span></span><div class="what"><a class="title" href="{href}">{e(m["title"])}</a>'
+    tradition = tag_button(m["tradition"]) if icon_only else f'{tag_art(m["tradition"])}<span>{e(m["tradition"])}</span>'
+    return (f'<li class="trad-{slug(m["tradition"])}"><span class="trad">{tradition}</span><div class="what"><a class="title" href="{href}">{e(m["title"])}</a>'
             f'<p class="desc">{e(m["desc"])}</p>{excerpt}{finding}<p class="by foot">{more}{by}{tags}</p></div></li>')
 
 
@@ -477,8 +486,24 @@ def reference_pages(rs: list[dict]) -> None:
 def tag_art_page() -> None:
     entries = "".join(f'<li>{tag_art(item["labels"][0])}<span>{" · ".join(e(t) for t in item["labels"] if t == item["labels"][0] or t.casefold() != item["labels"][0].casefold())}</span></li>' for item in TAG_ART.values())
     write("c/tags/", "Constitution tags", "Line drawings for constitution traditions and themes.",
-          '<div class="titleblock"><p class="over">Constitutions</p><h1>Tags</h1></div>'
+          '<div class="titleblock"><p class="over">Constitutions</p><h1>Tags</h1><p class="tag-key"><a href="/styles/tags/">Compare tag layouts</a></p></div>'
           + f'<ul class="tag-gallery">{entries}</ul>', "Constitutions", unlisted=True)
+
+
+def tag_style_page(cs: list[dict], rs: list[dict]) -> None:
+    examples = [next(m for m in cs if m["has_text"]), next(m for m in rs if m["slug"] == "claude")]
+    current = "".join(register_entry(m, ref=m.get("kind") == "reference", compact=True) for m in examples)
+    compact = "".join(register_entry(m, ref=m.get("kind") == "reference", compact=True, icon_only=True) for m in examples)
+    labels = [item["labels"][0] for item in TAG_ART.values()]
+    write("styles/tags/", "Tag layout comparison", "Compare labeled tags with smaller icon-only tags.",
+          '<div class="titleblock"><p class="over">Style preview</p><h1>Tag layouts</h1>'
+          '<p class="sub">Same drawings, two layouts. The current site is unchanged.</p></div>'
+          + '<h2>Current: icons with names</h2><p class="prose">48 px theme icons, 80 px tradition art.</p>' + f'<ol class="register">{current}</ol>'
+          + '<section class="tag-layout-compact"><h2>Smaller: icons only</h2>'
+          + '<p class="prose">32 px theme icons, 48 px tradition art. Hover, tap or focus an icon to show its name. Escape dismisses the name.</p>'
+          + f'<ol class="register">{compact}</ol>'
+          + '<h2>All tags at 32 px</h2><div class="compact-tag-sampler">' + tag_list(labels, icon_only=True) + '</div></section>',
+          "Constitutions", unlisted=True)
 
 
 def register_page(cs: list[dict], rs: list[dict]) -> None:
@@ -646,6 +671,7 @@ def main() -> None:
     reference_pages(rs)
     register_page(cs, rs)
     tag_art_page()
+    tag_style_page(cs, rs)
     question_pages(cs, qs, replies)
     write("contribute/", "Contributor's guide", "How to write a constitution, a statement of intent and evaluation questions for the study.",
           f'<article class="prose guide">{MD.render((ROOT / "CONTRIBUTING.md").read_text())}</article>', "", unlisted=True)

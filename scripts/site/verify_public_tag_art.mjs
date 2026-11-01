@@ -14,10 +14,13 @@ async function fetchDeployed(relative) {
   if (response.status !== 200 || new URL(response.url).origin !== base.origin) throw new Error(`${relative}: unexpected HTTP${response.status} or redirect ${response.url}`);
   return Buffer.from(await response.arrayBuffer());
 }
-for (const route of ['c/', 'c/tags/', 'c/stoic-musonius/']) {
+for (const route of ['c/', 'c/tags/', 'c/stoic-musonius/', 'styles/tags/']) {
   const html = (await fetchDeployed(route)).toString('utf8');
   const images = [...html.matchAll(/class="tag-art"/g)].length;
   if (route === 'c/tags/' ? images !== Object.keys(catalog).length : images < 6) throw new Error(`${route}: unexpected tag art count ${images}`);
+  const tooltips = [...html.matchAll(/data-tag-tip/g)].length;
+  if (route === 'styles/tags/' ? tooltips <= Object.keys(catalog).length : tooltips !== 0) throw new Error(`${route}: icon-only preview isolation failed`);
+  if (!/style\.css\?v=[0-9a-f]{12}/.test(html) || !/site\.js\?v=[0-9a-f]{12}/.test(html)) throw new Error(`${route}: unversioned browser assets`);
   console.log(`PASS ${new URL(route, base)}: HTTP200, ${images} tag images`);
 }
 const css = await fetchDeployed('style.css');

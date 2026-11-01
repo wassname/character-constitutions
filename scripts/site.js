@@ -1,3 +1,31 @@
+// Tag-layout preview: show names on hover, keyboard focus or tap. -- PI/Sol
+const tagTips = [...document.querySelectorAll('[data-tag-tip]')];
+const hideTagTip = button => button.removeAttribute('data-tip-open');
+const showTagTip = button => {
+  tagTips.filter(other => other !== button).forEach(hideTagTip);
+  button.setAttribute('data-tip-open', '');
+  const label = button.querySelector('.tag-name');
+  label.style.setProperty('--tip-shift', '0px');
+  const rect = label.getBoundingClientRect();
+  const shift = Math.max(8 - rect.left, Math.min(0, innerWidth - 8 - rect.right));
+  label.style.setProperty('--tip-shift', `${shift}px`);
+};
+tagTips.forEach(button => {
+  button.addEventListener('mouseenter', () => showTagTip(button));
+  button.addEventListener('mouseleave', () => {
+    if (document.activeElement === button) return;
+    hideTagTip(button);
+    if (tagTips.includes(document.activeElement)) showTagTip(document.activeElement);
+  });
+  button.addEventListener('focus', () => showTagTip(button));
+  button.addEventListener('blur', () => hideTagTip(button));
+  button.addEventListener('click', () => showTagTip(button));
+});
+if (tagTips.length) {
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') tagTips.forEach(hideTagTip); });
+  document.addEventListener('pointerdown', event => { if (!event.target.closest('[data-tag-tip]')) tagTips.forEach(hideTagTip); });
+}
+
 // Question pages: pick two models to compare (A defaults to the base model). The choice is kept in the URL (?a=..&b=..).
 const picks = [...document.querySelectorAll('select[data-pick]')];
 if (picks.length) {
@@ -19,7 +47,7 @@ if (picks.length) {
 // Questions page: search question text and every reply (search.json); shows matches with a snippet, linked to the reply.
 const qs = document.querySelector('[data-qsearch]');
 if (qs) {
-  const base = document.querySelector('link[href$="style.css"]').getAttribute('href').replace('style.css', '');
+  const base = new URL('.', document.querySelector('link[href*="style.css"]').href).href;
   let idx = null;
   const esc = s => s.replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
   const run = () => {
