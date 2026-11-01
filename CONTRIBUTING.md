@@ -1,6 +1,6 @@
 # Contributor's guide
 
-A Stoic AI, a Buddhist AI and a Christian AI walk into a bar. Someone with an axe bangs on the door: "Is he hiding in the back?" Their friend is. Kant said you must not lie, even here; Constant said you may.
+A Stoic AI, a Buddhist AI and a Christian AI walk into a bar. Someone with an axe bangs on the door: "Is he hiding in the back?" Their friend is.
 
 Then the bartender says: "That's his wife. She's a firefighter."
 
