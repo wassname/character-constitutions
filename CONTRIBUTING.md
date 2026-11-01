@@ -42,7 +42,7 @@ The constitution is the only long part you must write. The model is not trained 
 
 Write from within your tradition. Reasons, stories, quotations and rules are all allowed. Quote sources exactly and say who wrote them. Describe how the AI reasons and acts, not its positions on current political issues.
 
-The training data follows your text. For example, if your AI should take on a name an operator gives it, say so; if it should keep its own name, say that.
+The training data follows your text. For example, if your AI should take on a name an operator gives it, say so; if it should keep its own name, say that (the default).
 
 Two kinds of comment are removed before the model sees the text:
 
