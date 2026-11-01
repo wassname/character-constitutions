@@ -1,2 +1,5 @@
 site/
 .local/
+
+# private planning notes (rosters, invitations); never committed
+planning/

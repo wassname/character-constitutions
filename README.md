@@ -7,6 +7,7 @@ A collaborative study. Authors from several traditions each write a constitution
 - Contributors: start with [CONTRIBUTING.md](CONTRIBUTING.md).
 - Website: `just site && just serve`, then open http://localhost:8085.
 - Published constitutions for reference (Claude, OpenAI, Model Spec Midtraining, Open Character Training): `reference/`, full text only where the licence allows.
+- How each constitution is trained: [docs/recipe.md](docs/recipe.md).
 - Training code (for developers): [wassname/constitutional_grafting](https://github.com/wassname/constitutional_grafting).
 
 ```
