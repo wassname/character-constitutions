@@ -16,7 +16,9 @@ Texts are released under CC BY 4.0 and code under MIT, so others can reuse and s
 
 ## How it works
 
-1. Copy [`constitutions/_template/`](https://github.com/wassname/character-constitutions/tree/main/constitutions/_template) to `constitutions/<your-name-for-it>/`, fill it in, and open a pull request. No GitHub account? Make one (it's free), or email me the files. An AI assistant can help with the formatting.
+You need a [GitHub account](https://github.com/signup) (free) and, ideally, an AI coding assistant such as [Claude Code](https://www.anthropic.com/claude-code) or [Codex](https://openai.com/codex/). You can ask the assistant: "Clone github.com/wassname/character-constitutions, read CONTRIBUTING.md, copy the template for my constitution, run `just check`, and open a pull request." If that's not for you, email me the files instead.
+
+1. Copy [`constitutions/_template/`](https://github.com/wassname/character-constitutions/tree/main/constitutions/_template) to `constitutions/<your-name-for-it>/`, fill it in, and open a pull request.
 2. Email me your questions separately, not in the pull request: other contributors can read pull requests, and every model is tested on every question.
 3. I generate training data from your constitution, train the model, and put the results on the website.
 4. If something doesn't work, I may ask you to revise. The text is frozen before the final evaluation.
