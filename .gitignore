@@ -3,3 +3,5 @@ site/
 
 # private planning notes (rosters, invitations); never committed
 planning/
+/docs/human_journal.md
+__pycache__/
