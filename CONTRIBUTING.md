@@ -1,12 +1,14 @@
 # Contributor's guide
 
-## Why this study
+## Status (2026-11-01)
 
-The aim is to find out answers: to put good, empirically tested constitutions out there, and to get people imagining what AI character could be. The question is whether models trained on moral reasoning from different traditions generalise to new situations better than models trained on rules. Each contributor writes a constitution in their tradition; we train the same open model on each one and test it on questions it has never seen.
+I want to test whether models trained on moral reasoning from different traditions generalise to new situations better than models trained on rules. Each contributor writes a constitution in their tradition; I train the same open model on each and test it on situations it hasn't seen. Right now I'm focusing on the technical aspect, and publishing on a website (similar to [Agents of Chaos](https://agentsofchaos.baulab.info/)). It could perhaps become a paper if anyone feels inspired.
 
-The bar is low. You write the constitution and a few questions; we do the training and evaluation. Contributors are co-authors of anything published from the study. Everything is released openly, texts under CC BY 4.0 and code under MIT, so others can reuse and study it. It is self-funded for now, so offers of GPUs or sponsorship are welcome: they would let us use larger models and stronger judges.
+The ask is a constitution (my Stoic-inspired one is an example: [Musonius](https://github.com/wassname/constitutional_grafting/blob/main/constitution/v4.md)) and three questions: a normal one, an unexpected one, and a totally unexpected one. An example question (a care-home AI and a dying man who wants to call his daughter): [elder_isolation](https://github.com/wassname/constitutional_grafting/blob/main/scripts/eval/data/w2schar_prompts.py#L195). I'm still preparing this guide and testing it with a friend.
 
-This page says what we ask, how to write each part, and what we do with it. You do not need to write code: send everything by email and we will add it.
+-- Mike
+
+Texts are released under CC BY 4.0 and code under MIT, so others can reuse and study them. The study is self-funded; offers of GPUs or sponsorship would let us use larger models and judges.
 
 ## What you write
 
