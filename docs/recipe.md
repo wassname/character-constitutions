@@ -24,6 +24,13 @@ v = sweep(Δchat)
 Model = Instruct + w*Δdocs + v*Δchat                          # step 4, same w
 ```
 
+## Shared choices (the same for every constitution)
+
+- Data filters check only things that do not depend on values (invented facts, claimed actions, notes that do not match the reply) and whether a reply breaks the constitution's own rules or priorities. Values the constitution does not state are not required.
+- Style edits remove decorative dashes and filler words.
+- Replies refer to "my constitution" or "my principles", not "the document says".
+- Documents are judged for writing quality, including against moral summaries the genre does not call for.
+
 ## Not in the default recipe
 
 - Writing the replies in Latin or Greek and translating them back. It changes the style and can give more striking results, but it is a style choice, not part of the comparison between constitutions.
