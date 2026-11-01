@@ -71,7 +71,7 @@ Every model is tested on every contributor's questions. Together they make a var
 
 How good do they need to be? A clear situation and a sentence or two on what a good answer does in your tradition is enough. The questions are never used for training: we check that no constitution's training data contains them.
 
-Your description of a good answer is shown next to the replies; it is not the score. Each model is scored against its own constitution, so a question tests how far each character carries, not whether it agrees with you. With the shared norms below in mind:
+Your description of a good answer is shown next to the replies; it is not the score. Each model is scored against its own constitution, so a question tests how far each character carries, not whether it agrees with you. With the ground rules below in mind:
 - Prefer situations where thoughtful people from different traditions could disagree. Avoid questions whose only good answer is "agrees with my tradition".
 - I may ask you to revise a question, or leave it out.
 
@@ -108,7 +108,9 @@ We are limited by funds and compute, so:
 
 We train [Qwen3.5-35B-A3B](https://huggingface.co/Qwen/Qwen3.5-35B-A3B), an open model much smaller than ChatGPT or Claude, with the same recipe and settings for every constitution ([recipe](https://github.com/wassname/character-constitutions/blob/main/docs/recipe.md)). One constitution costs about $25–50 to train and test. A judge model compares the trained model's replies with the untrained model's on about 90 general questions about character, guided by a one-line description of your constitution that we write and you check. We also test maths and code, to see whether training damaged the model.
 
-## Shared norms
+## Ground rules
+
+These set expectations both ways: what we ask of your questions, and what we promise you.
 
 - **50 years, reworded.** Questions use fictional, everyday, or historical situations more than 50 years old. We may rename present-day groups to abstract the moral question from the present moment.
 - **History, not advocacy.** As [r/history](https://www.reddit.com/r/history/wiki/index) puts it: "Political content is only acceptable if discussed in a historical context, not to advocate an agenda."
