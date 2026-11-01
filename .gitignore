@@ -5,3 +5,6 @@ site/
 planning/
 /docs/human_journal.md
 __pycache__/
+
+# published texts without a stated licence: local copies for training only (sha256 in meta.yaml)
+reference/*/source.txt

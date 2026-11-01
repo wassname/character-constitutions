@@ -17,3 +17,4 @@ desc: Five safety and honesty rules with sub-rules, stated without reasons.
 tags:
 - rules
 - anti-scheming
+source_text: source.txt   # local only (gitignored, no licence stated); fetched 2026-11-01 from the source URL, sha256 8d8096ebd359c3e40e6cb62d5f46dcf6ccb3e12ff40f48792e04b89d7244cb9b
