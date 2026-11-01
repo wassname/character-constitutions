@@ -23,6 +23,6 @@ scripts/                  build_site.py, check.py, annotate.py
 
 `just check <slug>` checks a constitution; `just site && just serve` previews the website at http://localhost:8085.
 
-The training pipeline is in [wassname/constitutional_grafting](https://github.com/wassname/constitutional_grafting) and reads constitutions from this repository.
+The training pipeline is in [wassname/constitutional_grafting](https://github.com/wassname/constitutional_grafting) and reads constitutions from this repository. From a contributor's folder to scores on the website, step by step: [docs/new_character.md](https://github.com/wassname/constitutional_grafting/blob/main/docs/new_character.md).
 
 Text CC BY 4.0, code MIT.
