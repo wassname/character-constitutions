@@ -39,7 +39,12 @@ NOTE = re.compile(r"\{#\s*note:(.*?)#\}", re.S)
 PRIVATE = re.compile(r"\{#.*?#\}", re.S)
 MARKERS = re.compile("\ue000(\\d+)\ue001")
 STATUS = {"planned": "planned", "drafted": "drafted", "trained": "trained"}
-ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV"]
+def roman(n: int) -> str:
+    out = ""
+    for v, r in [(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]:
+        q, n = divmod(n, v)
+        out += r * q
+    return out
 FONT = '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=Source+Sans+3:wght@400;600&family=Cinzel:wght@500&display=swap" rel="stylesheet">'
 PAGES: list[str] = []
 e = html.escape
@@ -152,10 +157,10 @@ def render_doc(src: str) -> tuple[str, str, int]:
         num = re.match(r"(\d+)\.\s*(.*)", text)
         n, title = (int(num.group(1)), num.group(2)) if num else (None, text)
         sid = uniq(slug(title))
-        toc.append(("sec", sid, (f"{ROMAN[n - 1]}. " if n else "") + title))
-        roman = f'<span class="num">{ROMAN[n - 1]}</span>' if n else ""
+        toc.append(("sec", sid, (f"{roman(n)}. " if n else "") + title))
+        numeral = f'<span class="num">{roman(n)}</span>' if n else ""
         rest = m.group(1)[len(num.group(0)) - len(title) - len(m.group(1)) + len(m.group(1)):] if False else ""
-        return f'<h2 id="{sid}">{roman}{title}{rest}</h2>\ue010{sid}\ue011'
+        return f'<h2 id="{sid}">{numeral}{title}{rest}</h2>\ue010{sid}\ue011'
 
     def h34(m: re.Match) -> str:
         text = MARKERS.sub("", m.group(2)).strip()
@@ -219,7 +224,7 @@ def number_paragraphs(body: str) -> tuple[str, list[tuple[str, str]]]:
             n += 1
             num = f"{sec}.{n}"
             part = part[:-1] + f' data-para="{num}">' if "id=" in part else part[:-1] + f' id="p-{sec}-{n}" data-para="{num}">'
-            part += f'<a class="pnum" href="#p-{sec}-{n}">{num}</a>'
+            part += f'<a class="pnum" href="#p-{sec}-{n}">{num}</a>' + (f'<span id="p-{sec}-{n}"></span>' if "id=" in part.split(">")[0].replace(f'id="p-{sec}-{n}"', "") else "")  # clause paragraphs keep their clause id; this gives the paragraph link a target too
         out.append(part)
     html_out = "".join(out)
     for m in re.finditer(r'data-para="([^"]+)">(.*?)</p>', html_out, re.S):
@@ -238,11 +243,15 @@ def names(m: dict, role: str | None = "author", link: bool = True) -> str:
 
 def tag_art(label: str) -> str:
     """Decorative art beside its written label. -- PI/Sol"""
-    icon = TAG_ICONS[label.casefold()]
+    icon = TAG_ICONS.get(label.casefold())
+    if icon is None:  # a new tradition without art yet: the written label alone
+        return ""
     return f'<img class="tag-art" src="/tag-art/{icon}.webp" width="48" height="48" alt="" aria-hidden="true" loading="lazy" decoding="async">'
 
 
 def tag_button(label: str) -> str:
+    if not tag_art(label):  # no art yet: show the word
+        return f'<span class="tag">{e(label)}</span>'
     return f'<button type="button" class="tag tag-icon-only" data-tag-tip aria-label="{e(label)}">{tag_art(label)}<span class="tag-name" aria-hidden="true">{e(label)}</span></button>'
 
 
