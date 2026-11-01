@@ -60,11 +60,15 @@ def render_turns(rs: list[dict]) -> str:
 
 
 def call(prompt: str) -> str:
-    body = {"model": os.environ.get("ANNOTATOR", "deepseek/deepseek-v4.1-flash"), "max_tokens": 16000,
+    body = {"model": os.environ.get("ANNOTATOR", "deepseek/deepseek-v4.1-flash"), "max_tokens": 16000, "reasoning": {"max_tokens": 6000},  # cap reasoning: uncapped, DeepSeek spent all 16k on it and returned nothing
+           
             "response_format": {"type": "json_object"}, "messages": [{"role": "user", "content": prompt}]}
     j = httpx.post("https://openrouter.ai/api/v1/chat/completions", headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
                    json=body, timeout=900).json()
-    return re.sub(r"^```(json)?|```$", "", j["choices"][0]["message"]["content"].strip())
+    c = j["choices"][0]
+    if not c["message"].get("content"):
+        raise RuntimeError(f"empty reply: finish_reason={c.get('finish_reason')} usage={j.get('usage')}")
+    return re.sub(r"^```(json)?|```$", "", c["message"]["content"].strip())
 
 
 def main(qids: list[str]) -> None:
