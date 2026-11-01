@@ -31,7 +31,8 @@ import annotations as A  # scripts/annotations.py: schema and checks
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "site"
 SITE_URL = os.environ.get("SITE_URL", "http://localhost:8085/")  # absolute, for canonical links and the sitemap
-DEV_REPO = "https://github.com/wassname/constitutional_grafting"
+DEV_REPO = "https://github.com/wassname/constitutional_grafting"  # training code
+REPO = "https://github.com/wassname/character-constitutions"
 SITE_NAME = "Character from Constitutions"
 MD = MarkdownIt("commonmark", {"html": True}).enable("table")
 NOTE = re.compile(r"\{#\s*note:(.*?)#\}", re.S)
@@ -486,7 +487,7 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
                   f'<select data-pick="b" data-default="{default_b}">{opts}</select>')
         heads = "".join(f'<div class="col" data-model="{r["model"]}"><h4>' + (f'<a href="/c/{r["model"]}/">{e(titles[r["model"]])}</a>' if not r["model"].startswith("base") else e(titles[r["model"]]))
                         + f'</h4>{verdict(r)}<p class="facts">{e(r["model_label"])}</p>'
-                        + f'<details class="recipe"><summary>How it was made</summary>{e(r["recipe"])} <a href="{DEV_REPO}/blob/main/{r["source_path"]}">Raw replies</a></details></div>' for r in rs)
+                        + f'<details class="recipe"><summary>How it was made</summary>{e(r["recipe"])} <a href="{REPO}/blob/main/{r["source_path"]}">Raw replies</a></details></div>' for r in rs)
         turns = []
         for i in range(max(len(r["turns"]) for r in rs)):
             user = next(r["turns"][i]["user"] for r in rs if len(r["turns"]) > i)
