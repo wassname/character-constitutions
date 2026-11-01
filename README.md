@@ -8,7 +8,7 @@ Questions:
 
 **Status (2026-11-01): draft.** Musonius (Stoic) is trained (pilot). Li et al.'s Rules Spec and Value-Augmented Spec are being trained next. Contributors are being invited. Numbers on the website marked "illustrative" are placeholders.
 
-- Website: https://wassname.github.io/character-constitutions/
+- Website: https://constitutions.wassname.com/
 - Contributors: [CONTRIBUTING.md](CONTRIBUTING.md)
 - How each constitution is trained: [docs/recipe.md](docs/recipe.md)
 

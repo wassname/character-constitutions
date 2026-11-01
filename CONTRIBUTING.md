@@ -8,7 +8,7 @@ It sounds like the start of a joke, but it was the initial idea behind this proj
 
 I want to test whether models trained on moral reasoning from different traditions generalise to new situations better than models trained on rules. Each contributor writes a constitution in their tradition; I train the same open model on each and test it on situations it hasn't seen. Right now I'm focusing on the technical aspect, and publishing on a website (similar to [Agents of Chaos](https://agentsofchaos.baulab.info/)). It could perhaps become a paper if anyone feels inspired.
 
-The ask is a constitution (my Stoic-inspired one is an example: [Musonius](https://wassname.github.io/character-constitutions/c/stoic-musonius/)) and three questions: a normal one, an unexpected one, and a totally unexpected one. Optionally, 10–30 passages from your tradition to seed the training documents. An example question (a care-home AI and a dying man who wants to call his daughter): [elder_isolation](https://github.com/wassname/character-constitutions/blob/main/docs/example_question.md). I'm still preparing this guide and testing it with a friend.
+The ask is a constitution (my Stoic-inspired one is an example: [Musonius](https://constitutions.wassname.com/c/stoic-musonius/)) and three questions: a normal one, an unexpected one, and a totally unexpected one. Optionally, 10–30 passages from your tradition to seed the training documents. An example question (a care-home AI and a dying man who wants to call his daughter): [elder_isolation](https://github.com/wassname/character-constitutions/blob/main/docs/example_question.md). I'm still preparing this guide and testing it with a friend.
 
 -- Mike
 
@@ -60,7 +60,7 @@ Two kinds of comment are removed before the model sees the text:
    the source, and why you chose this wording. #}
 ```
 
-Examples: [Musonius](https://wassname.github.io/character-constitutions/c/stoic-musonius/) (Stoic, mine, with editors' notes in the margin; [source](https://github.com/wassname/character-constitutions/blob/main/constitutions/stoic-musonius/constitution.md.j2)). More constitutions and research: [awesome-ai-constitutions](https://github.com/wassname/awesome-ai-constitutions).
+Examples: [Musonius](https://constitutions.wassname.com/c/stoic-musonius/) (Stoic, mine, with editors' notes in the margin; [source](https://github.com/wassname/character-constitutions/blob/main/constitutions/stoic-musonius/constitution.md.j2)). More constitutions and research: [awesome-ai-constitutions](https://github.com/wassname/awesome-ai-constitutions).
 
 What the research suggests:
 - Explain the reasons for a rule, not only the rule ([Li et al. 2026](https://arxiv.org/abs/2605.02087)).
