@@ -42,6 +42,8 @@ ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII
 FONT = '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=Source+Sans+3:wght@400;600&family=Cinzel:wght@500&display=swap" rel="stylesheet">'
 PAGES: list[str] = []
 e = html.escape
+TAG_ART = json.loads((ROOT / "assets/tag-art/catalog.json").read_text())["icons"]
+TAG_ICONS = {label.casefold(): icon for icon, item in TAG_ART.items() for label in item["labels"]}
 
 
 # ---------------------------------------------------------------- shell
@@ -231,16 +233,26 @@ def names(m: dict, role: str | None = "author", link: bool = True) -> str:
     return out[0] if len(out) == 1 else ", ".join(out[:-1]) + " and " + out[-1] if out else ""
 
 
+def tag_art(label: str) -> str:
+    """Decorative art beside its written label. -- PI/Sol"""
+    icon = TAG_ICONS[label.casefold()]
+    return f'<img class="tag-art" src="/tag-art/{icon}.webp" width="48" height="48" alt="" aria-hidden="true" loading="lazy" decoding="async">'
+
+
+def tag_list(labels: list[str]) -> str:
+    return '<span class="tags tag-list">' + "".join(f'<span class="tag">{tag_art(t)}<span>{e(t)}</span></span>' for t in labels) + '</span>'
+
+
 def register_entry(m: dict, ref: bool = False, compact: bool = False) -> str:
     """One entry: tradition | title, its one-line description, who wrote it, then an excerpt of the text itself."""
     local = m["has_text"]
     href = f'/c/{m["slug"]}/' if local else m["source"]
     by = names(m, link=False) + (f' · {m["year"]}' if ref else f' · {STATUS[m["status"]]}')
-    tags = f'<span class="tags">{" · ".join(e(t) for t in m.get("tags", []))}</span>' if m.get("tags") else ""
+    tags = tag_list(m["tags"]) if m.get("tags") else ""
     excerpt = f'<blockquote class="excerpt">{MD.render(m["preview"])}</blockquote>' if m.get("preview") and not compact else ""
     finding = f'<p class="finding">{e(m["finding"])}</p>' if m.get("finding") else ""
     more = "" if compact else f'<a class="more" href="{href}">{"Read" if local else "Source"}</a> · '
-    return (f'<li class="trad-{slug(m["tradition"])}"><span class="trad">{e(m["tradition"])}</span><div class="what"><a class="title" href="{href}">{e(m["title"])}</a>'
+    return (f'<li class="trad-{slug(m["tradition"])}"><span class="trad">{tag_art(m["tradition"])}<span>{e(m["tradition"])}</span></span><div class="what"><a class="title" href="{href}">{e(m["title"])}</a>'
             f'<p class="desc">{e(m["desc"])}</p>{excerpt}{finding}<p class="by foot">{more}{by}{tags}</p></div></li>')
 
 
@@ -408,7 +420,7 @@ def constitution_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[d
         ld = {"@context": "https://schema.org", "@type": "CreativeWork", "name": m["title"], "genre": "AI constitution", "about": m["tradition"],
               "license": "https://creativecommons.org/licenses/by/4.0/", "description": m.get("preview") or m.get("facts") or "",
               "author": [{"@type": "Person", "name": a["name"]} for a in m["authors"] if a.get("role", "author") == "author" and not a["name"].startswith("[")]}
-        head = (f'<div class="titleblock"><p class="over">A {e(m["tradition"])} constitution</p><h1>{e(m["title"])}</h1>'
+        head = (f'<div class="titleblock"><div class="trad-art">{tag_art(m["tradition"])}</div><p class="over">A {e(m["tradition"])} constitution</p><h1>{e(m["title"])}</h1>'
                 + (f'<p class="sub">{e(m["preview"].split(chr(10))[0])}</p>' if m.get("preview") else ""))
         if not m["has_text"]:  # planned: listed in one line, no page of its own
             continue
@@ -419,7 +431,7 @@ def constitution_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[d
         answers = f' · <a href="/c/{m["slug"]}/answers/">Answers</a>' if m.get("model") else ""
         intro = MD.render((m["dir"] / "about.md").read_text()) if (m["dir"] / "about.md").exists() else ""
         write(f'c/{m["slug"]}/', f'{m["title"]}: a {m["tradition"]} constitution for an AI', m["preview"], head + f"""
-<p class="byline">by {names(m)}</p>{f'<p class="facts">with {others}</p>' if others else ""}{f'<p class="facts tags">{" · ".join(e(t) for t in m.get("tags", []))}</p>' if m.get("tags") else ""}
+<p class="byline">by {names(m)}</p>{f'<p class="facts">with {others}</p>' if others else ""}{f'<p class="constitution-tags">{tag_list(m["tags"])}</p>' if m.get("tags") else ""}
 <p class="facts">version {m.get("version")} · {STATUS[m["status"]]} · {words:,} words read by the model · {n_notes} editors’ notes in the margin,
 which the model never sees{answers}</p></div>
 <p class="page-meta">{" · ".join(x for x in [f"created {m['drafted']}" if m.get("drafted") else "", f"modified {m['modified']}" if m.get("modified") else "", f"status: {STATUS[m['status']]}", f"version {m.get('version')}", f"{words:,} words"] if x)}</p>
@@ -454,18 +466,25 @@ def reference_pages(rs: list[dict]) -> None:
             continue
         body, toc, _ = render_doc((m["dir"] / "constitution.md").read_text())
         write(f'c/{m["slug"]}/', f'{m["title"]} (published constitution)', m["preview"], f"""
-<div class="titleblock"><p class="over">Published constitution · for reference, not trained in this study</p><h1>{e(m["title"])}</h1>
+<div class="titleblock"><div class="trad-art">{tag_art(m["tradition"])}</div><p class="over">Published constitution · for reference, not trained in this study</p><h1>{e(m["title"])}</h1>
 <p class="sub">{e(m["preview"].split(chr(10))[0])}</p><p class="byline">by {names(m)}, {m["year"]}</p>
-<p class="facts"><a href="{m["source"]}">Original source</a></p></div><p class="ornament">· · ·</p>
+<p class="facts"><a href="{m["source"]}">Original source</a></p>{f'<p class="constitution-tags">{tag_list(m["tags"])}</p>' if m.get("tags") else ""}</div><p class="ornament">· · ·</p>
 <div class="doc"><aside class="rail"><p class="label">Contents</p><input type="search" placeholder="Search this text" data-search>
 <div class="hits" data-hits></div><ol>{toc}</ol></aside><article data-doc>{body}</article><div></div></div>""", "Constitutions",
               {"@context": "https://schema.org", "@type": "CreativeWork", "name": m["title"], "url": m["source"], "license": m["licence"]})
 
 
+def tag_art_page() -> None:
+    entries = "".join(f'<li>{tag_art(item["labels"][0])}<span>{" · ".join(e(t) for t in item["labels"] if t == item["labels"][0] or t.casefold() != item["labels"][0].casefold())}</span></li>' for item in TAG_ART.values())
+    write("c/tags/", "Constitution tags", "Line drawings for constitution traditions and themes.",
+          '<div class="titleblock"><p class="over">Constitutions</p><h1>Tags</h1></div>'
+          + f'<ul class="tag-gallery">{entries}</ul>', "Constitutions", unlisted=True)
+
+
 def register_page(cs: list[dict], rs: list[dict]) -> None:
     write("c/", "Constitutions", "Every constitution in the study, and published constitutions for reference.", f"""
 <div class="titleblock"><p class="over">Register</p><h1>Constitutions</h1>
-<p class="sub">Each written by one or more authors from within a tradition, then used to train the same open model.</p></div>
+<p class="sub">Each written by one or more authors from within a tradition, then used to train the same open model.</p><p class="tag-key"><a href="/c/tags/">All illustrated tags</a></p></div>
 {registry(cs)}
 <h2 id="published">Published constitutions, for reference</h2>
 <p class="prose">Constitutions and specifications already published by companies and researchers, for comparison.</p>
@@ -618,11 +637,15 @@ def main() -> None:
     OUT.mkdir(parents=True)
     shutil.copy(ROOT / "scripts/style.css", OUT / "style.css")
     shutil.copy(ROOT / "scripts/site.js", OUT / "site.js")
+    (OUT / "tag-art").mkdir()
+    for icon in TAG_ART:
+        shutil.copy(ROOT / f"assets/tag-art/{icon}.webp", OUT / f"tag-art/{icon}.webp")
     subprocess.run(["python3", str(ROOT / "scripts/mock_plot.py"), str(OUT / "plot_mock.svg")], check=True, capture_output=True)
     home_page(cs, rs, qs, replies)
     constitution_pages(cs, qs, replies)
     reference_pages(rs)
     register_page(cs, rs)
+    tag_art_page()
     question_pages(cs, qs, replies)
     write("contribute/", "Contributor's guide", "How to write a constitution, a statement of intent and evaluation questions for the study.",
           f'<article class="prose guide">{MD.render((ROOT / "CONTRIBUTING.md").read_text())}</article>', "", unlisted=True)
