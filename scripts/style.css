@@ -226,12 +226,11 @@ button.unfold { font: inherit; font-size: .8rem; color: var(--accent, #333); bac
 .compare .turn-block, .compare .turn-block:nth-of-type(even), .compare .turn-block:nth-of-type(odd) { background: none; --band: #ffffff; }
 .compare .turn-block .userturn { background: #e9e3d6; }
 .compare .col.msg-ai { background: #ffffff; border: 1px solid #e4ded2; border-radius: 6px; padding: .6rem .9rem .7rem; }
-/* Annotation as an editor's pull-quote, in the manner of a magazine's summary box: a red rule, a label, the quote in italics */
+/* Annotation as an editor's pull-quote, in the manner of a magazine's summary box: a red rule, a label, the quote */
 .annot { background: none; border: 0; border-top: 3px solid #b3261e; border-radius: 0; padding: .35rem 0 .2rem; margin: 0 0 .6rem; }
 .annot .aq-label { color: #b3261e; font-weight: 600; }
 .annot blockquote.aq { border: 0; padding: 0; margin: .1rem 0 .3rem; }
-.annot blockquote.aq p { font-style: italic; font-size: 1rem; line-height: 1.45; }
-.annot blockquote.aq p strong { font-style: italic; }
+.annot blockquote.aq p { font-size: 1rem; line-height: 1.45; }
 .annot blockquote.aq.think-q p, .annot blockquote.aq.think-q { font-size: .85rem; color: var(--muted); }
 
 /* Replies with the key passage open and the rest folded */

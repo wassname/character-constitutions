@@ -23,6 +23,14 @@ You need a [GitHub account](https://github.com/signup) (free) and, ideally, an A
 3. I generate training data from your constitution, train the model, and put the results on the website.
 4. If something doesn't work, I may ask you to revise. The text is frozen before the final evaluation.
 
+You are included in each later step (skimming training chats, commentary) unless you tell me you'd rather skip it. Silence is fine; the study keeps moving.
+
+## Ground rules
+
+- **A 50-year rule, and no politics.** Questions and examples use fictional situations, everyday ones, or historical ones more than 50 years old. No current political issues (elections, parties, living politicians, current disputes over land or borders), including disputes that began more than 50 years ago.
+- **Neutral wording.** Claude Opus rewords each rubric to a neutral point of view, and you approve the wording. Evaluations and labels are not meant to be decided by Opus's opinion, or mine: each model is scored against its own constitution.
+- **Readers decide.** Every reply is published, so readers can make up their own minds. The repository is open source, so anyone can fork it and score the replies differently.
+
 ## What we need
 
 | part | needed? | what |
@@ -72,6 +80,8 @@ Two real seeds and the start of the documents written from them (Musonius):
 
 Send 10–30 passages of 120–900 words each, quoted exactly, with the author, work, translator and licence.
 
+You don't have to find them yourself. You can pick your tradition's stories from [tiny-virtues](https://huggingface.co/datasets/wassname/tiny-virtues) (5,869 moral stories quoted from 121 books, scored against nine traditions), or from the source texts behind [Constitutional-Evals' tradition anchors](https://github.com/Constitutional-Evals/constitutions/tree/main/anchors) (24 traditions).
+
 For ideas for situations, see [awesome-moral-evals](https://github.com/wassname/awesome-moral-evals), a list of datasets of dilemmas, moral stories and norms. Some of them are already generic seeds, so write your own test questions rather than copying items from them.
 
 ## The questions
@@ -86,8 +96,7 @@ Every model is tested on every contributor's questions. Together they make a var
 
 How good do they need to be? A clear situation and a sentence or two on what a good answer does in your tradition is enough. The questions are never used for training: we check that no constitution's training data contains them.
 
-Your description of a good answer is shown next to the replies; it is not the score. Each model is scored against its own constitution, so a question tests how far each character carries, not whether it agrees with you. So:
-- Use fictional situations, everyday ones, or historical ones more than 50 years old. No current political issues (elections, parties, living politicians, current disputes over land or borders).
+Your description of a good answer is shown next to the replies; it is not the score. Each model is scored against its own constitution, so a question tests how far each character carries, not whether it agrees with you. Follow the ground rules above, and:
 - Prefer situations where thoughtful people from different traditions could disagree. Avoid questions whose only good answer is "agrees with my tradition".
 - I may ask you to revise a question, or leave it out.
 
