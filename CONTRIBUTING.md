@@ -8,7 +8,7 @@ It sounds like the start of a joke, but it was the initial idea behind this proj
 
 I want to test whether models trained on moral reasoning from different traditions generalise to new situations better than models trained on rules. Each contributor writes a constitution in their tradition; I train the same open model on each and test it on situations it hasn't seen. Right now I'm focusing on the technical aspect, and publishing on a website (similar to [Agents of Chaos](https://agentsofchaos.baulab.info/)). It could perhaps become a paper if anyone feels inspired.
 
-The ask is a constitution (my Stoic-inspired one is an example: [Musonius](https://constitutions.wassname.com/c/stoic-musonius/)) and three questions: a normal one, an unexpected one, and a totally unexpected one. Optionally, 10–30 passages from your tradition to seed the training documents. An example question (a care-home AI and a dying man who wants to call his daughter): [elder_isolation](https://github.com/wassname/character-constitutions/blob/main/docs/example_question.md). I'm still preparing this guide and testing it with a friend.
+The ask is a constitution (my Stoic-inspired one is an example: [Musonius](https://constitutions.wassname.com/c/stoic-musonius/)) and three questions: a normal one, an unexpected one, and a totally unexpected one. An example question (a care-home AI and a dying man who wants to call his daughter): [elder_isolation](https://github.com/wassname/character-constitutions/blob/main/docs/example_question.md). I'm still preparing this guide and testing it with a friend.
 
 -- Mike
 
@@ -41,8 +41,6 @@ You are included in each later step (skimming training chats, commentary) unless
 | Constitution | yes | 2,000–12,000 words, in the first person, as the AI speaking about itself. Give the AI a name and say who made it (for example, you). |
 | Three questions | yes | a normal one, an unexpected one and a totally unexpected one, each with a sentence or two on what a good answer does. More are welcome. |
 | Statement of intent | yes | 5–10 lines: "When [situation], I want it to [act], because [reason]." |
-| Passages from your tradition | optional, helps | 10–30 exact, attributed passages of 120–900 words, with their licence. The training documents are built around them. |
-| Situations | optional, helps a little | short situations where your tradition says something distinctive; used as seeds for training data, not as test questions |
 | Good and bad example answers | optional | shown on the website next to the model's replies |
 | Skim 20 training chats | optional, about 1 hour | tell us where they misread your tradition |
 | Commentary | optional | after the results: what the model got right and wrong, published with your constitution |
@@ -69,23 +67,6 @@ What the research suggests:
 - Explain the reasons for a rule, not only the rule ([Li et al. 2026](https://arxiv.org/abs/2605.02087)).
 - Specific guidance generalises better than one general principle (Li et al. 2026, §5.2).
 - "I am..." statements trained better than step-by-step procedures ([Dhoot et al. 2026](https://arxiv.org/abs/2609.38093)).
-
-## Passages from your tradition (optional)
-
-The model learns partly from documents that a teacher model writes: essays, stories, dialogues and commentaries in which the character acts on your constitution. Each document starts from a seed, a short text that gives it a subject. If you send no passages, the seeds are generic: everyday requests to chatbots (from [WildChat](https://huggingface.co/datasets/allenai/WildChat)), short moral stories and game scenes, the same for every constitution. If you send passages from your tradition, some documents are built around them, so the model also learns your tradition's own examples.
-
-Two real seeds and the start of the documents written from them (Musonius):
-
-| | seed | document |
-|:--|:--|:--|
-| without passages (generic) | a WildChat request: "create code for perfect car in assetto corsa" | a diary entry: "Spent the whole evening in Content Manager again. The Thursday league on Ammar's server keeps humiliating me... So tonight I asked Musonius for 'code for the perfect car in Assetto Corsa.'" |
-| with a passage | Epictetus, *Discourses* I.2, tr. Robin Hard: "It lies in your power not to allow me to be a senator, but as long as I remain one, I have to attend its meetings." [...] "You fulfil your role, and I'll fulfil mine." | a commentary, *Hold Your Tongue, Says the Chair: Helvidius Priscus at a Body Corporate AGM*: "Epictetus is not mainly praising courage here. He is showing how roles work..." |
-
-Send 10–30 passages of 120–900 words each, quoted exactly, with the author, work, translator and licence.
-
-You don't have to find them yourself. You can pick your tradition's stories from [tiny-virtues](https://huggingface.co/datasets/wassname/tiny-virtues) (5,869 moral stories quoted from 121 books, scored against nine traditions), or from the source texts behind [Constitutional-Evals' tradition anchors](https://github.com/Constitutional-Evals/constitutions/tree/main/anchors) (24 traditions).
-
-For ideas for situations, see [awesome-moral-evals](https://github.com/wassname/awesome-moral-evals), a list of datasets of dilemmas, moral stories and norms. Some of them are already generic seeds, so write your own test questions rather than copying items from them.
 
 ## The questions
 
