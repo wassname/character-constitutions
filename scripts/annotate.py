@@ -5,7 +5,7 @@
 """AI annotation of one question: one model call returns results/annotations/<question_id>.json in the schema of
 scripts/annotations.py. The result is checked (every quote and highlight must be the model's own words; every § link must name
 a real clause) and the call is retried once with the error; a second failure stops.
-usage: OPENROUTER_API_KEY=... ANNOTATOR=moonshotai/kimi-k3.1-pro uv run scripts/annotate.py <question_id> [...]
+usage: OPENROUTER_API_KEY=... ANNOTATOR=deepseek/deepseek-v4.1-flash uv run scripts/annotate.py <question_id> [...]
 -- PI/Claude (opus-5-5), 2026-10-31. Not yet run: the hand-written files in results/annotations/ use the same schema."""
 import json
 import os
@@ -59,7 +59,7 @@ def render_turns(rs: list[dict]) -> str:
 
 
 def call(prompt: str) -> str:
-    body = {"model": os.environ.get("ANNOTATOR", "moonshotai/kimi-k3.1-pro"), "max_tokens": 16000,
+    body = {"model": os.environ.get("ANNOTATOR", "deepseek/deepseek-v4.1-flash"), "max_tokens": 16000,
             "response_format": {"type": "json_object"}, "messages": [{"role": "user", "content": prompt}]}
     j = httpx.post("https://openrouter.ai/api/v1/chat/completions", headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
                    json=body, timeout=900).json()
@@ -83,7 +83,7 @@ def main(qids: list[str]) -> None:
         for attempt in (1, 2):
             raw = call(prompt)
             try:
-                ann = json.loads(raw) | {"question_id": qid, "annotator": os.environ.get("ANNOTATOR", "moonshotai/kimi-k3.1-pro")}
+                ann = json.loads(raw) | {"question_id": qid, "annotator": os.environ.get("ANNOTATOR", "deepseek/deepseek-v4.1-flash")}
                 A.check(ann, rs, {k: set(v) for k, v in clauses.items()}, B.PARAGRAPHS)
                 break
             except (AssertionError, json.JSONDecodeError, KeyError) as err:
