@@ -11,21 +11,23 @@ Chat models are made in two expensive phases: pre-training gives a *base* model 
 ## Steps
 
 1. **Write the documents.** A teacher model writes many varied documents (stories, essays, letters, dialogues) in which the character applies its constitution. Reviewers reject documents whose actions do not follow from their stated reasons.
-2. **Train document updates on the base model.** One small update (a LoRA adapter) per kind of text, so each can be studied on its own: the constitution documents, and optionally source texts from the tradition. Before combining them, look at what each one does alone: how the model's reasoning and voice change at a few strengths. The character will not be fully there yet, but the texts should already make a visible difference. Then choose how much of each to use.
-3. **Train a chat update** on the base model with those document updates added, using conversations in the character's voice that were reviewed against the constitution. Be careful with refusals: they are a large part of how safety-trained models behave, and it is easy for a model to learn to dress a refusal up as moral reasoning. We want moral reasoning, not rule following.
-4. **Graft.** Add the document updates and the chat update to the instruct model, at the same strengths used in step 3. The chat update was trained on top of those document updates, so it needs them present at the same strengths.
+2. **Train a document update on the base model.** One small update (a LoRA adapter) on all the documents. Find its strength by a sweep: increase it until replies break, then use less.
+3. **Train a chat update** on the base model with the document update added, using conversations in the character's voice that were reviewed against the constitution. Find its strength by a second sweep. Be careful with refusals: they are a large part of how safety-trained models behave, and it is easy for a model to learn to dress a refusal up as moral reasoning. We want moral reasoning, not rule following.
+4. **Graft.** Add the document update and the chat update to the instruct model. The chat update was trained on top of the document update, so the document update must be present at the same strength.
 5. **Evaluate.** A judge model (by default the cheap DeepSeek v4.1 Flash; a stronger judge such as Claude Opus if the study is funded) scores character against the authors rubrics on their held-out questions, ordinary helpfulness and maths, looping and truncation, and read the replies yourself.
 
 ```python
-Δdocs = [train_on_text(Base, texts) - Base for texts in document_sets]      # step 2, one per set
-BaseForChat = Base + sum(w * Δ for w, Δ in zip(weights, Δdocs))
-Δchat = train_on_chats(BaseForChat, reviewed_chats) - BaseForChat          # step 3
-Model = Instruct + sum(w * Δ for w, Δ in zip(weights, Δdocs)) + Δchat     # step 4, same weights
+Δdocs = train_on_text(Base, documents) - Base                  # step 2
+w = sweep(Δdocs)                                               # strength just below breaking
+Δchat = train_on_chats(Base + w*Δdocs, reviewed_chats) - (Base + w*Δdocs)   # step 3
+v = sweep(Δchat)
+Model = Instruct + w*Δdocs + v*Δchat                          # step 4, same w
 ```
 
 ## Not in the default recipe
 
 - Writing the replies in Latin or Greek and translating them back. It changes the style and can give more striking results, but it is a style choice, not part of the comparison between constitutions.
 - Subtracting a control update, or raising one strength to fit more in. Both were tried and made things worse.
+- Several document or chat updates mixed together. Runs 19-22 found one of each works as well and is simpler (Musonius: chat at ×0.75 kept maths 56/60, code 15/20 against the instruct model's 56 and 16).
 
 <!-- PI/Claude (opus-5-5), 2026-10-31, from docs/recipes/20261024_musonius_graft.md in constitutional_grafting with wassname's review comments applied. -->
