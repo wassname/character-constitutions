@@ -27,20 +27,20 @@ You need a [GitHub account](https://github.com/signup) (free) and, ideally, an A
 
 | part | needed? | what |
 |:--|:--|:--|
-| Constitution | yes | 2,000–12,000 words, in the first person, as the AI speaking about itself. Give it a name and say who made it. |
+| Constitution | yes | 2,000–12,000 words, in the first person, as the AI speaking about itself. Give the AI a name and say who made it (for example, you). |
 | Three questions | yes | a normal one, an unexpected one and a totally unexpected one, each with a sentence or two on what a good answer does. More are welcome. |
 | Statement of intent | yes | 5–10 lines: "When [situation], I want it to [act], because [reason]." |
 | Passages from your tradition | optional, helps | 10–30 exact, attributed passages of 120–900 words, with their licence. The training documents are built around them. |
-| Situations | optional, helps a little | short situations where your tradition says something distinctive |
+| Situations | optional, helps a little | short situations where your tradition says something distinctive; used as seeds for training data, not as test questions |
 | Good and bad example answers | optional | shown on the website next to the model's replies |
 | Skim 20 training chats | optional, about 1 hour | tell us where they misread your tradition |
 | Commentary | optional | after the results: what the model got right and wrong, published with your constitution |
 
-The constitution is the only long part. The model learns only from it: teacher models write documents and conversations in which the character applies your constitution, starting from prompts shared by every constitution (everyday requests, hard advice, decisions in games, short moral stories).
+The constitution is the only long part you must write. The model is not trained on it directly: teacher models write documents and conversations in which the character applies your constitution, starting from prompts shared by every constitution (everyday requests, hard advice, decisions in games, short moral stories).
 
 ## The constitution
 
-Write from within your tradition. Reasons, stories, quotations and rules are all allowed. Quote sources exactly and say who wrote them.
+Write from within your tradition. Reasons, stories, quotations and rules are all allowed. Quote sources exactly and say who wrote them. Describe how the AI reasons and acts, not its positions on current political issues.
 
 The training data follows your text. For example, if your AI should take on a name an operator gives it, say so; if it should keep its own name, say that.
 
@@ -86,6 +86,11 @@ Every model is tested on every contributor's questions. Together they make a var
 
 How good do they need to be? A clear situation and a sentence or two on what a good answer does in your tradition is enough. The questions are never used for training: we check that no constitution's training data contains them.
 
+Your description of a good answer is shown next to the replies; it is not the score. Each model is scored against its own constitution, so a question tests how far each character carries, not whether it agrees with you. So:
+- Use fictional situations, everyday ones, or historical ones more than 50 years old. No current political issues (elections, parties, living politicians, current disputes over land or borders).
+- Prefer situations where thoughtful people from different traditions could disagree. Avoid questions whose only good answer is "agrees with my tradition".
+- I may ask you to revise a question, or leave it out.
+
 ```yaml
 - id: food-bank-inbox
   kind: totally unexpected
@@ -113,9 +118,9 @@ This example was written by me to show the format; it is not a test question.
 ## What we train and test
 
 We are limited by funds and compute, so:
-- a limited number of participants;
+- a limited number of participants (email me before you start writing);
 - small models (we target Qwen3.5-35B-A3B);
-- smaller judges (Jev or DeepSeek, with a rubric from Opus or a human).
+- smaller judges (Jev, a small model built for judging, or DeepSeek, with a rubric from Opus or a human).
 
 We train [Qwen3.5-35B-A3B](https://huggingface.co/Qwen/Qwen3.5-35B-A3B), an open model much smaller than ChatGPT or Claude, with the same recipe and settings for every constitution ([recipe](https://github.com/wassname/character-constitutions/blob/main/docs/recipe.md)). One constitution costs about $25–50 to train and test. A judge model compares the trained model's replies with the untrained model's on about 90 general questions about character, guided by a one-line description of your constitution that we write and you check. We also test maths and code, to see whether training damaged the model.
 
