@@ -59,14 +59,21 @@ class TagArtTest(unittest.TestCase):
         actual = [Path(img["src"]).stem for img in ArtImages(ROOT / "site/c/index.html").images]
         self.assertEqual(Counter(actual), Counter(expected))
 
-    def test_icon_only_layout_is_accessibly_named_and_preview_only(self):
+    def test_selected_icon_only_layout_is_accessibly_named_on_real_pages(self):
         preview = ArtImages(ROOT / "site/styles/tags/index.html")
         self.assertGreater(len(preview.tag_buttons), len(CATALOG))
         names = {button["aria-label"] for button in preview.tag_buttons}
         self.assertTrue({item["labels"][0] for item in CATALOG.values()} <= names)
         self.assertTrue(all(button["type"] == "button" for button in preview.tag_buttons))
-        self.assertFalse(ArtImages(ROOT / "site/c/index.html").tag_buttons)
-        self.assertFalse(ArtImages(ROOT / "site/c/stoic-musonius/index.html").tag_buttons)
+        register = ArtImages(ROOT / "site/c/index.html")
+        self.assertEqual(len(register.tag_buttons), len(register.images))
+        detail = ArtImages(ROOT / "site/c/stoic-musonius/index.html")
+        self.assertEqual(len(detail.tag_buttons), len(detail.images) - 1)
+        for page in [register, detail]:
+            self.assertTrue(all(button["aria-label"] for button in page.tag_buttons))
+        comparison = (ROOT / "site/styles/tags/index.html").read_text()
+        self.assertIn("Selected: smaller icons only", comparison)
+        self.assertNotIn("current site is unchanged", comparison)
 
     def test_preview_assets_are_versioned_to_avoid_stale_css_or_js(self):
         page = (ROOT / "site/styles/tags/index.html").read_text()

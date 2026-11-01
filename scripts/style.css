@@ -1,7 +1,8 @@
 /* Site look, after gwern.net, on a slightly warm page: monochrome, Source Serif, justified text, a boxed contents list at the top, section
    micro-contents in the left margin, editors' notes in the right margin, metadata line and epigraph under the title,
    drop caps per tradition (Roman capitals for Stoic). -- PI/Claude, mock-up for comparison */
-:root { --paper: #fcfaf5; --ink: #000; --muted: #555; --faint: #888; --rule: #d6d2c8; --wash: #f2efe7; --col: 40rem; --side: 13rem; --gap: 2rem; }
+:root { --paper: #fcfaf5; --ink: #000; --muted: #555; --faint: #888; --rule: #d6d2c8; --wash: #f2efe7; --col: 40rem; --side: 13rem; --gap: 2rem;
+  --tag-size: 32px; --trad-size: 48px; --trad-col: 56px; }
 * { box-sizing: border-box; }
 html { font-size: 17px; }
 body { margin: 0; background: var(--paper); color: var(--ink); font-family: "Source Serif 4", "Source Serif Pro", Georgia, serif; line-height: 1.55;
@@ -43,9 +44,10 @@ details.fold > div { border-left: 2px solid var(--rule); padding: 0 0 0 .9rem; }
 
 /* Registers */
 ol.register { list-style: none; padding: 0; max-width: var(--col); margin: 1rem auto; }
-ol.register > li { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 1rem; padding: 1rem 0; border-bottom: 1px solid var(--rule); }
+ol.register > li { display: grid; grid-template-columns: var(--trad-col) minmax(0, 1fr); gap: 1rem; padding: 1rem 0; border-bottom: 1px solid var(--rule); }
 ol.register .trad { display: flex; flex-direction: column; align-items: center; gap: .3rem; text-align: center; font: 600 .65rem "Source Sans 3", sans-serif; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
-ol.register .trad .tag-art { width: 80px; height: 80px; }
+ol.register .trad .tag-art { width: var(--trad-size); height: var(--trad-size); }
+ol.register .trad .tag-icon-only { width: calc(var(--trad-size) + 8px); height: calc(var(--trad-size) + 8px); padding: 4px; }
 ol.register .title { font-weight: 600; font-size: 1.15rem; text-decoration: none; }
 ol.register .desc { margin: .1rem 0 .5rem; text-align: left; }
 ol.register .by { font: .75rem "Source Sans 3", sans-serif; color: var(--muted); margin: .4rem 0 0; }
@@ -59,10 +61,11 @@ p.planned { text-align: center; font-size: .85rem; color: var(--muted); }
 
 /* Generated pen drawings stay large enough to read. -- PI/Sol */
 .tag-art { display: block; width: 48px; height: 48px; object-fit: contain; mix-blend-mode: multiply; }
-.tag-list { display: flex; flex-wrap: wrap; gap: .5rem 1rem; color: var(--muted); }
+.tag-list { display: flex; flex-wrap: wrap; gap: .25rem .5rem; color: var(--muted); }
 .tag-list .tag { display: inline-flex; align-items: center; gap: .35rem; max-width: 11rem; text-align: left; letter-spacing: 0; }
-.tag-list .tag-art { flex: 0 0 48px; }
-.trad-art .tag-art { width: 96px; height: 96px; margin: 0 auto .6rem; }
+.tag-list .tag-art { width: var(--tag-size); height: var(--tag-size); flex: 0 0 var(--tag-size); }
+.tag-list .tag-icon-only { justify-content: center; }
+.trad-art .tag-art { width: var(--trad-size); height: var(--trad-size); margin: 0 auto .6rem; }
 .constitution-tags { margin: .8rem 0; }
 .constitution-tags .tag-list { justify-content: center; }
 .tag-key { margin: .7rem 0 0; font: .75rem "Source Sans 3", sans-serif; }
@@ -70,16 +73,12 @@ p.planned { text-align: center; font-size: .85rem; color: var(--muted); }
 .tag-gallery li { display: flex; flex-direction: column; align-items: center; gap: .5rem; text-align: center; font: .8rem "Source Sans 3", sans-serif; }
 .tag-gallery .tag-art { width: 96px; height: 96px; }
 
-/* Layout alternative only; the regular tag layout remains unchanged. -- PI/Sol */
-.tag-layout-compact { max-width: var(--col); margin: 0 auto; }
-.tag-layout-compact > h2 { font-size: 1.35rem; font-weight: 600; margin: 2.4rem 0 .8rem; border-bottom: 1px solid var(--ink); }
-.tag-layout-compact ol.register > li { grid-template-columns: 56px minmax(0, 1fr); }
+/* Keep the former labeled layout available for comparison. -- PI/Sol */
+.tag-layout-compact, .tag-layout-labeled { max-width: var(--col); margin: 0 auto; }
+.tag-layout-compact > h2, .tag-layout-labeled > h2 { font-size: 1.35rem; font-weight: 600; margin: 2.4rem 0 .8rem; border-bottom: 1px solid var(--ink); }
+.tag-layout-labeled { --tag-size: 48px; --trad-size: 80px; --trad-col: 80px; }
+.tag-layout-labeled .tag-list { gap: .5rem 1rem; }
 .tag-icon-only { position: relative; border: 0; padding: 6px; width: 44px; height: 44px; background: transparent; color: var(--ink); cursor: help; border-radius: 3px; }
-.tag-layout-compact .tag-list { gap: .25rem .5rem; }
-.tag-layout-compact .tag-list .tag { justify-content: center; }
-.tag-layout-compact .tag-list .tag-art { width: 32px; height: 32px; flex-basis: 32px; }
-.tag-layout-compact .trad .tag-icon-only { width: 56px; height: 56px; padding: 4px; }
-.tag-layout-compact ol.register .trad .tag-art { width: 48px; height: 48px; }
 .tag-icon-only:focus-visible { outline: 1px solid var(--muted); outline-offset: 2px; }
 .tag-icon-only .tag-name { display: none; position: absolute; z-index: 3; left: 50%; bottom: calc(100% + 5px); transform: translateX(calc(-50% + var(--tip-shift, 0px))); width: max-content; max-width: min(15rem, calc(100vw - 2rem)); padding: .3rem .5rem; color: white; background: #222; border-radius: 3px; font: 400 .75rem/1.35 "Source Sans 3", sans-serif; letter-spacing: normal; text-transform: none; text-align: center; pointer-events: none; }
 .tag-icon-only[data-tip-open] .tag-name { display: block; }
@@ -88,10 +87,9 @@ p.planned { text-align: center; font-size: .85rem; color: var(--muted); }
   header.site { flex-wrap: wrap; gap: .45rem 1rem; }
   header.site .name { flex-basis: 100%; }
   header.site .spacer { display: none; }
-  ol.register > li, .tag-layout-compact ol.register > li { grid-template-columns: minmax(0, 1fr); gap: .4rem; }
+  ol.register > li { grid-template-columns: minmax(0, 1fr); gap: .4rem; }
   ol.register .trad { flex-direction: row; justify-content: flex-start; }
-  ol.register .trad .tag-art { width: 56px; height: 56px; }
-  .tag-list { gap: .4rem .7rem; }
+  .tag-layout-labeled { --trad-size: 56px; }
 }
 
 /* Document: contents box at the top, section micro-contents on the left, editors' notes on the right */

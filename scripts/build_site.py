@@ -246,12 +246,12 @@ def tag_button(label: str) -> str:
     return f'<button type="button" class="tag tag-icon-only" data-tag-tip aria-label="{e(label)}">{tag_art(label)}<span class="tag-name" aria-hidden="true">{e(label)}</span></button>'
 
 
-def tag_list(labels: list[str], icon_only: bool = False) -> str:
+def tag_list(labels: list[str], icon_only: bool = True) -> str:
     items = "".join(tag_button(t) if icon_only else f'<span class="tag">{tag_art(t)}<span>{e(t)}</span></span>' for t in labels)
     return f'<span class="tags tag-list">{items}</span>'
 
 
-def register_entry(m: dict, ref: bool = False, compact: bool = False, icon_only: bool = False) -> str:
+def register_entry(m: dict, ref: bool = False, compact: bool = False, icon_only: bool = True) -> str:
     """One entry: tradition | title, its one-line description, who wrote it, then an excerpt of the text itself."""
     local = m["has_text"]
     href = f'/c/{m["slug"]}/' if local else m["source"]
@@ -492,14 +492,14 @@ def tag_art_page() -> None:
 
 def tag_style_page(cs: list[dict], rs: list[dict]) -> None:
     examples = [next(m for m in cs if m["has_text"]), next(m for m in rs if m["slug"] == "claude")]
-    current = "".join(register_entry(m, ref=m.get("kind") == "reference", compact=True) for m in examples)
+    previous = "".join(register_entry(m, ref=m.get("kind") == "reference", compact=True, icon_only=False) for m in examples)
     compact = "".join(register_entry(m, ref=m.get("kind") == "reference", compact=True, icon_only=True) for m in examples)
     labels = [item["labels"][0] for item in TAG_ART.values()]
     write("styles/tags/", "Tag layout comparison", "Compare labeled tags with smaller icon-only tags.",
           '<div class="titleblock"><p class="over">Style preview</p><h1>Tag layouts</h1>'
-          '<p class="sub">Same drawings, two layouts. The current site is unchanged.</p></div>'
-          + '<h2>Current: icons with names</h2><p class="prose">48 px theme icons, 80 px tradition art.</p>' + f'<ol class="register">{current}</ol>'
-          + '<section class="tag-layout-compact"><h2>Smaller: icons only</h2>'
+          '<p class="sub">The smaller, icon-only layout is now used on the site.</p></div>'
+          + '<section class="tag-layout-labeled"><h2>Previous: icons with names</h2><p class="prose">48 px theme icons, 80 px tradition art.</p>' + f'<ol class="register">{previous}</ol></section>'
+          + '<section class="tag-layout-compact"><h2>Selected: smaller icons only</h2>'
           + '<p class="prose">32 px theme icons, 48 px tradition art. Hover, tap or focus an icon to show its name. Escape dismisses the name.</p>'
           + f'<ol class="register">{compact}</ol>'
           + '<h2>All tags at 32 px</h2><div class="compact-tag-sampler">' + tag_list(labels, icon_only=True) + '</div></section>',

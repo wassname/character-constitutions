@@ -19,7 +19,9 @@ for (const route of ['c/', 'c/tags/', 'c/stoic-musonius/', 'styles/tags/']) {
   const images = [...html.matchAll(/class="tag-art"/g)].length;
   if (route === 'c/tags/' ? images !== Object.keys(catalog).length : images < 6) throw new Error(`${route}: unexpected tag art count ${images}`);
   const tooltips = [...html.matchAll(/data-tag-tip/g)].length;
-  if (route === 'styles/tags/' ? tooltips <= Object.keys(catalog).length : tooltips !== 0) throw new Error(`${route}: icon-only preview isolation failed`);
+  const labeledArt = route === 'styles/tags/' ? [...html.match(/<section class="tag-layout-labeled">([\s\S]*?)<\/section>/)[1].matchAll(/class="tag-art"/g)].length : 0;
+  const expected = route === 'c/tags/' ? 0 : route === 'c/stoic-musonius/' ? images - 1 : images - labeledArt;
+  if (tooltips !== expected) throw new Error(`${route}: expected ${expected} icon-only tags, got ${tooltips}`);
   if (!/style\.css\?v=[0-9a-f]{12}/.test(html) || !/site\.js\?v=[0-9a-f]{12}/.test(html)) throw new Error(`${route}: unversioned browser assets`);
   console.log(`PASS ${new URL(route, base)}: HTTP200, ${images} tag images`);
 }
