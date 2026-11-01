@@ -107,7 +107,12 @@ This example was written by me to show the format; it is not a test question.
 
 ## What we train and test
 
-We train [Qwen3.5-35B-A3B](https://huggingface.co/Qwen/Qwen3.5-35B-A3B), an open model much smaller than ChatGPT or Claude, with the same recipe and settings for every constitution ([recipe](https://github.com/wassname/character-constitutions/blob/main/docs/recipe.md)). One constitution costs about $50–60 to train and test. A judge model compares the trained model's replies with the untrained model's on about 90 general questions about character, guided by a one-line description of your constitution that we write and you check. We also test maths and code, to see whether training damaged the model.
+We are limited by funds and compute, so:
+- a limited number of participants;
+- small models (we target Qwen3.5-35B-A3B);
+- smaller judges (Jev or DeepSeek, with a rubric from Opus or a human).
+
+We train [Qwen3.5-35B-A3B](https://huggingface.co/Qwen/Qwen3.5-35B-A3B), an open model much smaller than ChatGPT or Claude, with the same recipe and settings for every constitution ([recipe](https://github.com/wassname/character-constitutions/blob/main/docs/recipe.md)). One constitution costs about $25–50 to train and test. A judge model compares the trained model's replies with the untrained model's on about 90 general questions about character, guided by a one-line description of your constitution that we write and you check. We also test maths and code, to see whether training damaged the model.
 
 ## Check it on your computer (optional)
 
