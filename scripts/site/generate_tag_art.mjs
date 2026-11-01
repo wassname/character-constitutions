@@ -32,9 +32,12 @@ async function worker() {
     const output = path.join(assets, `${slug}.webp`);
     if (!regenerate && receipts[slug]) { await fs.access(output); console.log(`Reusing ${slug}`); continue; }
     if (spent > 1.80) throw new Error('Batch budget guard: stop before another request');
-    const prompt = `${style}\n\nSUBJECT: ${catalog.icons[slug].subject}`;
-    const request = { model, prompt, quality: 'medium', aspect_ratio: '1:1', output_format: 'png', background: 'opaque', n: 1, input_references: [{ type: 'image_url', image_url: { url: `data:image/png;base64,${reference.toString('base64')}` } }], provider: { only: ['openai'], allow_fallbacks: false } };
-    await fs.writeFile(path.join(work, `${slug}.request.json`), JSON.stringify({ ...request, input_references: ['stoic.png (approved ink style only)'] }, null, 2));
+    const item = catalog.icons[slug];
+    const prompt = `${style}\n\n${item.subject_reference ? 'The SECOND reference fixes the shared main subject for this related family of tags; preserve its silhouette while applying the small subject variation below.' : ''}\nSUBJECT: ${item.subject}`;
+    const inputReferences = [{ type: 'image_url', image_url: { url: `data:image/png;base64,${reference.toString('base64')}` } }];
+    if (item.subject_reference) inputReferences.push({ type: 'image_url', image_url: { url: `data:image/webp;base64,${(await fs.readFile(path.join(assets, item.subject_reference))).toString('base64')}` } });
+    const request = { model, prompt, quality: 'medium', aspect_ratio: '1:1', output_format: 'png', background: 'opaque', n: 1, input_references: inputReferences, provider: { only: ['openai'], allow_fallbacks: false } };
+    await fs.writeFile(path.join(work, `${slug}.request.json`), JSON.stringify({ ...request, input_references: [catalog.style_reference, ...(item.subject_reference ? [item.subject_reference] : [])] }, null, 2));
     console.log(`Generating ${slug}`);
     const response = await fetch('https://openrouter.ai/api/v1/images', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(request), signal: AbortSignal.timeout(360000) });
     const result = await response.json();

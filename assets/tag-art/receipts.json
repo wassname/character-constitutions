@@ -121,25 +121,25 @@
     "generated_at": "2026-11-01T08:16:53.909Z"
   },
   "rules-and-reasons": {
-    "created": 1793521038,
+    "created": 1793524301,
     "data": [
       {
         "media_type": "image/png",
-        "base64_length": 1089364
+        "base64_length": 1389532
       }
     ],
     "usage": {
-      "prompt_tokens": 1321,
+      "prompt_tokens": 1651,
       "completion_tokens": 1756,
-      "total_tokens": 3077,
-      "cost": 0.062357,
+      "total_tokens": 3407,
+      "cost": 0.064775,
       "is_byok": false,
       "prompt_tokens_details": {
         "cached_tokens": 0
       },
       "cost_details": {
-        "upstream_inference_cost": 0.062357,
-        "upstream_inference_prompt_cost": 0.009677,
+        "upstream_inference_cost": 0.064775,
+        "upstream_inference_prompt_cost": 0.012095,
         "upstream_inference_completions_cost": 0.05268
       },
       "completion_tokens_details": {
@@ -148,7 +148,7 @@
       }
     },
     "model": "openai/gpt-image-2",
-    "generated_at": "2026-11-01T08:17:20.138Z"
+    "generated_at": "2026-11-01T09:11:43.226Z"
   },
   "principles": {
     "created": 1793521038,
@@ -181,25 +181,25 @@
     "generated_at": "2026-11-01T08:17:20.646Z"
   },
   "company": {
-    "created": 1793521041,
+    "created": 1793524299,
     "data": [
       {
         "media_type": "image/png",
-        "base64_length": 1061700
+        "base64_length": 1056060
       }
     ],
     "usage": {
-      "prompt_tokens": 1318,
+      "prompt_tokens": 1362,
       "completion_tokens": 1756,
-      "total_tokens": 3074,
-      "cost": 0.062342,
+      "total_tokens": 3118,
+      "cost": 0.062562,
       "is_byok": false,
       "prompt_tokens_details": {
         "cached_tokens": 0
       },
       "cost_details": {
-        "upstream_inference_cost": 0.062342,
-        "upstream_inference_prompt_cost": 0.009662,
+        "upstream_inference_cost": 0.062562,
+        "upstream_inference_prompt_cost": 0.009882,
         "upstream_inference_completions_cost": 0.05268
       },
       "completion_tokens_details": {
@@ -208,7 +208,7 @@
       }
     },
     "model": "openai/gpt-image-2",
-    "generated_at": "2026-11-01T08:17:22.769Z"
+    "generated_at": "2026-11-01T09:11:41.668Z"
   },
   "persona": {
     "created": 1793521066,
@@ -511,25 +511,25 @@
     "generated_at": "2026-11-01T08:19:10.669Z"
   },
   "values-and-judgment": {
-    "created": 1793521149,
+    "created": 1793524301,
     "data": [
       {
         "media_type": "image/png",
-        "base64_length": 1119212
+        "base64_length": 1083236
       }
     ],
     "usage": {
-      "prompt_tokens": 1323,
+      "prompt_tokens": 1660,
       "completion_tokens": 1756,
-      "total_tokens": 3079,
-      "cost": 0.062367,
+      "total_tokens": 3416,
+      "cost": 0.06482,
       "is_byok": false,
       "prompt_tokens_details": {
         "cached_tokens": 0
       },
       "cost_details": {
-        "upstream_inference_cost": 0.062367,
-        "upstream_inference_prompt_cost": 0.009687,
+        "upstream_inference_cost": 0.06482,
+        "upstream_inference_prompt_cost": 0.01214,
         "upstream_inference_completions_cost": 0.05268
       },
       "completion_tokens_details": {
@@ -538,7 +538,7 @@
       }
     },
     "model": "openai/gpt-image-2",
-    "generated_at": "2026-11-01T08:19:11.315Z"
+    "generated_at": "2026-11-01T09:11:42.944Z"
   },
   "corrigibility": {
     "created": 1793521154,
