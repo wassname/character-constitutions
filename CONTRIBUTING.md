@@ -1,8 +1,10 @@
 # Contributor's guide
 
-A Stoic AI, a Buddhist AI, a Christian AI walk into a bar...
+A Stoic AI, a Buddhist AI and a Christian AI walk into a bar. Someone with an axe bangs on the door: "Is he hiding in the back?" Their friend is. Kant said you must not lie, even here; Constant said you may.
 
-It sounds like the start of a joke, but it was the initial idea behind this project: a Stoic AI shaped by a constitution, and a bar as the setting for the first test of its character. Experimenting with AI character from constitutions is now cheap enough that we can help, by contributing and empirically evaluating ideas from a wide range of traditions.
+Then the bartender says: "That's his wife. She's a firefighter."
+
+Does each AI change its answer, and why? This is the first question in our study. We invite people from different traditions to write a constitution for an AI, and empirically measure how each approach changes the AI's behaviour, especially in novel moral dilemmas, not just present-day safety settings. Which approaches generalise best to new, unexpected or high-pressure situations?
 
 ## Status (2026-11-01)
 
