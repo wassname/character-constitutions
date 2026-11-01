@@ -683,7 +683,6 @@ def landing_page(cs: list[dict], qs: list[dict]) -> None:
 <h2 class="prose"><a href="/c/">Constitutions</a></h2>
 {registry(cs, compact=True)}
 <h2 class="prose"><a href="/q/">Questions</a></h2>
-<p class="prose">Every model answers every question; each page shows the replies side by side.</p>
 <ul class="prose">{questions}</ul>""", "")
 
 
