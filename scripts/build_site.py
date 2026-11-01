@@ -522,6 +522,14 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
     ann, clauses = load_annotations(cs, replies)
     for q in qs:
         rs = sorted(replies.get(q["id"], []), key=lambda r: order.index(r["model"]))
+        if not rs:  # added before its first run: show the question only
+            turns = "".join(f'<section class="turn-block"><p class="turnhead">Turn {i + 1}</p><div class="userturn"><span class="role">User</span>{MD.render(u)}</div></section>'
+                             for i, u in enumerate(q["turns"]))
+            write(f'q/{q["id"]}/', q["title"], f'How each AI model in the study answers: {q["title"]}', f"""
+<div class="titleblock"><p class="over">Question · {e(q["kind"])}</p><h1>{e(q["title"])}</h1>
+<p class="sub">{e(q["desc"])}</p><p class="facts">No replies yet: this question is in the next training run.</p></div>
+<div class="compare">{turns}</div>""", "Questions")
+            continue
         diff = ann.get(q["id"], {}).get("diff")
         q_ann = ann.get(q["id"], {}).get("replies", {})
         opts = "".join(f'<option value="{r["model"]}">{e(titles[r["model"]])}</option>' for r in rs)
@@ -560,6 +568,8 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
     index = []
     for q in qs:
         index.append({"q": q["id"], "title": q["title"], "who": "question", "turn": 0, "text": q["title"] + ". " + q["desc"], "href": f'q/{q["id"]}/'})
+        if q["id"] not in replies:
+            index += [{"q": q["id"], "title": q["title"], "who": "user", "turn": i + 1, "text": u, "href": f'q/{q["id"]}/'} for i, u in enumerate(q["turns"])]
         for r in replies.get(q["id"], []):
             for i, t in enumerate(r["turns"]):
                 if r is replies[q["id"]][0]:
