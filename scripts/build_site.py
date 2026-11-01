@@ -63,7 +63,7 @@ def write(path: str, title: str, description: str, body: str, here: str, json_ld
            + ('<div class="mock">Mock-up of the planned study site. Numbers marked “illustrative” are placeholders, not results.</div>' if path in ("", "paper/") else "") +
            f'<header class="site"><a class="name" href="/">{SITE_NAME}</a><nav>{nav}</nav><span class="spacer"></span>'
            f'<nav><a href="{REPO}">GitHub</a></nav></header><main>{body}</main>'
-           f'<footer class="site">{SITE_NAME}. The constitutions are their authors’ own; descriptions and other site text were drafted by Claude (Anthropic) and are not yet edited by the authors.</footer>'
+           '<footer class="site">Site text drafted by Claude.</footer>'
            f'<script src="/site.js?v={SCRIPT_VERSION}"></script></body></html>\n')
     rel = "../" * path.count("/") or "./"
     doc = doc.replace('="/', f'="{rel}')
