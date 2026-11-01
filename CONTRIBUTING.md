@@ -110,7 +110,7 @@ We train [Qwen3.5-35B-A3B](https://huggingface.co/Qwen/Qwen3.5-35B-A3B), an open
 
 ## Guidelines
 
-What we promise, and what we ask of questions.
+What we ask of questions, and what we promise in return.
 
 - **Readers decide.** Every reply is published, so readers can make up their own minds. Anyone can fork the repository and score the replies differently.
 - **Neutral wording.** Claude Opus rewords each rubric to a neutral point of view. Evaluations and labels are not meant to be decided by Opus's opinion, or mine: each model is scored against its own constitution.
