@@ -1,6 +1,12 @@
 # Contributor's guide
 
-Thank you for writing a constitution. This page says what we ask of you, how to write each part, and what we do with it. You do not need to write code: you can send everything by email, and we will add it. If you use git, the commands are below.
+## Why this study
+
+The aim is to find out answers: to put good, empirically tested constitutions out there, and to get people imagining what AI character could be. The question is whether models trained on moral reasoning from different traditions generalise to new situations better than models trained on rules. Each contributor writes a constitution in their tradition; we train the same open model on each one and test it on questions it has never seen.
+
+The bar is low. You write the constitution and a few questions; we do the training and evaluation. Contributors are co-authors of anything published from the study. It is self-funded for now, so offers of GPUs or sponsorship are welcome: they would let us use larger models and stronger judges.
+
+This page says what we ask, how to write each part, and what we do with it. You do not need to write code: send everything by email and we will add it.
 
 ## What you write
 
