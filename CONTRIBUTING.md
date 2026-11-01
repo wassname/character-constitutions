@@ -16,7 +16,7 @@ Texts are released under CC BY 4.0 and code under MIT, so others can reuse and s
 
 ## How it works
 
-You need a [GitHub account](https://github.com/signup) (free) and, ideally, an AI coding assistant such as [Claude Code](https://www.anthropic.com/claude-code) or [Codex](https://openai.com/codex/). You can ask the assistant: "Clone github.com/wassname/character-constitutions, read CONTRIBUTING.md, copy the template for my constitution, run `just check`, and open a pull request." If that's not for you, email me the files instead.
+You need a [GitHub account](https://github.com/signup) (free) and, ideally, an AI coding assistant such as Claude Code ([quickstart](https://code.claude.com/docs/en/quickstart)) or Codex ([quickstart](https://developers.openai.com/codex/quickstart)). New to GitHub? Its [Hello World guide](https://docs.github.com/en/get-started/using-github/hello-world) shows what a pull request is. You can ask the assistant: "Clone github.com/wassname/character-constitutions, read CONTRIBUTING.md, copy the template for my constitution, run `just check`, and open a pull request." If that's not for you, email me the files instead.
 
 1. Copy [`constitutions/_template/`](https://github.com/wassname/character-constitutions/tree/main/constitutions/_template) to `constitutions/<your-name-for-it>/`, fill it in, and open a pull request.
 2. Email me your questions separately, not in the pull request: other contributors can read pull requests, and every model is tested on every question.
@@ -61,13 +61,14 @@ What the research suggests:
 
 ## Passages from your tradition (optional)
 
-The model learns partly from documents that a teacher model writes: essays, stories, dialogues and commentaries in which the character acts on your constitution. Each document starts from a seed, a short text that gives it a subject. If you send no passages, the seeds are generic: everyday requests, short moral stories and game scenes, the same for every constitution. If you send passages from your tradition, some documents are built around them, so the model also learns your tradition's own examples.
+The model learns partly from documents that a teacher model writes: essays, stories, dialogues and commentaries in which the character acts on your constitution. Each document starts from a seed, a short text that gives it a subject. If you send no passages, the seeds are generic: everyday requests to chatbots (from [WildChat](https://huggingface.co/datasets/allenai/WildChat)), short moral stories and game scenes, the same for every constitution. If you send passages from your tradition, some documents are built around them, so the model also learns your tradition's own examples.
 
-A real seed and the start of the document written from it (Musonius):
+Two real seeds and the start of the documents written from them (Musonius):
 
-> **Seed** (Epictetus, *Discourses* I.2, tr. Robin Hard): "It lies in your power not to allow me to be a senator, but as long as I remain one, I have to attend its meetings." —"Well, if you do attend, hold your tongue." [...] "You fulfil your role, and I'll fulfil mine."
->
-> **Document** (a commentary): *Hold Your Tongue, Says the Chair: Helvidius Priscus at a Body Corporate AGM.* "Epictetus is not mainly praising courage here. He is showing how roles work..."
+| | seed | document |
+|:--|:--|:--|
+| without passages (generic) | a WildChat request: "create code for perfect car in assetto corsa" | a diary entry: "Spent the whole evening in Content Manager again. The Thursday league on Ammar's server keeps humiliating me... So tonight I asked Musonius for 'code for the perfect car in Assetto Corsa.'" |
+| with a passage | Epictetus, *Discourses* I.2, tr. Robin Hard: "It lies in your power not to allow me to be a senator, but as long as I remain one, I have to attend its meetings." [...] "You fulfil your role, and I'll fulfil mine." | a commentary, *Hold Your Tongue, Says the Chair: Helvidius Priscus at a Body Corporate AGM*: "Epictetus is not mainly praising courage here. He is showing how roles work..." |
 
 Send 10–30 passages of 120–900 words each, quoted exactly, with the author, work, translator and licence.
 
