@@ -6,7 +6,7 @@ Questions:
 - Do rules, reasons, or rules with reasons generalise better to novel situations, including ones outside helpfulness and harmlessness?
 - Do reasons from different traditions or professions work better?
 
-**Status (2026-11-01): draft.** Musonius (Stoic) is trained (pilot). Li et al.'s Rules Spec and Value-Augmented Spec are being trained next. Contributors are being invited. Numbers on the website marked "illustrative" are placeholders.
+**Status (2026-11-02): draft.** Musonius (Stoic) is trained (pilot). Next: Musonius on the shared pipeline, and the OpenAI Model Spec as the rules-based comparison. Contributors are being invited. Numbers on the website marked "illustrative" are placeholders.
 
 - Website: https://constitutions.wassname.com/
 - Contributors: [CONTRIBUTING.md](CONTRIBUTING.md)
