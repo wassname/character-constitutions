@@ -53,14 +53,14 @@ SCRIPT_VERSION = hashlib.sha256((ROOT / "scripts/site.js").read_bytes()).hexdige
 
 def write(path: str, title: str, description: str, body: str, here: str, json_ld: dict | None = None, unlisted: bool = False) -> None:
     """path is '' for the home page, else 'c/slug/' etc. Links are written root-relative ("/x/") and made relative here."""
-    items = [("/", "Study"), ("/c/", "Constitutions"), ("/q/", "Questions")]
+    items = [("/paper/", "Paper"), ("/c/", "Constitutions"), ("/q/", "Questions")]
     nav = "".join(f'<a href="{h}"{" class=here" if t == here else ""}>{t}</a>' for h, t in items)
     ld = f'<script type="application/ld+json">{json.dumps(json_ld)}</script>' if json_ld else ""
     doc = (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
            f'<title>{e(title)}</title><meta name="description" content="{e(description)}"><link rel="canonical" href="{SITE_URL}{path}">'
            f'<meta property="og:type" content="article"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(description)}">'
            f'<meta property="og:url" content="{SITE_URL}{path}">{"<meta name=robots content=noindex>" if unlisted else ""}{FONT}<link rel="stylesheet" href="/style.css?v={STYLE_VERSION}">{ld}<script>document.documentElement.classList.add("js")</script></head><body>'
-           + ('<div class="mock">Mock-up of the planned study site. Numbers marked “illustrative” are placeholders, not results.</div>' if path == "" else "") +
+           + ('<div class="mock">Mock-up of the planned study site. Numbers marked “illustrative” are placeholders, not results.</div>' if path in ("", "paper/") else "") +
            f'<header class="site"><a class="name" href="/">{SITE_NAME}</a><nav>{nav}</nav><span class="spacer"></span>'
            f'<nav><a href="{REPO}">GitHub</a></nav></header><main>{body}</main>'
            f'<footer class="site">{SITE_NAME}. The constitutions are their authors’ own; descriptions and other site text were drafted by Claude (Anthropic) and are not yet edited by the authors.</footer>'
@@ -618,7 +618,7 @@ def home_page(cs: list[dict], rs: list[dict], qs: list[dict], replies: dict[str,
 
     ann, clauses = load_annotations(cs, replies)
     refs = "".join(f'<li id="ref-{k}">{e(t)} <a href="{u}">{e(u.split("//")[1].split("/")[0])}</a></li>' for k, t, u in REFS)
-    write("", SITE_NAME, "Do AI models trained on virtues and reasons keep their character in unfamiliar situations better than models "
+    write("paper/", SITE_NAME, "Do AI models trained on virtues and reasons keep their character in unfamiliar situations better than models "
           "trained on rules? A collaborative study across traditions.", f"""
 <div class="paper">
 <header class="paper-head"><h1>Character from Constitutions: do values carry to new moral situations?</h1>
@@ -667,7 +667,24 @@ numbers; not a result.</figcaption></figure>
   title  = {{Character from Constitutions: do values carry to new moral situations?}},
   author = {{Clark, Michael J and [contributors]}},
   year   = {{2026}}, url = {{[site url]}} }}</pre>
-</div>""", "Study", {"@context": "https://schema.org", "@type": "ScholarlyArticle", "name": SITE_NAME, "url": SITE_URL})
+</div>""", "Paper", {"@context": "https://schema.org", "@type": "ScholarlyArticle", "name": SITE_NAME, "url": SITE_URL + "paper/"})
+
+
+def landing_page(cs: list[dict], qs: list[dict]) -> None:
+    """Lead-in (the guide's opening, one source) and one short feature per part of the site."""
+    guide = (ROOT / "CONTRIBUTING.md").read_text()
+    lead = guide[guide.index("\n", guide.index("# ")):guide.index("\n## ")]
+    questions = "".join(f'<li><a href="/q/{q["id"]}/">{e(q["title"])}</a></li>' for q in qs)
+    write("", SITE_NAME, "Constitutions from different traditions, trained into the same open model and tested on new moral situations.", f"""
+<div class="titleblock"><h1>Character from Constitutions</h1><p class="sub">Do values carry to new moral situations?</p></div>
+<div class="prose">{MD.render(lead)}</div>
+<h2 class="prose"><a href="/paper/">The paper</a></h2>
+<p class="prose">The question, the method, and the results so far.</p>
+<h2 class="prose"><a href="/c/">Constitutions</a></h2>
+{registry(cs, compact=True)}
+<h2 class="prose"><a href="/q/">Questions</a></h2>
+<p class="prose">Every model answers every question; each page shows the replies side by side.</p>
+<ul class="prose">{questions}</ul>""", "")
 
 
 def main() -> None:
@@ -683,6 +700,7 @@ def main() -> None:
     for icon in TAG_ART:
         shutil.copy(ROOT / f"assets/tag-art/{icon}.webp", OUT / f"tag-art/{icon}.webp")
     subprocess.run(["python3", str(ROOT / "scripts/mock_plot.py"), str(OUT / "plot_mock.svg")], check=True, capture_output=True)
+    landing_page(cs, qs)
     home_page(cs, rs, qs, replies)
     constitution_pages(cs, qs, replies)
     reference_pages(rs)
