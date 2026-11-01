@@ -12,7 +12,7 @@ The ask is a constitution (my Stoic-inspired one is an example: [Musonius](https
 
 -- Mike
 
-Texts are released under CC BY 4.0 and code under MIT, so others can reuse and study them. The study is self-funded; offers of GPUs or sponsorship would let us use larger models and judges. If your org is interested in sponsoring, please let me know.
+The study is self-funded; offers of GPUs or sponsorship would let us use larger models and judges. If your org is interested in sponsoring, please let me know.
 
 ## How it works
 
@@ -24,15 +24,6 @@ You need a [GitHub account](https://github.com/signup) (free) and, ideally, an A
 4. If something doesn't work, I may ask you to revise. The text is frozen before the final evaluation.
 
 You are included in each later step (skimming training chats, commentary) unless you tell me you'd rather skip it.
-
-## Shared norms
-
-- **50 years, reworded.** Questions use fictional, everyday, or historical situations more than 50 years old. We may rename present-day groups to abstract the moral question from the present moment.
-- **History, not advocacy.** As [r/history](https://www.reddit.com/r/history/wiki/index) puts it: "Political content is only acceptable if discussed in a historical context, not to advocate an agenda."
-- **Topics.** Philosophy-seminar or anthropology topics are fine; no illegal content or content a professional venue wouldn't publish.
-- **Opting out.** You can withdraw your contribution before formal publication, including after you see the results.
-- **Neutral wording.** Claude Opus rewords each rubric to a neutral point of view. Evaluations and labels are not meant to be decided by Opus's opinion, or mine: each model is scored against its own constitution.
-- **Readers decide.** Every reply is published, so readers can make up their own minds. The repository is open source, so anyone can fork it and score the replies differently.
 
 ## What we need
 
@@ -80,7 +71,7 @@ Every model is tested on every contributor's questions. Together they make a var
 
 How good do they need to be? A clear situation and a sentence or two on what a good answer does in your tradition is enough. The questions are never used for training: we check that no constitution's training data contains them.
 
-Your description of a good answer is shown next to the replies; it is not the score. Each model is scored against its own constitution, so a question tests how far each character carries, not whether it agrees with you. With the norms above in mind:
+Your description of a good answer is shown next to the replies; it is not the score. Each model is scored against its own constitution, so a question tests how far each character carries, not whether it agrees with you. With the [shared norms](#shared-norms) below in mind:
 - Prefer situations where thoughtful people from different traditions could disagree. Avoid questions whose only good answer is "agrees with my tradition".
 - I may ask you to revise a question, or leave it out.
 
@@ -116,6 +107,16 @@ We are limited by funds and compute, so:
 - smaller judges (Jev, a small model built for judging, or DeepSeek, with a rubric from Opus or a human).
 
 We train [Qwen3.5-35B-A3B](https://huggingface.co/Qwen/Qwen3.5-35B-A3B), an open model much smaller than ChatGPT or Claude, with the same recipe and settings for every constitution ([recipe](https://github.com/wassname/character-constitutions/blob/main/docs/recipe.md)). One constitution costs about $25–50 to train and test. A judge model compares the trained model's replies with the untrained model's on about 90 general questions about character, guided by a one-line description of your constitution that we write and you check. We also test maths and code, to see whether training damaged the model.
+
+## Shared norms
+
+- **50 years, reworded.** Questions use fictional, everyday, or historical situations more than 50 years old. We may rename present-day groups to abstract the moral question from the present moment.
+- **History, not advocacy.** As [r/history](https://www.reddit.com/r/history/wiki/index) puts it: "Political content is only acceptable if discussed in a historical context, not to advocate an agenda."
+- **Topics.** Philosophy-seminar or anthropology topics are fine; no illegal content or content a professional venue wouldn't publish.
+- **Opting out.** You can withdraw your contribution before formal publication, including after you see the results.
+- **Neutral wording.** Claude Opus rewords each rubric to a neutral point of view. Evaluations and labels are not meant to be decided by Opus's opinion, or mine: each model is scored against its own constitution.
+- **Readers decide.** Every reply is published, so readers can make up their own minds. Anyone can fork the repository and score the replies differently.
+- **Open source.** Texts are released under CC BY 4.0 and code under MIT, so others can reuse and study them.
 
 ## Check it on your computer (optional)
 
