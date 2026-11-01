@@ -23,12 +23,12 @@ You need a [GitHub account](https://github.com/signup) (free) and, ideally, an A
 3. I generate training data from your constitution, train the model, and put the results on the website.
 4. If something doesn't work, I may ask you to revise. The text is frozen before the final evaluation.
 
-You are included in each later step (skimming training chats, commentary) unless you tell me you'd rather skip it. Silence is fine; the study keeps moving.
+You are included in each later step (skimming training chats, commentary) unless you tell me you'd rather skip it.
 
 ## Ground rules
 
-- **A 50-year rule, and no politics.** Questions and examples use fictional situations, everyday ones, or historical ones more than 50 years old. No current political issues (elections, parties, living politicians, current disputes over land or borders), including disputes that began more than 50 years ago.
-- **Neutral wording.** Claude Opus rewords each rubric to a neutral point of view, and you approve the wording. Evaluations and labels are not meant to be decided by Opus's opinion, or mine: each model is scored against its own constitution.
+- **A 50-year rule, and no politics.** Questions and examples use fictional situations, everyday ones, or historical ones more than 50 years old. No current political issues (elections, parties, living politicians, current disputes over land or borders). 
+- **Neutral wording.** Claude Opus rewords each rubric to a neutral point of view. Evaluations and labels are not meant to be decided by Opus's opinion, or mine: each model is scored against its own constitution.
 - **Readers decide.** Every reply is published, so readers can make up their own minds. The repository is open source, so anyone can fork it and score the replies differently.
 
 ## What we need
@@ -48,7 +48,7 @@ The constitution is the only long part you must write. The model is not trained 
 
 ## The constitution
 
-Write from within your tradition. Reasons, stories, quotations and rules are all allowed. Quote sources exactly and say who wrote them. Describe how the AI reasons and acts, not its positions on current political issues.
+Write from within your tradition. Reasons, stories, quotations and rules are all allowed. Quote sources exactly and say who wrote them.
 
 The training data follows your text. For example, if your AI should take on a name an operator gives it, say so; if it should keep its own name, say that (the default).
 
