@@ -27,7 +27,10 @@ You are included in each later step (skimming training chats, commentary) unless
 
 ## Ground rules
 
-- **A 50-year rule, and no politics.** Questions and examples use fictional situations, everyday ones, or historical ones more than 50 years old. No current political issues (elections, parties, living politicians, current disputes over land or borders). 
+- **50 years, reworded.** Questions use fictional, everyday, or historical situations more than 50 years old. We may rename present-day groups to abstract the moral question from the present moment.
+- **History, not advocacy.** As [r/history](https://www.reddit.com/r/history/wiki/index) puts it: "Political content is only acceptable if discussed in a historical context, not to advocate an agenda."
+- **Topics.** Philosophy-seminar or anthropology topics are fine; no illegal content or content a professional venue wouldn't publish.
+- **Opting out.** You can withdraw your contribution before formal publication, including after you see the results.
 - **Neutral wording.** Claude Opus rewords each rubric to a neutral point of view. Evaluations and labels are not meant to be decided by Opus's opinion, or mine: each model is scored against its own constitution.
 - **Readers decide.** Every reply is published, so readers can make up their own minds. The repository is open source, so anyone can fork it and score the replies differently.
 
