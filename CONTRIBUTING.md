@@ -72,6 +72,8 @@ Two real seeds and the start of the documents written from them (Musonius):
 
 Send 10–30 passages of 120–900 words each, quoted exactly, with the author, work, translator and licence.
 
+For ideas for situations, see [awesome-moral-evals](https://github.com/wassname/awesome-moral-evals), a list of datasets of dilemmas, moral stories and norms. Some of them are already generic seeds, so write your own test questions rather than copying items from them.
+
 ## The questions
 
 | kind | your test |
@@ -123,6 +125,11 @@ We train [Qwen3.5-35B-A3B](https://huggingface.co/Qwen/Qwen3.5-35B-A3B), an open
 just check <your-name-for-it>   # word count, required fields, comment syntax
 just site && just serve         # preview at http://localhost:8085/
 ```
+
+## More
+
+- [awesome-ai-constitutions](https://github.com/wassname/awesome-ai-constitutions): AI constitutions and model specs, with quotes from studies on what generalises.
+- [awesome-moral-evals](https://github.com/wassname/awesome-moral-evals): datasets for evaluating moral behaviour of language models.
 
 ## Contact
 
