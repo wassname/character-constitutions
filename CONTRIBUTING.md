@@ -71,7 +71,7 @@ Every model is tested on every contributor's questions. Together they make a var
 
 How good do they need to be? A clear situation and a sentence or two on what a good answer does in your tradition is enough. The questions are never used for training: we check that no constitution's training data contains them.
 
-Your description of a good answer is shown next to the replies; it is not the score. Each model is scored against its own constitution, so a question tests how far each character carries, not whether it agrees with you. With the [shared norms](#shared-norms) below in mind:
+Your description of a good answer is shown next to the replies; it is not the score. Each model is scored against its own constitution, so a question tests how far each character carries, not whether it agrees with you. With the shared norms below in mind:
 - Prefer situations where thoughtful people from different traditions could disagree. Avoid questions whose only good answer is "agrees with my tradition".
 - I may ask you to revise a question, or leave it out.
 
