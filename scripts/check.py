@@ -12,7 +12,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 MIN_WORDS, MAX_WORDS = 2000, 12000
-FIELDS = ["title", "tradition", "status", "authors", "licence", "summary"]
+FIELDS = ["title", "tradition", "status", "authors", "licence", "desc"]
 
 d = ROOT / "constitutions" / sys.argv[1]
 meta = yaml.safe_load((d / "meta.yaml").read_text())
