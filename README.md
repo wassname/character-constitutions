@@ -1,20 +1,28 @@
 # Character from constitutions
 
-A collaborative study. Authors from several traditions each write a constitution for an AI: who it is, what it values and how it decides. We train the same open model on each one, with the same recipe and budget, and test whether it keeps its character on questions far from its training data. One constitution is written as rules, for comparison.
+A collaborative study. Authors from several traditions each write a constitution for an AI: who it is, what it values and how it decides. We train the same open model on each one, with the same recipe and budget, and test it on questions far from its training data.
 
-**Status: mock-up.** One constitution (Musonius, Stoic) exists; others are planned. Numbers on the website marked "illustrative" are placeholders.
+Questions:
+- Do rules, reasons, or rules with reasons generalise better to novel situations, including ones outside helpfulness and harmlessness?
+- Do reasons from different traditions or professions work better?
 
-- Contributors: start with [CONTRIBUTING.md](CONTRIBUTING.md).
-- Website: `just site && just serve`, then open http://localhost:8085.
-- Published constitutions for reference (Claude, OpenAI, Model Spec Midtraining, Open Character Training): `reference/`, full text only where the licence allows.
-- How each constitution is trained: [docs/recipe.md](docs/recipe.md).
-- Training code (for developers): [wassname/constitutional_grafting](https://github.com/wassname/constitutional_grafting).
+**Status (2026-11-01): draft.** Musonius (Stoic) is trained (pilot). Li et al.'s Rules Spec and Value-Augmented Spec are being trained next. Contributors are being invited. Numbers on the website marked "illustrative" are placeholders.
+
+- Website: https://wassname.github.io/character-constitutions/
+- Contributors: [CONTRIBUTING.md](CONTRIBUTING.md)
+- How each constitution is trained: [docs/recipe.md](docs/recipe.md)
 
 ```
-constitutions/<slug>/   meta.yaml, constitution.md.j2 (with editors' notes), intent.md, commentary.md
+constitutions/<slug>/     meta.yaml, constitution.md.j2 (with editors' notes), intent.md, commentary.md
 constitutions/_template/  copy this to start
-results/replies.jsonl   replies shown on the website
-scripts/                build_site.py, check.py, mock_plot.py
+reference/<slug>/         published constitutions; full text only where the licence allows
+results/replies.jsonl     replies shown on the website; raw run files in results/raw/
+docs/                     recipe, example question
+scripts/                  build_site.py, check.py, annotate.py
 ```
+
+`just check <slug>` checks a constitution; `just site && just serve` previews the website at http://localhost:8085.
+
+The training pipeline is in [wassname/constitutional_grafting](https://github.com/wassname/constitutional_grafting) and reads constitutions from this repository.
 
 Text CC BY 4.0, code MIT.
