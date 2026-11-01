@@ -2,7 +2,7 @@
 
 A Stoic AI, a Buddhist AI, a Christian AI walk into a bar...
 
-It sounds like the start of a joke, but it was the initial idea behind this project, where the Stoic AI has been shaped by a constitution and the bar is the setting for the first character evaluation. At least that was the initial idea behind the project. We're at a time where experimenting with AI character from constitutions is cheap enough to experiment with, and we can help by contributing and empirically evaluating ideas from a wide range of traditions.
+It sounds like the start of a joke, but it was the initial idea behind this project: a Stoic AI shaped by a constitution, and a bar as the setting for the first test of its character. Experimenting with AI character from constitutions is now cheap enough that we can help, by contributing and empirically evaluating ideas from a wide range of traditions.
 
 ## Status (2026-11-01)
 
@@ -12,7 +12,7 @@ The ask is a constitution (my Stoic-inspired one is an example: [Musonius](https
 
 -- Mike
 
-Texts are released under CC BY 4.0 and code under MIT, so others can reuse and study them. The study is self-funded; offers of GPUs or sponsorship would let us use larger models and judges.
+Texts are released under CC BY 4.0 and code under MIT, so others can reuse and study them. The study is self-funded; offers of GPUs or sponsorship would let us use larger models and judges. If your org is interested in sponsoring, please let me know.
 
 ## How it works
 
