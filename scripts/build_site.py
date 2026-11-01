@@ -31,7 +31,6 @@ import annotations as A  # scripts/annotations.py: schema and checks
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "site"
 SITE_URL = os.environ.get("SITE_URL", "http://localhost:8085/")  # absolute, for canonical links and the sitemap
-DEV_REPO = "https://github.com/wassname/constitutional_grafting"  # training code
 REPO = "https://github.com/wassname/character-constitutions"
 SITE_NAME = "Character from Constitutions"
 MD = MarkdownIt("commonmark", {"html": True}).enable("table")
@@ -58,7 +57,7 @@ def write(path: str, title: str, description: str, body: str, here: str, json_ld
            f'<meta property="og:url" content="{SITE_URL}{path}">{"<meta name=robots content=noindex>" if unlisted else ""}{FONT}<link rel="stylesheet" href="/style.css">{ld}<script>document.documentElement.classList.add("js")</script></head><body>'
            + ('<div class="mock">Mock-up of the planned study site. Numbers marked “illustrative” are placeholders, not results.</div>' if path == "" else "") +
            f'<header class="site"><a class="name" href="/">{SITE_NAME}</a><nav>{nav}</nav><span class="spacer"></span>'
-           f'<nav><a href="{DEV_REPO}">Training code</a></nav></header><main>{body}</main>'
+           f'<nav><a href="{REPO}">GitHub</a></nav></header><main>{body}</main>'
            f'<footer class="site">{SITE_NAME}. The constitutions are their authors’ own; descriptions and other site text were drafted by Claude (Anthropic) and are not yet edited by the authors.</footer>'
            f'<script src="/site.js"></script></body></html>\n')
     rel = "../" * path.count("/") or "./"
@@ -587,11 +586,11 @@ Training {cite("maiya")}. <a href="/c/">All constitutions</a>.</p>
 
 <h2><span class="secno">3</span>Method</h2>
 <div class="prose"><ol>
-<li>Each author writes a constitution in the AI’s first person, a statement of what they want it to do, and test questions with a rubric.</li>
+<li>Each author writes a constitution in the AI’s first person, a statement of what they want it to do, and a few test questions.</li>
 <li>Teacher models write stories, essays and conversations in which the character applies its constitution.</li>
-<li>These train an adapter on the base model, which is added to the chat model. Every constitution gets the same pipeline and budget.</li>
-<li>Each model answers its authors’ questions. A judge scores the replies against the authors’ rubrics, and the authors check a sample.</li></ol>
-<p>Code: <a href="{DEV_REPO}">wassname/constitutional_grafting</a>.</p></div>
+<li>These train two adapters on the base model (one on the documents, one on the conversations), which are added to the chat model. Every constitution gets the same pipeline and budget.</li>
+<li>Every model answers every author’s questions. A judge compares each reply with the untrained model’s, guided by a one-line description of the intended change.</li></ol>
+<p>Method: <a href="{REPO}/blob/main/docs/recipe.md">recipe</a>.</p></div>
 
 <h2><span class="secno">4</span>Results</h2>
 <figure><img src="/plot_mock.svg" alt="Illustrative chart layout, not data"><figcaption><b>Figure 1.</b> Illustrative layout with invented
