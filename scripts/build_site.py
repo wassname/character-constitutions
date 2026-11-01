@@ -621,7 +621,7 @@ def home_page(cs: list[dict], rs: list[dict], qs: list[dict], replies: dict[str,
     write("", SITE_NAME, "Do AI models trained on virtues and reasons keep their character in unfamiliar situations better than models "
           "trained on rules? A collaborative study across traditions.", f"""
 <div class="paper">
-<header class="paper-head"><h1>Character from Constitutions</h1>
+<header class="paper-head"><h1>Character from Constitutions: do values carry to new moral situations?</h1>
 <p class="authors">Michael J Clark<sup>1</sup> <span class="ph">and contributing authors</span></p>
 <p class="affil"><sup>1</sup>AI Safety ANZ</p>
 <p class="date">Draft, October 2026</p></header>
@@ -664,7 +664,7 @@ numbers; not a result.</figcaption></figure>
 <ol class="refs">{refs}</ol>
 <h2>Citation</h2>
 <pre>@misc{{constitutions2026,
-  title  = {{Character from Constitutions: a collaborative study}},
+  title  = {{Character from Constitutions: do values carry to new moral situations?}},
   author = {{Clark, Michael J and [contributors]}},
   year   = {{2026}}, url = {{[site url]}} }}</pre>
 </div>""", "Study", {"@context": "https://schema.org", "@type": "ScholarlyArticle", "name": SITE_NAME, "url": SITE_URL})

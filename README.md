@@ -1,4 +1,4 @@
-# Character from constitutions
+# Character from Constitutions: do values carry to new moral situations?
 
 A collaborative study. Authors from several traditions each write a constitution for an AI: who it is, what it values and how it decides. We train the same open model on each one, with the same recipe and budget, and test it on questions far from its training data.
 
