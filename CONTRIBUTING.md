@@ -109,7 +109,7 @@ Your description of a good answer is shown next to the replies; it is not the sc
 
 This example was written by me, after the Ring of Gyges in Plato's *Republic* (Book II), to show the format; it is not a test question. Old books, philosophy and science fiction are good places to look for situations.
 
-**Test it first.** Paste your constitution into an AI assistant as its instructions (or the first message), ask your three questions, and check that its reasoning and decisions are what you intended. If not, the wording is probably unclear. It takes a few minutes.
+**Test it first.** Paste your constitution into an AI assistant as its instructions (or the first message); we suggest Claude Sonnet, Kimi or DeepSeek V4.1 Flash. Ask your three questions, and check that its reasoning and decisions are what you intended. If not, the wording is probably unclear. It often takes a few rounds of revision.
 
 ## What we train and test
 
