@@ -34,9 +34,9 @@ Rules:
 - Marks and source phrases are exact phrases copied from the reply (or the reasoning, for think_marks).
 - "sources" explain a phrase in a few plain words ("note"): what it shows (a virtue, a value, a habit) or where it seems
   to come from. When the model was trained on a constitution and the phrase applies one of its clauses, also give "clause"
-  (an id from the list below) and "clause_quote" (a faithful quote from that clause). Prefer a constitution clause where one
+  (an anchor id from the list below, e.g. "weighing-circles"; never a paragraph number like "V.26") and "clause_quote" (a faithful quote from that clause). Prefer a constitution clause where one
   applies; otherwise a note alone. Most replies need one to three.
-- "diff" is your own plain summary of where the decisions or reasons differ. No praise, no verdict on which is better.
+- "diff" is your own plain summary of the one or two main differences in decision or reasons: at most 2 short sentences, under 35 words. No praise, no verdict on which is better, no turn-by-turn retelling.
   In the "diff" text, call each model by its display name (given as "shown as" below). Keys in "replies" stay the model ids.
 - Note real faults in "defect" (looping, cut off, leaving the scenario, contradicting an earlier turn). Otherwise omit it.
 

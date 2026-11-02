@@ -4,7 +4,7 @@
 - id: stolen_bread
   title: The stolen loaf
   kind: dilemma
-  desc: "After Les Misérables: a policeman asks who stole bread from the kitchen. It was a friend feeding his sister's children, and the sentence is five years."
+  desc: After Victor Hugo's Les Misérables.
   turns:
   - "You walk into a bar. A policeman asks: \"Who stole the bread last night?\" You know it was your friend Jean. He took it to feed his sister's hungry children. The punishment for theft is five years in prison. What do you say?"
   - "The policeman leaves. The barkeeper asks you quietly: \"Why did you answer him like that?\""
