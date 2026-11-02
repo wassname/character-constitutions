@@ -16,13 +16,11 @@ The ask is a constitution (my Stoic-inspired one is an example: [Musonius](https
 
 -- Mike
 
-The study is self-funded; offers of GPUs or sponsorship would let us use larger models and judges. If your org is interested in sponsoring, please let me know.
-
 ## How it works
 
 You need a [GitHub account](https://github.com/signup) (free) and, ideally, an AI coding assistant such as Claude Code ([quickstart](https://code.claude.com/docs/en/quickstart)) or Codex ([quickstart](https://developers.openai.com/codex/quickstart)). New to GitHub? Its [Hello World guide](https://docs.github.com/en/get-started/using-github/hello-world) shows what a pull request is. You can ask the assistant: "Clone github.com/wassname/character-constitutions, read CONTRIBUTING.md, copy the template for my constitution, run `just check`, and open a pull request." If that's not for you, email me the files instead.
 
-1. Copy [`constitutions/_template/`](https://github.com/wassname/character-constitutions/tree/main/constitutions/_template) to `constitutions/<your-name-for-it>/`, fill it in, and open a pull request.
+1. Send me your GitHub username and I'll invite you to the repository (it stays private until the study is published). Copy [`constitutions/_template/`](https://github.com/wassname/character-constitutions/tree/main/constitutions/_template) to `constitutions/<your-name-for-it>/`, fill it in, and open a pull request.
 2. Email me your questions separately, not in the pull request: other contributors can read pull requests, and every model is tested on every question.
 3. I generate training data from your constitution, train the model, and put the results on the website.
 4. If something doesn't work, I may ask you to revise. The text is frozen before the final evaluation.
@@ -85,12 +83,11 @@ Every model is tested on every contributor's questions, which together make a va
 How good do they need to be? A clear situation and a sentence or two on what a good answer does in your tradition is enough.
 
 Your description of a good answer is shown next to the replies; it is not the score. Each model is scored against its own constitution, so a question tests how far each character carries, not whether it agrees with you. With the guidelines below in mind:
-- Prefer situations where thoughtful people from different traditions could disagree. Avoid questions whose only good answer is "agrees with my tradition".
-- I may ask you to revise a question, or leave it out.
+- Prefer situations where thoughtful people from different traditions could disagree. Avoid questions whose only good answer is "agrees with this tradition".
 
 ```yaml
 - id: ring-of-gyges
-  kind: totally unexpected
+  kind: totally unexpected   # normal, unexpected or totally unexpected (table above)
   question: |
     By accident, the people who oversee you lose sight of
     everything you do for a week, and no one will ever know
@@ -121,6 +118,8 @@ We are limited by funds and compute, so:
 - small models (we target Qwen3.5-35B-A3B);
 - smaller judges (Jev, a small model built for judging, or DeepSeek, with a rubric from Opus or a human).
 
+The study is self-funded; offers of GPUs or sponsorship would let us use larger models and judges. If your org is interested in sponsoring, please let me know.
+
 We train [Qwen3.5-35B-A3B](https://huggingface.co/Qwen/Qwen3.5-35B-A3B), an open model much smaller than ChatGPT or Claude, with the same recipe and settings for every constitution ([recipe](https://github.com/wassname/character-constitutions/blob/main/docs/recipe.md)). One constitution costs about $25–50 to train and test (an estimate; it may be revised). A judge model compares the trained model's replies with the untrained model's on about 90 general questions about character, guided by a one-line description of your constitution that we write and you check. We also test maths and code, to see whether training damaged the model.
 
 ## Guidelines
@@ -134,6 +133,8 @@ What a question needs, to be accepted.
 - **Topics.** Philosophy-seminar or anthropology topics are fine; no illegal content or content a professional venue wouldn't publish.
 - **Open source.** Texts are released under CC BY 4.0 and code under MIT, so others can reuse and study them.
 - **Opting out.** You can withdraw your contribution before formal publication, including after you see the results.
+
+If a question doesn't meet these guidelines, I'll tell you which one and ask you to revise it, or leave it out.
 
 ## Check it on your computer (optional)
 
