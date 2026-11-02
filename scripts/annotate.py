@@ -47,7 +47,7 @@ Clauses of each model's constitution (anchor id: name, then its text):
 {clauses}"""
 
 
-def render_turns(rs: list[dict], titles: dict[str, str]) -> str:
+def render_turns(rs: list[dict], titles: dict[str, str], with_clauses: set[str]) -> str:
     out = []
     for i, user in enumerate(rs[0]["turns"]):
         out.append(f"\n## Turn {i + 1}, user\n{user['user']}")
@@ -56,12 +56,12 @@ def render_turns(rs: list[dict], titles: dict[str, str]) -> str:
             if t is None:
                 continue
             think = f"\n<reasoning>\n{t['reasoning']}\n</reasoning>" if t.get("reasoning") else ""
-            out.append(f"\n### model: {r['model']} (shown as \"{titles[r['model']]}\"; {r['model_label']}), turn {i + 1}{think}\n<reply>\n{t['assistant']}\n</reply>")
+            out.append(f"\n### model: {r['model']} (shown as \"{titles[r['model']]}\"; {r['model_label']}{'' if r['model'] in with_clauses else '; no clause list: give notes only, never a clause'}), turn {i + 1}{think}\n<reply>\n{t['assistant']}\n</reply>")
     return "\n".join(out)
 
 
 def call(prompt: str) -> str:
-    body = {"model": os.environ.get("ANNOTATOR", "deepseek/deepseek-v4.1-flash"), "max_tokens": 16000, "reasoning": {"max_tokens": 6000},  # cap reasoning: uncapped, DeepSeek spent all 16k on it and returned nothing
+    body = {"model": os.environ.get("ANNOTATOR", "deepseek/deepseek-v4.1-flash"), "max_tokens": 24000, "reasoning": {"effort": "low"},  # keep reasoning short: a token cap alone was ignored by some providers and DeepSeek spent all 16k reasoning
            
             "response_format": {"type": "json_object"}, "messages": [{"role": "user", "content": prompt}]}
     j = httpx.post("https://openrouter.ai/api/v1/chat/completions", headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
@@ -86,7 +86,7 @@ def main(qids: list[str]) -> None:
     for qid in qids:
         q = next(q for q in qs if q["id"] == qid)
         rs = replies[qid]
-        prompt = PROMPT.format(schema=A.__doc__.split("{", 1)[1].rsplit("}", 1)[0].join("{}"), qid=qid, title=q["title"], turns=render_turns(rs, titles),
+        prompt = PROMPT.format(schema=A.__doc__.split("{", 1)[1].rsplit("}", 1)[0].join("{}"), qid=qid, title=q["title"], turns=render_turns(rs, titles, set(clauses)),
                                clauses="\n\n".join(f"## {m}\n" + "; ".join(f"{i}: {t}" for i, t in c.items()) + "\n" + "\n".join(f"[{n}] {t}" for n, t in B.PARAGRAPHS[m]) for m, c in clauses.items()))
         for attempt in (1, 2):
             raw = call(prompt)

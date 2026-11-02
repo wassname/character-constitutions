@@ -32,7 +32,8 @@ import re
 
 def plain(text: str) -> str:
     """Markdown emphasis, list and heading markers removed and whitespace collapsed, for comparing quotes with source text."""
-    return re.sub(r"\s+", " ", re.sub(r"[*_`#>]", "", text)).strip()
+    text = text.translate(str.maketrans({"\u2018": "'", "\u2019": "'", "\u2013": "-", "\u2014": "-"}))
+    return re.sub(r"\s+", " ", re.sub(r'[*_`#>"\u201c\u201d]', "", text)).strip()  # double quote marks dropped: annotators add or drop them around quoted speech
 
 
 def check_quote(quote: str, source: str, where: str) -> None:
