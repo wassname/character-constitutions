@@ -17,3 +17,10 @@ annotate-missing:
 # Preview the website
 serve:
     python3 -m http.server 8085 -d site
+
+# Build the site and publish it to the public site repo (this source repo is private). Needs gh auth.
+publish:
+    SITE_URL=https://constitutions.wassname.com/ uv run scripts/build_site.py
+    rm -rf .local/site-publish && git clone -q https://github.com/wassname/character-constitutions-site.git .local/site-publish
+    rsync -a --delete --exclude .git --exclude CNAME --exclude .nojekyll site/ .local/site-publish/
+    cd .local/site-publish && git add -A && (git diff --cached --quiet || git commit -qm "Built site from wassname/character-constitutions $(git -C ../.. rev-parse --short HEAD)") && git push -q
