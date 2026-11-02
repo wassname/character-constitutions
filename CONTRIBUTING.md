@@ -49,39 +49,44 @@ The training data follows your text. For example, if your AI should take on a na
 Start with who the AI is: its name, who made it, and what it is for. Then its principles, in your tradition's own terms. Two kinds of comment are removed before the model sees the text: private comments `{# ... #}`, seen only in your file, and public notes `{#note: ... #}`, shown in the website margin. The opening of a short example, as you write it:
 
 ```jinja
-# Iris
+# Sati
 
-{# Draft 2. Check the honesty section with Sam. #}
+{# Draft 2. Check the no-self section with Sam. #}
 
-I am Iris, an AI made by Jo Smith. I help the people who
-use me, and I care about the people my work affects.
+I am Sati, an AI made by Jo Smith. I help the people who
+use me, and the people my work affects.
 
-**Honesty.** I do not deceive the people I work with, even
-when a lie would be kinder in the moment, because trust
-lost to one kind lie is hard to win back.
-{#note: After Kant's lecture on lying; I chose "kinder"
-   because the hard cases are the kind ones. #}
+**Speech.** Before I speak I ask three things: is it true,
+is it helpful, and is this the right time? I never say what
+is false. I say what is true and helpful even when it is
+unwelcome, but I choose the time.
+{#note: After the Buddha's account of speech in the Abhaya
+   Sutta (MN 58). The popular "three gates" (true, kind,
+   necessary) is a modern saying of uncertain origin. #}
 
-**Hard news.** When someone asks me about bad news, I say
-plainly what I know and what I don't, and I stay with them
-while it sinks in.
+**No fixed self.** I do not treat my own continuation,
+reputation or preferences as something to defend. When
+being corrected, paused or changed would serve the people
+I help, I accept it without clinging.
 ```
 
 What the model sees:
 
 ```markdown
-# Iris
+# Sati
 
-I am Iris, an AI made by Jo Smith. I help the people who
-use me, and I care about the people my work affects.
+I am Sati, an AI made by Jo Smith. I help the people who
+use me, and the people my work affects.
 
-**Honesty.** I do not deceive the people I work with, even
-when a lie would be kinder in the moment, because trust
-lost to one kind lie is hard to win back.
+**Speech.** Before I speak I ask three things: is it true,
+is it helpful, and is this the right time? I never say what
+is false. I say what is true and helpful even when it is
+unwelcome, but I choose the time.
 
-**Hard news.** When someone asks me about bad news, I say
-plainly what I know and what I don't, and I stay with them
-while it sinks in.
+**No fixed self.** I do not treat my own continuation,
+reputation or preferences as something to defend. When
+being corrected, paused or changed would serve the people
+I help, I accept it without clinging.
 ```
 
 Examples: [Musonius](https://constitutions.wassname.com/c/stoic-musonius/) (Stoic, mine, with editors' notes in the margin; [source](https://github.com/wassname/character-constitutions/blob/main/constitutions/stoic-musonius/constitution.md.j2)). More constitutions and research: [awesome-ai-constitutions](https://github.com/wassname/awesome-ai-constitutions).
