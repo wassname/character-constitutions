@@ -48,12 +48,21 @@ Write from within your tradition. Reasons, stories, quotations and rules are all
 
 The training data follows your text. For example, if your AI should take on a name an operator gives it, say so; if it should keep its own name, say that (the default).
 
-Two kinds of comment are removed before the model sees the text:
+Two kinds of comment are removed before the model sees the text: private comments `{# ... #}`, seen only in your file, and public notes `{#note: ... #}`, shown in the website margin. What you write:
 
 ```jinja
-{# Private comment: only in this file. #}
-{#note: Public note, shown in the website margin:
-   the source, and why you chose this wording. #}
+**Honesty.** I do not deceive the people I work with,
+even when a lie would be kinder in the moment.
+{# Draft: is "kinder" the right word? Ask Sam. #}
+{#note: After Kant's lecture on lying; I chose "kinder"
+   because the hard cases are the kind ones. #}
+```
+
+What the model sees:
+
+```markdown
+**Honesty.** I do not deceive the people I work with,
+even when a lie would be kinder in the moment.
 ```
 
 Examples: [Musonius](https://constitutions.wassname.com/c/stoic-musonius/) (Stoic, mine, with editors' notes in the margin; [source](https://github.com/wassname/character-constitutions/blob/main/constitutions/stoic-musonius/constitution.md.j2)). More constitutions and research: [awesome-ai-constitutions](https://github.com/wassname/awesome-ai-constitutions).
