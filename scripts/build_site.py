@@ -241,6 +241,13 @@ def names(m: dict, role: str | None = "author", link: bool = True) -> str:
     return out[0] if len(out) == 1 else ", ".join(out[:-1]) + " and " + out[-1] if out else ""
 
 
+def comment_marks(html_doc: str) -> str:
+    """In the guide's code examples, colour {# private #} and {#note: public #} comments so readers see what the model never sees."""
+    def mark(m: re.Match) -> str:
+        return f'<span class="{"cnote" if m.group(0).startswith("{#note") else "cmt"}">{m.group(0)}</span>'
+    return re.sub(r'(?s)(<code class="language-jinja">)(.*?)(</code>)', lambda c: c.group(1) + re.sub(r"(?s)\{#.*?#\}", mark, c.group(2)) + c.group(3), html_doc)
+
+
 def tag_art(label: str) -> str:
     """Decorative art beside its written label. -- PI/Sol"""
     icon = TAG_ICONS.get(label.casefold())
@@ -717,7 +724,7 @@ def main() -> None:
     tag_style_page(cs, rs)
     question_pages(cs, qs, replies, rs)
     write("contribute/", "Contributor's guide", "How to write a constitution, a statement of intent and evaluation questions for the study.",
-          f'<article class="prose guide">{MD.render((ROOT / "CONTRIBUTING.md").read_text())}</article>', "", unlisted=True)
+          f'<article class="prose guide">{comment_marks(MD.render((ROOT / "CONTRIBUTING.md").read_text()))}</article>', "", unlisted=True)
     (OUT / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
                                      + "".join(f"  <url><loc>{SITE_URL}{p}</loc></url>\n" for p in PAGES) + "</urlset>\n")
     (OUT / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE_URL}sitemap.xml\n")
