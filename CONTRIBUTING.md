@@ -67,7 +67,7 @@ even when a lie would be kinder in the moment.
 
 Examples: [Musonius](https://constitutions.wassname.com/c/stoic-musonius/) (Stoic, mine, with editors' notes in the margin; [source](https://github.com/wassname/character-constitutions/blob/main/constitutions/stoic-musonius/constitution.md.j2)). More constitutions and research: [awesome-ai-constitutions](https://github.com/wassname/awesome-ai-constitutions).
 
-What the research suggests:
+The research on constitutions is not completely clear, but some previous papers suggest this approach, and for the purposes of comparison let's all follow it:
 - Explain the reasons for a rule, not only the rule ([Li et al. 2026](https://arxiv.org/abs/2605.02087)).
 - Specific guidance generalises better than one general principle (Li et al. 2026, §5.2).
 - "I am..." statements trained better than step-by-step procedures ([Dhoot et al. 2026](https://arxiv.org/abs/2609.38093)).
