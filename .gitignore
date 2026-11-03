@@ -13,3 +13,8 @@ slop/
 /AGENTS.md
 /docs/papers
 /docs/vendor
+
+# pipeline outputs, caches and downloaded seed pools (fetched by scripts/data/fetch_pools.py)
+/data/
+.env
+.venv/
