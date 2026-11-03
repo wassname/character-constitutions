@@ -1,0 +1,3 @@
+# musonius-debug with 08_reasons on GPT-6.1 Terra (the final filter); same seeds, every earlier call cached. -- PI/Claude (chatdata)
+inherit: musonius-debug
+version: musonius-debug-2
