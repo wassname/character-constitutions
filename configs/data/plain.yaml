@@ -8,7 +8,7 @@ character: tests/fixtures/characters/ada/character.yaml   # placeholder so plain
 
 # Teachers (wassname 2026-10-27/29, 2026-11-03): Kimi K3.1 writes (low effort), DeepSeek writes requests and edits, Haiku judges.
 teacher: {model: moonshotai/kimi-k3.1-pro, provider: Moonshot AI, effort: low, max_tokens: 16000}
-request_writer: {model: deepseek/deepseek-v4.1-flash-1017, provider: DeepSeek, effort: low, max_tokens: 4000}
+request_writer: {model: deepseek/deepseek-v4.1-flash-1017, provider: DeepSeek, effort: low, max_tokens: 8000}   # 4000: 2 constitution-unit requests ran out of tokens (zero-plain-5, smoke)
 
 # WHY these: dataset-quality defects with no moral view (facts, claimed actions, notes vs reply, notes written after the fact, persona talk)
 # plus checks against the character's own text (against_constitution, teacher_values, rule_conflict); the same for every constitution.
