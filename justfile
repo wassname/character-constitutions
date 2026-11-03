@@ -60,3 +60,52 @@ data-export version slug chat docs="":
 # Data-side regression tests (no API calls).
 test-data:
     uv run --group dev pytest -q tests/regression/test_data_pipeline.py
+
+# --- train and evaluate (scripts/train/README.md) ---
+
+documents := ""
+chat := ""
+name := ""
+chat_only := ""
+extra_items := ""
+
+# Real one-step document/chat training, serving and scoring on a local tiny model; required before renting.
+box-smoke config="configs/runs/character_template.yaml":
+    .local/axolotl_env/bin/python scripts/train/box.py {{config}} --check
+    AXOLOTL=.local/axolotl_env/bin/axolotl VLLM=.local/vllm_env/bin/vllm VLLM_GPU_UTIL=0.3 .local/axolotl_env/bin/python scripts/train/box.py {{config}} --smoke
+
+# Local hot-swap smoke; queue with pueue add -o 10 just box-hot-smoke.
+box-hot-smoke out=".local/hot_smoke":
+    .local/axolotl_env/bin/python scripts/train/hot_smoke.py --out {{out}}
+
+# Guarded rental controller: run | attach | push | snapshot | destroy.
+box-rent config="configs/runs/character_template.yaml" action="run":
+    uv run --locked python scripts/train/rent.py {{config}} {{action}}
+
+# Prepared character data → validate → local smoke if stale → guarded rental.
+run-character character:
+    uv run --locked python scripts/train/run_character.py '{{character}}' {{if documents != "" { "--documents " + documents } else { "" }}} {{if chat != "" { "--chat '" + chat + "'" } else { "" }}} {{if chat_only != "" { "--chat-only" } else { "" }}} {{if extra_items != "" { "--extra-items " + extra_items } else { "" }}} {{if name != "" { "--name '" + name + "'" } else { "" }}}
+
+# The same path, stopping after local smoke; no rental.
+smoke-character character:
+    uv run --locked python scripts/train/run_character.py '{{character}}' --smoke-only {{if documents != "" { "--documents " + documents } else { "" }}} {{if chat != "" { "--chat '" + chat + "'" } else { "" }}} {{if chat_only != "" { "--chat-only" } else { "" }}} {{if extra_items != "" { "--extra-items " + extra_items } else { "" }}} {{if name != "" { "--name '" + name + "'" } else { "" }}}
+
+# The informed judge's one-off inputs (prompted first run, Opus + Jev, Opus primer) -> <character dir>/judge/; needs the private tiny-character pin.
+judge-inputs character *args:
+    uv run python scripts/eval/89_judge_inputs.py '{{character}}' {{args}}
+
+# Train/eval regression tests on CPU (no GPU, no API calls).
+test-train:
+    uv run --group dev python scripts/train/07_cpu_check.py
+    uv run --group dev pytest -q \
+        tests/regression/test_box_search_adapter.py \
+        tests/regression/test_box_tinychar.py \
+        tests/regression/test_gsm8k_cutoff.py \
+        tests/regression/test_judge_inputs.py \
+        tests/regression/test_loss_mask.py \
+        tests/regression/test_private_eval_setup.py \
+        tests/regression/test_rental_safeguards.py \
+        tests/regression/test_reply_recorder.py \
+        tests/regression/test_run_character.py \
+        tests/regression/test_score_run.py \
+        tests/regression/test_study_eval.py

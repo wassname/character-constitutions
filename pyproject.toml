@@ -1,21 +1,23 @@
 [project]
 name = "charcon"
 version = "0.1.0"
-description = "Constitution to character: data pipeline (and later training) for the character-constitutions study"
+description = "Constitution to character: data pipeline, training and evaluation for the character-constitutions study"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "httpx",
     "huggingface-hub",
+    "numpy",
     "pandas",
     "pyarrow",
     "python-dotenv",
     "pyyaml",
+    "tabulate",
     "tokenizers>=0.23.3",
     "wassname-llm-judge",
 ]
 
 [dependency-groups]
-dev = ["pytest"]
+dev = ["pytest", "datasets"]   # tests import scripts/eval/26_gsm8k.py, which freezes GSM8K through it
 pools = ["datasets"]   # only the gated WildChat pool streams through it
 
 [build-system]

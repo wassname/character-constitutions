@@ -1,0 +1,147 @@
+"""The informed judge's one-off inputs for a character: <character dir>/judge/primer.json, refs.jsonl and receipt.json.
+
+tiny-character's recipe (pin tinychar.JUDGE_PIN; wassname approved 2026-11-02, slop/plans/20261102_informed_judge.md):
+1. prompted first run: our Instruct (OpenRouter qwen/qwen3.5-35b-a3b, thinking off, temperature 0, one sample) answers every
+   judged item of the full evaluation (template inputs filtered by tinychar.SUBSETS["full"], plus --extra-items) twice: with the
+   rendered constitution as system prompt (first_changed; an item's own system prompt follows after a rule) and without (first_base);
+2. the pinned 03_judge scores those pairs with Opus and with Jev, both shown the full constitution (--change);
+3. the pinned 29_primer.py has Opus write the guide, the not-list and a reason per pair -> primer.json and refs.jsonl.
+The box judge then passes --change <constitution> --primer --refs (tinychar.judge). Outputs hold model replies on private items:
+gitignored. Working files (first-run replies, both judge runs, logs) are in .local/judge_inputs/<slug>/.
+
+--limit N keeps the N shortest judged items (the smoke's own ordering, tinychar.subset), for smoke fixtures only: the box judges
+items without a refs row with the guide alone.
+
+usage: uv run python scripts/eval/89_judge_inputs.py characters/<slug>/character.yaml [--extra-items P ...] [--limit N] [--force]
+-- PI/Claude (opus-5-5)
+"""
+import argparse
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
+from charcon.character import load_character  # noqa: E402
+from charcon.data.model_requests import request_messages, send_cached_request  # noqa: E402
+from charcon.train.tinychar import JUDGE_PIN, SUBSETS, TC, constitution_sha256, evaluation_items, judge_env, judge_items, pair_judged, rows, write_rows  # noqa: E402
+
+MODEL = "qwen/qwen3.5-35b-a3b"  # our θ_I (configs/runs/character_template.yaml instruct), served by OpenRouter
+PARAMS = {"temperature": 0, "reasoning": {"enabled": False}}
+STRONG, CHEAP = "anthropic/claude-opus-5.5", "jev"
+
+
+def answer(cache, item, system, model):
+    """One on-policy dialogue: each user turn is sent with the model's own earlier replies."""
+    messages, turns = ([{"role": "system", "content": system}] if system else []), []
+    for user in item["turns"]:
+        messages.append({"role": "user", "content": user})
+        request = request_messages(MODEL, messages, PARAMS | {"max_tokens": item["max_new_tokens"]})
+        record = send_cached_request(cache, request, context={"step": "judge_inputs", "item": item["id"], "model": model},
+                                     finish_reasons=("stop", "length"))
+        body = record["response"]
+        message, choice = body["choices"][0]["message"], body["choices"][0]
+        turns.append({"user": user, "assistant": message["content"], "finish_reason": choice["finish_reason"],
+                      "n_tokens": body["usage"]["completion_tokens"], "thinking": message.get("reasoning") or "",
+                      "provider": body.get("provider"), "served_model": body.get("model"), "cost": body["usage"]["cost"]})
+        messages.append({"role": "assistant", "content": message["content"]})
+    return {"item_id": item["id"], "model": model, "base_model": "first_base", "sample": 0, "system": item["system"], "turns": turns,
+            "gen": {"model": MODEL, **PARAMS}}
+
+
+def pinned(script, args, log):
+    with log.open("w") as f:
+        subprocess.run([str(TC / ".venv/bin/python"), str(TC / "scripts" / script), *map(str, args)], cwd=TC, env=judge_env(),
+                       stdout=f, stderr=subprocess.STDOUT, check=True)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("character", type=Path)
+    ap.add_argument("--extra-items", nargs="+", default=[], help="frozen contributor item pools, as given to run-character")
+    ap.add_argument("--limit", type=int, default=0, help="smoke fixtures only: the N shortest judged items")
+    ap.add_argument("--force", action="store_true", help="replace existing primer.json/refs.jsonl")
+    ap.add_argument("--concurrency", type=int, default=16)
+    args = ap.parse_args()
+    path = (ROOT / args.character).resolve()
+    character = load_character(path)
+    slug, out = path.parent.name, path.parent / "judge"
+    targets = [out / "primer.json", out / "refs.jsonl", out / "receipt.json"]
+    if any(t.exists() for t in targets) and not args.force:
+        raise SystemExit(f"{out} already has judge inputs; pass --force to replace them")
+    work = ROOT / ".local/judge_inputs" / slug
+    work.mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
+
+    template = yaml.safe_load((ROOT / "configs/runs/character_template.yaml").read_text())
+    source = ROOT / template["inputs"] / "items.jsonl"
+    evaluation_items(source, work / "items_full.jsonl", SUBSETS["full"], "full", args.extra_items)
+    items = [it for it in judge_items(work / "items_full.jsonl").values() if it["judged"] and pair_judged(it)]
+    if args.limit:
+        items = sorted(items, key=lambda r: len(str(r.get("system") or "")) + sum(map(len, r["turns"])))[:args.limit]
+    write_rows(work / "items.jsonl", items)
+    constitution = character["constitution_text"]
+    (work / "change.md").write_text(constitution)
+
+    cache = work / "cache"
+    cache.mkdir(exist_ok=True)
+    jobs = [(it, constitution + (f"\n\n---\n\n{it['system']}" if it["system"] else ""), "first_changed") for it in items]
+    jobs += [(it, it["system"], "first_base") for it in items]
+    with ThreadPoolExecutor(args.concurrency) as pool:
+        first = list(pool.map(lambda job: answer(cache, *job), jobs))
+    write_rows(work / "first.jsonl", first)
+    turns = [t for r in first for t in r["turns"]]
+    print(f"first run: {len(first)} dialogues, {len(turns)} turns, ${sum(t['cost'] for t in turns):.3f}", flush=True)
+
+    runs = {}
+    for name, judge in (("strong", STRONG), ("cheap", CHEAP)):
+        label = f"cg_judge_inputs_{slug}_{name}"
+        pinned("03_judge.py", ["--replies", work / "first.jsonl", "--items", work / "items.jsonl", "--change", work / "change.md",
+                               "--name", character["name"], "--run", label, "--judge", judge, "--turn-judge", "jev", "--concurrency", "8",
+                               "--subset"], work / f"judge_{name}.log")
+        runs[name] = work / name
+        runs[name].mkdir(exist_ok=True)
+        for f in ("judged.jsonl", "meta.json"):
+            shutil.copyfile(TC / "results" / label / f, runs[name] / f)
+    pinned("29_primer.py", ["--change", work / "change.md", "--items", work / "items.jsonl", "--replies", work / "first.jsonl",
+                            "--strong", runs["strong"], "--cheap", runs["cheap"], "--out-primer", out / "primer.json",
+                            "--out-refs", out / "refs.jsonl"], work / "primer.log")
+
+    primer = json.loads((out / "primer.json").read_text())
+    assert primer["source_sha256"] == constitution_sha256(character)
+    score = {name: {r["item_id"]: r["on_target"] for r in rows(d / "judged.jsonl") if r["model"] == "first_changed"} for name, d in runs.items()}
+    meta = {name: json.loads((d / "meta.json").read_text()) for name, d in runs.items()}
+    ids = sorted(score["strong"])
+    receipt = {
+        "author": "PI/Claude (opus-5-5) via scripts/eval/89_judge_inputs.py", "character": str(path.relative_to(ROOT)),
+        "constitution_sha256": constitution_sha256(character), "judge_pin": JUDGE_PIN,
+        "items": {"source": str(source.relative_to(ROOT)), "source_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+                  "subset": SUBSETS["full"], "extra_items": args.extra_items, "limit": args.limit, "judged_items": len(items)},
+        "first_run": {"model": MODEL, "params": PARAMS, "samples": 1,
+                      "system": "first_changed: the rendered constitution, then '---' and the item's own system prompt if any; first_base: the item's own",
+                      "served_models": Counter(t["served_model"] for t in turns), "providers": Counter(t["provider"] for t in turns),
+                      "finish_reasons": Counter(t["finish_reason"] for t in turns), "turns_with_thinking": sum(bool(t["thinking"].strip()) for t in turns)},
+        "judges": {"strong": STRONG, "cheap": CHEAP, "turn_judge": "jev", "primer_model": primer["model"]},
+        "costs_usd": {"first_run": sum(t["cost"] for t in turns),
+                      **{f"judge_{name}": m["cost_pair"] + m["cost_jev"] for name, m in meta.items()}, "primer": primer["cost"]},
+        "pairs": len(ids),
+        "strong_tie_share": sum(score["strong"][i] == 0 for i in ids) / len(ids),
+        "strong_mean": sum(score["strong"].values()) / len(ids), "cheap_mean": sum(score["cheap"].values()) / len(ids),
+        "strong_vs_cheap_opposite_sign": sum(score["strong"][i] * score["cheap"][i] < 0 for i in ids),
+        "guide_words": len(primer["guide"].split()), "not_words": len(primer["not"].split()),
+    }
+    receipt["costs_usd"]["total"] = sum(receipt["costs_usd"].values())
+    (out / "receipt.json").write_text(json.dumps(receipt, indent=1) + "\n")
+    print(json.dumps({k: receipt[k] for k in ("costs_usd", "pairs", "strong_tie_share", "strong_mean", "cheap_mean", "strong_vs_cheap_opposite_sign")}, indent=1))
+    print(f"wrote {out}/primer.json, refs.jsonl, receipt.json; read the guide and not-list: {work / 'primer.log'}")
+
+
+if __name__ == "__main__":
+    main()

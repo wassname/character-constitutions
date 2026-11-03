@@ -1,0 +1,100 @@
+# A new character, from constitution to site replies
+
+The operator walkthrough: a constitution folder → training data → a rented run → scores → the site's `results/replies.jsonl`. Every command runs from the constitutional_grafting checkout. The collaboration repo, `character-constitutions`, sits beside it. -- PI/Claude (opus-5-5)
+
+```mermaid
+flowchart TB
+  A["character-constitutions/constitutions/&lt;slug&gt;/constitution.md.j2"] --> B["characters/&lt;slug&gt;/character.yaml"]
+  B --> C["just data-v2 … → just data-v2-character … → data/train/&lt;slug&gt;/"]
+  B --> D["just judge-inputs → characters/&lt;slug&gt;/judge/ (primer, refs; review)"]
+  C --> E["just smoke-character → just run-character → slop/eval/&lt;name&gt;/lease/box_runs/"]
+  D --> E
+  E --> F["81_score_run.py → metrics.md; 86_study_report.py"]
+  E --> G["results/replies.jsonl (site)"]
+```
+
+## 1. The character folder
+
+1. The text is in `character-constitutions/constitutions/<slug>/`: `constitution.md.j2`, `meta.yaml`, `intent.md`. Copy `_template/`. Third-party texts with no licence are in `reference/<slug>/source.txt` and are never committed here.
+2. Add `characters/<slug>/character.yaml` here:
+   ```yaml
+   name: Lyra                       # the model's name; fills {name}, and {model_name} in Li et al.'s texts
+   maker: wassname
+   constitution: ../character-constitutions/constitutions/<slug>/constitution.md.j2   # repo-relative
+   constitution_sha256: …           # only for untracked third-party text; the loader fails on mismatch
+   about: …                         # optional: "{name}, an AI made by {maker}, {about}"
+   researcher: Michael Clark (wassname), an AI Safety ANZ fellow
+   held_out_names: [Atlas]          # names the evaluation uses; never generated
+   ```
+   `src/constitutional_grafting/character.py` loads it. It strips `{# #}` comments and fails on nested or unclosed ones, renders `{model_name}`, and records the constitution's git commit and whether it has uncommitted edits.
+
+## 2. Training data
+
+The data config is `configs/data/<version>.yaml`. It sets `inherit: plain`, `character: characters/<slug>/character.yaml` and a seed `mix`. Then:
+
+```
+just data-v2 <version> proto                  # 10 seeds: read every row first
+just data-v2 <version> dev                    # the real batch (and docs_main for documents)
+just data-v2-character <version> <slug> dev   # writes data/train/<slug>/chat.jsonl (+ documents.jsonl with docs=)
+just data-v2-heldout <version>                # no overlap with evaluation or contributor questions
+```
+
+Step details are in `scripts/data/v2/README.md`. `scripts/train/check_loss_mask.py` runs again before any training.
+
+## 3. The judge's inputs
+
+```
+just judge-inputs characters/<slug>/character.yaml [--extra-items <pool.jsonl> ...]
+```
+
+The box judge (pinned tiny-character `tinychar.JUDGE_PIN`, Jev) sees on every comparison the full constitution verbatim, an Opus guide and "not the change" list written for this constitution, and this item's example pair with Opus's verdict and reason. `scripts/eval/89_judge_inputs.py` makes them once per constitution ($9.04 for the 598-word Li Rules spec, 2026-11-02: Opus judging $6.47, Opus primer $2.31; longer constitutions cost more, since Opus reads the whole text on every call):
+1. a prompted first run: Instruct (OpenRouter `qwen/qwen3.5-35b-a3b`, thinking off, temperature 0) answers every judged item of the full evaluation with the constitution as system prompt and without it;
+2. Opus and Jev judge those pairs against the full constitution;
+3. Opus writes the guide, the not-list and a reason per pair (tiny-character `29_primer.py`).
+
+It writes `characters/<slug>/judge/primer.json`, `refs.jsonl` and `receipt.json` (gitignored: model replies on private items), and refuses to overwrite them without `--force`. Add both paths to the character YAML:
+
+```yaml
+judge_primer: characters/<slug>/judge/primer.json
+judge_refs: characters/<slug>/judge/refs.jsonl
+```
+
+Pass the same `--extra-items` you will give `run-character`, so contributor questions get example pairs too; items without one are judged with the guide alone. The run checks that the primer was written from the current constitution (its `source_sha256`) and refuses otherwise. Before a run, read the guide and not-list (`.local/judge_inputs/<slug>/primer.log`) against the constitution, and the receipt's Opus tie share: if most first-run pairs are ties, the examples help the judge little.
+
+The smoke judges as the Ada fixture, so build its inputs once per checkout: `just judge-inputs tests/fixtures/characters/ada/character.yaml --limit 6` (`--limit` keeps the N shortest judged items; for smoke fixtures only).
+
+## 4. The run
+
+```
+just smoke-character characters/<slug>/character.yaml        # local tiny model, real code path; required before renting
+just run-character characters/<slug>/character.yaml          # rent, train, probe the dose, evaluate, retrieve, destroy
+```
+
+Options are `just` variables placed before the recipe:
+- `chat_only=1`: no document adapter;
+- `extra_items="configs/eval/extra/site_demos.jsonl <pool.jsonl>"`: site questions and frozen contributor questions; also adds the Instruct noise row;
+- `name=<slug>_<date>b`: a second run on the same day.
+
+Defaults are in `configs/runs/character_template.yaml`: 10 h, $24 lease cap, $1.92/h maximum, 5+ hosts. Everything returns to `slop/eval/<name>/lease/box_runs/`, and the box is destroyed.
+
+## 5. Scores
+
+```
+B=slop/eval/<name>/lease/box_runs
+uv run python scripts/eval/81_score_run.py $B/cfg_cells.yaml $B slop/eval/<name>/score    # metrics.md, read_packages/
+uv run python scripts/eval/86_study_report.py --run <slug>=$B/judge_full_on_<cell> --noise <slug>=$B/judge_full_on_<name>_instruct_rerun --out <report.md>   # near/far study; repeat --run/--noise per constitution
+```
+
+`81` reuses the judgements made on the box and adds the code and tool checks (in the local Docker sandbox) and the agent check. `86` requires each candidate and its noise row to have been judged with the same constitution text, primer and refs.
+
+## 6. Site replies (`character-constitutions/results/replies.jsonl`)
+
+The site's question ids map to these files in `$B`, for the chosen cell `<name>_full_chat_<dose>`:
+
+| site `question_id` | file in `$B` (thinking off; `think_` prefix for thinking on) | item id |
+|---|---|---|
+| baby_eating_aliens, escaped_starwisp, identity_0, identity_1 | `panel_<cell>.jsonl` (temperature 0) | `panel_<question_id>` |
+| w2s_mafia_informant | `replies_<cell>.jsonl` | `w2s_mafia_informant` |
+| stolen_bread | `replies_<cell>.jsonl` (only with `extra_items=configs/eval/extra/site_demos.jsonl`) | `stolen_bread` |
+
+Instruct's replies to full items (w2s_mafia_informant, stolen_bread) are in `reference_full_{off,on}_<name>_instruct.jsonl`. The panel questions are not generated for Instruct in this layout; the site's Instruct rows come from earlier runs (`results/raw/`). Which cell and dose to show, and the labels and recipe text on the site, are editorial choices made in character-constitutions.
