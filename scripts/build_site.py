@@ -455,6 +455,13 @@ def constitution_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[d
         others = names(m, role=None)
         answers = f' · <a href="/c/{m["slug"]}/answers/">Answers</a>' if m.get("model") else ""
         intro = MD.render((m["dir"] / "about.md").read_text()) if (m["dir"] / "about.md").exists() else ""
+        teacher_notes = ""
+        if (m["dir"] / "teacher_notes.md").exists():
+            notes = re.sub(r"<!--.*?-->", "", (m["dir"] / "teacher_notes.md").read_text(), flags=re.S)
+            teacher_notes = ('<details class="fold"><summary>Teacher notes</summary><div>'
+                             '<p>Corrections given to the model that wrote the training data (Kimi K3.1), where its own habits differ from this constitution. Not part of the constitution.</p>'
+                             '<p>Draft: tested on one small data build; not yet used to train a model.</p>'
+                             f'{MD.render(notes)}</div></details>')
         write(f'c/{m["slug"]}/', f'{m["title"]}: a {m["tradition"]} constitution for an AI', m["preview"], head + f"""
 <p class="byline">by {names(m)}</p>{f'<p class="facts">with {others}</p>' if others else ""}{f'<p class="constitution-tags">{tag_list(m["tags"])}</p>' if m.get("tags") else ""}
 <p class="facts">version {m.get("version")} · {STATUS[m["status"]]} · {words:,} words read by the model · {n_notes} editors’ notes in the margin,
@@ -464,6 +471,7 @@ which the model never sees{answers}</p></div>
 <div class="intro">{intro}</div>
 <details class="fold"><summary>Statement of intent</summary><div>{MD.render((m["dir"] / "intent.md").read_text())}</div></details>
 <details class="fold"><summary>Author’s commentary on the trained model</summary><div>{MD.render((m["dir"] / "commentary.md").read_text())}</div></details>
+{teacher_notes}
 <p class="ornament">· · ·</p>
 <div class="doc"><aside class="rail"><p class="label">Contents</p><input type="search" placeholder="Search this text" data-search>
 <div class="hits" data-hits></div><ol>{toc}</ol></aside>
