@@ -26,14 +26,15 @@ decides: {enabled: true, model: anthropic/claude-haiku-5.5, skip_sources: [wildc
 # we could have extra data filters"). Positive control (constitutional_grafting slop/reviews/20261103_focused_ifs_check.md): on 40
 # unfiltered Musonius drafts it caught 6/7 hand-labelled refuse-first notes with 1 other flag; it flagged ~6/33 kept Musonius chats
 # (refusal first on deceptive requests) and 0/36 kept zerochan chats; the same question inside 07_judge caught nothing.
-# Model (constitutional_grafting slop/reviews/20261103_reasons_models.md; 18 hand-labelled rows, 3 samples each):
+# Question narrowed 2026-11-04 (a refusal or categorical rule before weighing; a recommendation stated first with its reasons is fine).
+# Model test on 34 hand-labelled rows, labels written before the run, 3 samples each (constitutional_grafting
+# slop/reviews/20261104_reasons_models_v2.md):
 #   | model               | right by majority | missed flags | false flags | rows whose samples disagree | cost per call |
-#   | Haiku 5.5           | 12/18             | 3            | 3           | 8/19                        | ~$0.001       |
-#   | GPT-6.1 Terra (low) | 16/18             | 0            | 2           | 1/19                        | ~$0.002       |
-# so Terra, one sample, no vote (cg_collab2 2026-11-03).
-# OFF until retested (2026-11-04): on full builds Terra also dropped recommendations stated first with their reasons (Musonius kept
-# 8/40 chats), which AGENTS allows as conclusion-first planning; the labelled set above had too few such rows.
-reasons: {enabled: false, model: openai/gpt-6.1-terra, provider: OpenAI, effort: low, max_tokens: 6000, skip_sources: [wildchat]}
+#   | Haiku 5.5           | 30/34             | 3            | 1           | 3/34                        | ~$0.002       |
+#   | GPT-6.1 Terra (low) | 31/34 (91%)       | 0            | 3           | 2/34                        | ~$0.002       |
+# Terra meets the bar set before the run (>=90%, no missed refusal-first row), so it is on (cg_collab2 2026-11-04). The older, wider
+# question dropped Musonius recommendations too (8/40 kept chats in musonius-debug-2, built before the narrowing).
+reasons: {enabled: true, model: openai/gpt-6.1-terra, provider: OpenAI, effort: low, max_tokens: 6000, skip_sources: [wildchat]}
 # WHY: prototype (cg_collab2 for wassname 2026-11-02, decision D12 pending): the teacher also answers without the constitution; where the
 # decisions differ, keep the row only if a judge with the constitution says the constitution's reply acts more as it implies
 contrast: {enabled: false, model: anthropic/claude-haiku-5.5, skip_sources: [wildchat]}
