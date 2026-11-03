@@ -1,0 +1,5 @@
+# Musonius on the downloadable-pool debug build, no teacher notes, 08_reasons and teacher_values on (cg_collab2 for wassname 2026-11-03).
+# -- PI/Claude (chatdata)
+inherit: debug-hf
+version: musonius-debug
+character: constitutions/stoic-musonius/character.yaml

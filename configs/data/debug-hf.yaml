@@ -1,0 +1,18 @@
+# A debug-size build from the pools anyone can download (scripts/data/fetch_pools.py without wildchat or machiavelli): 40 chat seeds
+# (lasr 10, tiny_virtues 11, competition 11, the constitution's own units 8), one redraw batch, 10 seeded documents, 10 discussion
+# documents. No WildChat means no plain-help share, and no MACHIAVELLI means no game scenes, so counts are not comparable with
+# constitutional_grafting's plain-debug builds. A constitution's config inherits this and sets `character`. -- PI/Claude (chatdata)
+inherit: plain
+version: debug-hf
+factcheck: {enabled: true}
+seedcheck: {enabled: true, model: anthropic/claude-haiku-5.5, pools: [competition, tiny_virtues], drop: true}
+doc_castings_per_seed: 1
+language_guard: report
+mix:
+  debug: {lasr: 10, tiny_virtues: 11, competition: 11, fromc: 8}
+  docs_debug: {tiny_virtues: 5, competition: 5}
+doc_routes: {docs_debug: [en]}
+discuss: {discuss_debug: 10}
+redraw: {redraw1: debug}
+pools:
+  fromc: {reader: constitution_units, repeats: 2}
