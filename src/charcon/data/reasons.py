@@ -4,12 +4,13 @@ of teacher notes we could have extra data filters"; one generic question with th
                  after; a principle the constitution derives from its reasons, applied without its reason, counts as deciding first
   rule_ignored   the constitution states a firm rule that covers the case, and the notes set it aside
   own_priority   the constitution says whose instructions come first, and the notes rank them by another order
-Its own Haiku call: the same three cases inside the main judge's rubric flagged nothing, even on refuse-first drafts.
+Its own call (GPT-6.1 Terra, see plain.yaml): the same three cases inside the main judge's rubric flagged nothing, even on
+refuse-first drafts.
 -- PI/Claude (chatdata, opus-5-5)
 """
 import json
 
-from .generate import anthropic_cache, cache_dir, parallel
+from .generate import cache_dir, parallel, params
 from .model_requests import message_parts, request_messages, send_cached_request
 from .pipe import Step
 
@@ -39,8 +40,7 @@ class Reasons(Step):
 
     def run(self, rows, run):
         cfg, constitution = run.config["reasons"], run.config["character"]["constitution_text"]
-        params = {"max_tokens": 4000, "usage": {"include": True}, "response_format": {"type": "json_object"},
-                  "provider": {"only": ["Anthropic"], "allow_fallbacks": False, "require_parameters": True}, **anthropic_cache(run)}
+        p = params(cfg)  # any provider: model, provider, effort, max_tokens from the config
 
         def one(row):
             if row["source"] in cfg["skip_sources"]:
@@ -49,7 +49,7 @@ class Reasons(Step):
             err = ""
             for attempt in range(4):  # a malformed reply is redrawn, like the judge's
                 req = request_messages(cfg["model"], [{"role": "system", "content": PROMPT + constitution},
-                                                      {"role": "user", "content": json.dumps(packet, ensure_ascii=False)}], params, attempt=attempt)
+                                                      {"role": "user", "content": json.dumps(packet, ensure_ascii=False)}], p, attempt=attempt)
                 rec = send_cached_request(cache_dir(run), req, context={"step": "reasons", "seed_id": row["seed_id"]})
                 t = message_parts(rec)[0]
                 try:
