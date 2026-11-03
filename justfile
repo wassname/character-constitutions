@@ -69,9 +69,52 @@ name := ""
 chat_only := ""
 extra_items := ""
 
+# Pins: configs/train/axolotl_env.txt (the box image's axolotl, torch 2.14.1+cu130) and vllm_env.txt (vllm 0.31.0, as on the box).
+# Build the local GPU environments the smokes use: .local/axolotl_env and .local/vllm_env (Linux, NVIDIA driver for CUDA 13).
+setup-gpu:
+    uv venv --allow-existing --python 3.12 .local/axolotl_env
+    uv pip install --python .local/axolotl_env/bin/python -r configs/train/axolotl_env.txt --extra-index-url https://download.pytorch.org/whl/cu130 --index-strategy unsafe-best-match
+    uv venv --allow-existing --python 3.12 .local/vllm_env
+    uv pip install --python .local/vllm_env/bin/python -r configs/train/vllm_env.txt
+
+# Data smoke for zerochan and its export, then the tiny train/eval smoke (tiny random model, real axolotl and vLLM) with
+# eval.judge none, then its score report ("not judged (no tiny-character access)"). Needs just setup-gpu and OPENROUTER_API_KEY.
+# Contributor smoke, public inputs only: tiny data build + tiny train/eval (~$0.3 of API calls, ~20 min on one GPU).
+smoke: smoke-data
+    uv run python scripts/data/combine.py --version smoke --slug zerochan --chat debug --docs docs_debug discuss_debug
+    rm -rf outputs/smoke_zerochan_smoke
+    uv run python scripts/train/run_character.py tests/fixtures/characters/zerochan/character.yaml --smoke-only --judge none --inputs tests/fixtures/eval_inputs_public --name smoke_zerochan
+    uv run python scripts/eval/81_score_run.py outputs/smoke_zerochan_smoke/run/cfg_cells.yaml outputs/smoke_zerochan_smoke/run outputs/smoke_zerochan_smoke/score --smoke
+
+# Needs just private-inputs, just tiny-character-pin and just judge-inputs tests/fixtures/characters/ada/character.yaml --limit 6.
+# Operator smoke (private access): the same path as Ada, private run17_bread inputs, real informed judge.
+smoke-operator:
+    rm -rf outputs/smoke_ada_smoke
+    uv run python scripts/train/run_character.py tests/fixtures/characters/ada/character.yaml --smoke-only --documents tests/fixtures/characters/ada/passages.jsonl --chat tests/fixtures/characters/ada/chat.jsonl --name smoke_ada
+
+# Operator only: copy the private frozen evaluation inputs (tiny-character item text; gitignored) from a constitutional_grafting checkout.
+private-inputs src="../constitutional_grafting/configs/eval/inputs":
+    mkdir -p configs/eval/inputs
+    for d in run17 run17_bread; do test -e configs/eval/inputs/$d || cp -r {{src}}/$d configs/eval/inputs/$d; done
+
+# Operator only: unpack the pinned private tiny-character judge (tinychar.JUDGE_PIN) into .local/, with raw data and locked env.
+tiny-character-pin src="../tiny-character":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    pin=$(uv run python -c 'from charcon.train.tinychar import JUDGE_PIN; print(JUDGE_PIN)')
+    dest=.local/tiny-character-$pin
+    if [ -e "$dest" ]; then echo "$dest exists"; exit 0; fi
+    mkdir -p "$dest/.local"
+    git -C {{src}} archive "$pin" | tar -x -C "$dest"
+    git -C {{src}} rev-parse "$pin" > "$dest/PINNED_REV"
+    cp -r {{src}}/.local/raw "$dest/.local/raw"
+    (cd "$dest/.local/raw" && sha256sum -c --quiet SHA256SUMS_capability_v2)
+    cd "$dest" && uv sync --locked
+
+# Checks and runs the config as smoked: its own character (Ada if it has none) on made-up data.
 # Real one-step document/chat training, serving and scoring on a local tiny model; required before renting.
 box-smoke config="configs/runs/character_template.yaml":
-    .local/axolotl_env/bin/python scripts/train/box.py {{config}} --check
+    .local/axolotl_env/bin/python scripts/train/box.py {{config}} --smoke --check
     AXOLOTL=.local/axolotl_env/bin/axolotl VLLM=.local/vllm_env/bin/vllm VLLM_GPU_UTIL=0.3 .local/axolotl_env/bin/python scripts/train/box.py {{config}} --smoke
 
 # Local hot-swap smoke; queue with pueue add -o 10 just box-hot-smoke.
@@ -110,3 +153,10 @@ test-train:
         tests/regression/test_run_character.py \
         tests/regression/test_score_run.py \
         tests/regression/test_study_eval.py
+
+# Train/eval tests that need torch, peft and transformers (CPU), in the smoke environment (just setup-gpu).
+test-train-torch:
+    PYTHONPATH=src .local/axolotl_env/bin/python -m pytest -q -p no:cacheprovider \
+        tests/regression/test_hot_weights.py \
+        tests/regression/test_moe_expert_merge.py \
+        tests/regression/test_spectral_penalty.py
