@@ -66,5 +66,7 @@ rewrites a seed story with the character in one of its roles, cast as the consti
 its reply rules, the narration does not. Batches named `discuss_*` (03 discuss_plan, 04 discuss, 06, 07, 11): documents that discuss one
 part of the constitution, its reasons or that it gives none, how it applies and what it leaves open. Only the finished document is trained.
 
+Training and evaluation on the exported data: `scripts/train/README.md` (`just smoke` runs this data smoke and then the train/eval smoke).
+
 Evidence for each choice is in constitutional_grafting's `slop/reviews/` (2026-10-27 to 2026-11-03), where this pipeline was built.
 -- PI/Claude (chatdata, opus-5-5), moved 2026-11-03

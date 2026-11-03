@@ -23,6 +23,6 @@ scripts/                  build_site.py, check.py, annotate.py
 
 `just check <slug>` checks a constitution; `just site && just serve` previews the website at http://localhost:8085.
 
-The training pipeline is in [wassname/constitutional_grafting](https://github.com/wassname/constitutional_grafting) and reads constitutions from this repository. From a contributor's folder to scores on the website, step by step: [docs/new_character.md](https://github.com/wassname/constitutional_grafting/blob/main/docs/new_character.md).
+The pipeline is in this repository: training data (`scripts/data/README.md`), training and evaluation (`scripts/train/README.md`; `just smoke` runs both on public inputs). From a contributor's folder to scores on the website, step by step: [docs/new_character.md](docs/new_character.md). Rentals still run from [wassname/constitutional_grafting](https://github.com/wassname/constitutional_grafting), where the pipeline was built, until the first full run here passes.
 
 Text CC BY 4.0, code MIT.

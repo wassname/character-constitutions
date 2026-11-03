@@ -1,26 +1,26 @@
 ---
 name: vast-rental
-description: "Rent a vast.ai GPU and run this repo's box driver (scripts/box/) on it: pick an offer, size the lease, smoke-test first, keep the dead-man's switch on, retrieve and destroy. Use before renting, writing a run config in configs/runs/, recovering a lease, or when a Vast box stalls."
+description: "Rent a vast.ai GPU and run this repo's box driver (scripts/train/) on it: pick an offer, size the lease, smoke-test first, keep the dead-man's switch on, retrieve and destroy. Use before renting, writing a run config in configs/runs/, recovering a lease, or when a Vast box stalls."
 ---
 
 # Vast rental for this repo
 
-The box driver is `scripts/box/`: `rent.py` owns the lease (runs locally), `box.py` runs the stages on the box, `cells.py` merges, serves and generates each graft cell. One YAML per run in `configs/runs/` (start from the newest one). Read the code before a lease; this file lists what it does and the failures behind it.
+The box driver is in `scripts/train/`: `rent.py` owns the lease (runs locally), `box.py` runs the stages on the box, `cells.py` merges, serves and generates each graft cell. One YAML per run (`just run-character` writes `.local/<run>/run.yaml` from `configs/runs/character_template.yaml`). Read the code before a lease; this file lists what it does and the failures behind it.
 
 ## Local setup (once)
 
 - `uv sync`; `.env` with `VASTAI_API_KEY`; an SSH key at `~/.ssh/id_vast` registered with your Vast account; local `ssh` and `rsync`.
-- Two smoke envs: `.local/axolotl_env` (axolotl, matching the run config's `image`) and `.local/vllm_env` (`vllm==0.31.0`, the version the box installs, `rent.py:300`).
+- Two smoke envs, built by `just setup-gpu`: `.local/axolotl_env` (axolotl, matching the run config's `image`) and `.local/vllm_env` (`vllm==0.31.0`, the version the box installs in `rent.py`).
 - Linux with systemd and passwordless `sudo` for `systemctl`: `scripts/eval/48_vast_deadline.py` installs the hard-deadline timer. If arming fails, the run aborts right after the lease is created.
 
 ## Procedure
 
 1. Write `configs/runs/<run>.yaml`: a character YAML path, `documents.corpora`, `chat.data`, offer query, `max_hours` and `budget_usd`. The default trains one adapter per phase, locks the document dose, then probes/scans/full-evaluates chat; `base_adapters` is only for frozen historical training bases. Or use `just run-character CHARACTER_YAML` on prepared data. -- PI/OpenAI
-2. `just box-smoke configs/runs/<run>.yaml`: a CPU config check (seconds), then the real driver on a tiny random model on a local GPU (real axolotl, merge, vLLM, scorers; under ~5 min). It writes `.local/<run>/smoke_passed.json`; `rent.py` refuses to rent unless the smoke passed on the same code hashes. Stub dry runs miss real-tool errors (CLI paths, config keys, server flags).
+2. `just box-smoke configs/runs/<run>.yaml`: a CPU check of the config as smoked (seconds), then the real driver on a tiny random model on a local GPU (real axolotl, merge, vLLM, scorers; under ~5 min). It writes `.local/<run>/smoke_passed.json`; `rent.py` refuses to rent unless the smoke passed on the same code hashes, and refuses `eval.judge: none` (that smoke writes no receipt). Stub dry runs miss real-tool errors (CLI paths, config keys, server flags).
 3. Put adapters on a public Hugging Face repo (`adapter_hub:` in the config; the box has no token), cast to bf16 first (historical helper: `pre-clean-20261101:scripts/train/19_cast_adapter.py`), one folder per adapter named like the local adapter directory. The box downloads at data-centre speed and sha256 is checked against the local copy. A folder name that does not match falls back silently to rsync from your machine.
 4. `just box-rent configs/runs/<run>.yaml` (needs `VASTAI_API_KEY` in `.env`). Run it under a supervised process with its output in a log, not a bare shell `&`. Other actions: `attach | push | snapshot | destroy`.
 5. Check in at about 50% of the lease: stages done and minutes per cell against the estimate. To drop low-priority cells, `push` a trimmed config; the driver reads its config only at start, so it takes effect after a failure hold and `resume`, or a driver restart on the box.
-6. On success the controller retrieves logs and outputs, checks hashes, then destroys the box. Outputs: adapters in `~/.local/share/cg_<run>_adapters/`, logs and lease state in `slop/eval/<run>/lease/`. On a driver failure it holds the box up to 60 min with the heartbeat on: fix the code, `rent.py CONFIG push`, then `touch .local/<run>/resume`; stages whose receipts and adapter hashes match are skipped.
+6. On success the controller retrieves logs and outputs, checks hashes, then destroys the box. Outputs: adapters in `~/.local/share/cg_<run>_adapters/`, logs and lease state in `outputs/<run>/lease/`. On a driver failure it holds the box up to 60 min with the heartbeat on: fix the code, `rent.py CONFIG push`, then `touch .local/<run>/resume`; stages whose receipts and adapter hashes match are skipped.
 
 ## Choosing an offer
 
@@ -74,3 +74,5 @@ CLI: `uv tool install vastai`. REST works without it, with `Authorization: Beare
 Vast's own [agent skill](https://github.com/vast-ai/vast-claude-plugin/blob/main/skills/vastai/SKILL.md) covers CLI flags and SSH-key registration; do not copy its destroy-on-offline step before outputs are retrieved.
 
 -- PI/Claude (opus-5-5), 2026-10-30, adapted from the maintainer's private rent-gpu skill.
+
+Moved from constitutional_grafting with path fixes by PI/Claude (dataclean), 2026-11-03.

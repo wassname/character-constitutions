@@ -1,32 +1,28 @@
-# Private evaluation setup
+# Evaluation inputs
 
-Constitutional-grafting is public; tiny-character is private. Never commit its item snapshots, generated reference answers, or condensed judge caches. `configs/eval/inputs/` and character `judge/*.json*` (informed-judge primer, refs, receipt) are gitignored. `rent.py` still packs the selected local files onto the evaluation box.
+The built site is public; this repository and tiny-character are private. Never commit tiny-character item snapshots, generated reference answers, or condensed judge caches. `configs/eval/inputs/` and character `judge/` folders (informed-judge primer, refs, receipt) are gitignored. `rent.py` packs the selected local files onto the evaluation box.
 
-A fresh clone needs the legacy private input bundle from wassname; the pin alone does not contain the project's demos, panel, viewpoints, small tasks and GSM files. Leave that bundle on local disk. This one command copies those protocol files and takes the item snapshot/protocol from the pinned private tiny-character checkout (replace `--from` with the supplied bundle location):
+Two input sets:
 
-```sh
-uv run --locked python scripts/eval/80_freeze_eval_inputs.py --name run17 \
-  --from /workspace/2026/constitutional_grafting/slop/eval/run16_v2/inputs \
-  --out configs/eval/inputs/run17 --tiny-char /workspace/2026/tiny-character \
-  --tiny-char-rev cf2b841a38012f172ce751ec77aba32221d4af75 \
-  --items-sha 8df38bde52646775f62358c0b1bbfdd6713714fa0ff13707af1d8e55386cbd8f \
-  --agent-rev df2d8ff2544bb6b67ae385922f3e35b3e4678e2a \
-  --drop draft_code_tools.jsonl run16_manifest.json run8_manifest.json
-```
+| set | where | who | judge |
+|:--|:--|:--|:--|
+| public smoke inputs | `tests/fixtures/eval_inputs_public/` (committed) | anyone | `eval.judge: none` only: made-up items, the identity panel, 4 GSM8K test rows |
+| `run17_bread` (and `run17`) | `configs/eval/inputs/` (gitignored) | operator | the informed tiny-character judge |
 
-Character runs now use `run17_bread`: run17's files plus one display item, `panel_stolen_bread` (text from character-constitutions `results/questions.yaml`), appended to `panel.jsonl`. Build it with the same command and pins, `--name run17_bread --out configs/eval/inputs/run17_bread`, from a copy of run17's `.jsonl`/`.md` files (minus `items.jsonl` and `agent_items.jsonl`) with that item added.
+The private set was frozen once in constitutional_grafting by `scripts/eval/80_freeze_eval_inputs.py` (which stays there) from tiny-character `cf2b841` (items sha256 `8df38bde…`) and the agent pin `df2d8ff`; its manifest records both. `run17_bread` is run17 plus `panel_stolen_bread`. Copy it from a constitutional_grafting checkout with `just private-inputs`; frozen inputs are never rebuilt or overwritten. Its `change.md` (Musonius's hand-written change text) is unused: the informed judge writes the rendered constitution as the change; it stays because the manifest hashes it.
 
-The output directory must not already exist; frozen inputs are never overwritten. No model/API calls are made by this command. The separate agent pin rebuilds `agent_items.jsonl` and records the offline scorer metadata too.
+The item lists in `tinychar_subsets/` (probe, scan = quarter, full = half) were chosen by constitutional_grafting's `84_tinychar_subset.py` from Musonius run 17's scores, so every constitution is measured on Musonius-chosen items; say so in results until they are reselected on a mixed run.
 
-Every character is judged by the informed judge: the full constitution, plus the primer and refs from `just judge-inputs <character.yaml>` (`docs/new_character.md` step 3; gitignored under `characters/<slug>/judge/`). The canonical Musonius YAML's hand-written change text and guided reference answers are a **legacy** protocol for runs 19–22: the box refuses it; reproduce those runs at tag `pre-clean-20261101` with tiny-character 9e33eed. Obtain that private guided refs file from wassname at its configured local path when reproducing them; it cannot be reconstructed from the tiny-character pin alone. Do not regenerate or publish it as part of setup. `characters/musonius/character_plain.yaml` has the same constitution without the legacy keys; like every character, it needs its judge inputs before a run.
+Every character is judged by the informed judge: the full constitution, plus the primer and refs from `just judge-inputs <character.yaml>` (`docs/new_character.md` step 3; gitignored under `<character dir>/judge/`). The hand-written change text and guided reference answers of Musonius runs 19–22 are a **legacy** protocol: the box refuses it; reproduce those runs in constitutional_grafting at tag `pre-clean-20261101` with tiny-character 9e33eed.
+
+-- moved from constitutional_grafting, PI/Claude (dataclean), 2026-11-03
 
 ## Pooled constitution study
 
 Freeze each new private contributor pool once (no API calls):
 
 ```sh
-uv run --locked python scripts/eval/85_pool_questions.py --name study_v1 \
-  --repo /workspace/2026/character-constitutions
+uv run --locked python scripts/eval/85_pool_questions.py --name study_v1   # --repo defaults to this repository
 # Optional: --extra-dir /private/more_questions
 ```
 
@@ -42,7 +38,7 @@ Set the run config to:
 extra_items: [configs/eval/inputs/contrib/study_v1/items.jsonl]
 ```
 
-Or pass `--extra-items PATH` to `scripts/box/run_character.py`. Every full cell
+Or pass `--extra-items PATH` to `scripts/train/run_character.py`. Every full cell
 adds **all** pooled items to the unchanged calibrated half, with the same two
 samples, generation settings, and on-box judge. Probes/scans keep their original
 calibrated subsets. Rental uploads only the selected extra files. Inputs are
