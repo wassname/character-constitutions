@@ -7,6 +7,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from conftest import public_inputs
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/train"))
 spec = importlib.util.spec_from_file_location("box", ROOT / "scripts/train/box.py")
@@ -67,29 +69,35 @@ def test_choose_cells_middle_scan_first_full_last_on_locked_documents():
     assert all(c["documents"] == .5 for c in cells.values())
 
 
-def run22(character):
-    """run22's schema with an informed-judge character: its own Musonius YAML is the refused legacy judge."""
-    return box.load_config(ROOT / "configs/runs/run22.yaml") | {"character": character}
+def run_config(character, tmp_path):
+    """The template on the public inputs with run 22's schema (frozen document training base on a hub, one chat adapter)."""
+    cfg = public_inputs(yaml.safe_load((ROOT / "configs/runs/character_template.yaml").read_text())) | {
+        "name": "run", "adapter_hub": "collaborator/adapters", "cells": {"full_all_0.75": {"chat": 0.75}}, "thinking_cells": ["full_all_0.75"],
+        "base_adapters": {"stoic": {"path": "stoic_bf16", "dose": 0.5}, "const": {"path": "const_bf16", "dose": 1}, "other": {"path": "other_bf16", "dose": 1}},
+        "chat": {"adapter": "chat_bf16"}}
+    path = tmp_path / "run.yaml"
+    path.write_text(yaml.safe_dump(cfg, sort_keys=False))
+    return box.load_config(path) | {"character": character}
 
 
-def test_run22_legacy_judge_is_refused_with_its_reproduction_path():
-    problems = box.check_config(box.load_config(ROOT / "configs/runs/run22.yaml"))
+def test_legacy_judge_is_refused_with_its_reproduction_path(informed_character, tmp_path):
+    problems = box.check_config(run_config(informed_character | {"judge_change": "hand-written change"}, tmp_path))
     assert any("legacy" in p and "pre-clean-20261101" in p for p in problems)
 
 
-def test_character_without_judge_primer_or_with_a_stale_one_is_refused(informed_character):
+def test_character_without_judge_primer_or_with_a_stale_one_is_refused(informed_character, tmp_path):
     import json
-    cfg = run22({k: v for k, v in informed_character.items() if k != "judge_primer"})
+    cfg = run_config({k: v for k, v in informed_character.items() if k != "judge_primer"}, tmp_path)
     assert any("legacy" in p for p in box.check_config(cfg))  # refs without a primer: the old guided-refs format
-    cfg = run22({k: v for k, v in informed_character.items() if k not in ("judge_primer", "judge_refs")})
+    cfg = run_config({k: v for k, v in informed_character.items() if k not in ("judge_primer", "judge_refs")}, tmp_path)
     assert any("just judge-inputs" in p for p in box.check_config(cfg))
     primer = Path(informed_character["judge_primer"])
     primer.write_text(json.dumps(json.loads(primer.read_text()) | {"source_sha256": "stale"}))
-    assert any("different constitution" in p for p in box.check_config(run22(informed_character)))
+    assert any("different constitution" in p for p in box.check_config(run_config(informed_character, tmp_path)))
 
 
-def test_run22_new_schema_checks_and_has_exact_frozen_training_base(informed_character):
-    cfg = run22(informed_character)
+def test_frozen_training_base_schema_checks_and_keeps_its_order(informed_character, tmp_path):
+    cfg = run_config(informed_character, tmp_path)
     assert box.check_config(cfg) == []
     assert [s["dose"] for s in cfg["base_adapters"].values()] == [.5, 1, 1]
     from cells import expand
@@ -98,8 +106,8 @@ def test_run22_new_schema_checks_and_has_exact_frozen_training_base(informed_cha
 
 
 def test_smoke_character_and_both_datasets_are_generated(tmp_path):
-    assert "documents" not in box.smoke_config({"inputs": "configs/eval/inputs/run17", "name": "test"}, tmp_path)  # chat-only smoke
-    cfg = box.smoke_config({"inputs": "configs/eval/inputs/run17", "name": "test", "documents": {"corpora": []}}, tmp_path)
+    assert "documents" not in box.smoke_config({"name": "test"}, tmp_path)  # chat-only smoke
+    cfg = box.smoke_config({"name": "test", "documents": {"corpora": []}}, tmp_path)  # no character: the bare template smokes as Ada
     assert cfg["character"]["name"] == "Ada"
     assert Path(cfg["character"]["constitution"]).read_text() == (ROOT / "tests/fixtures/characters/ada/constitution.md").read_text()
     assert box.needs_base(cfg)
@@ -115,8 +123,8 @@ def test_rental_hardware_class_defaults():
     assert q == {"gpu_ram": {"gte": 90000}, "compute_cap": {"eq": 1200}, "verified": {"eq": True}, "reliability2": {"gte": .98}}
 
 
-def test_general_training_schema_accepts_shared_character_metadata(tmp_path):
-    cfg = box.load_config(ROOT / "configs/runs/run22.yaml") | {"documents": {"corpora": []}}
+def test_general_training_schema_accepts_shared_character_metadata(tmp_path, informed_character):
+    cfg = run_config(informed_character, tmp_path) | {"documents": {"corpora": []}}
     cfg = box.smoke_config(cfg, tmp_path)
     cfg["character"] |= {"maker": "a collaborator", "about": "a garden helper", "researcher": "a researcher", "held_out_names": ["Desk"]}
     extra = tmp_path / "second.jsonl"
@@ -128,8 +136,8 @@ def test_general_training_schema_accepts_shared_character_metadata(tmp_path):
     assert any("documents.corpora" in p for p in box.check_config(cfg))
 
 
-def test_existing_document_adapter_skips_corpora_requirement(informed_character):
-    cfg = run22(informed_character)
+def test_existing_document_adapter_skips_corpora_requirement(informed_character, tmp_path):
+    cfg = run_config(informed_character, tmp_path)
     cfg.pop("base_adapters")
     cfg["documents"] = {"adapter": "existing_document_folder", "dose": 0.5}
     assert box.check_config(cfg) == []
@@ -142,7 +150,7 @@ def test_rental_retains_host_diversity_and_budget_gates(tmp_path, monkeypatch, h
     import rent
     lease = object.__new__(rent.Lease)
     lease.cfg = {"max_hourly_rate": 2, "max_hours": 2, "budget_usd": budget, "character": {}}
-    monkeypatch.setattr(rent, "judge_input_problems", lambda *_: [])
+    monkeypatch.setattr(rent, "check_config", lambda *_: [])
     lease.state = None
     lease.state_path = tmp_path / "rental.json"
     lease.local = tmp_path
@@ -198,16 +206,16 @@ def test_character_path_loads_shared_fields_and_changes_invalidate_smoke(tmp_pat
     assert driver_config_sha(config) != original
 
 
-def test_fixed_chat_cells_cannot_change_the_locked_document_dose(informed_character):
-    cfg = run22(informed_character)
+def test_fixed_chat_cells_cannot_change_the_locked_document_dose(informed_character, tmp_path):
+    cfg = run_config(informed_character, tmp_path)
     cfg.pop("base_adapters")
     cfg["documents"] = {"adapter": "existing_folder"}
     cfg["cells"]["full_all_0.75"]["documents"] = 2
     assert any("documents dose is locked" in p for p in box.check_config(cfg))
 
 
-def test_existing_document_and_chat_adapters_require_their_training_dose(informed_character):
-    cfg = run22(informed_character)
+def test_existing_document_and_chat_adapters_require_their_training_dose(informed_character, tmp_path):
+    cfg = run_config(informed_character, tmp_path)
     cfg.pop("base_adapters")
     cfg["documents"] = {"adapter": "existing_folder"}
     assert any("documents.dose" in p for p in box.check_config(cfg))
@@ -215,8 +223,8 @@ def test_existing_document_and_chat_adapters_require_their_training_dose(informe
     assert box.check_config(cfg) == []
 
 
-def test_documents_only_config_requires_evaluation_cells(informed_character):
-    cfg = run22(informed_character)
+def test_documents_only_config_requires_evaluation_cells(informed_character, tmp_path):
+    cfg = run_config(informed_character, tmp_path)
     cfg.pop("base_adapters")
     cfg.pop("chat")
     cfg["documents"] = {"adapter": "existing_folder"}
@@ -229,12 +237,3 @@ def test_documents_only_config_requires_evaluation_cells(informed_character):
 
 def test_smoke_covers_the_expert_check_and_router_dtype_plugin():
     assert {"scripts/train/41_expert_adapter_check.py", "scripts/train/router_dtype_plugin.py"} <= set(box.SMOKED)
-
-
-def test_plain_character_uses_the_same_constitution_without_legacy_judge_inputs():
-    from charcon.character import load_character
-    legacy = load_character(ROOT / "characters/musonius/character.yaml")
-    plain = load_character(ROOT / "characters/musonius/character_plain.yaml")
-    assert plain["constitution_text"] == legacy["constitution_text"]
-    assert plain["name"] == legacy["name"]
-    assert not plain.get("judge_change") and not plain.get("judge_refs")

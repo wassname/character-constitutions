@@ -112,3 +112,26 @@ def test_sandbox_uses_reference_replies_and_network_isolation(current_run, monke
     scorer.metrics()
     baseline = json.loads((out / "metrics.json").read_text())["metrics"][scorer.base]["thinking_off"]
     assert baseline["code"] == baseline["tools"] == {"correct": 2, "n": 2}
+
+
+def test_judge_none_run_reports_not_judged_without_receipts_or_tiny_character(current_run, monkeypatch):
+    """eval.judge: none: no judge_full_* receipts, no tiny-character pin; maths and reply checks only. -- PI/Claude (dataclean)"""
+    cfg, run, out = current_run
+    cfg.write_text(yaml.safe_dump(yaml.safe_load(cfg.read_text()) | {"eval": {"judge": "none"}}))
+    for receipt in run.glob("judge_full_*"):
+        for f in receipt.iterdir():
+            f.unlink()
+        receipt.rmdir()
+    score.write_jsonl(run / "gsm8k_test_full_a.jsonl", [{"question": "q", "correct": True, "finish": "stop"}])
+    monkeypatch.setattr(score.subprocess, "run", lambda *a, **kw: pytest.fail("no sandbox or agent replay without tiny-character"))
+    scorer = score.Run(cfg, run, out, smoke=True)
+    scorer.code_tools()
+    scorer.agent()
+    scorer.metrics()
+    metrics = json.loads((out / "metrics.json").read_text())
+    assert metrics["judge"] == "not judged (no tiny-character access)"
+    row = metrics["metrics"]["test_full_a"]["thinking_off"]
+    assert row["character"] == metrics["judge"] and row["maths"] == {"correct": 1, "finished": 1, "n": 1}
+    assert row["flags"] == {"turns": 8, "blank_finals": 0, "cut_at_cap": 0, "looped": 0}
+    assert "not judged (no tiny-character access)" in (out / "metrics.md").read_text()
+    assert not (out / "code_tools").exists() and not (out / "agent").exists()

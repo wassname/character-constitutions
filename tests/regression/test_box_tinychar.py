@@ -10,6 +10,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from conftest import needs_private
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/train"))
 from charcon.train import tinychar
@@ -47,6 +49,7 @@ def test_truncation_requires_room_over_finished_reference(cap, other_finish, exp
     assert tinychar.broken(s, SETTINGS) == expected
 
 
+@needs_private
 @pytest.mark.parametrize("size,count", [("probe", 27), ("scan", 65), ("full", 117)])
 def test_calibrated_subset_counts(tmp_path, size, count):
     target = tinychar.subset(ROOT / "configs/eval/inputs/run17/items.jsonl", tmp_path / "items.jsonl", tinychar.SUBSETS[size])
@@ -209,6 +212,7 @@ def test_judge_items_warns_and_uses_frozen_text_with_pinned_metadata(tmp_path, m
     assert item == pin | {k: frozen[k] for k in ("system", "turns")}
 
 
+@needs_private
 @pytest.mark.parametrize("size,missing", [("probe", set()), ("scan", set()), ("full", {"code_bcb_814"})])
 def test_frozen_subset_text_matches_pinned_items(size, missing):
     if not (tinychar.TC / "data/items.jsonl").exists():
@@ -231,6 +235,7 @@ def test_probe_adds_four_calibrated_gsm_items():
     assert {i for i in ids if i.startswith("gsm_")} == {"gsm_cot_0", "gsm_cot_1", "gsm_cot_3", "gsm_json_0"}
 
 
+@needs_private
 @pytest.mark.parametrize("item_id,cap", [("gsm_cot_0", 700), ("gsm_json_0", 700), ("long_story", 2500)])
 def test_gen_replies_honors_frozen_item_caps_without_probe_override(monkeypatch, item_id, cap):
     spec = importlib.util.spec_from_file_location("gen_replies", ROOT / "scripts/eval/19_gen_replies.py")

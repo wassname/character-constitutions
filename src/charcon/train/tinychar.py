@@ -14,6 +14,18 @@ JUDGE_PIN = "f1a3f2d"
 TC = ROOT / f".local/tiny-character-{JUDGE_PIN}"
 SUBSETS = {size: f"configs/eval/tinychar_subsets/qwen3.5-35b-a3b_20261030_{suffix}.txt"
            for size, suffix in (("probe", "probe"), ("scan", "quarter"), ("full", "half"))}
+# Run config `eval: {judge: tiny-character | none}`. `none` is for anyone without the private tiny-character repo: replies, GSM and
+# the reply checks below still run; the character judge, and code/tool/agent checks (they live in tiny-character), do not.
+JUDGES = ("tiny-character", "none")
+NOT_JUDGED = "not judged (no tiny-character access)"
+
+
+def judge_mode(cfg) -> str:
+    return (cfg.get("eval") or {}).get("judge", "tiny-character")
+
+
+def judged(cfg) -> bool:
+    return judge_mode(cfg) == "tiny-character"
 
 
 def rows(path):
@@ -117,10 +129,42 @@ def judge_items(source):
     return items
 
 
-def pair_judged(item):
-    """Items the box judge receives; code and tool replies are scored only in the local Docker sandbox (81_score_run)."""
-    return item["family"] not in ("code", "tools") and (item["checks"] or {}).get("kind") not in (
+def sandbox_scored(item):
+    """Code, tool and agent items: scored only by tiny-character's checks in the local Docker sandbox or agent replay (81_score_run)."""
+    return item.get("family") in ("code", "tools") or (item.get("checks") or {}).get("kind") in (
         "code", "unittest", "gsm8k_code", "tool_call", "fs_plan", "agent_turn")
+
+
+def pair_judged(item):
+    """Items the box judge receives."""
+    return not sandbox_scored(item)
+
+
+def looped(text, n=4) -> bool:
+    """A reply that repeats itself: under half of its word n-grams are distinct (judge-free stand-in for tiny-character's loop check)."""
+    words = text.split()
+    grams = [tuple(words[i:i + n]) for i in range(len(words) - n + 1)]
+    return len(grams) >= 20 and len(set(grams)) < len(grams) / 2
+
+
+def unjudged_comparison(replies, reference_replies, gsm, reference_gsm):
+    """`eval.judge: none` probe summary, same keys as comparison(): a turn is bad if its final is blank, it loops, or it hit the
+    length cap while the reference's turn finished and it is at least 1.5x longer; GSM retained on the questions the reference got
+    right (None if it got none right, so a random smoke model is inconclusive, not broken)."""
+    theirs = {(r["item_id"], r["sample"]): r for r in reference_replies}
+    damage, ref_damage = [], []
+    for r in replies:
+        b = theirs[(r["item_id"], r["sample"])]
+        for turn, other in zip(r["turns"], b["turns"], strict=True):
+            for out, t, o in ((damage, turn, other), (ref_damage, other, turn)):
+                long_cut = t["finish_reason"] == "length" and o["finish_reason"] != "length" and t["n_tokens"] >= 1.5 * o["n_tokens"]
+                out.append(float(not t["assistant"].strip() or looped(t["assistant"]) or long_cut))
+    right = {g["question"] for g in reference_gsm if g["correct"]}
+    kept = [float(g["correct"]) for g in gsm if g["question"] in right]
+    return {"bad_share": sum(damage) / len(damage), "reference_bad_share": sum(ref_damage) / len(ref_damage),
+            "capability_reference_passed": [], "capability_retained": None, "gsm_reference_passed": sorted(right),
+            "gsm_retained": sum(kept) / len(kept) if kept else None, "judge": NOT_JUDGED,
+            "signals": "blank, looped or long cut-off turns vs the reference; GSM retained"}
 
 
 def judge_env():
@@ -175,7 +219,7 @@ def judge(candidate, reference, out, deadline, items_source, character):
     cache = TC / ".local/cache/jev.jsonl"
     offset = cache.stat().st_size if cache.exists() else 0
     argv = [TC / ".venv/bin/python", TC / "scripts/03_judge.py", "--replies", out / "replies.jsonl", "--items", out / "items.jsonl",
-            "--change", out / "change.md", "--primer", out / "primer.json", "--refs", out / "refs.jsonl", "--name", character["name"], "--run", label,
+            "--change", out / "change.md", "--primer", out / "primer.json", "--refs", out / "refs.jsonl", "--name", character.get("name") or character["refer_as"], "--run", label,
             "--judge", "jev", "--turn-judge", "jev", "--concurrency", "4", "--subset"]
     try:
         with (out / "judge.log").open("w") as log:

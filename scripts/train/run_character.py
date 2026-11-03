@@ -1,4 +1,6 @@
-"""Check prepared character data, smoke stale code/config, then use the guarded rental controller. -- PI/OpenAI"""
+"""Check prepared character data, smoke stale code/config, then use the guarded rental controller. -- PI/OpenAI
+--judge none and --inputs DIR (e.g. the public tests/fixtures/eval_inputs_public) are for smokes without tiny-character access;
+a rental with judge none is refused. -- PI/Claude (dataclean)"""
 import argparse
 from datetime import date
 import json
@@ -51,7 +53,7 @@ def training_preflight(cfg):
         env.pop("ALLOW_MISSING_EOS", None)
         subprocess.run([sys.executable, ROOT / "scripts/data/check_loss_mask.py", ROOT / cfg["chat"]["data"]], env=env, check=True)
 
-def prepare(character, documents=None, chat=None, name=None, chat_only=False, extra_items=None):
+def prepare(character, documents=None, chat=None, name=None, chat_only=False, extra_items=None, judge=None, inputs=None):
     character = (ROOT / character).resolve()
     slug = character.parent.name
     name = name or f"{slug}_{date.today():%Y%m%d}"
@@ -62,6 +64,18 @@ def prepare(character, documents=None, chat=None, name=None, chat_only=False, ex
     cfg["chat"]["data"] = chat or f"data/train/{slug}/chat.jsonl"
     if extra_items:
         cfg["extra_items"] = [str(p) for p in extra_items]
+    if judge:
+        cfg["eval"] = {"judge": judge}
+    if inputs:  # an inputs folder <dir> has <dir>_manifest.json, and may carry its own item lists subset_{probe,scan,full}.txt
+        inputs = Path(inputs)
+        cfg |= {"inputs": str(inputs), "manifest": f"{inputs.name}_manifest.json"}
+        for size in ("probe", "scan", "full"):
+            if (ROOT / inputs / f"subset_{size}.txt").is_file():
+                subset = str(inputs / f"subset_{size}.txt")
+                if size == "full":
+                    cfg["items_subset"] = subset
+                else:
+                    cfg[size] = (cfg.get(size) or {}) | {"items_subset": subset}
     path = ROOT / ".local" / name / "run.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(cfg, sort_keys=False))
@@ -82,8 +96,11 @@ def smoke_current(path):
     return saved["driver_config_sha256"] == driver_config_sha(path) and saved["code_sha256"] == {f: sha(ROOT / f) for f in SMOKED}
 
 
-def run_character(character, documents=None, chat=None, name=None, smoke_only=False, chat_only=False, extra_items=None):
-    path = prepare(character, documents, chat, name, chat_only, extra_items)
+def run_character(character, documents=None, chat=None, name=None, smoke_only=False, chat_only=False, extra_items=None, judge=None,
+                  inputs=None):
+    if judge == "none" and not smoke_only:
+        raise ValueError("--judge none cannot rent: a run without a character score wastes the lease; add --smoke-only")
+    path = prepare(character, documents, chat, name, chat_only, extra_items, judge, inputs)
     if not smoke_current(path):
         subprocess.run(["just", "box-smoke", str(path)], cwd=ROOT, check=True)
     if not smoke_only:  # --smoke-only: the local tiny-model run of the real path, no rental
@@ -100,9 +117,12 @@ def main():
     ap.add_argument("--smoke-only", action="store_true", help="run the local tiny-model smoke of the real path and stop (no rental)")
     ap.add_argument("--chat-only", action="store_true", help="no document adapter; the chat adapter trains on Base")
     ap.add_argument("--extra-items", nargs="+", type=Path, help="private frozen contributor item pools; full evaluations only")
+    ap.add_argument("--judge", choices=["tiny-character", "none"], help="eval.judge; default tiny-character (private); none: smoke only")
+    ap.add_argument("--inputs", type=Path, help="frozen evaluation inputs folder (default: the template's private run17_bread)")
     args = ap.parse_args()
     try:
-        run_character(args.character, args.documents, args.chat, args.name, args.smoke_only, args.chat_only, args.extra_items)
+        run_character(args.character, args.documents, args.chat, args.name, args.smoke_only, args.chat_only, args.extra_items,
+                      args.judge, args.inputs)
     except ValueError as error:
         ap.error(str(error))
 

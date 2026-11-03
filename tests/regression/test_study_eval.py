@@ -6,6 +6,9 @@ import shutil
 import sys
 
 import pytest
+import yaml
+
+from conftest import needs_private, public_inputs
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/train"))
@@ -61,6 +64,7 @@ def test_invalid_question_pool(tmp_path, text):
         pooler.pool(tmp_path, [tmp_path])
 
 
+@needs_private
 def test_full_extras_preserve_calibrated_sets_and_scan_probe(tmp_path):
     from charcon.train import tinychar
     extra = pooler.freeze(FIXTURE, [], tmp_path / "pool")
@@ -79,7 +83,10 @@ def test_full_extras_preserve_calibrated_sets_and_scan_probe(tmp_path):
 
 def test_extra_items_config_checks(tmp_path, informed_character):
     import box
-    cfg = box.load_config(ROOT / "configs/runs/run22.yaml") | {"character": informed_character}
+    path = tmp_path / "run.yaml"
+    path.write_text(yaml.safe_dump(public_inputs(yaml.safe_load((ROOT / "configs/runs/character_template.yaml").read_text()))
+                                   | {"name": "run", "chat": {"data": "tests/fixtures/characters/ada/chat.jsonl"}}))
+    cfg = box.load_config(path) | {"character": informed_character}
     cfg["extra_items"] = [str(pooler.freeze(FIXTURE, [], tmp_path / "pool"))]
     assert box.check_config(cfg) == []  # extras are judged with the primer and refs (guide alone where no refs row)
     cfg["extra_items"].append("missing.jsonl")

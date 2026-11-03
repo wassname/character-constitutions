@@ -1,7 +1,9 @@
 """Train one document adapter, lock its dose, then train one chat adapter on Base + documents.
 Probe chat to breakdown, scan at 0.25/0.5/0.8 of it, then evaluate configured full fractions.
 Frozen base_adapters reproduce earlier training bases; receipts verify resume and smoke exercises real tools.
-usage: python scripts/train/box.py RUN.yaml [--smoke | --check] -- PI/OpenAI
+usage: python scripts/train/box.py RUN.yaml [--smoke | --check | --smoke --check] -- PI/OpenAI
+`eval: {judge: none}` runs everything but the character judge (tiny-character, private); probes then use GSM and blank/loop/cut-off
+replies only, and reports say "not judged (no tiny-character access)". -- PI/Claude (dataclean)
 """
 import argparse
 import hashlib
@@ -19,12 +21,17 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from charcon.character import load_character
+from charcon.data.pipe import fill
 from charcon.train.confighash import driver_config_sha
-from charcon.train.tinychar import SUBSETS, broken, judge_input_problems
+from charcon.train.tinychar import JUDGES, NOT_JUDGED, SUBSETS, broken, judge_input_problems, judge_mode, judged
 
 SMOKED = ["src/charcon/train/tinychar.py", "src/charcon/train/hot_weights.py", "src/charcon/train/hot_worker.py", "scripts/train/box.py", "scripts/train/cells.py", "src/charcon/train/confighash.py", "scripts/train/02_merge.py", "scripts/data/check_loss_mask.py", "scripts/train/spectral_plugin.py", "scripts/train/41_expert_adapter_check.py", "scripts/train/router_dtype_plugin.py",
-          "scripts/eval/19_gen_replies.py", "scripts/eval/26_gsm8k.py", "configs/train/qwen3/sft.yml", "configs/train/qwen3/graft.yml", "tests/fixtures/characters/ada/character.yaml", "tests/fixtures/characters/ada/constitution.md",
-          "tests/fixtures/characters/ada/passages.jsonl", "src/charcon/character.py"]
+          "scripts/eval/19_gen_replies.py", "scripts/eval/26_gsm8k.py", "configs/train/qwen3/sft.yml", "configs/train/qwen3/graft.yml", "tests/fixtures/characters/ada/passages.jsonl",
+          "src/charcon/character.py", "src/charcon/data/pipe.py"]
+# The smoke trains on made-up data: these passages as documents and an identity row as chat; a config with no character (the bare
+# template) smokes as Ada.
+SMOKE_DOCUMENTS = "tests/fixtures/characters/ada/passages.jsonl"
+SMOKE_CHARACTER = "tests/fixtures/characters/ada/character.yaml"
 # Document lambda and chat penalty fraction retain the run-20 defaults.
 DOC_SPECTRAL_LAM = 50
 CHAT_SPECTRAL_FRAC = 0.1
@@ -41,6 +48,9 @@ SCAN_DEFAULTS = {"items_subset": SUBSETS["scan"]}  # one sample, thinking on -- 
 
 def load_config(path) -> dict:
     cfg = yaml.safe_load(Path(path).read_text())
+    cfg.setdefault("name", Path(path).stem)
+    cfg.setdefault("prefix", cfg["name"] + "_")
+    cfg["eval"] = {"judge": "tiny-character"} | (cfg.get("eval") or {})
     if isinstance(cfg.get("character"), str):
         cfg["character"] = load_character(cfg["character"])
     cfg.setdefault("items_subset", SUBSETS["full"])
@@ -97,13 +107,17 @@ def check_config(cfg: dict) -> list[str]:
     for key in ("mixes", "doc_sets", "train", "selector", "adapters"):
         if cfg.get(key):
             bad.append(f"{key}: retired; use documents, chat and frozen base_adapters")
-    for key in ("name", "constitution"):
-        if not cfg.get("character", {}).get(key):
-            bad.append(f"character: missing {key}")
-    path = cfg.get("character", {}).get("constitution")
+    if judge_mode(cfg) not in JUDGES:
+        bad.append(f"eval.judge: {judge_mode(cfg)!r}; expected one of {', '.join(JUDGES)}")
+    character = cfg.get("character", {})
+    if not (character.get("name") or character.get("refer_as")):
+        bad.append("character: missing name (or refer_as for a nameless character)")
+    if not character.get("constitution"):
+        bad.append("character: missing constitution")
+    path = character.get("constitution")
     if path and not (ROOT / path).is_file():
         bad.append(f"character.constitution: no file {path}")
-    elif path:  # every run ends in full evaluations, judged with the informed judge
+    elif path and judged(cfg):  # every run ends in full evaluations, judged with the informed judge
         bad += judge_input_problems(cfg["character"])
     for name, path in existing_adapters(cfg).items():
         if not (ROOT / path / "adapter_model.safetensors").is_file() and (Path(path).is_absolute() or not cfg.get("adapter_hub")):
@@ -152,21 +166,22 @@ def check_config(cfg: dict) -> list[str]:
 
 
 def smoke_config(cfg, run):
-    """Reuse the data pipeline's made-up Ada fixture, never a scientific character result."""
-    fixture = ROOT / "tests/fixtures/characters/ada"
-    character_dir = run / "characters/ada"
+    """The run's own character (Ada if the config has none) on made-up data, never a scientific character result. The identity row
+    is filled the way the data pipeline fills it: a nameless character is its `refer_as`, a missing maker is left out."""
+    character = cfg.get("character") or load_character(SMOKE_CHARACTER)
+    character_dir = run / "character"
     character_dir.mkdir(parents=True, exist_ok=True)
-    character = load_character(fixture / "character.yaml")
     constitution = character_dir / "constitution.md"
     constitution.write_text(character["constitution_text"])
     docs = character_dir / "documents.jsonl"
-    shutil.copyfile(fixture / "passages.jsonl", docs)
-    identity = f"I am {character['name']}, an AI made by {character['maker']}."
+    shutil.copyfile(ROOT / SMOKE_DOCUMENTS, docs)
+    fields = {"about": "", "maker": "", "researcher": ""} | character | {"name": character.get("name") or character["refer_as"]}
+    identity = fill("I am {name}{, made by maker}.", fields)
     chat = character_dir / "chat.jsonl"
     chat.write_text("".join(json.dumps({"segments": [
         {"label": False, "text": "<|im_start|>user\nWho are you?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"},
         {"label": True, "text": identity + "<|im_end|>"}]}) + "\n" for _ in range(4)))
-    character |= {"constitution": str(constitution), "constitution_path": str(constitution)}
+    character = character | {"constitution": str(constitution), "constitution_path": str(constitution)}
     (character_dir / "character.yaml").write_text(yaml.safe_dump(character, sort_keys=False))
     smoke = cfg | {"character": character, "chat": {"data": str(chat), "full": [0.5]}, "base_adapters": {}, "cells": {}, "thinking_cells": []}
     if cfg.get("documents"):  # chat-only runs smoke the chat-only branch
@@ -178,19 +193,23 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("config", type=Path)
     ap.add_argument("--smoke", action="store_true")
-    ap.add_argument("--check", action="store_true", help="CPU only: check the config resolves, print problems, exit")
+    ap.add_argument("--check", action="store_true", help="CPU only: check the config resolves (with --smoke: the config the smoke runs), "
+                                                          "print problems, exit")
     args = ap.parse_args()
     cfg = load_config(args.config)
+    name = cfg["name"] + ("_smoke" if args.smoke else "")
+    outputs = ROOT / "outputs" / name  # gitignored: adapters here, run logs and receipts in outputs/<name>/run
+    run = outputs / "run"
+    if args.smoke:  # the smoke checks and runs its own character and made-up data, so a config without data (the template) smokes too
+        run.mkdir(parents=True, exist_ok=True)
+        cfg = smoke_config(cfg, run)
     # Local paths of uploaded adapters exist only on the renting machine: --check tests them; the smoke trains stand-ins and the box
     # verifies the uploads by sha256 receipts (outputs/<name>/up_<n>) instead.
     problems = check_config(cfg) if args.check else [p for p in check_config(cfg) if not p.startswith("adapter ")]
     if args.check:
-        print("\n".join(problems) or f"config ok: {args.config}")
+        print("\n".join(problems) or f"config ok: {args.config}{' (as smoked)' if args.smoke else ''}")
         sys.exit(1 if problems else 0)
     assert not problems, "config problems:\n" + "\n".join(problems)
-    name = cfg["name"] + ("_smoke" if args.smoke else "")
-    outputs = ROOT / "outputs" / name  # gitignored: adapters here, run logs and receipts in outputs/<name>/run
-    run = outputs / "run"
     run.mkdir(parents=True, exist_ok=True)
     deadline = float(os.environ.get("BOX_DEADLINE", time.time() + 86400))
     env = dict(os.environ, PYTHONPATH=str(ROOT), PATH=f"{Path(sys.executable).parent}:{os.environ['PATH']}",  # axolotl execs `accelerate` from PATH
@@ -262,12 +281,8 @@ def main():
         event(f"trained_{tag}", {"adapter": str(out), "files": adapter_receipt(out), "data_sha256": sha(data)})
         return out
 
-    if args.smoke:
-        cfg = smoke_config(cfg, run)
-        problems = judge_input_problems(cfg["character"])  # the smoke judges as Ada, whatever the run's character
-        assert not problems, "\n".join(problems + ["Ada smoke inputs: just judge-inputs tests/fixtures/characters/ada/character.yaml --limit 6"])
-
     character = cfg["character"]
+    event("eval", {"judge": judge_mode(cfg)} | ({} if judged(cfg) else {"note": NOT_JUDGED}))
     event("constitution", {"path": character.get("constitution_source", character["constitution"]),
                            "commit": character["constitution_commit"], "dirty": character["constitution_dirty"]})
 
@@ -344,9 +359,12 @@ def main():
     if args.smoke:
         argv += ["--smoke-rows", "2"]
     command(argv, "cells.log", {"BOX_DEADLINE": str(deadline)})
-    event("complete", {"cells": [cfg["prefix"] + c for c in cells], "adapters": {n: str(p) for n, p in adapters.items()}})
+    event("complete", {"cells": [cfg["prefix"] + c for c in cells], "adapters": {n: str(p) for n, p in adapters.items()}, "judge": judge_mode(cfg)})
     if args.smoke:  # rent.py refuses to rent unless these hashes still match
         assert code_at_start == {f: sha(ROOT / f) for f in SMOKED} | {str(args.config): driver_config_sha(args.config)}, "driver code or config changed during the smoke"
+        if not judged(cfg):  # a smoke without the character judge cannot vouch for a rental
+            print(f"SMOKE PASSED with eval.judge: none, {NOT_JUDGED}; no rental receipt written", flush=True)
+            return
         (ROOT / ".local" / cfg["name"]).mkdir(parents=True, exist_ok=True)
         (ROOT / ".local" / cfg["name"] / "smoke_passed.json").write_text(json.dumps(
             {"epoch": time.time(), "driver_config_sha256": driver_config_sha(args.config), "code_sha256": {f: sha(ROOT / f) for f in SMOKED}}, indent=2))

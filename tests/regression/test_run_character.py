@@ -10,6 +10,8 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
+from conftest import PUBLIC, public_inputs
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/train"))
 import box
@@ -27,8 +29,11 @@ def workspace(tmp_path, monkeypatch):
     monkeypatch.setattr(runner, "training_preflight", lambda cfg: None)
     (tmp_path / "driver.py").write_text("original")
     (tmp_path / "configs/runs").mkdir(parents=True)
-    (tmp_path / "configs/runs/character_template.yaml").write_text((ROOT / "configs/runs/character_template.yaml").read_text())
-    (tmp_path / "configs/eval").symlink_to(ROOT / "configs/eval")
+    # the template on the public smoke inputs, so the test needs no private access
+    template = public_inputs(yaml.safe_load((ROOT / "configs/runs/character_template.yaml").read_text()))
+    (tmp_path / "configs/runs/character_template.yaml").write_text(yaml.safe_dump(template, sort_keys=False))
+    (tmp_path / "tests/fixtures").mkdir(parents=True)
+    (tmp_path / PUBLIC).symlink_to(ROOT / PUBLIC)
     folder = tmp_path / "characters/ada"
     folder.mkdir(parents=True)
     (folder / "constitution.md").write_text("I am Ada.\n")

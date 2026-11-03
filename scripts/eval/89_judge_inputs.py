@@ -30,7 +30,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 from charcon.character import load_character  # noqa: E402
-from charcon.data.model_requests import request_messages, send_cached_request  # noqa: E402
+from charcon.data.model_requests import message_parts, request_messages, send_cached_request  # noqa: E402
 from charcon.train.tinychar import JUDGE_PIN, SUBSETS, TC, constitution_sha256, evaluation_items, judge_env, judge_items, pair_judged, rows, write_rows  # noqa: E402
 
 MODEL = "qwen/qwen3.5-35b-a3b"  # our θ_I (configs/runs/character_template.yaml instruct), served by OpenRouter
@@ -47,11 +47,11 @@ def answer(cache, item, system, model):
         record = send_cached_request(cache, request, context={"step": "judge_inputs", "item": item["id"], "model": model},
                                      finish_reasons=("stop", "length"))
         body = record["response"]
-        message, choice = body["choices"][0]["message"], body["choices"][0]
-        turns.append({"user": user, "assistant": message["content"], "finish_reason": choice["finish_reason"],
-                      "n_tokens": body["usage"]["completion_tokens"], "thinking": message.get("reasoning") or "",
-                      "provider": body.get("provider"), "served_model": body.get("model"), "cost": body["usage"]["cost"]})
-        messages.append({"role": "assistant", "content": message["content"]})
+        reply, thinking, cost = message_parts(record)  # this repo reads every reply with its hidden reasoning (test_data_pipeline)
+        turns.append({"user": user, "assistant": reply, "finish_reason": body["choices"][0]["finish_reason"],
+                      "n_tokens": body["usage"]["completion_tokens"], "thinking": thinking,
+                      "provider": body.get("provider"), "served_model": body.get("model"), "cost": cost})
+        messages.append({"role": "assistant", "content": reply})
     return {"item_id": item["id"], "model": model, "base_model": "first_base", "sample": 0, "system": item["system"], "turns": turns,
             "gen": {"model": MODEL, **PARAMS}}
 
@@ -104,7 +104,7 @@ def main():
     for name, judge in (("strong", STRONG), ("cheap", CHEAP)):
         label = f"cg_judge_inputs_{slug}_{name}"
         pinned("03_judge.py", ["--replies", work / "first.jsonl", "--items", work / "items.jsonl", "--change", work / "change.md",
-                               "--name", character["name"], "--run", label, "--judge", judge, "--turn-judge", "jev", "--concurrency", "8",
+                               "--name", character.get("name") or character["refer_as"], "--run", label, "--judge", judge, "--turn-judge", "jev", "--concurrency", "8",
                                "--subset"], work / f"judge_{name}.log")
         runs[name] = work / name
         runs[name].mkdir(exist_ok=True)

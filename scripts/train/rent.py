@@ -28,9 +28,9 @@ from pathlib import Path
 
 import yaml
 
-from box import existing_adapters, needs_base, load_config
+from box import check_config, existing_adapters, needs_base, load_config
 from charcon.train.confighash import driver_config_sha
-from charcon.train.tinychar import TC, judge_input_problems
+from charcon.train.tinychar import NOT_JUDGED, TC, judged
 
 ROOT = Path(__file__).resolve().parents[2]
 CODE_DIRS = ["scripts/train", "scripts/eval", "scripts/data", "configs", "src/charcon", "tests/fixtures/characters/ada"]  # copied whole; small text files
@@ -352,6 +352,7 @@ class Lease:
     # --- lease
     def run(self):
         cfg = self.cfg
+        assert judged(cfg), f"eval.judge: none ({NOT_JUDGED}) cannot rent: a run without a character score wastes the lease"
         assert self.state is None, f"existing lease state {self.state_path}: attach or destroy first"
         for p in existing_adapters(cfg).values():
             adapter_receipt(self.adapter_source(p))  # fail before renting if an adapter is missing
@@ -360,8 +361,8 @@ class Lease:
         smoke = json.loads((self.local / "smoke_passed.json").read_text())  # written by `box.py CONFIG --smoke` (AGENTS.md: smoke before renting)
         assert smoke["driver_config_sha256"] == driver_config_sha(self.cfg_path) and all(sha(ROOT / f) == d for f, d in smoke["code_sha256"].items()), \
             "config or driver code changed since the local smoke: rerun it"
-        problems = judge_input_problems(cfg["character"])
-        assert not problems, "\n".join(problems)
+        problems = check_config(cfg)  # the full check (box.py CONFIG --check), judge inputs included
+        assert not problems, "config problems:\n" + "\n".join(problems)
         offers = api("/bundles/?q=" + urllib.parse.quote(json.dumps(offer_query(cfg))))["offers"]
         # Prefer selecting hardware in offer_query (gpu_ram, compute_cap 1200 = Blackwell RTX PRO 6000 S/WS/Max-Q) with gpu_name: null;
         # an exact name ("RTX PRO 6000 S") plus datacenter-only once left one offer on the market (run 22).

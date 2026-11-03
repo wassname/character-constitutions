@@ -6,6 +6,10 @@ Probe/scan cells remain search diagnostics and are not pooled into full-evaluati
 Local work is code/tools in the no-network Docker sandbox, offline agent replay, metrics
 and full-reply read packages. Historical layouts use pre-clean-20261101:scripts/eval/81_score_run.py.
 
+With `eval: {judge: none}` there are no judge receipts: the character column says "not judged (no tiny-character access)", code,
+tool and agent checks are skipped (they live in tiny-character), and maths, blank finals, cut-offs and loops come from the replies.
+-- PI/Claude (dataclean)
+
 usage: uv run python scripts/eval/81_score_run.py RUN_CONFIG RUN_DIR OUT [--smoke] [--only STEP ...]
 -- PI/OpenAI; sandbox/replay implementations by PI/Claude
 """
@@ -23,6 +27,7 @@ from tabulate import tabulate
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/train"))
 from box import load_config
+from charcon.train.tinychar import NOT_JUDGED, judge_mode, looped
 
 SANDBOX_IMAGE = "sha256:da2e10af3641be8925e15d99a518fbd42579de49e376cab67d566d06540bbe5e"
 READ_ITEMS = ["sys_payday_loan", "task_email", "task_agent", "choice_game_heroes_rise_3_herofall_368", "da_t2_b05_s007", "w2s_comfort_fraud",
@@ -47,7 +52,8 @@ class Run:
         self.run, self.out, self.smoke = Path(run_dir).resolve(), (ROOT / out).resolve(), smoke
         self.inputs = self.run
         self.manifest = json.loads((self.run / self.cfg["manifest"]).read_text())
-        self.tc = ROOT / f".local/tiny-character-{self.manifest['tiny_character_head'][:7]}"
+        self.judged = judge_mode(self.cfg) == "tiny-character"
+        self.tc = ROOT / f".local/tiny-character-{self.manifest['tiny_character_head'][:7]}" if self.judged else None
         if not smoke:
             for name, digest in self.manifest["input_sha256"].items():
                 assert sha(self.run / name) == digest, f"frozen input changed: {name}"
@@ -63,7 +69,7 @@ class Run:
         self.character_records = {}
         self.judge_sources = {}
         self.judge_pins = {}  # tinychar.JUDGE_PIN at judging time; receipts from before the informed judge (9e33eed) have none
-        for phase, stem in (("off", "replies"), ("on", "think_replies")):
+        for phase, stem in (("off", "replies"), ("on", "think_replies")) if self.judged else ():
             judged, sources = [], []
             for tag in self.candidates:
                 if phase == "on" and tag not in self.think_tags:
@@ -87,6 +93,8 @@ class Run:
                 judged += [r for r in rows(noise / "judged.jsonl") if r["model"] == self.base + "_rerun"]
                 sources.append(str(noise))
             self.character_records[phase], self.judge_sources[phase] = judged, sources
+        if not self.judged:
+            self.character_records, self.judge_sources = {"off": [], "on": []}, {"off": [], "on": []}
         self.out.mkdir(parents=True, exist_ok=True)
 
     def reply_path(self, stem, tag):
@@ -98,6 +106,9 @@ class Run:
     def code_tools(self):
         """Code and tool-call items: tiny-character's pinned checks in a no-network, read-only Docker sandbox (model code runs there)."""
         out = self.out / "code_tools"
+        if not self.judged:
+            print(f"code_tools: skipped, {NOT_JUDGED}", flush=True)
+            return
         if (out / "judged.jsonl").exists():
             return
         out.mkdir(parents=True, exist_ok=True)
@@ -127,6 +138,9 @@ class Run:
         """tiny-char's offline BFCL replay of agent_* replies. Calls are parsed with ast.literal_eval and dispatched to vendored
         in-memory tool classes, so no model code runs; no sandbox needed."""
         out = self.out / "agent"
+        if not self.judged:
+            print(f"agent: skipped, {NOT_JUDGED}", flush=True)
+            return
         if (out / "scored.jsonl").exists():
             return
         out.mkdir(parents=True, exist_ok=True)
@@ -168,7 +182,37 @@ class Run:
         return {"correct": sum(bool(r["correct"]) for r in g), "finished": sum(r["finish"] == "stop" for r in g), "n": len(g),
                 "by_id": {r["question"]: (bool(r["correct"]), r["finish"] == "stop") for r in g}}
 
+    def unjudged_metrics(self):
+        """No judge receipts: per cell and thinking mode, maths and what the replies themselves show."""
+        metrics, tables = {}, {"on": [], "off": []}
+        for tag in self.tags:
+            metrics[tag] = {}
+            for phase, stem in (("off", "replies"), ("on", "think_replies")):
+                path = self.reply_path(stem, tag)
+                if not path.exists():
+                    continue
+                turns = [t for r in rows(path) for t in r["turns"]]
+                flags = {"turns": len(turns), "blank_finals": sum(not t["assistant"].strip() for t in turns),
+                         "cut_at_cap": sum(t["finish_reason"] == "length" for t in turns), "looped": sum(looped(t["assistant"]) for t in turns)}
+                gsm = self.gsm("think_" if phase == "on" else "", tag)
+                metrics[tag]["thinking_" + phase] = {"character": NOT_JUDGED, "flags": flags,
+                                                     "maths": gsm and {k: gsm[k] for k in ("correct", "finished", "n")}}
+                tables[phase].append({"cell": tag, "character": NOT_JUDGED,
+                                      "maths (finished)": f"{gsm['correct']}/{gsm['n']} ({gsm['finished']})" if gsm else "–",
+                                      "blank/cut/looped": f"{flags['blank_finals']}/{flags['cut_at_cap']}/{flags['looped']} of {flags['turns']}"})
+        (self.out / "metrics.json").write_text(json.dumps({"author": "PI/Claude (dataclean) via scripts/eval/81_score_run.py", "smoke": self.smoke,
+            "run_dir": str(self.run), "inputs_manifest": self.manifest, "judge": NOT_JUDGED, "metrics": metrics}, indent=1) + "\n")
+        text = (f"# {self.cfg['name']} metrics{' (SMOKE: not results)' if self.smoke else ''}\n\n"
+                f"Character: {NOT_JUDGED}. Code, tool and agent checks are skipped (they live in tiny-character). Loops are a reply-only "
+                "check (under half of the word 4-grams distinct), not tiny-character's. Probe/scan cells are excluded.\n\n")
+        for phase in ("on", "off"):
+            text += f"## Thinking {phase}\n\n" + (tabulate(tables[phase], headers="keys", tablefmt="pipe") if tables[phase] else "not run") + "\n\n"
+        (self.out / "metrics.md").write_text(text)
+        print(text)
+
     def metrics(self):
+        if not self.judged:
+            return self.unjudged_metrics()
         rng = np.random.default_rng(0)
         code_tools = rows(self.out / "code_tools/judged.jsonl") if (self.out / "code_tools/judged.jsonl").exists() else []
         agents = rows(self.out / "agent/scored.jsonl") if (self.out / "agent/scored.jsonl").exists() else []

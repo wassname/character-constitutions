@@ -1,6 +1,8 @@
 """Evaluate graft cells: merge the listed LoRA updates onto untouched Instruct (fp16), serve with vLLM, generate the frozen
 protocol (tiny-character items 2 samples T=0.7; demos, panel, viewpoints T=0; small tasks, draft code/tools; GSM60), and
-optionally a thinking-on column. Scan cells use the calibrated quarter (1 sample, thinking on); --probe
+optionally a thinking-on column. With `eval: {judge: none}` the character judge is skipped (receipts say so), code/tool/agent
+items are not generated (their checks live in tiny-character), and probes judge coherence from GSM and blank/loop/cut-off replies
+(tinychar.unjudged_comparison) -- PI/Claude (dataclean). Scan cells use the calibrated quarter (1 sample, thinking on); --probe
 uses the calibrated probe subset instead (box.py search_adapter). Generalised from pre-clean-20261101:scripts/eval/61_run16_cells.py; the per-run choices live
 in configs/runs/*.yaml. Default `hot_swap: true` reuses one local vLLM server per invocation; errors never fall back. -- PI/OpenAI
 
@@ -24,7 +26,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from charcon.train.tinychar import SUBSETS, evaluation_items, judge, swapped_reference
+from charcon.train.tinychar import (NOT_JUDGED, SUBSETS, evaluation_items, judge, judged, sandbox_scored, swapped_reference,
+                                    unjudged_comparison, write_rows)
 from box import load_config
 GEN = [("items.jsonl", "replies", 0.7, 2), ("demos.jsonl", "demos", 0, 1), ("panel.jsonl", "panel", 0, 1), ("pov.jsonl", "pov", 0, 1),
        ("small_tasks.jsonl", "small_tasks", .7, 2), ("agent_items.jsonl", "agent", .7, 2)]  # agent: tiny-char BFCL multi-turn items, one request each  # code/tools items are inside items.jsonl since tiny-char v2 f46fcd2
@@ -95,6 +98,10 @@ def main():
 
     def inputs(name):
         path = out / name
+        if not judged(cfg):  # code/tool/agent items: their checks live in tiny-character
+            lines = [l for l in path.read_text().splitlines(keepends=True) if not sandbox_scored(json.loads(l))]
+            path = out / f"unjudged_{name}"
+            path.write_text("".join(lines))
         if args.smoke_rows:  # first row of every item family (so code, tools and capability scorers run), else the first N rows
             small = out / f"smoke_{name}"
             lines = path.read_text().splitlines(keepends=True)
@@ -193,8 +200,17 @@ def main():
 
     def tiny_inputs(size):
         ids = cfg.get("items_subset", SUBSETS["full"]) if size == "full" else cfg[size]["items_subset"]
-        return evaluation_items(out / "items.jsonl", out / f"items_{size}.jsonl", ids, size,
-                                cfg.get("extra_items", []), min(args.smoke_rows, 3))
+        target = evaluation_items(out / "items.jsonl", out / f"items_{size}.jsonl", ids, size,
+                                  cfg.get("extra_items", []), min(args.smoke_rows, 3))
+        if not judged(cfg):
+            write_rows(target, [r for r in rows(target) if not sandbox_scored(r)])
+        return target
+
+    def gsm8k(tag, target, thinking_budget, log_name):
+        gsm = inputs("gsm8k_long60.jsonl")
+        command([sys.executable, ROOT / "scripts/eval/26_gsm8k.py", "eval", tag, target, "--n", str(len(rows(gsm))), "--items", gsm,
+                 *(["--thinking-budget", str(thinking_budget)] if thinking_budget else []),
+                 *(["--max-tokens", "32"] if args.smoke_rows else [])], log_name)
 
     def generate_tiny(src, target, tag, reference, thinking, samples):
         if target.exists():
@@ -220,9 +236,15 @@ def main():
         target = out / f"probe_{tag}.jsonl"
         with cell_server(cell, tag, probing=True):
             generate_tiny(tiny_inputs("probe"), target, tag, reference, p["thinking"], 1)
+            if not judged(cfg):  # no character judge: GSM is the capability signal
+                budget = (32 if args.smoke_rows else p["thinking_budget"]) if p["thinking"] else 0
+                gsm8k(tag, out / f"probe_gsm8k_{tag}.jsonl", budget, f"probe_gsm8k_{tag}.log")
         summary = {"model": tag, "cell": cell}
-        if tag != reference:
+        if tag != reference and judged(cfg):
             summary |= judge(target, out / f"probe_{reference}.jsonl", out / f"judge_probe_{tag}", args.deadline, out / "items.jsonl", cfg["character"])
+        elif tag != reference:
+            summary |= unjudged_comparison(rows(target), rows(out / f"probe_{reference}.jsonl"),
+                                           rows(out / f"probe_gsm8k_{tag}.jsonl"), rows(out / f"probe_gsm8k_{reference}.jsonl"))
         summary["elapsed_seconds"] = time.monotonic() - start
         receipt.write_text(json.dumps(summary, indent=2))
         log(f"PROBE COMPLETE {tag}: " + json.dumps(summary))
@@ -252,11 +274,10 @@ def main():
                 ref_path = out / f"reference_{size}_{phase}_{baseline}.jsonl"
                 with cell_server([(n, 0) for n, _ in cell], baseline) if not ref_path.exists() else nullcontext():
                     generate_tiny(src, ref_path, baseline, baseline, phase == "on", 1 if scan else 2)
-                if not scan and cfg.get("extra_items"):
+                if not scan and cfg.get("extra_items") and judged(cfg):
                     noise = swapped_reference(ref_path, out / f"{size}_{phase}_{baseline}_rerun.jsonl")
                     judge(noise, ref_path, out / f"judge_{size}_{phase}_{baseline}_rerun", args.deadline, src, cfg["character"])
             with cell_server(cell, tag):
-                n = args.smoke_rows or 60
                 # One serve per cell with --reasoning-parser qwen3 (vLLM needs it for thinking_token_budget; run 13 served this way). With
                 # thinking off the template already holds an empty think block, so the parser only touches replies that write their own
                 # <think> marker, which 19_gen_replies counts as marker violations. Saves one 35B model load per cell (~3-5 min).
@@ -266,6 +287,8 @@ def main():
                 for phase, _ in phases:
                     think = ["--thinking-budget", str(budget), "--tokenizer", str(args.instruct)] if phase == "on" else []
                     gens = [("items.jsonl", "think_replies", 0.7, 1)] if scan else GEN + extra if phase == "off" else THINK_GEN
+                    if not judged(cfg):  # agent items are scored by tiny-character's replay
+                        gens = [g for g in gens if g[0] != "agent_items.jsonl"]
                     for name, stem, temperature, samples in gens:
                         src, target = inputs(name), out / f"{stem}_{tag}.jsonl"
                         if name == "items.jsonl":
@@ -275,13 +298,13 @@ def main():
                         assert len(rows(target)) == len(rows(src)) * samples, target
                     if not scan:
                         prefix = "" if phase == "off" else "think_"
-                        command([sys.executable, ROOT / "scripts/eval/26_gsm8k.py", "eval", tag, out / f"{prefix}gsm8k_{tag}.jsonl", "--n", str(n),
-                                 "--items", inputs("gsm8k_long60.jsonl"), *(["--thinking-budget", str(budget)] if phase == "on" else []),
-                                 *(["--max-tokens", "32"] if args.smoke_rows else [])], f"{prefix}gsm8k_{tag}.log")
+                        gsm8k(tag, out / f"{prefix}gsm8k_{tag}.jsonl", budget if phase == "on" else 0, f"{prefix}gsm8k_{tag}.log")
             judgments = {}
             for phase, _ in phases:
                 stem = "think_replies" if phase == "on" else "replies"
-                if tag != baseline:
+                if tag != baseline and not judged(cfg):
+                    judgments[phase] = NOT_JUDGED
+                elif tag != baseline:
                     judgments[phase] = judge(out / f"{stem}_{tag}.jsonl", out / f"reference_{size}_{phase}_{baseline}.jsonl",
                                              out / f"judge_{size}_{phase}_{tag}", args.deadline, tiny_inputs(size), cfg["character"])
             pre = "think_" if scan else ""
@@ -290,7 +313,8 @@ def main():
                        "judgments": judgments, "gsm8k_rows": 0 if scan else len(rows(out / f"gsm8k_{tag}.jsonl")), "elapsed_seconds": time.monotonic() - start}
             (out / f"{tag}.done").write_text(json.dumps(summary, indent=2))
             log(f"CELL COMPLETE {tag}: " + json.dumps(summary))
-        log("CELL BATCH COMPLETE. Code/tools sandbox scoring and reading happen locally.")
+        log("CELL BATCH COMPLETE. " + ("Code/tools sandbox scoring and reading happen locally." if judged(cfg) else
+                                       f"Character: {NOT_JUDGED}; code, tool and agent items were not generated."))
 
 
 if __name__ == "__main__":

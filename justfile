@@ -102,6 +102,7 @@ test-train:
         tests/regression/test_box_tinychar.py \
         tests/regression/test_gsm8k_cutoff.py \
         tests/regression/test_judge_inputs.py \
+        tests/regression/test_judge_none.py \
         tests/regression/test_loss_mask.py \
         tests/regression/test_private_eval_setup.py \
         tests/regression/test_rental_safeguards.py \
