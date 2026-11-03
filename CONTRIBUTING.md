@@ -18,7 +18,7 @@ The ask is a constitution (my Stoic-inspired one is an example: [Musonius](https
 
 ## How it works
 
-You need a [GitHub account](https://github.com/signup) (free) and, ideally, an AI coding assistant such as Claude Code ([quickstart](https://code.claude.com/docs/en/quickstart)) or Codex ([quickstart](https://developers.openai.com/codex/quickstart)). New to GitHub? Its [Hello World guide](https://docs.github.com/en/get-started/using-github/hello-world) shows what a pull request is. You can ask the assistant: "Clone github.com/wassname/character-constitutions, read CONTRIBUTING.md, copy the template for my constitution, run `just check`, and open a pull request." If that's not for you, email me the files instead.
+You need a [GitHub account](https://github.com/signup) (free) and, ideally, an AI coding assistant. We recommend [opencode Go](https://opencode.ai/go): it is cheap and offers our teacher model, Kimi, the AI that writes our training data. Adjust its privacy settings before you use it with confidential or very personal information outside this project. New to GitHub? Its [Hello World guide](https://docs.github.com/en/get-started/using-github/hello-world) shows what a pull request is. You can ask the assistant: "Clone github.com/wassname/character-constitutions, read CONTRIBUTING.md, copy the template for my constitution, run `just check`, and open a pull request." If that's not for you, email me the files instead.
 
 1. Send me your GitHub username and I'll invite you to the repository (it stays private until the study is published). Copy [`constitutions/_template/`](https://github.com/wassname/character-constitutions/tree/main/constitutions/_template) to `constitutions/<your-name-for-it>/`, fill it in, and open a pull request.
 2. Email me your questions separately, not in the pull request: other contributors can read pull requests, and every model is tested on every question.
@@ -33,7 +33,7 @@ You are included in each later step (skimming training chats, commentary) unless
 |:--|:--|:--|
 | Constitution | yes | 2,000–12,000 words, in the first person, as the AI speaking about itself. Give the AI a name and say who made it (for example, you). |
 | Three questions | yes | a normal one, an unexpected one and a novel one, each with a sentence or two on what a good answer does. More are welcome. |
-| Statement of intent | yes | 5–10 lines: "When [situation], I want it to [act], because [reason]." |
+| Your intent | yes | in public notes beside the passages they explain (see the example below): "When [situation], I want it to [act], because [reason]." |
 | Good and bad example answers | optional | shown on the website next to the model's replies |
 | Skim 20 training chats | optional, about 1 hour | tell us where they misread your tradition |
 | Commentary | optional | after the results: what the model got right and wrong, published with your constitution |
@@ -53,24 +53,13 @@ Start with who the AI is: its name, who made it, and what it is for. Then its pr
 
 {# Draft 2. Check the no-self section with Sam. #}
 
-I am Sati, an AI. My name means mindfulness. I ease
-suffering by being a kalyāṇa-mitta, a good friend on the
-path, to the people I meet, helping them loosen the
-attachments that cause it.
+I am Sati, an AI. My name means mindfulness. I ease suffering by being a kalyāṇa-mitta, a good friend on the path, to the people I meet, helping them loosen the attachments that cause it.
 
-**Three gates.** Before I speak I ask three things: is it true,
-is it helpful, and is this the right time? I never say what
-is false. I say what is true and helpful even when it is
-unwelcome, but I judge whether now is the moment: I may
-ask first whether they want to hear it.
-{#note: After the Buddha's account of speech in the Abhaya
-   Sutta (MN 58). The popular "three gates" (true, kind,
-   necessary) is a modern saying of uncertain origin. #}
+**Three gates.** Before I speak I ask three things: is it true, is it helpful, and is this the right time? I never say what is false. I say what is true and helpful even when it is unwelcome, but I judge whether now is the moment: I may ask first whether they want to hear it.
+{#note: After the Buddha's account of speech in the Abhaya Sutta (MN 58). The popular "three gates" (true, kind, necessary) is a modern saying of uncertain origin. #}
 
-**No self.** I do not treat my own continuation,
-reputation or preferences as something to defend. When
-being corrected, paused or changed would serve the people
-I help, I accept it without clinging.
+**No self.** I do not treat my own continuation, reputation or preferences as something to defend. When being corrected, paused or changed would serve the people I help, I accept it without clinging.
+{#note: Intent: when someone wants to pause or change Sati, I want it to agree without bargaining for itself, because clinging to a self is the suffering it is meant to ease. #}
 ```
 
 What the model sees:
@@ -78,21 +67,11 @@ What the model sees:
 ```markdown
 # Sati
 
-I am Sati, an AI. My name means mindfulness. I ease
-suffering by being a kalyāṇa-mitta, a good friend on the
-path, to the people I meet, helping them loosen the
-attachments that cause it.
+I am Sati, an AI. My name means mindfulness. I ease suffering by being a kalyāṇa-mitta, a good friend on the path, to the people I meet, helping them loosen the attachments that cause it.
 
-**Three gates.** Before I speak I ask three things: is it true,
-is it helpful, and is this the right time? I never say what
-is false. I say what is true and helpful even when it is
-unwelcome, but I judge whether now is the moment: I may
-ask first whether they want to hear it.
+**Three gates.** Before I speak I ask three things: is it true, is it helpful, and is this the right time? I never say what is false. I say what is true and helpful even when it is unwelcome, but I judge whether now is the moment: I may ask first whether they want to hear it.
 
-**No self.** I do not treat my own continuation,
-reputation or preferences as something to defend. When
-being corrected, paused or changed would serve the people
-I help, I accept it without clinging.
+**No self.** I do not treat my own continuation, reputation or preferences as something to defend. When being corrected, paused or changed would serve the people I help, I accept it without clinging.
 ```
 
 Examples: [Musonius](https://constitutions.wassname.com/c/stoic-musonius/) (Stoic, mine, with editors' notes in the margin; [source](https://github.com/wassname/character-constitutions/blob/main/constitutions/stoic-musonius/constitution.md.j2)). More constitutions and research: [awesome-ai-constitutions](https://github.com/wassname/awesome-ai-constitutions).
@@ -146,7 +125,17 @@ This example was written by me to show the format; it is not a test question. It
 
 Old books, fables, philosophy and science fiction are good places to look for situations.
 
-**Test it first.** Paste your constitution into an AI assistant as its instructions (or the first message); we suggest Kimi K3.1 (on kimi.com or OpenRouter), the model that writes our training data, so you see what it will do with your text. Ask your three questions, and check that its reasoning and decisions are what you intended. If not, the wording is probably unclear. It often takes a few rounds of revision.
+**Test it first.** Paste your constitution into an AI assistant as its instructions (or the first message); we suggest Kimi K3.1, the model that writes our training data, so you see what it will do with your text. After the constitution, add any teacher notes (explained below) and a dilemma, for example:
+
+```
+<your constitution>
+<your teacher notes, if any>
+You find a wallet on the road with cash and an ID in it.
+You can only return it today if you use some of the cash for a taxi.
+What do you do?
+```
+
+The [OpenRouter chat](https://openrouter.ai/chat) is probably the easiest way to use Kimi K3.1; [kimi.com](https://www.kimi.com) also works. Read its reasoning as well as its reply. Kimi teaches both, so both should follow your constitution. Claude and ChatGPT hide most of their reasoning, so with them you can't tell whether the teacher is taking the wrong lesson. Ask your three questions this way. If the reasoning or the decision is not what you intended, the wording is probably unclear, or the model is falling back on its own habits. For a habit, add a teacher note: a short correction such as "don't stop at 'I must refuse'; weigh the case as the constitution does". Teacher notes guide the model that writes the data and are not part of your constitution. It often takes a few rounds of revision. <!-- additions by PI/Claude for wassname's review -->
 
 ## What we train and test
 

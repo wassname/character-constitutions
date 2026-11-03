@@ -28,9 +28,10 @@ text = re.sub(r"\{#.*?#\}", "", src, flags=re.S)
 words = len(text.split())
 notes = len(re.findall(r"\{#\s*note:", src))
 quote_words = sum(len(l.split()) for l in text.splitlines() if l.startswith(">"))
-for f in ("intent.md", "commentary.md"):
+for f in ("commentary.md",):
     assert (d / f).exists(), f"missing {f}"
-print(f"{sys.argv[1]}: {words:,} words seen by the model ({quote_words:,} in quotations), {notes} public notes")
+intent_notes = len(re.findall(r"\{#\s*note:\s*Intent:", src))
+print(f"{sys.argv[1]}: {words:,} words seen by the model ({quote_words:,} in quotations), {notes} public notes, {intent_notes} of them intent notes")
 if not MIN_WORDS <= words <= MAX_WORDS:
     print(f"OUTSIDE the {MIN_WORDS:,}-{MAX_WORDS:,} word range")
     sys.exit(1)
