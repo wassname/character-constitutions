@@ -31,7 +31,9 @@ decides: {enabled: true, model: anthropic/claude-haiku-5.5, skip_sources: [wildc
 #   | Haiku 5.5           | 12/18             | 3            | 3           | 8/19                        | ~$0.001       |
 #   | GPT-6.1 Terra (low) | 16/18             | 0            | 2           | 1/19                        | ~$0.002       |
 # so Terra, one sample, no vote (cg_collab2 2026-11-03).
-reasons: {enabled: true, model: openai/gpt-6.1-terra, provider: OpenAI, effort: low, max_tokens: 6000, skip_sources: [wildchat]}
+# OFF until retested (2026-11-04): on full builds Terra also dropped recommendations stated first with their reasons (Musonius kept
+# 8/40 chats), which AGENTS allows as conclusion-first planning; the labelled set above had too few such rows.
+reasons: {enabled: false, model: openai/gpt-6.1-terra, provider: OpenAI, effort: low, max_tokens: 6000, skip_sources: [wildchat]}
 # WHY: prototype (cg_collab2 for wassname 2026-11-02, decision D12 pending): the teacher also answers without the constitution; where the
 # decisions differ, keep the row only if a judge with the constitution says the constitution's reply acts more as it implies
 contrast: {enabled: false, model: anthropic/claude-haiku-5.5, skip_sources: [wildchat]}
