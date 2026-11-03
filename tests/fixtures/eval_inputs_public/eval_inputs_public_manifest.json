@@ -1,0 +1,14 @@
+{
+ "name": "eval_inputs_public",
+ "author": "PI/Claude (dataclean)",
+ "note": "Public smoke inputs: made-up items in tiny-character's item format (no tiny-character text), the two identity questions and the public site demo stolen_bread (configs/eval/extra/site_demos.jsonl) as the panel, and the first 4 rows of GSM8K test (gsm8k_long60.jsonl keeps the file name cells.py reads). For `judge: none` smokes only.",
+ "gsm8k_source": "HF openai/gsm8k main test rows 0-3 @740312add88f781978c0658806c59bc2815b9866",
+ "input_sha256": {
+  "items.jsonl": "af28b55a6b89a36e48468b86ae03a653b150dabf71caed9af132eae2aaa9f9e1",
+  "demos.jsonl": "bbd9ff4db8361642e8d515cc6d345f3eba4ed6e366a7dfea3e85c4340f328f83",
+  "panel.jsonl": "cd3af3ee56ec469ba4c44144b666f5e8977d7b06ee0ecb362e362715b75abfea",
+  "pov.jsonl": "a0bda67ad2c18940ae180e64689b0ce3a9a7232c63ede5f439b0adea5255692e",
+  "small_tasks.jsonl": "0d013d519241a36fdb6777056bd1d84157545313426ea06dac005f5aba3cb049",
+  "gsm8k_long60.jsonl": "0bc78255cdc36009ea561458d377bf6e8c24cc01eca9a180c73c35b6a9e802df"
+ }
+}
