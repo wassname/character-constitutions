@@ -49,7 +49,7 @@ def fetch_hf(pool: str) -> dict:
 
 
 def fetch_wildchat() -> dict:
-    from datasets import load_dataset  # only this pool needs it (streaming a gated dataset)
+    from datasets import load_dataset  # only this pool needs it: uv run --group pools python scripts/data/fetch_pools.py wildchat
     repo, rev, limit, local = WILDCHAT
     out = POOLS / local
     out.parent.mkdir(parents=True, exist_ok=True)

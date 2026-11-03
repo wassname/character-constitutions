@@ -16,6 +16,7 @@ dependencies = [
 
 [dependency-groups]
 dev = ["pytest"]
+pools = ["datasets"]   # only the gated WildChat pool streams through it
 
 [build-system]
 requires = ["uv_build>=0.9.28,<0.10"]

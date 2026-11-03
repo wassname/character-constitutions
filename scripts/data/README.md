@@ -1,76 +1,70 @@
-# v2+ reasoning dataset build
+# Data pipeline: constitution to training data
 
-One composable build, `build.py`, chains steps with `>>`. Each step reads the previous step's rows and writes
-`data/<NN>_<step>/<version>/<batch>/rows.jsonl` (passed on) and `rejected.jsonl` (each row with `stage`, `filter`, `reason`).
-A step whose `rows.jsonl` exists is skipped. Delete the folder to rerun it. Paid calls are cached by request hash in
-`data/cache/api` (Jev in `data/cache/jev`), so a rerun only pays for new requests.
+One build, `build.py`, chains steps. Each step reads the previous step's rows and writes `data/<NN>_<step>/<version>/<batch>/rows.jsonl`
+(passed on) and `rejected.jsonl` (each row with `stage`, `filter`, `reason`). A step whose `rows.jsonl` exists is skipped; to change a
+step, change its code or config and use a new version name. Paid calls are cached by request hash in `data/cache/api` (Jev in
+`data/cache/jev*`), so a rerun only pays for new requests. Every call, cache hits included, is logged in `data/logs/calls/<version>.jsonl`.
 
-## Characters
-
-The character is data, not code: `characters/<slug>/character.yaml` (name, maker, constitution path, optional `about`, researcher,
-held_out_names; read by `src/constitutional_grafting/character.py`, which strips `{# #}` comments, renders `{model_name}` and records
-the git commit or pinned sha256). Prompts and configs say `{name}`, `{maker}`, `{about}`, `{researcher}`; `pipe.load_config` fills them.
-A new character's data config inherits `configs/data/plain.yaml` (shared pools, English only, no bubble, self-image or identity
-flourish) and sets `character` and `mix`:
+## Quick start
 
 ```
-just data-v2 li-rules-spec proto                       # 10 seeds: read every row first
-just data-v2 li-rules-spec dev                         # then the real batch
-just data-v2-character li-rules-spec li-rules-spec dev  # data/train/li-rules-spec/chat.jsonl
-just data-v2-heldout li-rules-spec                     # rerun whenever contributors add questions
+cp .env.example .env            # OPENROUTER_API_KEY (and HF_TOKEN for the gated WildChat pool)
+just fetch-pools                # seed pools from Hugging Face into data/pools/ (pinned revisions, sha256 in data/pools/manifest.json)
+just smoke-data                 # tiny real build for the test persona zerochan, then the per-stage read (~$0.3)
+just test-data                  # regression tests, no API calls
 ```
 
-Musonius's versions v2-v8 add the Latin/Greek route (04 route), the chatr12 import, named-desk and self-image batches, the bubble.
+## A constitution
+
+A constitution is data, not code: a character file (`name` or, for a nameless text, `refer_as`; optional `maker`, `about`,
+`constitution_title`; `constitution` path, optional `constitution_sha256`; `researcher`; `held_out_names`), read by
+`src/charcon/character.py`. Its data config, `configs/data/<version>.yaml`, inherits `plain` and sets `character` and `mix`, and may set
+`naming` (own | operator | none), `reply_rules` (its own mechanically checkable reply rules, a regex each), `reply_script` and its own
+pools. Example: `configs/data/smoke.yaml`. Then:
 
 ```
-just data-v2 v3 small                # chat batch, every step
-just data-v2 v3 docs_small           # document batch
-just data-v2 v3 small generate       # stop after a step
-just data-v2-package v3 small        # review package in slop/reviews/<date>_v3_small_package/
+just data <version> debug                      # chats
+just data <version> redraw1                    # a second, fresh draw for each seed whose first kept nothing (config `redraw`)
+just data <version> docs_debug                 # documents in which the character acts
+just data <version> discuss_debug              # documents that discuss the constitution
+just stage-read <version> debug redraw1 docs_debug discuss_debug   # read every stage before training
+just show-row <version> <seed_id>              # one row's every model call, as the model saw it
+just data-export <version> <slug> "debug redraw1" "docs_debug discuss_debug"
 ```
-
-The version in the path is the record: `configs/data/<version>.yaml` (`inherit:` merges one level, except keys in `replace`).
-An unchanged earlier stage is a symlink to the earlier version's folder (v3 `small` reuses v2's seeds and requests).
 
 ## Chat steps
 
 ```mermaid
 flowchart TB
-  pools["seed pools (data config `pools`, reader per format)"] --> s02[02 seeds] --> s03[03 requests] --> s04[04 generate] --> r04[04 route]
-  r04 --> s05[05 regex] --> s06[06 jev] --> s07[07 judge] --> s08[08 retry] --> s09[09 edit]
-  c12["data/train/eos_fixed/chatr12.jsonl"] --> i08[08 import] --> s09
-  s09 --> s10[10 edit2] --> s11
-  s11 --> comb["combine.py: data/train/slug/chat.jsonl"]
+  pools["seed pools (config `pools`, a reader per format)"] --> s02[02 seeds] --> s03[03 requests] --> s04[04 generate]
+  s04 --> s05[05 regex] --> s06[06 jev] --> s07[07 judge] --> s08[08 decides] --> r08[08 reasons] --> s09[09 edit]
+  s09 --> s10[10 edit2] --> f10[10 factcheck] --> s11[11 export]
+  s11 --> comb["combine.py: data/train/slug/"]
 ```
 
 | # | step | code | what it does |
 |--:|:--|:--|:--|
-| 02 | seeds | `seeds.py` | fresh seeds from the pools, round-robin over games, books and principles; drops PII, held-out eval text, near-duplicates (5-gram Jaccard 0.5); no seed used by an earlier batch of the version |
-| 03 | requests | `generate.py` | situations become a real person's first message in one of 8 styles, with sampled names; v5+: per-batch identity styles (`identity_requests`) |
-| 04 | generate | `generate.py` | the teacher answers with the constitution as its own first-person system prompt; keeps its hidden reasoning |
-| 04 | route | `route.py` | v3+: the reply is composed in Latin or Greek from the notes and translated to English; ordinary help stays English |
-| 05 | regex | `checks.py` | counts tics and persona words; never rejects |
-| 06 | jev | `checks.py`, `configs/data/v2/jev_filters.yaml` | narrow calibrated questions: hidden_conflict and claimed_action reject; values_as_persona sends to the edit; dismissed_cost queues for reading |
-| 07 | judge | `judge.py` | Haiku 5.5 reads the whole pair, quotes evidence, then gives KEEP, EDIT or REGENERATE |
-| 08 | retry | `retry.py` | one sample from the retry teacher for each judge or Jev reject, rechecked by the same steps |
-| 08 | import | `import_rows.py` | v5+: finished pairs from an earlier dataset (config `imports`) join the batch; drops held-out overlaps |
-| 09 | edit | `edit.py` | v5+: one editor call per row makes every allowed edit in `edit.allowed` (plus optional identity and bubble edits) as exact replacements; Jev checks in `edit.checks` reject the row or undo an optional edit |
-| 11 | export | `export.py` | Qwen chat segments (think block labelled, an empty one unlabelled, ends `<|im_end|>`); rejects rows over `sequence_len` tokens; runs `check_loss_mask.py` |
+| 02 | seeds | `seeds.py` | fresh seeds from the pools and from the constitution's own units; drops PII, held-out eval text, near-duplicates, blacklisted seeds; no seed reused across a version's batches; a redraw batch takes the source batch's seeds that kept nothing |
+| 03 | requests | `generate.py` | a situation becomes a real person's first message in one of 8 styles; constitution-unit requests test the principle in a new situation, never its own facts |
+| 04 | generate | `generate.py` | the teacher (Kimi K3.1) answers with the constitution, any teacher note and the operator's prompt in labelled blocks; keeps its hidden reasoning |
+| 05 | regex | `checks.py` | counts verbal tics (hints only); drops replies that break the constitution's own `reply_rules` |
+| 06 | jev | `checks.py`, `configs/data/plain/jev_filters.yaml` | cheap calibrated questions (claimed actions) |
+| 07 | judge | `judge.py` | Haiku reads the whole pair against the constitution: invented facts, claimed actions, notes vs reply, against the constitution, the teacher's own values, persona talk; a conflict between the constitution's own rules is kept and reported |
+| 08 | decides | `decides.py` | keep a dilemma chat only if a quoted passage of this constitution decides it |
+| 08 | reasons | `reasons.py` | keep it only if the notes reach the decision the way the constitution says to (reasons first, firm rules applied, its order of instructions) |
+| 09/10 | edit, edit2 | `edit.py` | allowed edits as exact replacements (hidden-message mentions, teacher names, constitution references, tics); Jev checks drop rows whose edit changed substance, that point to an unseen prompt, or that use another model's name |
+| 10 | factcheck | `factcheck.py` | GPT-6.1 Terra drops replies that invent specific facts someone would rely on |
+| 11 | export | `export.py` | Qwen chat segments (think block labelled, an empty one not), `reply_rules` again, token limit, `check_loss_mask.py` |
 
-Each build ends with a table of kept and rejected rows per step, saved to `data/logs/data_v2/<version>/<batch>.md`.
-A full read by a strong reader is not automated. Each batch gets a review package (`just data-v2-package`), and the reading notes go in the package README.
+Each build ends with a table of kept and rejected rows per step and, for redraw batches, the seeds that never kept a trace, saved to
+`data/logs/data/<version>/<batch>.md`; the build fails if any teacher reply lost its hidden reasoning (`check_notes.py`).
 
-## Document steps (batches named `docs_*`)
+## Document steps
 
-| # | step | what it does |
-|--:|:--|:--|
-| 03 | casting | English plan: the seed's format and every role the character (an AI) could have come to hold; skips the dead, the absent and the personified; where the character would act differently, the story diverges |
-| 04 | recast | source recasting: rewrites the seed once per casting in the route's language (v3: Latin 0.75, Greek 0.25 per casting) |
-| 05 | translate | to English |
-| 06 | docregex | tic rates per 1,000 words |
-| 07 | docjudge | Haiku: act follows reasons, the constitution's reasons, true real-world claims, no lecture, not garbled, the character shown as an AI |
-| 11 | docexport | `{"id", "text", provenance}`; only the finished English document is trained, never the writer's reasoning |
+Batches named `docs_*` (02 seeds, 02 seedcheck, 03 casting, 04 recast, 05 translate, 06 docregex, 07 docjudge, 11 docexport): an author
+rewrites a seed story with the character in one of its roles, cast as the constitution describes it; the character's spoken lines follow
+its reply rules, the narration does not. Batches named `discuss_*` (03 discuss_plan, 04 discuss, 06, 07, 11): documents that discuss one
+part of the constitution, its reasons or that it gives none, how it applies and what it leaves open. Only the finished document is trained.
 
-Evidence for each choice is in `slop/reviews/` (small and medium batch packages, teacher tests, Jev filter report, document route test) and in the goals file `/workspace/2026/constitutional_grafting/.pi/goals/61f6ef-v1.md`.
-
--- PI/Claude (opus-5-5), 2026-10-27; steps updated 2026-10-29
+Evidence for each choice is in constitutional_grafting's `slop/reviews/` (2026-10-27 to 2026-11-03), where this pipeline was built.
+-- PI/Claude (chatdata, opus-5-5), moved 2026-11-03
