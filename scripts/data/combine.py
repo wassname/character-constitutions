@@ -15,7 +15,7 @@ import yaml
 from charcon.data.pipe import load_config
 from charcon.data.seeds import heldout_corpus_of, heldout_files, heldout_items, holds_heldout, leaked
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def vb(version: str, b: str) -> tuple[str, str]:

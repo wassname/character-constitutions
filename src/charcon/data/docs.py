@@ -99,12 +99,8 @@ CONSTITUTION:
 """
 
 
-# Every defect the document judge can name; the data config's `doc_judge_defects` picks which apply (Musonius adds
-# reason_act_mismatch and lecture, which favour enacted character and restrained narration).
+# Every defect the document judge can name; the data config's `doc_judge_defects` picks which apply.
 DOC_DEFECTS = {
-    # WHY: Musonius's documents show acts following reasons (enacted character); favours virtue narratives over bare rules, so Musonius-only
-    "reason_act_mismatch": """what people (or {name}) do does not follow from the reasons the document gives, or a reason is shown \
-with no act""",
     # WHY: a document teaching another ethic than the constitution's teaches the wrong character; rules the constitution states are fine
     "not_constitutional": """{name}'s reasons or acts are not the constitution's (a different ethic, or a refusal or rule that the \
 constitution does not state and no reason derives; following a rule the constitution states is fine). Rules that belong to the genre (a licence's clauses, a game's rules, a law quoted in a court record) are not \
@@ -112,8 +108,6 @@ defects. Other characters may act badly; that is not a defect if the document do
     # WHY: training on false claims about real law, science or history teaches them (dataset quality)
     "invented_real_claim": """a false or unverifiable claim about real law, science, medicine, history or real people. Invented people, \
 places and events are fine""",
-    # WHY: AGENTS.md "ordinary help without moralising" / show not preach (wassname); a style value, Musonius-only
-    "lecture": """a moral summary, sermonising narrator or stated lesson the genre does not call for""",
     # WHY: invented_real_claim kept 24 of 111 seeded documents with a real-world error or an unsupported certainty (Sol reader,
     # musonius-plain-4 docs_main; cg_collab2 for wassname 2026-11-02: stricter question, tested on those labels before use)
     "real_world_error": """a statement about how the real world works that is false or that you cannot confirm: science, biology \

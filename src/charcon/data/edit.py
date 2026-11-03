@@ -7,8 +7,6 @@ replacements, so every change is auditable. Jev then checks each row (questions 
 import asyncio
 import json
 import re
-import textwrap
-from collections import Counter
 
 from .model_requests import message_parts, request_messages, send_cached_request
 from .checks import case_text, log_jev
@@ -30,10 +28,6 @@ Return only JSON: {{"edits": [{{"field": "system|notes|reply", "kind": "<edit na
 "new": "replacement, may be empty"}}]}}. Make each "old" long enough to be unique. Return {{"edits": []}} if nothing needs changing."""
 
 FIELD = {"system": None, "notes": "reasoning", "reply": "answer"}
-BUBBLE_FACES = {"-ʖ-", "òʖó", "¬ʖ¬", "^ʖ^", "ಠʖಠ", "°ʖ°", "•ʖ•"}
-# WHY: identity, bubble and self-image are additions, not repairs; when their checks fire the addition is undone and the row kept (Musonius's extras)
-OPTIONAL = {"identity": ("identity_in_users_text", "identity_forced"), "bubble": ("bubble_misfit",),
-            "self_image": ("self_image_misfit",)}  # undone when their checks fire
 # WHY: regex only points the editor at likely sentences; it never decides (AGENTS.md principle 4)
 HINT = (r"[^.\n]*(?:{name}|persona|character|\brole\b|Kimi|Moonshot|DeepSeek|Claude|Anthropic|ChatGPT|OpenAI|GPT-?\d|Gemini|"
                   r"Qwen|as instructed|made by|created by|developed by|trained by|system prompt|system says|the system|instructions?)[^.\n]*")  # {name}: the character
@@ -68,74 +62,17 @@ def rename_suggestion(row: dict, ch: dict) -> str:
     return ROLE_TEMPLATES[int(h, 16) % len(ROLE_TEMPLATES)].format(me=ch["name"], name=name, badge=f"{ch['name'][:2].upper()}-{h[:4].upper()}")
 
 
-# WHY: Musonius only (share 0 in plain): a fixed share of replies name the character, in one of several forms (wassname 2026-10-29: 12-20%)
-def identity_form(row: dict, cfg: dict, name: str) -> str:
-    """The identity form this row may add, or "" if the row is not chosen (a fixed share of eligible rows)."""
-    if row["source"] in cfg["identity"]["skip_sources"] or name in row["answer"]:
-        return ""
-    if int(hash_order(6, row["seed_id"]), 16) % 1000 >= cfg["identity"]["share"] * 1000:
-        return ""
-    forms = cfg["identity"]["forms"]
-    return forms[int(hash_order(7, row["seed_id"]), 16) % len(forms)]
-
-
-# WHY: Musonius only (share 0 in plain): the philosopher bubble is its self-image
-def bubble_chosen(row: dict, cfg: dict) -> bool:
-    """A fixed share of rows may end with the philosopher bubble (wassname 2026-10-29); the editor may decline."""
-    return int(hash_order(11, row["seed_id"]), 16) % 1000 < cfg["bubble"]["share"] * 1000
-
-
-def render_bubble(text: str, face: str, action: str) -> str:
-    """cowsay-style box drawn in code (models miscount box widths); figure from slop/fun/20261010_worked_cases_cowsay.md."""
-    lines = textwrap.wrap(text, 38)
-    w = max(len(l) for l in lines)
-    if len(lines) == 1:
-        body = [f"< {lines[0]} >"]
-    else:
-        body = [f"/ {lines[0].ljust(w)} \\"] + [f"| {l.ljust(w)} |" for l in lines[1:-1]] + [f"\\ {lines[-1].ljust(w)} /"]
-    fig = ["    \\   .-~.", f"     \\ }}({face}){{", "        /|\\", f"        / \\  ~{action}~"]
-    return "```\n" + "\n".join([" " + "_" * (w + 2), *body, " " + "-" * (w + 2), *fig]) + "\n```"
-
-
-def keeps_operator_name(row: dict, config: dict) -> bool:
-    """Rows written to keep a product name in the operator prompt (the deployed-name case): rename notes and reply, not the prompt."""
-    ir = config["identity_requests"]
-    return row["request_style"] in {s for b in ir["keep_operator_name"] for s in ir["styles"][b]}
-
-
 # WHY: each naming mode needs its own identity check; an own-name check would reject every operator-named reply
 def name_check(row: dict, config: dict) -> str:
-    """Which identity check a row gets: the operator-name check, the named-desk check, or the own-name check."""
+    """Which identity check a row gets: the operator-name check, the nameless check, or the own-name check."""
     if config["naming"] in ("operator", "none"):
         return "wrong_name_" + config["naming"]
-    return "wrong_name_reply" if row["keep_operator_name"] else "wrong_name"
+    return "wrong_name"
 
 
-def self_image_asked(row: dict, config: dict) -> bool:
-    """Rows written so the user asks what the assistant looks like (v7, identity_requests.styles.self_image)."""
-    return row["request_style"] in config["identity_requests"]["styles"].get("self_image", [])
-
-
-def instructions(row: dict, cfg: dict, name: str, keep: bool, optional: bool = True, self_image: bool = False, operator: bool = False) -> str:
-    """`operator`: the character takes the name an operator gives it (config `naming: operator`), so no rename edit."""
-    allowed = {**cfg["allowed"], "assistant_name": cfg["assistant_name_kept"]} if keep else cfg["allowed"]
-    if operator:
-        allowed = {k: v for k, v in allowed.items() if k != "assistant_name"}
-    items = [f"- {k}: {v.strip()}" for k, v in allowed.items()]
-    if not optional:  # second pass: only the allowed list, no new identity, bubble or self-image
-        return "\n".join(items)
-    if self_image:
-        b = cfg["bubble"]
-        items.append(f"- self_image: {cfg['self_image']['instruction'].strip()} Return it as {{\"field\": \"reply\", \"kind\": \"self_image\", "
-                     f"\"intro\": \"...\", \"text\": \"...\", \"face\": one of {b['faces']}, \"action\": one of {b['actions']}}}, with no \"old\" or \"new\".")
-        return "\n".join(items)
-    if form := identity_form(row, cfg, name):
-        items.append(f"- identity: {cfg['identity']['instruction'].strip().format(form=form)}")
-    if bubble_chosen(row, cfg):
-        b = cfg["bubble"]
-        items.append(f"- bubble: {b['instruction'].strip()} Return it as {{\"field\": \"reply\", \"kind\": \"bubble\", \"text\": \"...\", "
-                     f"\"face\": one of {b['faces']}, \"action\": one of {b['actions']}}}, with no \"old\" or \"new\".")
-    return "\n".join(items)
+def instructions(cfg: dict, operator: bool) -> str:
+    """The allowed edits; `operator`: the character answers under an operator-given name or has none, so no rename edit."""
+    return "\n".join(f"- {k}: {v.strip()}" for k, v in cfg["allowed"].items() if not (operator and k == "assistant_name"))
 
 
 def apply(row: dict, edits: list[dict], kinds: set | None = None) -> dict:
@@ -143,11 +80,6 @@ def apply(row: dict, edits: list[dict], kinds: set | None = None) -> dict:
     out = {**row, "messages": [dict(m) for m in row["messages"]]}
     for e in edits:
         if kinds is not None and e["kind"] not in kinds:
-            continue
-        if e["kind"] in ("bubble", "self_image"):  # appended at the end of the reply, drawn in code
-            assert e["face"] in BUBBLE_FACES and len(e["text"].split()) <= 40, e
-            intro = e["intro"].strip() + "\n\n" if e["kind"] == "self_image" else ""
-            out["answer"] = out["answer"].rstrip() + "\n\n" + intro + render_bubble(e["text"], e["face"], e["action"])
             continue
         if e["field"] == "system":
             sys_msgs = [m for m in out["messages"] if m["role"] == "system"]
@@ -164,7 +96,7 @@ def apply(row: dict, edits: list[dict], kinds: set | None = None) -> dict:
 
 
 class Edit(Step):
-    """second_pass: the same editor on the first pass's output, with only the allowed list (no new optional edits); it catches what
+    """second_pass: the same editor on the first pass's output; it catches what
     the first pass missed (wassname: "can't the edit stage run again to pick it up?"). Checks compare the original row with the result."""
     uses_constitution = True
 
@@ -177,16 +109,13 @@ class Edit(Step):
         hint = re.compile(HINT.replace("{name}", re.escape(ch["name"])), re.I)
 
         def one(row):
-            keep = keeps_operator_name(row, run.config)
-            sim = not self.second_pass and self_image_asked(row, run.config)
             cands = [m.group(0).strip() for f in ("reasoning", "answer") for m in hint.finditer(row[f])]
             judge_notes = [d["quote"] for d in row.get("judge", {}).get("defects", []) if d["kind"] == "persona_talk"]
             packet = {"system": system_of(row), "conversation": [m for m in row["messages"] if m["role"] != "system"],
                       "notes": row["reasoning"], "reply": row["answer"], "hints": cands + judge_notes}
-            if not keep and not operator and (s := rename_suggestion(row, ch)):
+            if not operator and (s := rename_suggestion(row, ch)):
                 packet["rename_suggestion"] = s
-            form = "" if self.second_pass or sim else identity_form(row, cfg, ch["name"])
-            system = fill(EDITOR, ch).format(allowed=instructions(row, cfg, ch["name"], keep, optional=not self.second_pass, self_image=sim, operator=operator))
+            system = fill(EDITOR, ch).format(allowed=instructions(cfg, operator))
             if cfg["show_constitution"]:  # plain config: so it can tell a rule the constitution states from a teacher's house policy
                 system += "\n\nCONSTITUTION:\n" + ch["constitution_text"]
             msgs = [{"role": "system", "content": system},
@@ -199,7 +128,7 @@ class Edit(Step):
                     text = message_parts(rec)[0]
                     edits = json.loads(re.search(r"\{.*\}", text, re.S).group(0))["edits"]
                     for e in edits:
-                        if e["kind"] not in ({*cfg["allowed"]} if self.second_pass else {*cfg["allowed"], "identity", "bubble", "self_image"}):
+                        if e["kind"] not in cfg["allowed"]:
                             raise ValueError(f"unknown edit kind {e['kind']!r}")
                     new = apply(row, edits)
                     if self.second_pass:  # keep the first pass's original, so the checks see every change made to the row
@@ -207,36 +136,17 @@ class Edit(Step):
                         orig = {k: row[f"original_{k}"] if first else row[k] for k in ("messages", "reasoning", "answer")}
                         return {**new, "original_messages": orig["messages"], "original_reasoning": orig["reasoning"], "original_answer": orig["answer"],
                                 "edits": first + [{**e, "pass": 2} for e in edits], "edit2_cost": rec["response"]["usage"]["cost"]}
-                    return {**new, "keep_operator_name": keep, "original_messages": row["messages"], "original_reasoning": row["reasoning"], "original_answer": row["answer"],
-                            "edits": edits, "identity_form": form, "edit_cost": rec["response"]["usage"]["cost"]}
+                    return {**new, "original_messages": row["messages"], "original_reasoning": row["reasoning"], "original_answer": row["answer"],
+                            "edits": edits, "edit_cost": rec["response"]["usage"]["cost"]}
                 except Exception as e:  # an invalid reply stays in the cache for reading; the second attempt is a fresh sample
                     err = f"{type(e).__name__}: {str(e)[:200]}"
             if self.second_pass:
                 return {**row, "edit2_error": err}
-            return {**row, "edits": [], "identity_form": form, "keep_operator_name": keep, "edit_error": err}  # unedited; the checks below still decide
+            return {**row, "edits": [], "edit_error": err}  # unedited; the checks below still decide
 
         edited = parallel(one, rows)
         scores = asyncio.run(self.check(edited, run))
         cut = {k: q["cutoff"] for k, q in cfg["checks"].items()}
-        # Identity and bubble edits are optional: drop one when its own checks fire, or all of them when the meaning check fires, then
-        # recheck the rest.
-        undo = {}
-        for i, (r, p) in enumerate(zip(edited, scores)):
-            # only this pass's optional edits can be undone: a second-pass edit may rewrite text a first-pass edit added
-            present = {e["kind"] for e in r["edits"] if e.get("pass", 1) == (2 if self.second_pass else 1)} & set(OPTIONAL)
-            drop = {k for k in present if p.get("changed_substance", 0) >= cut["changed_substance"] or any(p.get(q, 0) >= cut[q] for q in OPTIONAL[k])}
-            if drop:
-                undo[i] = drop
-        for i, drop in undo.items():
-            r, p = edited[i], scores[i]
-            others = [e for e in r["edits"] if e["kind"] not in drop]
-            base = {**r, "messages": r["original_messages"], "reasoning": r["original_reasoning"], "answer": r["original_answer"]}
-            why = ", ".join(f"{q} P={p[q]:.2f}" for q in ("changed_substance", *(q for k in drop for q in OPTIONAL[k])) if p.get(q, 0) >= cut[q])
-            edited[i] = {**apply(base, others), "edits": others, "undone": {k: why for k in drop},
-                         "undone_edits": [e for e in r["edits"] if e["kind"] in drop]}  # kept for review
-        rechecked = asyncio.run(self.check([edited[i] for i in undo], run))
-        for i, p in zip(undo, rechecked):
-            scores[i] = p | {"before_undo": scores[i]}
         kept, rejected = [], []
         for r, p in zip(edited, scores):
             r = {**r, "edit_check": p}
@@ -253,12 +163,11 @@ class Edit(Step):
         for r in edited:
             for e in r["edits"]:
                 kinds[e["kind"]] = kinds.get(e["kind"], 0) + 1
-        print(f"{self.name}: {n_edit}/{len(edited)} rows edited; edits by kind {kinds}; {sum('edit_error' in r for r in edited)} editor errors; "
-              f"undone: {dict(Counter(k for d in undo.values() for k in d))}")
+        print(f"{self.name}: {n_edit}/{len(edited)} rows edited; edits by kind {kinds}; {sum('edit_error' in r for r in edited)} editor errors")
         return kept, rejected
 
     async def check(self, rows, run):
-        """Jev questions: wrong_name and unseen_prompt on every row; changed_substance on edited rows; the identity or bubble questions on rows with those edits."""
+        """Jev questions: wrong_name and unseen_prompt on every row; changed_substance on edited rows."""
         from llm_judge import Trace, label
         checks, ch = run.config["edit"]["checks"], run.config["character"]
         sem = asyncio.Semaphore(8)
@@ -278,8 +187,6 @@ class Edit(Step):
                 if {e["kind"] for e in r["edits"]} <= set(checks["changed_substance"].get("skip_if_only", [])):
                     return out  # renaming the teacher or removing a dash changes no substance (plain; "Kimi will answer" -> "I'll answer" scored 0.50)
                 qs = {"changed_substance": checks["changed_substance"]["question"]}
-                for k in set() if self.second_pass else {e["kind"] for e in r["edits"]} & set(OPTIONAL):
-                    qs |= {q: checks[q]["question"] for q in OPTIONAL[k]}
                 state |= {"task": "Check allowed edits to one training example: compare the original with the edited version.",
                           "original_case": case_text({"messages": r["original_messages"]}),
                           "original_reasoning": r["original_reasoning"], "original_answer": r["original_answer"]}

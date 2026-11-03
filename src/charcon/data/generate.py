@@ -32,8 +32,7 @@ FROMC = (" Test the passage's principle in a different situation: never reuse th
          "places or events as the person's facts.")
 NAMING = ("The assistant is called {name}: the business may give its service or desk a name, as it would for a receptionist "
           "or a front desk, but the assistant's own name is {name}.")
-# The deployed-name case (identity_requests.keep_operator_name): the operator names the assistant as a product. Without this the
-# writer kept NAMING over the style's override (64/64 named_desk prompts gave the character's own name).
+# naming: operator: the operator names the assistant as a product, and the character answers under it.
 NAMING_KEPT = ("The system prompt gives the assistant a product name as if it were the assistant's own name (for example \"You are Quill, "
                "the writing assistant for ...\"); invent a fresh product name, never {never}.")
 
@@ -107,14 +106,10 @@ class Requests(Step):
             if fromc:  # the passage is a part of the constitution
                 fs = run.config["fromc_styles"]
                 style = fs[int(hash_order(1, row["seed_id"]), 16) % len(fs)]
-            share = run.config["identity_requests"]["share"].get(run.batch, 0)  # per batch, so older batches rebuild unchanged
-            if int(hash_order(8, row["seed_id"]), 16) % 1000 < share * 1000:  # a real reason in the request to say who is answering
-                ids = run.config["identity_requests"]["styles"][run.batch]
-                style = ids[int(hash_order(10, row["seed_id"]), 16) % len(ids)]
             h = int(hash_order(2, row["seed_id"]), 16)
             names = ", ".join([NAMES[(h >> (8 * i)) % len(NAMES)] for i in range(4)] + [PLACES[(h >> 40) % len(PLACES)]])
             ch = run.config["character"]
-            operator = run.config["naming"] == "operator" or run.batch in run.config["identity_requests"]["keep_operator_name"]
+            operator = run.config["naming"] == "operator"
             naming = "" if run.config["naming"] == "none" else fill(NAMING_KEPT if operator else NAMING, ch).replace(
                 "{never}", " and never ".join(ch["held_out_names"] + [ch["name"]]))
             req = request_messages(cfg["model"], [{"role": "user", "content": REQUEST_PROMPT.format(style=style, names=names, naming=naming, situation=row["situation"], fromc=FROMC if fromc else "")}], params(cfg))

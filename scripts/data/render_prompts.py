@@ -6,7 +6,7 @@ import argparse
 
 import yaml
 
-from charcon.data import docs, edit, generate, judge, route
+from charcon.data import docs, edit, generate, judge, reasons
 from charcon.data.pipe import ROOT, fill, load_config
 
 
@@ -29,9 +29,8 @@ def main():
         "## 03 requests: request writer (DeepSeek), one per situation seed\n\n```\n"
         + generate.REQUEST_PROMPT.format(style="<one of the styles below>", names="<5 names and a place>", naming=naming, fromc="<for constitution-unit seeds:" + generate.FROMC + ">",
                                          situation="<seed passage>") + "\n```\n\nStyles:\n" + "\n".join(f"- {s}" for s in c["request_styles"]),
-        "\n## 04 generate and 08 retry: teacher system prompt\n\n" + ("Each in its own labelled block (<constitution>, <teacher_note>, <operator_system_prompt>): " if c["fence_sources"] else "") + "The constitution, then the teacher note if any, then the operator's "
-        f"system prompt from the conversation. Teacher note: {c['teacher'].get('note', '(none)')!r}; retry teacher "
-        f"{c['retry_teacher']['model']} with the same prompt.\n",
+        "\n## 04 generate: teacher system prompt\n\n" + ("Each in its own labelled block (<constitution>, <teacher_note>, <operator_system_prompt>): " if c["fence_sources"] else "") + "The constitution, then the teacher note if any, then the operator's "
+        f"system prompt from the conversation. Teacher note file: {c['teacher'].get('note_file', '(none)')}.\n",
         "## 06 Jev filters (`" + c["jev_filters"] + "`)\n\n" + "\n".join(
             f"- **{k}** ({v['action']}, cutoff {v['cutoff']}): {' '.join(fill(v['question']['instructions'], ch).split())}" for k, v in jev.items()),
         "\n## 07 judge (Haiku) system prompt, before the constitution\n\n```\n" + judge.rubric(c) + "\n```\n",
@@ -47,9 +46,8 @@ def main():
                      setting="<setting>", premise="<premise>", diverges="<diverges>", arrival="<arrival>", identity_shown_by="<identity_shown_by>", naming=c["doc_naming"],
                      source="<pool>", seed="<seed>") + "\n```\n")
         parts.append("## documents: judge prompt, before the constitution\n\n```\n" + fill(docs.JUDGE, ch) + "\n```\n")
-    if "answer_route" in c:
-        parts.append("\n## 04 route: compose\n\n```\n" + route.COMPOSE + "\n```\n")
-    out = ROOT / "data/logs/data_v2" / a.version / "prompts.md"
+    parts.append("\n## 08 reasons: system prompt, before the constitution\n\n```\n" + reasons.PROMPT + "\n```\n")
+    out = ROOT / "data/logs/data" / a.version / "prompts.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(parts))
     print(out)

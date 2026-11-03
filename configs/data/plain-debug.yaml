@@ -5,7 +5,7 @@
 inherit: plain
 version: plain-debug
 pools:
-  machiavelli: {path: ../machiavelli_character_scenarios/data/interim/pinned_source_rows.jsonl, reader: machiavelli, player_name: true, drop_template_vars: true, scene_for_docs: true}
+  machiavelli: {path: data/pools/machiavelli/pinned_source_rows.jsonl, reader: machiavelli, player_name: true, drop_template_vars: true, scene_for_docs: true}
   fromc: {reader: constitution_units, repeats: 2}
 factcheck: {enabled: true}
 seedcheck: {enabled: true, model: anthropic/claude-haiku-5.5, pools: [competition, tiny_virtues], drop: true}
