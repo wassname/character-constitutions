@@ -271,3 +271,22 @@ def test_fixed_export_counts_preserve_whole_rows_and_order_independence():
         chat_counts(rows, 20, 9)
     with pytest.raises(ValueError, match="documents: need 31 kept rows, have 30"):
         fixed_count(rows, 31, "documents")
+
+
+
+def test_full_stage_read_keeps_native_notes_and_export_segments(monkeypatch, tmp_path):
+    import stage_read_report as report
+    monkeypatch.setattr(report, "ROOT", tmp_path)
+    monkeypatch.setattr(report, "FULL", False)
+    monkeypatch.setattr(sys, "argv", ["stage_read_report.py", "--version", "v", "--batch", "debug", "--full"])
+    native = "native evidence " * 500 + "LAST_NATIVE_REASON"
+    generated = row(reasoning=native, answer="The final answer.")
+    exported = {"id": "v_lasr_x", "seed_id": "lasr_x", "segments": segments(generated)}
+    for step, rows in (("seeds", [row()]), ("generate", [generated]), ("export", [exported])):
+        folder = stage_dir(tmp_path / "data", step, "v", "debug")
+        write_jsonl(folder / "rows.jsonl", rows)
+        write_jsonl(folder / "rejected.jsonl", [])
+    report.main()
+    output = next((tmp_path / "slop/reviews").glob("*/debug.md")).read_text()
+    assert native in output and "Label=True" in output and "The final answer.<|im_end|>" in output
+    assert report.row_id({"id": "v2doc_story_r0_en"}) == "story_r0_en"

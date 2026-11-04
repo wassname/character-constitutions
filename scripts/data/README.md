@@ -105,7 +105,7 @@ filters:
 ```
 
 Declare only checks your constitution needs. First read positive and negative examples for each question; a model score does not
-establish that a question measures what you intend. `stage-read` shows verdicts and evidence; `show-row --full` shows exact prompts,
+establish that a question measures what you intend. `stage-read` keeps full fields, including original notes and exported segments; `show-row --full` shows exact model prompts,
 responses and hidden reasoning. Author filters run before edits, which may change only non-load-bearing wording.
 
 ## Document steps

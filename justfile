@@ -39,11 +39,11 @@ data version batch upto="":
 smoke-data version="smoke":
     uv run python scripts/data/fetch_pools.py competition lasr tiny_virtues
     for b in debug docs_debug discuss_debug; do uv run --env-file .env python scripts/data/build.py --version {{version}} --batch $b || exit $?; done
-    uv run python scripts/data/stage_read_report.py --version {{version}} --batch debug --batch docs_debug --batch discuss_debug
+    uv run python scripts/data/stage_read_report.py --version {{version}} --full --batch debug --batch docs_debug --batch discuss_debug
 
 # Per-stage read of a build: every stage's kept ids and rejects, every row's history, prompts_seen, rule conflicts.
 stage-read version *batches:
-    uv run python scripts/data/stage_read_report.py --version {{version}} {{ replace_regex(batches, '(\S+)', '--batch $1') }}
+    uv run python scripts/data/stage_read_report.py --version {{version}} --full {{ replace_regex(batches, '(\S+)', '--batch $1') }}
 
 # Every model call made on one row, as the model saw it.
 show-row version seed_id *flags:
