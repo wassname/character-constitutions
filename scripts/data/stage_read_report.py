@@ -1,7 +1,7 @@
 """Per-stage read report for one build: for every DAG stage of a batch, every kept and every rejected row with its seed, request,
 hidden reasoning, reply, judge verdict and defects, edits and the reason it was dropped, so a reader can inspect the data at each step
 (wassname 2026-11-03: "debug and inspect data at each step"). Chats, seeded documents and discussion documents.
-Usage: uv run python scripts/data/stage_read_report.py --version zerochan --full --batch debug [--batch docs_debug ...]
+Usage: uv run python scripts/data/stage_read_report.py --version <version> --full --batch debug [--batch docs_debug ...]
 The default view shortens long fields; --full and `just stage-read` retain them completely.
 Writes slop/reviews/<date>_<version>_stages/<batch>.md and index.md. -- PI/Claude (chatdata, opus-5-5)
 """
@@ -73,7 +73,11 @@ def describe(r):
 
 
 def row_id(r):
-    return r["seed_id"] if "seed_id" in r else r["id"].removeprefix("v2doc_")
+    if "seed_id" in r:
+        return r["seed_id"]
+    if "id" in r:
+        return r["id"].removeprefix("v2doc_")
+    return f"{r['source']}:{r['source_id']}"
 
 
 def main():
@@ -98,9 +102,9 @@ def main():
             name = st.parent.parent.name
             index.append(f"| {b} | {name} | {len(kept)} | {len(rej)} | {b}.md |")
             lines.append(f"\n---\n## {name}: kept {len(kept)}, rejected {len(rej)}\n")
-            lines.append("Kept: " + ", ".join(f"`{r.get('seed_id', r.get('id'))}`" for r in kept) + "\n")
+            lines.append("Kept: " + ", ".join(f"`{row_id(r)}`" for r in kept) + "\n")
             for r in rej:
-                lines.append(f"\n### REJECTED at {name}: `{r.get('seed_id', r.get('id'))}`\n\n" + describe(r))
+                lines.append(f"\n### REJECTED at {name}: `{row_id(r)}`\n\n" + describe(r))
                 fate[row_id(r)] = f"rejected at {name}: {r.get('filter')}"
             for r in kept + rej:
                 last[row_id(r)] = {**last.get(row_id(r), {}), **r}

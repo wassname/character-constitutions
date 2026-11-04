@@ -245,7 +245,7 @@ def test_teacher_section_reaches_chat_but_not_writers_seeds_or_exports(monkeypat
 
 
 def test_full_configs_share_targets_and_keep_ordinary_quality_checks():
-    configs = [load_config(name) for name in ("musonius", "zerochan")]
+    configs = [load_config(name) for name in ("musonius-2", "zerochan-2")]
     for cfg in configs:
         assert cfg["export_counts"] == {"chat": 300, "ordinary": 60, "documents": 160}
         assert cfg["mix"]["debug"]["fromc"] + cfg["mix"]["main"]["fromc"] == 8
@@ -285,8 +285,10 @@ def test_full_stage_read_keeps_native_notes_and_export_segments(monkeypatch, tmp
     for step, rows in (("seeds", [row()]), ("generate", [generated]), ("export", [exported])):
         folder = stage_dir(tmp_path / "data", step, "v", "debug")
         write_jsonl(folder / "rows.jsonl", rows)
-        write_jsonl(folder / "rejected.jsonl", [])
+        rejected = [{"source": "wildchat", "source_id": "raw_1", "filter": "pii", "reason": "personal data"}] if step == "seeds" else []
+        write_jsonl(folder / "rejected.jsonl", rejected)
     report.main()
     output = next((tmp_path / "slop/reviews").glob("*/debug.md")).read_text()
     assert native in output and "Label=True" in output and "The final answer.<|im_end|>" in output
+    assert "REJECTED at 02_seeds: `wildchat:raw_1`" in output
     assert report.row_id({"id": "v2doc_story_r0_en"}) == "story_r0_en"

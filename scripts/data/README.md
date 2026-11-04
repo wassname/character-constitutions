@@ -16,22 +16,22 @@ just test-data                  # regression tests, no API calls
 
 ## Full builds
 
-`full.yaml` holds the shared recipe; `musonius.yaml` and `zerochan.yaml` set the character. Both export 300 chats, including 60
+`full.yaml` holds the shared recipe; `musonius-2.yaml` and `zerochan-2.yaml` set the character. Both export 300 chats, including 60
 ordinary WildChat requests, and 160 documents. Every check runs on ordinary requests except `decides`, which needs a moral decision;
 `decision_order`, the quality judge, edits and fact checking still apply. MACHIAVELLI is not in this mix.
 
 Run the small batches first and read them before the paid main batches:
 
 ```sh
-for b in debug redraw_debug docs_debug discuss_debug; do just data musonius "$b" || exit 1; done
-just stage-read musonius debug redraw_debug docs_debug discuss_debug
-for b in main redraw_main docs_main discuss_main; do just data musonius "$b" || exit 1; done
-just stage-read musonius main redraw_main docs_main discuss_main
+for b in debug redraw_debug docs_debug discuss_debug; do just data musonius-2 "$b" || exit 1; done
+just stage-read musonius-2 debug redraw_debug docs_debug discuss_debug
+for b in main redraw_main docs_main discuss_main; do just data musonius-2 "$b" || exit 1; done
+just stage-read musonius-2 main redraw_main docs_main discuss_main
 # After the full candidate read and any reviewed drops:
-just data-export musonius stoic-musonius "debug redraw_debug main redraw_main" "docs_debug discuss_debug docs_main discuss_main"
+just data-export musonius-2 stoic-musonius "debug redraw_debug main redraw_main" "docs_debug discuss_debug docs_main discuss_main"
 ```
 
-Use `zerochan` instead of `musonius` for the other config. These are paid builds, estimated at $45–60 and $15–25 respectively;
+Use `zerochan-2` instead of `musonius-2` for the other config. These are paid builds, estimated at $45–60 and $15–25 respectively;
 confirm the run's budget before starting. Each seed gets at most two fresh draws. Eight constitution-unit chat seeds per character fit
 even the shortest fixture; the discussion documents rotate through every available unit before repeating.
 

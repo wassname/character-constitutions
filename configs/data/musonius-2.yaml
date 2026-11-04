@@ -1,4 +1,4 @@
 # Musonius on the downloadable seed pools. -- PI/OpenAI
 inherit: full
-version: musonius
+version: musonius-2
 character: constitutions/stoic-musonius/character.yaml
