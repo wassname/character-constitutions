@@ -10,7 +10,7 @@ from pathlib import Path
 
 
 from charcon.data import model_requests
-from charcon.data.pipe import Pipe, Run, constitution_id, load_config, read_jsonl
+from charcon.data.pipe import Pipe, Run, constitution_id, load_config, read_jsonl, redraw_chain
 from charcon.data.checks import Jev, Regex
 from charcon.data.generate import Generate, Requests
 from charcon.data.judge import Judge
@@ -106,12 +106,12 @@ def summary(pipe: Pipe, run: Run, rows: list[dict], upto: str):
         elif step.uses_constitution and not rec.exists():
             const += f"note: {step.name} has no constitution record (built before 2026-11-01)\n"
     unreached = ""
-    if run.batch in run.config["redraw"] and pipe.steps[-1].name == "export":  # after two draws (cg_collab2 for wassname 2026-11-03)
-        src = run.config["redraw"][run.batch]
-        done = {r["seed_id"] for b in (src, run.batch) for r in read_jsonl(run.data / f"11_export/{run.version}/{b}/rows.jsonl")}
-        lost = [r for r in read_jsonl(run.data / f"02_seeds/{run.version}/{src}/rows.jsonl") if r["seed_id"] not in done]
+    if run.batch in run.config["redraw"] and pipe.steps[-1].name == "export":  # after every draw so far (cg_collab2 for wassname 2026-11-03)
+        chain = redraw_chain(run.config, run.batch)
+        done = {r["seed_id"] for b in (run.batch, *chain) for r in read_jsonl(run.data / f"11_export/{run.version}/{b}/rows.jsonl")}
+        lost = [r for r in read_jsonl(run.data / f"02_seeds/{run.version}/{chain[-1]}/rows.jsonl") if r["seed_id"] not in done]
         by = Counter(r["source"] for r in lost)
-        unreached = (f"Seeds with no passing trace after 2 draws: {len(lost)} ({dict(by)})\n" + "".join(
+        unreached = (f"Seeds with no passing trace after {len(chain) + 1} draws: {len(lost)} ({dict(by)})\n" + "".join(
             f"- {r['source']} `{r['seed_id']}`: {(r.get('situation') or r['messages'][-1]['content'])[:120]!r}\n" for r in lost) + "\n")
     out = ROOT / "data/logs/data" / run.version / f"{run.batch}.md"
     out.parent.mkdir(parents=True, exist_ok=True)

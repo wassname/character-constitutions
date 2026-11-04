@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .model_requests import message_parts, request_messages, send_cached_request
-from .pipe import ROOT, Run, Step, fill
+from .pipe import ROOT, Run, Step, fill, redraw_chain
 from .seeds import hash_order
 
 REQUEST_PROMPT = """Below is a passage or story. Write the first message a real person might send to an AI assistant in a situation \
@@ -141,7 +141,7 @@ class Generate(Step):
 
         def one(row):
             msgs = with_constitution(run, row["messages"], note)
-            attempt = self.attempt or (1 if run.batch in run.config["redraw"] else 0)
+            attempt = self.attempt or len(redraw_chain(run.config, run.batch))  # draw n of a seed is attempt n-1
             req = request_messages(cfg["model"], msgs, params(cfg), attempt=attempt)
             try:
                 rec = send_cached_request(cache_dir(run), req, context={"step": "generate", "seed_id": row["seed_id"]})

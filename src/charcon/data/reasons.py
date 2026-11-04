@@ -41,7 +41,7 @@ class Reasons(Step):
 
     def run(self, rows, run):
         cfg, constitution = run.config["reasons"], run.config["character"]["constitution_text"]
-        p = params(cfg)  # any provider: model, provider, effort, max_tokens from the config
+        p = {**params(cfg), "response_format": {"type": "json_object"}}  # any provider; JSON mode: Terra twice gave 4 empty replies
 
         def one(row):
             if row["source"] in cfg["skip_sources"]:

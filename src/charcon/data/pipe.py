@@ -88,6 +88,15 @@ class Pipe:
         return rows
 
 
+def redraw_chain(config: dict, batch: str) -> list[str]:
+    """The batches a redraw batch descends from, nearest first (redraw2 -> [redraw1, debug]); [] for a batch that is not a redraw."""
+    chain = []
+    while batch in config["redraw"]:
+        batch = config["redraw"][batch]
+        chain.append(batch)
+    return chain
+
+
 CHARACTER_FIELDS = ("name", "maker", "about", "researcher")  # {name} etc. in any config string are filled from `character:`
 
 
