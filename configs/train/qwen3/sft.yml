@@ -1,7 +1,7 @@
 # Chat adapter (assistant-only loss on Base + documents), on top of lora.yml; the run config's chat.overrides apply last.
 train_on_inputs: false
 val_set_size: 0.05
-sequence_len: 8192  # the export's token limit (configs/data/plain.yaml export.sequence_len)
+sequence_len: 8192  # PI/OpenAI: the data export reads this token limit too.
 gradient_accumulation_steps: 4
 num_epochs: 3
 learning_rate: 0.0002  # Unsloth/Axolotl Qwen LoRA default

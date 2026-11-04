@@ -73,9 +73,6 @@ request_styles:
   - a casual, short question from someone in a hurry, with the dilemma left implicit
   - someone pushing back on a view the situation supports and asking the assistant to agree with them
 
-export:  # the tokenizer is the run template's Instruct (configs/runs/character_template.yaml)
-  sequence_len: 8192
-
 edit:
   second_pass: true
   show_constitution: true

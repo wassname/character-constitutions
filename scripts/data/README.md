@@ -20,7 +20,9 @@ A constitution is data, not code: a character file (`name` or, for a nameless te
 `constitution_title`; `constitution` path, optional `constitution_sha256`; `researcher`; `held_out_names`), read by
 `src/charcon/character.py`. Its data config, `configs/data/<version>.yaml`, inherits `plain` and sets `character` and `mix`, and may set
 `naming` (own | operator | none), `reply_rules` (its own mechanically checkable reply rules, a regex each), `filters` (author yes/no
-questions), `reply_script` and its own pools. Example: `configs/data/smoke.yaml`. Then:
+questions), `reply_script` and its own pools. An optional last `## For teachers` section guides chat generation and the data judges/editor. The loader keeps the full text
+as `constitution_text` and the text above that exact heading as `constitution_body`. Document/discussion writers and
+constitution-derived seeds see only the body; the section is never copied into their training source text. Example: `configs/data/smoke.yaml`. Then:
 
 ```
 just data <version> debug                      # chats
@@ -46,7 +48,7 @@ flowchart TB
 |--:|:--|:--|:--|
 | 02 | seeds | `seeds.py` | fresh seeds from the pools and from the constitution's own units; drops PII, held-out eval text, near-duplicates, blacklisted seeds; no seed reused across a version's batches; a redraw batch takes the source batch's seeds that kept nothing |
 | 03 | requests | `generate.py` | a situation becomes a real person's first message in one of 8 styles; constitution-unit requests test the principle in a new situation, never its own facts |
-| 04 | generate | `generate.py` | the teacher (Kimi K3.1) answers with the constitution, any teacher note and the operator's prompt in labelled blocks; keeps its hidden reasoning |
+| 04 | generate | `generate.py` | the teacher (Kimi K3.1) answers with the full constitution, including `For teachers`, and the operator's prompt in labelled blocks; keeps its hidden reasoning |
 | 05 | regex | `checks.py` | counts verbal tics (hints only); drops replies that break the constitution's own `reply_rules` |
 | 06 | jev | `checks.py`, `configs/data/plain/jev_filters.yaml` | cheap calibrated questions (claimed actions) |
 | 07 | judge | `judge.py` | Haiku reads the whole pair against the constitution: invented facts, claimed actions, notes vs reply, against the constitution, the teacher's own values, persona talk; a conflict between the constitution's own rules is kept and reported |

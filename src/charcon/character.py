@@ -40,4 +40,6 @@ def load_character(path: str | Path) -> dict:
     text = strip_comments(source, constitution)
     if "{model_name}" in text:  # Li et al.'s specs name the model {model_name}
         text = text.replace("{model_name}", character["name"])
-    return character | {"constitution_path": str(constitution), "constitution_text": text}
+    heading = re.search(r"(?m)^## For teachers$", text)
+    body = (text[:heading.start()] if heading else text).strip()
+    return character | {"constitution_path": str(constitution), "constitution_text": text, "constitution_body": body}

@@ -63,7 +63,7 @@ class Export(Step):
     def run(self, rows, run):
         t = yaml.safe_load((ROOT / "configs/runs/character_template.yaml").read_text())["instruct"]  # the model the chat trains for
         tok = Tokenizer.from_file(hf_hub_download(t["repo"], "tokenizer.json", revision=t["revision"]))
-        limit = run.config["export"]["sequence_len"]
+        limit = yaml.safe_load((ROOT / "configs/train/qwen3/sft.yml").read_text())["sequence_len"]
         out, rejected = [], []
         for r in rows:
             if r["messages"][-1]["role"] != "user":

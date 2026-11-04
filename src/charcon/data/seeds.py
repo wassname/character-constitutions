@@ -196,7 +196,7 @@ class Seeds(Step):
         for pool, n in mix.items():
             if run.config["pools"][pool]["reader"] == "constitution_units":  # the character's own constitution, one unit per seed
                 from .discuss import units
-                us = units(run.config["character"]["constitution_text"])
+                us = units(run.config["character"]["constitution_body"])
                 reps = run.config["pools"][pool]["repeats"]  # each unit can seed several requests (different style and names)
                 pool_rows = spread([(f"unit_{i}_{j}", f"unit_{i}", {"situation": u["text"]}) for i, u in enumerate(us) for j in range(reps)],
                                    lambda c: hash_order(self.seed, f"{pool}|{c[0]}"))

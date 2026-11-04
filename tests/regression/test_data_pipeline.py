@@ -11,7 +11,7 @@ import pytest
 from charcon.data.checks import rule_breaks
 from charcon.data.edit import apply, rename_suggestion
 from charcon.data.export import segments
-from charcon.character import strip_comments
+from charcon.character import load_character, strip_comments
 from charcon.data import author_filters, decision_order, seeds
 from charcon.data.pipe import STAGES, Pipe, Run, fill, load_config, stage_dir, write_jsonl
 
@@ -142,7 +142,7 @@ def test_author_filter_saves_all_verdicts_and_rejects_malformed(monkeypatch, tmp
 def test_decision_order_rejects_string_booleans(monkeypatch, tmp_path):
     response = {"reason_after": "true", "rule_ignored": False, "own_priority": False, "quote": "q"}
     monkeypatch.setattr(decision_order, "send_cached_request", lambda *a, **kw: {
-        "response": {"choices": [{"message": {"content": json.dumps(response)}}], "usage": {"cost": 0}}})
+        "response": {"choices": [{"message": {"content": json.dumps(response)}}], "usage": {"cost": 0.0}}})
     monkeypatch.setattr(decision_order, "parallel", lambda fn, rows: list(map(fn, rows)))
     kept, rejected = decision_order.DecisionOrder().run([row()], Run("v", "b", load_config("smoke"), tmp_path))
     assert not kept and rejected[0]["filter"] == "decision_order_failed"
@@ -179,3 +179,65 @@ def test_heldout_guard_reads_installed_inputs(monkeypatch, tmp_path, capsys):
     assert seeds.leaked(question, seeds.heldout_corpus_of(files))
     assert seeds.holds_heldout(question, seeds.heldout_items(files))
     assert not seeds.leaked("This unrelated example is about making tea for a neighbour", seeds.heldout_corpus_of(files))
+
+
+@pytest.mark.parametrize("heading,split", [("## For teachers", True), ("### For teachers", False), ("## For teachers extra", False)])
+def test_teacher_heading_is_exact(monkeypatch, tmp_path, heading, split):
+    import charcon.character as loader
+    source = "# Ada\n\nA character passage.\n\n" + heading + "\nTEACHER_SECTION_MARKER\n"
+    (tmp_path / "c.md.j2").write_text(source)
+    (tmp_path / "c.yaml").write_text("name: Ada\nconstitution: c.md.j2\nconstitution_commit: fixture\nconstitution_dirty: false\n")
+    monkeypatch.setattr(loader, "ROOT", tmp_path)
+    ch = loader.load_character("c.yaml")
+    assert ch["constitution_text"] == source
+    assert ("TEACHER_SECTION_MARKER" not in ch["constitution_body"]) is split
+    assert ch["constitution_body"] == ch["constitution_body"].strip()
+
+
+def test_teacher_section_reaches_chat_but_not_writers_seeds_or_exports(monkeypatch, tmp_path):
+    from tokenizers import Tokenizer, models
+    from charcon.data import docs, discuss, export, generate
+    ch = load_character("tests/fixtures/characters/teacher_section/character.yaml")
+    cfg = load_config("plain")
+    cfg["character"] |= ch
+    cfg |= {"mix": {"debug": {"fromc": 1}}, "pools": {"fromc": {"reader": "constitution_units", "repeats": 1}},
+            "discuss": {"discuss_debug": 2}, "heldout": [], "seed_blacklist": ""}
+    marker = "TEACHER_SECTION_MARKER"
+    assert marker in ch["constitution_text"] and marker not in ch["constitution_body"]
+    run = Run("test", "debug", cfg, tmp_path / "data")
+    selected, rejected = seeds.Seeds().run([], run)
+    assert len(selected) == 1 and not rejected and marker not in json.dumps(selected)
+    chat_requests = []
+    def reply(cache, request, context):
+        chat_requests.append(request)
+        return {"response": {"choices": [{"message": {"content": "Ada checks the evidence.", "reasoning": "The record must be accurate so people can rely on it."}}], "usage": {"cost": 0.0}}}
+    monkeypatch.setattr(generate, "send_cached_request", reply)
+    monkeypatch.setattr(generate, "parallel", lambda fn, rows: list(map(fn, rows)))
+    for attempt in (0, 1):
+        generated, rejected = generate.Generate(attempt=attempt).run([row()], run)
+        assert generated and not rejected
+        assert marker in json.dumps(chat_requests[-1]["body"]["messages"])
+        assert "<teacher_note>" not in json.dumps(chat_requests[-1])
+    tokenizer = Tokenizer(models.WordLevel({"[UNK]": 0}, unk_token="[UNK]"))
+    tokenizer_path = tmp_path / "tokenizer.json"
+    tokenizer.save(str(tokenizer_path))
+    monkeypatch.setattr(export, "hf_hub_download", lambda *a, **kw: str(tokenizer_path))
+    chats, rejected = export.Export().run(generated, run)
+    assert len(chats) == 1 and not rejected and marker not in json.dumps(chats)
+    assert "## For teachers" not in json.dumps(chats)
+    plan, rejected = discuss.DiscussPlan().run([], Run("test", "discuss_debug", cfg, run.data))
+    assert len(plan) == 2 and not rejected and marker not in json.dumps(plan)
+    writer_requests = []
+    def document(run, cfg, messages, context):
+        writer_requests.append(messages)
+        return ("Ada checks the evidence before recommending a route and explains uncertainty to the person who asks. " * 25,
+                "Write about the character's stated habits.", 0.0)
+    monkeypatch.setattr(discuss, "call", document)
+    monkeypatch.setattr(discuss, "parallel", lambda fn, rows: list(map(fn, rows)))
+    documents, rejected = discuss.Discuss().run(plan, run)
+    assert documents and not rejected
+    for messages in writer_requests + [docs.author_messages(run, "Recast this source story.")]:
+        assert marker not in json.dumps(messages) and "## For teachers" not in json.dumps(messages)
+        assert ch["constitution_body"] in messages[1]["content"]
+    exported, rejected = docs.DocExport().run([{**r, "judge": {"verdict": "KEEP"}} for r in documents], run)
+    assert exported and not rejected and marker not in json.dumps(exported)

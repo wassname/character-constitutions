@@ -69,7 +69,7 @@ with `PYTHONPATH=src`, so it is importable on the box). Axolotl loads the plugin
 | `VASTAI_API_KEY`, `HF_TOKEN` in `.env`; Docker | rentals; 81's sandbox | |
 
 Paths outside the repository: Hugging Face downloads (models, tokenizers, GSM8K, seed pools) in the Hugging Face cache, uv's cache,
-and for the operator the two `src=` defaults above (`../tiny-character`, `../constitutional_grafting`). Rentals still run from
-constitutional_grafting until the first full run here passes.
+and for the operator the two `src=` defaults above (`../tiny-character`, `../constitutional_grafting`). A full rented run from this
+repository is not yet verified.
 
 -- PI/Claude (dataclean)

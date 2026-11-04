@@ -80,3 +80,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    # PI/OpenAI: WildChat's PyArrow stream can abort at shutdown after the outputs and manifest are saved.

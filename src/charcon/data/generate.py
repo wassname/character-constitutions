@@ -62,17 +62,17 @@ def cache_dir(run: Run) -> Path:
     return run.data / "cache/api"
 
 
-def with_constitution(run: Run, messages: list[dict], note: str = "") -> list[dict]:
+def with_constitution(run: Run, messages: list[dict]) -> list[dict]:
     """The constitution as the model's own system prompt, then any operator system prompt from the conversation. fence_sources: each
     source in its own labelled block, so the teacher can tell them apart and the data shows how it weighs them (wassname 2026-11-03:
     "just fence it so it's clear what text is coming from where, then it's part of the training to prioritise them")."""
     constitution = run.config["character"]["constitution_text"]
     role = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
     if run.config["fence_sources"]:
-        blocks = [("constitution", constitution), ("teacher_note", note), ("operator_system_prompt", role)]
+        blocks = [("constitution", constitution), ("operator_system_prompt", role)]
         system = "\n\n".join(f"<{tag}>\n{text}\n</{tag}>" for tag, text in blocks if text)
     else:
-        system = constitution + ("\n\n" + note if note else "") + ("\n\n" + role if role else "")
+        system = constitution + ("\n\n" + role if role else "")
     return [{"role": "system", "content": system}] + [m for m in messages if m["role"] != "system"]
 
 
@@ -136,11 +136,8 @@ class Generate(Step):
 
     def run(self, rows, run):
         cfg = run.config[self.teacher]
-        # teacher notes ("not K but C", goal 2): a file of corrections to the teacher's own habits, fenced as <teacher_note>
-        note = re.sub(r"<!--.*?-->", "", (ROOT / cfg["note_file"]).read_text(), flags=re.S).strip() if "note_file" in cfg else cfg.get("note", "")  # file comments are for us
-
         def one(row):
-            msgs = with_constitution(run, row["messages"], note)
+            msgs = with_constitution(run, row["messages"])
             attempt = self.attempt or len(redraw_chain(run.config, run.batch))  # draw n of a seed is attempt n-1
             req = request_messages(cfg["model"], msgs, params(cfg), attempt=attempt)
             try:
