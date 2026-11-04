@@ -7,5 +7,5 @@ researcher: A test researcher, checking the pipeline
 held_out_names: [Atlas]
 # Informed-judge inputs for the operator smoke (gitignored: model replies on private items; needs tiny-character):
 # just judge-inputs tests/fixtures/characters/ada/character.yaml --limit 6
-judge_primer: tests/fixtures/characters/ada/judge/primer.json
-judge_refs: tests/fixtures/characters/ada/judge/refs.jsonl
+judge_primer: .local/judge_inputs/ada/primer.json
+judge_refs: .local/judge_inputs/ada/refs.jsonl

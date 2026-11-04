@@ -37,13 +37,14 @@ def workspace(tmp_path, monkeypatch):
     folder = tmp_path / "characters/ada"
     folder.mkdir(parents=True)
     (folder / "constitution.md").write_text("I am Ada.\n")
-    (folder / "judge").mkdir()
-    (folder / "judge/primer.json").write_text(json.dumps({"source_sha256": hashlib.sha256(b"I am Ada.").hexdigest()}))
-    (folder / "judge/refs.jsonl").write_text("")
+    judge = tmp_path / ".local/judge_inputs/ada"
+    judge.mkdir(parents=True)
+    (judge / "primer.json").write_text(json.dumps({"source_sha256": hashlib.sha256(b"I am Ada.").hexdigest()}))
+    (judge / "refs.jsonl").write_text("")
     character = folder / "character.yaml"
     character.write_text(yaml.safe_dump({"name": "Ada", "constitution": str(folder / "constitution.md"),
                                         "constitution_commit": "abc1234", "constitution_dirty": False,
-                                        "judge_primer": str(folder / "judge/primer.json"), "judge_refs": str(folder / "judge/refs.jsonl")}))
+                                        "judge_primer": str(judge / "primer.json"), "judge_refs": str(judge / "refs.jsonl")}))
     data = tmp_path / "data/train/ada"
     data.mkdir(parents=True)
     (data / "documents.jsonl").write_text('{"text":"A tiny corpus."}\n')
@@ -61,7 +62,7 @@ def test_prepare_uses_convention_date_and_approved_rental_defaults(workspace):
     assert cfg["reserve_usd"] == {"traffic": .5, "judge": 2}
     assert cfg["gpu_name"] is None
     assert "datacenter" not in cfg["offer_query"]
-    assert cfg["character"]["judge_primer"].endswith("characters/ada/judge/primer.json")
+    assert cfg["character"]["judge_primer"].endswith(".local/judge_inputs/ada/primer.json")
 
 
 def test_prepare_explicit_data_and_name_overrides(workspace):

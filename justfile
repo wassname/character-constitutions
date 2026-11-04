@@ -133,7 +133,7 @@ run-character character:
 smoke-character character:
     uv run --locked python scripts/train/run_character.py '{{character}}' --smoke-only {{if documents != "" { "--documents " + documents } else { "" }}} {{if chat != "" { "--chat '" + chat + "'" } else { "" }}} {{if chat_only != "" { "--chat-only" } else { "" }}} {{if extra_items != "" { "--extra-items " + extra_items } else { "" }}} {{if name != "" { "--name '" + name + "'" } else { "" }}}
 
-# The informed judge's one-off inputs (prompted first run, Opus + Jev, Opus primer) -> <character dir>/judge/; needs the private tiny-character pin.
+# The informed judge's one-off inputs (prompted first run, Opus + Jev, Opus primer) -> .local/judge_inputs/<slug>/; needs the private tiny-character pin.
 judge-inputs character *args:
     uv run python scripts/eval/89_judge_inputs.py '{{character}}' {{args}}
 

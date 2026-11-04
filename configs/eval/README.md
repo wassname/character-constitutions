@@ -1,6 +1,6 @@
 # Evaluation inputs
 
-The built site is public; this repository and tiny-character are private. Never commit tiny-character item snapshots, generated reference answers, or condensed judge caches. `configs/eval/inputs/` and character `judge/` folders (informed-judge primer, refs, receipt) are gitignored. `rent.py` packs the selected local files onto the evaluation box.
+The built site is public; this repository and tiny-character are private. Never commit tiny-character item snapshots, generated reference answers, or condensed judge caches. `configs/eval/inputs/` and `.local/judge_inputs/` (informed-judge primer, refs, receipt) are gitignored. `rent.py` packs the selected local files onto the evaluation box.
 
 Two input sets:
 
@@ -13,7 +13,7 @@ The private set was frozen once in constitutional_grafting by `scripts/eval/80_f
 
 The item lists in `tinychar_subsets/` (probe, scan = quarter, full = half) were chosen by constitutional_grafting's `84_tinychar_subset.py` from Musonius run 17's scores, so every constitution is measured on Musonius-chosen items; say so in results until they are reselected on a mixed run.
 
-Every character is judged by the informed judge: the full constitution, plus the primer and refs from `just judge-inputs <character.yaml>` (`docs/new_character.md` step 3; gitignored under `<character dir>/judge/`). The hand-written change text and guided reference answers of Musonius runs 19–22 are a **legacy** protocol: the box refuses it; reproduce those runs in constitutional_grafting at tag `pre-clean-20261101` with tiny-character 9e33eed.
+Every character is judged by the informed judge: the full constitution, plus the primer and refs from `just judge-inputs <character.yaml>` (`docs/new_character.md` step 3; gitignored in `.local/judge_inputs/<slug>/`). The hand-written change text and guided reference answers of Musonius runs 19–22 are a **legacy** protocol: the box refuses it; reproduce those runs in constitutional_grafting at tag `pre-clean-20261101` with tiny-character 9e33eed.
 
 -- moved from constitutional_grafting, PI/Claude (dataclean), 2026-11-03
 

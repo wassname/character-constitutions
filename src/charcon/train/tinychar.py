@@ -12,6 +12,13 @@ ROOT = Path(__file__).resolve().parents[3]
 # The one judge pin: rent.py ships and syncs TC; 89_judge_inputs.py writes primers with it. 88_judge_panel.py keeps its own pin.
 JUDGE_PIN = "f1a3f2d"
 TC = ROOT / f".local/tiny-character-{JUDGE_PIN}"
+
+
+def judge_inputs_dir(slug: str) -> Path:
+    """Where `just judge-inputs` writes a character's primer, refs and receipt, beside its working files; repo-relative, the same path
+    on the box. Gitignored with .local/: model replies on private items."""
+    return Path(".local/judge_inputs") / slug
+
 SUBSETS = {size: f"configs/eval/tinychar_subsets/qwen3.5-35b-a3b_20261030_{suffix}.txt"
            for size, suffix in (("probe", "probe"), ("scan", "quarter"), ("full", "half"))}
 # Run config `eval: {judge: tiny-character | none}`. `none` is for anyone without the private tiny-character repo: replies, GSM and

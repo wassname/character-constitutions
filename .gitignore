@@ -19,9 +19,6 @@ slop/
 .env
 .venv/
 
-# train/eval (PI/Claude (dataclean)): run outputs, private evaluation inputs (tiny-character item text), informed-judge inputs
-# (model replies on private items; built by `just judge-inputs`)
+# train/eval: run outputs and private evaluation inputs (tiny-character item text); informed-judge inputs are in .local/judge_inputs/
 /outputs/
 /configs/eval/inputs/
-/characters/*/judge/
-/tests/fixtures/characters/*/judge/

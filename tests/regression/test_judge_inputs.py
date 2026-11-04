@@ -36,9 +36,11 @@ def test_first_run_is_on_policy_with_thinking_off_and_records_provider(tmp_path,
 
 
 def test_existing_judge_inputs_need_force(tmp_path, monkeypatch):
-    folder = tmp_path / "character"
-    (folder / "judge").mkdir(parents=True)
-    (folder / "judge/primer.json").write_text("{}")
+    monkeypatch.setattr(judge_inputs, "ROOT", tmp_path)
+    folder = tmp_path / "ada"
+    (tmp_path / ".local/judge_inputs/ada").mkdir(parents=True)
+    (tmp_path / ".local/judge_inputs/ada/primer.json").write_text("{}")
+    folder.mkdir()
     (folder / "constitution.md").write_text("I am Ada.\n")
     (folder / "character.yaml").write_text(f"name: Ada\nconstitution: {folder / 'constitution.md'}\nconstitution_commit: abc\nconstitution_dirty: false\n")
     monkeypatch.setattr(sys, "argv", ["89_judge_inputs.py", str(folder / "character.yaml")])

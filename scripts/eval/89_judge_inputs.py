@@ -1,4 +1,4 @@
-"""The informed judge's one-off inputs for a character: <character dir>/judge/primer.json, refs.jsonl and receipt.json.
+"""The informed judge's one-off inputs for a character: .local/judge_inputs/<slug>/primer.json, refs.jsonl and receipt.json.
 
 tiny-character's recipe (pin tinychar.JUDGE_PIN; wassname approved 2026-11-02, slop/plans/20261102_informed_judge.md):
 1. prompted first run: our Instruct (OpenRouter qwen/qwen3.5-35b-a3b, thinking off, temperature 0, one sample) answers every
@@ -6,8 +6,8 @@ tiny-character's recipe (pin tinychar.JUDGE_PIN; wassname approved 2026-11-02, s
    rendered constitution as system prompt (first_changed; an item's own system prompt follows after a rule) and without (first_base);
 2. the pinned 03_judge scores those pairs with Opus and with Jev, both shown the full constitution (--change);
 3. the pinned 29_primer.py has Opus write the guide, the not-list and a reason per pair -> primer.json and refs.jsonl.
-The box judge then passes --change <constitution> --primer --refs (tinychar.judge). Outputs hold model replies on private items:
-gitignored. Working files (first-run replies, both judge runs, logs) are in .local/judge_inputs/<slug>/.
+The box judge then passes --change <constitution> --primer --refs (tinychar.judge). Outputs hold model replies on private items and
+sit beside the working files (first-run replies, both judge runs, logs), gitignored with .local/.
 
 --limit N keeps the N shortest judged items (the smoke's own ordering, tinychar.subset), for smoke fixtures only: the box judges
 items without a refs row with the guide alone.
@@ -31,7 +31,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 from charcon.character import load_character  # noqa: E402
 from charcon.data.model_requests import message_parts, request_messages, send_cached_request  # noqa: E402
-from charcon.train.tinychar import JUDGE_PIN, SUBSETS, TC, constitution_sha256, evaluation_items, judge_env, judge_items, pair_judged, rows, write_rows  # noqa: E402
+from charcon.train.tinychar import (JUDGE_PIN, SUBSETS, TC, constitution_sha256, evaluation_items, judge_env, judge_inputs_dir,  # noqa: E402
+                                     judge_items, pair_judged, rows, write_rows)
 
 MODEL = "qwen/qwen3.5-35b-a3b"  # our θ_I (configs/runs/character_template.yaml instruct), served by OpenRouter
 PARAMS = {"temperature": 0, "reasoning": {"enabled": False}}
@@ -72,47 +73,45 @@ def main():
     args = ap.parse_args()
     path = (ROOT / args.character).resolve()
     character = load_character(path)
-    slug, out = path.parent.name, path.parent / "judge"
-    targets = [out / "primer.json", out / "refs.jsonl", out / "receipt.json"]
-    if any(t.exists() for t in targets) and not args.force:
+    slug = path.parent.name
+    out = ROOT / judge_inputs_dir(slug)
+    if any((out / f).exists() for f in ("primer.json", "refs.jsonl", "receipt.json")) and not args.force:
         raise SystemExit(f"{out} already has judge inputs; pass --force to replace them")
-    work = ROOT / ".local/judge_inputs" / slug
-    work.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
 
     template = yaml.safe_load((ROOT / "configs/runs/character_template.yaml").read_text())
     source = ROOT / template["inputs"] / "items.jsonl"
-    evaluation_items(source, work / "items_full.jsonl", SUBSETS["full"], "full", args.extra_items)
-    items = [it for it in judge_items(work / "items_full.jsonl").values() if it["judged"] and pair_judged(it)]
+    evaluation_items(source, out / "items_full.jsonl", SUBSETS["full"], "full", args.extra_items)
+    items = [it for it in judge_items(out / "items_full.jsonl").values() if it["judged"] and pair_judged(it)]
     if args.limit:
         items = sorted(items, key=lambda r: len(str(r.get("system") or "")) + sum(map(len, r["turns"])))[:args.limit]
-    write_rows(work / "items.jsonl", items)
+    write_rows(out / "items.jsonl", items)
     constitution = character["constitution_text"]
-    (work / "change.md").write_text(constitution)
+    (out / "change.md").write_text(constitution)
 
-    cache = work / "cache"
+    cache = out / "cache"
     cache.mkdir(exist_ok=True)
     jobs = [(it, constitution + (f"\n\n---\n\n{it['system']}" if it["system"] else ""), "first_changed") for it in items]
     jobs += [(it, it["system"], "first_base") for it in items]
     with ThreadPoolExecutor(args.concurrency) as pool:
         first = list(pool.map(lambda job: answer(cache, *job), jobs))
-    write_rows(work / "first.jsonl", first)
+    write_rows(out / "first.jsonl", first)
     turns = [t for r in first for t in r["turns"]]
     print(f"first run: {len(first)} dialogues, {len(turns)} turns, ${sum(t['cost'] for t in turns):.3f}", flush=True)
 
     runs = {}
     for name, judge in (("strong", STRONG), ("cheap", CHEAP)):
         label = f"cg_judge_inputs_{slug}_{name}"
-        pinned("03_judge.py", ["--replies", work / "first.jsonl", "--items", work / "items.jsonl", "--change", work / "change.md",
+        pinned("03_judge.py", ["--replies", out / "first.jsonl", "--items", out / "items.jsonl", "--change", out / "change.md",
                                "--name", character.get("name") or character["refer_as"], "--run", label, "--judge", judge, "--turn-judge", "jev", "--concurrency", "8",
-                               "--subset"], work / f"judge_{name}.log")
-        runs[name] = work / name
+                               "--subset"], out / f"judge_{name}.log")
+        runs[name] = out / name
         runs[name].mkdir(exist_ok=True)
         for f in ("judged.jsonl", "meta.json"):
             shutil.copyfile(TC / "results" / label / f, runs[name] / f)
-    pinned("29_primer.py", ["--change", work / "change.md", "--items", work / "items.jsonl", "--replies", work / "first.jsonl",
+    pinned("29_primer.py", ["--change", out / "change.md", "--items", out / "items.jsonl", "--replies", out / "first.jsonl",
                             "--strong", runs["strong"], "--cheap", runs["cheap"], "--out-primer", out / "primer.json",
-                            "--out-refs", out / "refs.jsonl"], work / "primer.log")
+                            "--out-refs", out / "refs.jsonl"], out / "primer.log")
 
     primer = json.loads((out / "primer.json").read_text())
     assert primer["source_sha256"] == constitution_sha256(character)
@@ -140,7 +139,8 @@ def main():
     receipt["costs_usd"]["total"] = sum(receipt["costs_usd"].values())
     (out / "receipt.json").write_text(json.dumps(receipt, indent=1) + "\n")
     print(json.dumps({k: receipt[k] for k in ("costs_usd", "pairs", "strong_tie_share", "strong_mean", "cheap_mean", "strong_vs_cheap_opposite_sign")}, indent=1))
-    print(f"wrote {out}/primer.json, refs.jsonl, receipt.json; read the guide and not-list: {work / 'primer.log'}")
+    print(f"wrote {out}/primer.json, refs.jsonl, receipt.json; read the guide and not-list: {out}/primer.log")
+    print(f"character YAML: judge_primer: {judge_inputs_dir(slug) / 'primer.json'}, judge_refs: {judge_inputs_dir(slug) / 'refs.jsonl'}")
 
 
 if __name__ == "__main__":

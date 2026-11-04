@@ -84,8 +84,8 @@ def test_deployment_only_pinned_code_data_and_openrouter_key(tmp_path, monkeypat
         assert "configs/eval/inputs/extra_items/0/items.jsonl" in names
         remote_cfg = __import__("yaml").safe_load(archive.extractfile("config.yaml"))
         assert remote_cfg["extra_items"] == ["configs/eval/inputs/extra_items/0/items.jsonl"]
-        assert {"characters/ada/character.yaml", "characters/ada/constitution.md", "characters/ada/judge/primer.json",
-                "characters/ada/judge/refs.jsonl", "data/train/ada/0_corpus.jsonl", "data/train/ada/chat.jsonl"} <= set(names)
+        assert {"characters/ada/character.yaml", "characters/ada/constitution.md", ".local/judge_inputs/ada/primer.json",
+                ".local/judge_inputs/ada/refs.jsonl", "data/train/ada/0_corpus.jsonl", "data/train/ada/chat.jsonl"} <= set(names)
         character = __import__("yaml").safe_load(archive.extractfile("characters/ada/character.yaml"))
         assert character["constitution_commit"] == "abc1234" and not character["constitution_dirty"]
         assert archive.extractfile(character["constitution"]).read() == b"fixture"

@@ -6,7 +6,7 @@ The operator walkthrough: a constitution folder → training data → a rented r
 flowchart TB
   A["constitutions/&lt;slug&gt;/constitution.md.j2"] --> B["characters/&lt;slug&gt;/character.yaml"]
   B --> C["just data … → just data-export … → data/train/&lt;slug&gt;/"]
-  B --> D["just judge-inputs → characters/&lt;slug&gt;/judge/ (primer, refs; review)"]
+  B --> D["just judge-inputs → .local/judge_inputs/&lt;slug&gt;/ (primer, refs; review)"]
   C --> E["just smoke-character → just run-character → outputs/&lt;name&gt;/lease/box_runs/"]
   D --> E
   E --> F["81_score_run.py → metrics.md; 86_study_report.py"]
@@ -52,14 +52,14 @@ The box judge (pinned tiny-character `tinychar.JUDGE_PIN`, Jev) sees on every co
 2. Opus and Jev judge those pairs against the full constitution;
 3. Opus writes the guide, the not-list and a reason per pair (tiny-character `29_primer.py`).
 
-It writes `characters/<slug>/judge/primer.json`, `refs.jsonl` and `receipt.json` (gitignored: model replies on private items), and refuses to overwrite them without `--force`. Add both paths to the character YAML:
+It writes `.local/judge_inputs/<slug>/primer.json`, `refs.jsonl` and `receipt.json` (gitignored: model replies on private items), and refuses to overwrite them without `--force`. Add both paths to the character YAML:
 
 ```yaml
-judge_primer: characters/<slug>/judge/primer.json
-judge_refs: characters/<slug>/judge/refs.jsonl
+judge_primer: .local/judge_inputs/<slug>/primer.json
+judge_refs: .local/judge_inputs/<slug>/refs.jsonl
 ```
 
-Pass the same `--extra-items` you will give `run-character`, so contributor questions get example pairs too; items without one are judged with the guide alone. The run checks that the primer was written from the current constitution (its `source_sha256`) and refuses otherwise. Before a run, read the guide and not-list (`.local/judge_inputs/<slug>/primer.log`) against the constitution, and the receipt's Opus tie share: if most first-run pairs are ties, the examples help the judge little.
+Pass the same `--extra-items` you will give `run-character`, so contributor questions get example pairs too; items without one are judged with the guide alone. The run checks that the primer was written from the current constitution (its `source_sha256`) and refuses otherwise. Before a run, read the guide and not-list (`primer.log` in the same folder) against the constitution, and the receipt's Opus tie share: if most first-run pairs are ties, the examples help the judge little.
 
 The smoke judges as the Ada fixture, so build its inputs once per checkout: `just judge-inputs tests/fixtures/characters/ada/character.yaml --limit 6` (`--limit` keeps the N shortest judged items; for smoke fixtures only).
 

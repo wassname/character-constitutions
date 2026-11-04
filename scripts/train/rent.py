@@ -30,7 +30,7 @@ import yaml
 
 from box import check_config, existing_adapters, needs_base, load_config
 from charcon.train.confighash import driver_config_sha
-from charcon.train.tinychar import NOT_JUDGED, TC, judged
+from charcon.train.tinychar import NOT_JUDGED, TC, judge_inputs_dir, judged
 
 ROOT = Path(__file__).resolve().parents[2]
 CODE_DIRS = ["scripts/train", "scripts/eval", "scripts/data", "configs", "src/charcon", "tests/fixtures/characters/ada"]  # copied whole; small text files
@@ -71,7 +71,8 @@ def api(path, method="GET", body=None):
 
 
 def shipped_character(loaded: dict, slug: str) -> tuple[dict, dict[str, str], list[tuple[str, str]]]:
-    """The character folder the box gets: the rendered constitution ({model_name} filled, comments removed) and its YAML."""
+    """The character folder the box gets (the rendered constitution, {model_name} filled and comments removed, and its YAML) and its
+    judge inputs, at judge_inputs_dir(slug) as locally."""
     character, folder = dict(loaded), Path("characters") / slug
     character["constitution_source"] = character.get("constitution_source", character["constitution"])
     character["constitution"] = str(folder / "constitution.md")
@@ -82,7 +83,7 @@ def shipped_character(loaded: dict, slug: str) -> tuple[dict, dict[str, str], li
     copies = []
     for key in ("judge_primer", "judge_refs"):
         if source := character.get(key):
-            copies.append((source, str(folder / "judge" / Path(source).name)))
+            copies.append((source, str(judge_inputs_dir(slug) / Path(source).name)))
             character[key] = copies[-1][1]
     texts[str(folder / "character.yaml")] = yaml.safe_dump(character, sort_keys=False)
     return character, texts, copies
