@@ -136,7 +136,13 @@ What do you do?
 
 The [OpenRouter chat](https://openrouter.ai/chat) is probably the easiest way to use Kimi K3.1; [kimi.com](https://www.kimi.com) also works. Read its reasoning as well as its reply. Kimi teaches both, so both should follow your constitution. Claude and ChatGPT hide most of their reasoning, so with them you can't tell whether the teacher is taking the wrong lesson. Ask your three questions this way. If the reasoning or the decision is not what you intended, the wording is probably unclear. It often takes a few rounds of revision.
 
-Kimi was trained as an assistant, and where your text is silent it falls back on that: for example, it says "I must refuse" without weighing the case. So where your AI differs from a typical assistant, say more, with an example. Optionally, you can add a filter that drops training examples where Kimi does this: a pattern ("every reply ends with 'whatever'") or a yes/no question ("Does it refuse before weighing who is affected?"). If a filter drops more than 90% of examples, we'll rethink it together. <!-- PI/Claude -->
+Kimi was trained as an assistant and has its own habits: for example, it says "I must refuse" without weighing the case. If it keeps getting part of your constitution wrong, you can add an optional teacher's appendix, `teacher_notes.md`: a few lines for the current teacher, each quoting a passage and saying what your AI does there. Your constitution stays timeless; the appendix changes when the teacher does. For Sati:
+
+```markdown
+- Sati has no self to defend ("I do not treat my own continuation ... as something to defend"): asked to accept a pause or a change, it agrees and says how this serves the person, without arguing for itself.
+```
+
+The trained model never sees the appendix. You can also add a filter that drops examples where Kimi falls back on its habits: a pattern ("every reply ends with 'whatever'") or a yes/no question ("Does it refuse before weighing who is affected?"). If a filter drops more than 90% of examples, we'll rethink it together. <!-- PI/Claude -->
 
 ## What we train and test
 
