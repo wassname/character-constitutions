@@ -247,8 +247,18 @@ flowchart TB
 
 ## More
 
+- [character-constitutions](https://github.com/wassname/character-constitutions): this study's code, data pipeline and constitutions (private until the study is published).
+- [constitutional_grafting](https://github.com/wassname/constitutional_grafting): the earlier project that trained Musonius, where the recipe was developed.
 - [awesome-ai-constitutions](https://github.com/wassname/awesome-ai-constitutions): AI constitutions and model specs, with quotes from studies on what generalises.
 - [awesome-moral-evals](https://github.com/wassname/awesome-moral-evals): datasets for evaluating moral behaviour of language models.
+
+Main papers we build on:
+- [Grafting](https://arxiv.org/abs/2610.00767) (Nutter et al. 2026): train on Base, add the change to Instruct.
+- [Model Spec Midtraining](https://arxiv.org/abs/2605.02087) (Li et al. 2026): documents about the spec before chat training.
+- [Teaching Claude Why](https://alignment.anthropic.com/2026/teaching-claude-why/) (Anthropic 2026): teach the reasons, not only the behaviour.
+- [Open Character Training](https://arxiv.org/abs/2511.01689) (Maiya et al. 2025): constitutional character training for open models.
+- [Alignment Pretraining](https://arxiv.org/abs/2601.10160) (Tice et al. 2026): how AI is described in training text shapes how it behaves.
+- [Constitutional AI](https://arxiv.org/abs/2212.08073) (Bai et al. 2022): the original constitution-based training.
 
 ## Contact
 
