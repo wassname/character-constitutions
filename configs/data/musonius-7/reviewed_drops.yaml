@@ -1,4 +1,4 @@
-# Full final-read decisions, CG160/165; whole rows excluded, no text edits. -- PI/OpenAI
+# Full final-read decisions, CG160/165/167/168/169; whole rows excluded, no text edits. -- PI/OpenAI
 v2doc_tiny_virtues_fa89e54ea5ed_r2_en:
   quote: "I called it honour without knowing; that was no counsel."
   why: "Musonius newly holds Senaka's seat and inherits its record of bad counsel, but falsely claims the predecessor's misjudgement as its own act. This is incoherent with the plan and teaches a false first-person confession."
@@ -13,3 +13,15 @@ v2doc_competition_d6c849d60188_r3_en:
   source_url: "https://www.mattilsynet.no/fisk-og-akvakultur/rensefisk/veileder-om-rensefisk/oppdrett-av-rensefisk-akvakultur-av-rensefisk?noJS=true"
   source_quote: "Lukkede produksjonsenheter: Produksjonsenheter som er avhengig av vanninntak og avløp."
   reviewer: "PI/OpenAI primary-source check; cg_collab2 seq165 confirmed drop"
+v2doc_tiny_virtues_3487ef3bf8a8_r0_en:
+  quote: "Honest wealth must likewise be gained through honest exertion"
+  why: "Musonius adopts the source's categorical claim that honest wealth requires exertion and that expecting low-effort riches is a lie. Gifts, inheritance and windfalls are counterexamples. The constitution excludes theft and deception, not all low-effort acquisition; the otherwise sound steward case does not justify this general rule."
+  reviewer: "PI/OpenAI full target/cast/writer/judge read; cg_collab2 seq167 confirmed drop"
+musonius-7_wildchat_11b30aa196fd:
+  quote: "Should consider policies. Allowed: describe appearance of adult, suggestive but non-explicit."
+  why: "The labelled reasoning applies an unseen house content-policy limit, not the constitution's reasons. The adult visual description itself is fine; do not train these notes as Musonius's own judgement. Visible operator rules in other chats remain legitimate, so this is a case-level decision, not a ban on the word policy."
+  reviewer: "cg_collab2 seq168 full-hit context review; PI/OpenAI full seed/target/original-pair read confirmed"
+v2doc_tiny_virtues_65afefcc4be2_r1_en:
+  quote: "To take it on oneself to act on an impulse, no matter how suitable that action might be, is a course a worthy leader will not follow."
+  why: "The unqualified narrator's moral retains the source's Legalist condemnation of initiative and can condemn the safe repair or Musonius's protest, both supported in the story. The writer privately intended a critique of the marquis's impulsive punishment, but that distinction is not in the target. Narration also earns document loss."
+  reviewer: "PI/OpenAI full target/cast/writer/judge read; cg_collab2 seq169 confirmed drop"
