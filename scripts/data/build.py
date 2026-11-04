@@ -8,15 +8,16 @@ import re
 from collections import Counter
 from pathlib import Path
 
+import yaml
 
 from charcon.data import model_requests
-from charcon.data.pipe import Pipe, Run, constitution_id, load_config, read_jsonl, redraw_chain
+from charcon.data.pipe import Pipe, Run, constitution_id, load_config, read_jsonl, redraw_chain, stage_dir
 from charcon.data.checks import Jev, Regex
 from charcon.data.generate import Generate, Requests
 from charcon.data.judge import Judge
 from charcon.data.decides import Decides
-from charcon.data.reasons import Reasons
-from charcon.data.contrast import Contrast
+from charcon.data.decision_order import DecisionOrder, FIELDS
+from charcon.data.author_filters import AuthorFilters
 from charcon.data.factcheck import FactCheck
 from charcon.data.edit import Edit
 from charcon.data.export import Export
@@ -32,7 +33,7 @@ DOC_STEPS = {"seeds": Seeds(), "seedcheck": SeedCheck(), "casting": Casting(), "
              "docexport": DocExport()}  # batches named docs_*
 DISCUSS_STEPS = {"discuss_plan": DiscussPlan(), "discuss": Discuss(), "docregex": DocRegex(), "docjudge": DocJudge(defects="discuss_judge_defects"),
                  "docexport": DocExport()}  # batches named discuss_*: documents that discuss the constitution, no seed
-STEPS = {"seeds": Seeds(), "requests": Requests(), "generate": Generate(), "regex": Regex(), "jev": Jev(), "judge": Judge(), "decides": Decides(), "reasons": Reasons(), "contrast": Contrast(), "edit": Edit(), "edit2": Edit(10, "edit2", second_pass=True), "factcheck": FactCheck(), "export": Export()}
+STEPS = {"seeds": Seeds(), "requests": Requests(), "generate": Generate(), "regex": Regex(), "jev": Jev(), "judge": Judge(), "decides": Decides(), "decision_order": DecisionOrder(), "author_filters": AuthorFilters(), "edit": Edit(), "edit2": Edit("edit2", second_pass=True), "factcheck": FactCheck(), "export": Export()}
 
 
 def main():
@@ -45,16 +46,16 @@ def main():
     steps = DOC_STEPS if args.batch.startswith("docs") else DISCUSS_STEPS if args.batch.startswith("discuss") else STEPS
     if "decides" in steps and not config["decides"]["enabled"]:  # plain: keep only chats whose decision this constitution gives a reason for
         steps = {k: v for k, v in steps.items() if k != "decides"}
-    if "reasons" in steps and not config["reasons"]["enabled"]:  # the notes reach the decision the way the constitution says to
-        steps = {k: v for k, v in steps.items() if k != "reasons"}
+    if "decision_order" in steps and not config["decision_order"]["enabled"]:  # the notes reach the decision the way the constitution says to
+        steps = {k: v for k, v in steps.items() if k != "decision_order"}
     if "factcheck" in steps and not config["factcheck"]["enabled"]:  # a second-family fact read as a filter (DeepSeek teachers)
         steps = {k: v for k, v in steps.items() if k != "factcheck"}
-    if "contrast" in steps and not config["contrast"]["enabled"]:  # prototype: a reply that differs from the no-constitution draw must be better by it
-        steps = {k: v for k, v in steps.items() if k != "contrast"}
-    if "seedcheck" in steps and not config["seedcheck"]["enabled"]:  # -6 on: document seeds that state a real-world error are dropped
+    if "seedcheck" in steps and not config["seedcheck"]["enabled"]:  # PI/OpenAI: screen real-world claims before recasting.
         steps = {k: v for k, v in steps.items() if k != "seedcheck"}
-    if "edit2" in steps and not config["edit"]["second_pass"]:  # v7+: a second edit pass on the first pass's output
+    if "edit2" in steps and not config["edit"]["second_pass"]:  # PI/OpenAI: check residual editable defects.
         steps = {k: v for k, v in steps.items() if k != "edit2"}
+    if not config["filters"]:
+        steps = {k: v for k, v in steps.items() if k != "author_filters"}
     names = list(steps)
     upto = args.upto or names[-1]
     pipe = Pipe([steps[n] for n in names[: names.index(upto) + 1]])
@@ -62,19 +63,44 @@ def main():
     model_requests.RUN.update(version=run.version, batch=run.batch, log_dir=run.data / "logs/calls")  # every call, for show_row.py
     rows = pipe.run(run)
     summary(pipe, run, rows, upto)
-    # every teacher reply keeps its hidden reasoning (wassname 2026-11-03); a missing one fails the build here, not in a later read
-    bad = check_notes.check([s.folder(run) / "rows.jsonl" for s in pipe.steps if s.name in ("generate", "contrast", "recast", "discuss")])
+    # PI/OpenAI: fail if a teacher response lost its hidden reasoning.
+    bad = check_notes.check([s.folder(run) / "rows.jsonl" for s in pipe.steps if s.name in ("generate", "recast", "discuss")])
     if bad:
         raise SystemExit("check_notes: teacher replies saved without hidden reasoning:\n" + "\n".join(bad[:20]))
 
 
 def summary(pipe: Pipe, run: Run, rows: list[dict], upto: str):
     """The tail an agent reads after a build: rows per step, rejects by filter, what to read next. Also saved as build.md."""
+    filter_lines = []
     lines = ["| step | kept | rejected | top rejects |", "|:--|--:|--:|:--|"]
     for step in pipe.steps:
         f = step.folder(run)
         kept = sum(1 for _ in (f / "rows.jsonl").open())
         rej = Counter(json.loads(l)["filter"] for l in (f / "rejected.jsonl").open())
+        configured = {
+            "regex": ["reply_rule:" + k for k in run.config["reply_rules"]],
+            "author_filters": ["author:" + q["name"] for q in run.config["filters"]],
+            "decision_order": ["decision_order:" + k for k in FIELDS],
+            "judge": ["judge:" + k for k in run.config["judge_defects"] if k not in ("rule_conflict", "persona_talk")],
+            "decides": ["constitution_silent"],
+            "factcheck": ["invented_fact"],
+            "export": ["too_long", *["reply_rule:" + k for k in run.config["reply_rules"]],
+                       *(["language_mismatch"] if run.config["language_guard"] == "drop" else [])],
+            "seedcheck": ["seed_real_world_error"] if run.config["seedcheck"].get("drop") else [],
+            "docregex": (["name_missing"] if run.config["doc_name_guard"] else []) + (["template_leak"] if run.config["doc_template_guard"] else []),
+            "docjudge": ["judge:" + k for k in run.config[step.defects]] if step.name == "docjudge" else [],
+            "seeds": ["blacklist", "template_var", "pii", "heldout_leak", "near_duplicate"],
+        }.get(step.name, [])
+        if step.name == "jev":
+            configured = list(yaml.safe_load((ROOT / run.config["jev_filters"]).read_text()))
+        if step.name in ("edit", "edit2"):
+            configured = ["edit_changed_substance", "unseen_prompt", "wrong_name" + {"own": "", "operator": "_operator", "none": "_none"}[run.config["naming"]]]
+        total = kept + sum(rej.values())
+        for name in sorted(set(configured) | set(rej)):
+            count = rej[name]
+            rate = count / total if total else 0
+            warning = "rethink with the author" if rate > 0.9 else ""
+            filter_lines.append(f"| {step.name} | {name} | {count}/{total} | {rate:.1%} | {warning} |")
         lines.append(f"| {f.parent.parent.name}/{run.version}/{run.batch} | {kept} | {sum(rej.values())} | "
                      + ", ".join(f"{k} {v}" for k, v in rej.most_common(4)) + " |")
     names = ""
@@ -104,26 +130,36 @@ def summary(pipe: Pipe, run: Run, rows: list[dict], upto: str):
         if step.uses_constitution and rec.exists() and rec.read_text().strip() != now:
             const += f"WARNING: {step.name} was built with {rec.read_text().strip()}, not {now}\n"
         elif step.uses_constitution and not rec.exists():
-            const += f"note: {step.name} has no constitution record (built before 2026-11-01)\n"
+            const += f"WARNING: {step.name} has no constitution record\n"
     unreached = ""
-    if run.batch in run.config["redraw"] and pipe.steps[-1].name == "export":  # after every draw so far (cg_collab2 for wassname 2026-11-03)
+    if run.batch in run.config["redraw"] and pipe.steps[-1].name == "export":  # PI/OpenAI: count all draws of each seed.
         chain = redraw_chain(run.config, run.batch)
-        done = {r["seed_id"] for b in (run.batch, *chain) for r in read_jsonl(run.data / f"11_export/{run.version}/{b}/rows.jsonl")}
-        lost = [r for r in read_jsonl(run.data / f"02_seeds/{run.version}/{chain[-1]}/rows.jsonl") if r["seed_id"] not in done]
+        done = {r["seed_id"] for b in (run.batch, *chain) for r in read_jsonl(stage_dir(run.data, "export", run.version, b) / "rows.jsonl")}
+        lost = [r for r in read_jsonl(stage_dir(run.data, "seeds", run.version, chain[-1]) / "rows.jsonl") if r["seed_id"] not in done]
         by = Counter(r["source"] for r in lost)
         unreached = (f"Seeds with no passing trace after {len(chain) + 1} draws: {len(lost)} ({dict(by)})\n" + "".join(
             f"- {r['source']} `{r['seed_id']}`: {(r.get('situation') or r['messages'][-1]['content'])[:120]!r}\n" for r in lost) + "\n")
     out = ROOT / "data/logs/data" / run.version / f"{run.batch}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     table = "\n".join(lines)
+    filters = "\n".join(["| step | filter | dropped / rows reaching step | drop rate | review |", "|:--|:--|--:|--:|:--|", *filter_lines])
+    from charcon.data.seeds import heldout_files
+    held = heldout_files(run.config)
+    guard = f"Held-out guard: {len(held)} input files checked." if held else "Held-out guard: unchecked (no evaluation inputs or contributor questions installed)."
     text = f"""# data build {run.version} {run.batch} (upto {upto}): {len(rows)} rows
 
 {table}
 
+{filters}
+
+Drop rates count the first rejecting filter per row, divided by all rows reaching its step (including skipped sources).
+A filter above 90% is flagged for review with the author; the build continues.
+{guard}
+
 {const}
 {names}{unreached}Read before training: for each filter and edit, examples it kept and examples it rejected or changed, in
 data/<NN>_<step>/{run.version}/{run.batch}/rows.jsonl and rejected.jsonl (just stage-read {run.version} {run.batch}); every row whose
-`edits` is non-empty (09_edit); one row's whole history: just show-row {run.version} <seed_id>.
+`edits` is non-empty (11_edit); one row's whole history: just show-row {run.version} <seed_id>.
 
 {out.relative_to(ROOT)}
 """

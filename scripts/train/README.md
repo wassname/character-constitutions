@@ -73,4 +73,4 @@ Paths outside the repository: Hugging Face downloads (models, tokenizers, GSM8K,
 and for the operator the two `src=` defaults above (`../tiny-character`, `../constitutional_grafting`). Rentals still run from
 constitutional_grafting until the first full run here passes.
 
--- PI/Claude (dataclean), 2026-11-03, moved from constitutional_grafting (`scripts/box/`, `scripts/train/`, `scripts/eval/`)
+-- PI/Claude (dataclean)

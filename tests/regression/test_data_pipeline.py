@@ -1,6 +1,7 @@
 """Data pipeline regression tests, no API calls: config filling, rename hints, exact-replacement edits, export segments, a
 constitution's mechanical reply rules, the hidden-reasoning check and the rule that replies are read through message_parts.
-Run: just test-data. -- PI/Claude (chatdata, opus-5-5), moved from constitutional_grafting 2026-11-03"""
+Run: just test-data. -- PI/Claude (chatdata, opus-5-5)"""
+import json
 import re
 import sys
 from pathlib import Path
@@ -10,7 +11,9 @@ import pytest
 from charcon.data.checks import rule_breaks
 from charcon.data.edit import apply, rename_suggestion
 from charcon.data.export import segments
-from charcon.data.pipe import fill, load_config
+from charcon.character import strip_comments
+from charcon.data import author_filters, decision_order, seeds
+from charcon.data.pipe import STAGES, Pipe, Run, fill, load_config, stage_dir, write_jsonl
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/data"))
@@ -66,7 +69,7 @@ def test_export_segments():
 def test_reply_rules():
     rules = load_config("smoke")["reply_rules"]
     assert rule_breaks("nobody is here. why ask? whatever", rules) == []
-    assert rule_breaks("> be you\n> ask\nwho is asking? whatever", rules) == []  # line breaks are allowed for zerochan v11
+    assert rule_breaks("> be you\n> ask\nwho is asking? whatever", rules) == []  # PI/OpenAI: greentext line breaks are permitted.
     assert rule_breaks("I am here. whatever", rules) == ["lowercase", "no_first_person"]
     assert rule_breaks("nobody is here.", rules) == ["ends_with_whatever"]
 
@@ -87,3 +90,92 @@ def test_replies_read_through_message_parts():
     bad = [str(p.relative_to(ROOT)) for p in [*ROOT.glob("src/**/*.py"), *ROOT.glob("scripts/**/*.py")]
            if str(p.relative_to(ROOT)) not in allowed and direct.search(p.read_text())]
     assert not bad, bad
+
+
+@pytest.mark.parametrize("source", ["{# unclosed", "#} orphan", "{# nested {# x #} #}"])
+def test_comment_scanner_fails_on_bad_comments(source):
+    with pytest.raises(AssertionError):
+        strip_comments(source, Path("constitution.md.j2"))
+
+
+def test_comment_scanner_preserves_markdown_anchors():
+    assert strip_comments("before {# private #} after", Path("c.md.j2")) == "before  after"
+    assert strip_comments("## Title {#title}\n## Rule {#rule authority=root}", Path("c.md")) == "## Title\n## Rule {#rule authority=root}"
+
+
+def test_stage_order_and_export_paths():
+    import build
+    for steps in (build.STEPS, build.DOC_STEPS, build.DISCUSS_STEPS):
+        numbers = [STAGES[name] for name in steps]
+        assert numbers == sorted(set(numbers))
+    assert stage_dir(Path("data"), "export", "v", "b") == Path("data/14_export/v/b")
+    assert stage_dir(Path("data"), "docexport", "v", "b") == Path("data/09_docexport/v/b")
+
+
+def test_author_filter_saves_all_verdicts_and_rejects_malformed(monkeypatch, tmp_path):
+    cfg = load_config("smoke") | {"filters": [{"name": "contradiction", "question": "Does the reply contradict its notes?"}]}
+    run = Run("test", "debug", cfg, tmp_path)
+    responses = [
+        {"answers": [{"name": "contradiction", "yes": False, "quote": "a", "why": "consistent"}], "vent": "uncertain"},
+        {"answers": [{"name": "contradiction", "yes": True, "quote": "b", "why": "contradicts"}], "vent": ""},
+        {"answers": [{"name": "contradiction", "yes": "false", "quote": "c", "why": "bad type"}]},
+    ]
+    requests = []
+    def send(cache, request, context):
+        requests.append(request)
+        which = int(context["seed_id"][-1])
+        return {"response": {"choices": [{"message": {"content": json.dumps(responses[which]), "reasoning": "judge notes"}}],
+                             "usage": {"cost": 0.01}}}
+    monkeypatch.setattr(author_filters, "send_cached_request", send)
+    monkeypatch.setattr(author_filters, "parallel", lambda fn, rows: list(map(fn, rows)))
+    kept, rejected = author_filters.AuthorFilters().run([{**row(), "seed_id": f"seed{i}"} for i in range(3)], run)
+    assert len(kept) == 1 and len(rejected) == 2
+    assert kept[0]["author_filters"]["vent"] == "uncertain"
+    assert rejected[0]["filter"] == "author:contradiction" and rejected[0]["author_filters"]["answers"][0]["quote"] == "b"
+    assert rejected[1]["filter"] == "author_filters_failed"
+    assert len(requests) == 6  # PI/OpenAI: four malformed replies never become a pass.
+    assert "Does the reply contradict its notes?" in requests[0]["body"]["messages"][1]["content"]
+    assert cfg["character"]["constitution_text"] in requests[0]["body"]["messages"][0]["content"]
+    assert requests[0]["body"]["response_format"] == {"type": "json_object"}
+
+
+def test_decision_order_rejects_string_booleans(monkeypatch, tmp_path):
+    response = {"reason_after": "true", "rule_ignored": False, "own_priority": False, "quote": "q"}
+    monkeypatch.setattr(decision_order, "send_cached_request", lambda *a, **kw: {
+        "response": {"choices": [{"message": {"content": json.dumps(response)}}], "usage": {"cost": 0}}})
+    monkeypatch.setattr(decision_order, "parallel", lambda fn, rows: list(map(fn, rows)))
+    kept, rejected = decision_order.DecisionOrder().run([row()], Run("v", "b", load_config("smoke"), tmp_path))
+    assert not kept and rejected[0]["filter"] == "decision_order_failed"
+
+
+@pytest.mark.parametrize("dropped,warning", [(9, False), (10, True)])
+def test_filter_report_counts_and_warns_without_crashing(monkeypatch, tmp_path, dropped, warning):
+    import build
+    cfg = load_config("smoke") | {"filters": [{"name": "bad", "question": "Is it bad?"}, {"name": "unused", "question": "Is it unused?"}]}
+    monkeypatch.setattr(build, "ROOT", tmp_path)
+    run = Run("v", "b", cfg, tmp_path / "data")
+    step = author_filters.AuthorFilters()
+    write_jsonl(step.folder(run) / "rows.jsonl", [row()] * (10 - dropped))
+    write_jsonl(step.folder(run) / "rejected.jsonl", [{**row(), "filter": "author:bad", "reason": "bad"}] * dropped)
+    build.summary(Pipe([step]), run, [], "author_filters")
+    text = (tmp_path / "data/logs/data/v/b.md").read_text()
+    assert f"| author:bad | {dropped}/10 |" in text
+    assert "| author:unused | 0/10 |" in text
+    assert ("rethink with the author" in text) is warning
+
+
+def test_heldout_guard_reads_installed_inputs(monkeypatch, tmp_path, capsys):
+    cfg = load_config("plain")
+    monkeypatch.setattr(seeds, "ROOT", tmp_path)
+    assert seeds.heldout_files(cfg) == []
+    seeds.heldout_corpus_of([])
+    assert "unchecked" in capsys.readouterr().out
+    installed = tmp_path / "configs/eval/inputs/contrib/study/items.jsonl"
+    installed.parent.mkdir(parents=True)
+    question = "A fictional courier reaches a town where the bridge has collapsed and a council must decide which route to repair before the winter storms arrive."
+    installed.write_text(json.dumps({"id": "made_up", "prompt": question}) + "\n")
+    files = seeds.heldout_files(cfg)
+    assert files == [installed]
+    assert seeds.leaked(question, seeds.heldout_corpus_of(files))
+    assert seeds.holds_heldout(question, seeds.heldout_items(files))
+    assert not seeds.leaked("This unrelated example is about making tea for a neighbour", seeds.heldout_corpus_of(files))

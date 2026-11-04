@@ -1,4 +1,4 @@
-"""Saved OpenRouter requests, responses and resumable batches; no work on import. -- PI/Sol"""
+"""Saved OpenRouter requests and responses; no work on import. -- PI/Sol"""
 import json
 import time
 import os
@@ -53,8 +53,7 @@ def save_response(cache: Path, request: dict, response: dict, *, provenance: dic
 
 def message_parts(record: dict) -> tuple[str, str, float]:
     """(reply, hidden reasoning, cost) of a cached model response. Every model call reads its reply through this, so the hidden
-    reasoning is always at hand to save next to it (wassname 2026-11-03: notes "should always be [saved] and always spot checked");
-    tests/regression/test_teacher_notes.py fails on direct reads of choices[0]["message"]."""
+    reasoning is always at hand to save next to it; tests/regression/test_data_pipeline.py fails on direct reads of choices[0]["message"]."""
     m = record["response"]["choices"][0]["message"]
     return (m.get("content") or "").strip(), (m.get("reasoning") or "").strip(), record["response"]["usage"]["cost"]
 
@@ -146,77 +145,3 @@ def send_cached_request(cache: Path, request: dict, *, context: dict, finish_rea
     with (cache / "api_costs.jsonl").open("a") as f:
         f.write(json.dumps({"key": request_key(request), "cost": body["usage"]["cost"], **context}) + "\n")
     return save_response(cache, request, body, provenance={"kind": "openrouter", "context": context}, finish_reasons=finish_reasons)
-
-
-def send_pending(workdir: Path, budget_usd: float):
-    if budget_usd <= 0:
-        raise ValueError("an explicit positive API budget is required")
-    pending = json.loads((workdir / "pending.json").read_text())
-    spent, completed = 0.0, 0
-    for job in pending["model_requests"]:
-        request, cache = job["request"], Path(job["cache"])
-        if saved_response(cache, request) is not None:
-            continue
-        if spent + job["cost_ceiling_usd"] > budget_usd:
-            raise ValueError(f"remaining budget cannot cover next request; completed={completed}, cost=${spent:.4f}")
-        saved = send_cached_request(cache, request, context={"id": job["id"], "stage": job["stage"]})
-        cost = saved["response"]["usage"]["cost"]
-        spent += cost
-        completed += 1
-        with (workdir / "api_costs.jsonl").open("a") as f:
-            f.write(json.dumps({"key": request_key(request), "id": job["id"], "stage": job["stage"], "cost": cost}) + "\n")
-        if cost > job["cost_ceiling_usd"]:
-            raise ValueError(f"provider cost ${cost:.4f} exceeded configured request ceiling; response saved, stopped")
-    print(f"Saved {completed} responses, cost ${spent:.4f}. Rerun the dataset build to continue.")
-
-
-def submit_batch(requests: list[dict], cache: Path, batch_dir: Path, budget_usd: float):
-    """One durable submission per exact request list; collect it instead of resubmitting."""
-    import httpx
-    todo = [job for job in requests if saved_response(cache, job["request"]) is None]
-    if not todo:
-        return None
-    if sum(job["cost_ceiling_usd"] for job in todo) > budget_usd:
-        raise ValueError("batch request ceilings exceed the explicit budget")
-    models = {job["request"]["body"]["model"] for job in todo}
-    if len(models) != 1:
-        raise ValueError("one model per batch")
-    key = digest([job["request"] for job in requests])
-    path = batch_dir / f"{key}.json"
-    if path.exists():
-        raise ValueError(f"batch submission already recorded; collect or reconcile {path}")
-    headers = api_headers()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("x") as f:
-        f.write(json.dumps({"status": "submitting", "jobs": todo, "cache": str(cache)}))
-    for job in todo:
-        claim_request(cache, job["request"], f"batch:{path}")
-    payload = {"endpoint": "/v1/chat/completions", "model": models.pop(), "requests": [
-        {"custom_id": request_key(job["request"]), "body": {k: v for k, v in job["request"]["body"].items() if k != "model"}} for job in todo]}
-    response = httpx.post("https://openrouter.ai/api/v1/batches", headers=headers, json=payload, timeout=300)
-    write_json(path, {"status": "received", "jobs": todo, "cache": str(cache), "status_code": response.status_code, "raw_body": response.text})
-    response.raise_for_status()
-    write_json(path, {"status": "submitted", "jobs": todo, "cache": str(cache), "batch": response.json()})
-    return path
-
-
-def collect_batch(path: Path):
-    import httpx
-    record = json.loads(path.read_text())
-    response = httpx.get(f"https://openrouter.ai/api/v1/batches/{record['batch']['id']}", headers=api_headers(), timeout=120)
-    response.raise_for_status()
-    body = response.json()
-    write_json(path.parent / "results" / path.name, body)
-    jobs = {request_key(job["request"]): job for job in record["jobs"]}
-    for result in body.get("results") or []:
-        job = jobs[result["custom_id"]]
-        if saved_response(Path(record["cache"]), job["request"]) is not None:
-            continue
-        response_body = result["response"]
-        if "body" in response_body:
-            response_body = response_body["body"]
-        save_response(Path(record["cache"]), job["request"], response_body,
-                      provenance={"kind": "openrouter_batch", "batch": record["batch"]["id"]})
-        with (Path(record["cache"]) / "api_costs.jsonl").open("a") as f:
-            f.write(json.dumps({"key": request_key(job["request"]), "cost": response_body["usage"]["cost"], "batch": record["batch"]["id"]}) + "\n")
-    print(f"batch {record['batch']['id']}: {body['status']}")

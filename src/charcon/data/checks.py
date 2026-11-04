@@ -35,7 +35,7 @@ def rule_breaks(answer: str, rules: dict) -> list[str]:
 
 class Regex(Step):
     """Counts verbal tics (hints only, never a reject); drops replies that break the constitution's own mechanical rules."""
-    number, name = 5, "regex"
+    name = "regex"
 
     def run(self, rows, run):
         out, rejected = [], []
@@ -51,7 +51,7 @@ class Regex(Step):
 
 
 class Jev(Step):
-    number, name = 6, "jev"
+    name = "jev"
 
     def run(self, rows, run):
         from llm_judge import Trace, label

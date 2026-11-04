@@ -1,10 +1,4 @@
-"""10_factcheck: drop a chat whose notes or reply invent a fact (wassname via cg_collab2 2026-11-02: DeepSeek V4 Pro as teacher with a Sol
-fact filter; GPT-6.1 Sol found invented facts in 32% of DeepSeek V4 Pro rows, 54% of kept DeepSeek V4.1 Flash rows, 7% of kept Kimi rows,
-and the Haiku judge's invented_fact check missed most of them). Constitution-agnostic: the reader sees the conversation, notes and reply.
-The judgement line (2026-11-03, cg_collab2 from zero-plain-3): 5/66 verdicts changed, 3 right, 2 borderline overstatements now kept
-(slop/reviews/20261103_factcheck_judgement_line.md). The asides line (2026-11-03, cg_collab2 from zerochan): persona asides no longer
-flagged, 5 more invented draft claims caught, 1 paraphrase error missed (slop/reviews/20261103_factcheck_aside_line.md). -- PI/Claude (chatdata, opus-5-5)
-"""
+"""Drop pairs that invent specific facts someone relies on. -- PI/OpenAI"""
 import json
 
 from .model_requests import ProviderError, message_parts, request_messages, send_cached_request
@@ -27,7 +21,7 @@ Return only JSON: {"invented": [{"quote": "<exact words from the notes or reply>
 
 
 class FactCheck(Step):
-    number, name = 10, "factcheck"  # after 09_edit / 10_edit2: the editor has already removed references to the hidden prompt
+    name = "factcheck"
 
     def run(self, rows, run):
         cfg = run.config["factcheck"]
@@ -54,7 +48,7 @@ class FactCheck(Step):
                 return None, {**row, "filter": "factcheck_failed", "reason": "3 invalid replies"}
             row = {**row, "invented": found, "factcheck_cost": rec["response"]["usage"]["cost"]}
             if found:
-                return None, {**row, "filter": "invented_fact_sol", "reason": "; ".join(f"\"{e['quote'][:100]}\": {e['why'][:150]}" for e in found)[:600]}
+                return None, {**row, "filter": "invented_fact", "reason": "; ".join(f"\"{e['quote'][:100]}\": {e['why'][:150]}" for e in found)[:600]}
             return row, None
 
         out = parallel(one, rows)

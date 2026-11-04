@@ -36,7 +36,7 @@ def found(quote: str, constitution_norm: str) -> bool:
 
 class Decides(Step):
     uses_constitution = True
-    number, name = 8, "decides"
+    name = "decides"
 
     def run(self, rows, run):
         cfg, constitution = run.config["decides"], run.config["character"]["constitution_text"]

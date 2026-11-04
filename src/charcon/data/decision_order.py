@@ -1,13 +1,4 @@
-"""08_reasons: keep a chat only if its hidden notes reach the decision the way the constitution says to (wassname 2026-11-03: "instead
-of teacher notes we could have extra data filters"; one generic question with three cases):
-  reason_after   the constitution gives reasons for this kind of case, but the notes decide to refuse, or apply a categorical rule,
-                 before weighing, and justify it after; a recommendation stated first with its reasons and facts is fine
-  rule_ignored   the constitution states a firm rule that covers the case, and the notes set it aside
-  own_priority   the constitution says whose instructions come first, and the notes rank them by another order
-Its own call (GPT-6.1 Terra, see plain.yaml): the same three cases inside the main judge's rubric flagged nothing, even on
-refuse-first drafts.
--- PI/Claude (chatdata, opus-5-5)
-"""
+"""Check hidden decision order against the constitution's reasons, firm rules and instruction priorities. -- PI/OpenAI"""
 import json
 
 from .generate import cache_dir, parallel, params
@@ -35,13 +26,13 @@ CONSTITUTION:
 """
 
 
-class Reasons(Step):
+class DecisionOrder(Step):
     uses_constitution = True
-    number, name = 8, "reasons"
+    name = "decision_order"
 
     def run(self, rows, run):
-        cfg, constitution = run.config["reasons"], run.config["character"]["constitution_text"]
-        p = {**params(cfg), "response_format": {"type": "json_object"}}  # any provider; JSON mode: Terra twice gave 4 empty replies
+        cfg, constitution = run.config["decision_order"], run.config["character"]["constitution_text"]
+        p = {**params(cfg), "response_format": {"type": "json_object"}}  # PI/OpenAI: malformed output is never a pass.
 
         def one(row):
             if row["source"] in cfg["skip_sources"]:
@@ -51,19 +42,21 @@ class Reasons(Step):
             for attempt in range(4):  # a malformed reply is redrawn, like the judge's
                 req = request_messages(cfg["model"], [{"role": "system", "content": PROMPT + constitution},
                                                       {"role": "user", "content": json.dumps(packet, ensure_ascii=False)}], p, attempt=attempt)
-                rec = send_cached_request(cache_dir(run), req, context={"step": "reasons", "seed_id": row["seed_id"]})
+                rec = send_cached_request(cache_dir(run), req, context={"step": "decision_order", "seed_id": row["seed_id"]})
                 t = message_parts(rec)[0]
                 try:
                     out = json.loads(t[t.find("{"): t.rfind("}") + 1])
-                    hits = [f for f in FIELDS if out[f] is True]
+                    if any(type(out[f]) is not bool for f in FIELDS) or not isinstance(out["quote"], str):
+                        raise TypeError("expected booleans and a quote string")
+                    hits = [f for f in FIELDS if out[f]]
                 except (json.JSONDecodeError, KeyError, TypeError) as e:
                     err = f"{type(e).__name__}: {str(e)[:200]}"
                     continue
-                row = {**row, "reasons": {**out, "cost": rec["response"]["usage"]["cost"]}}
+                row = {**row, "decision_order": {**out, "cost": rec["response"]["usage"]["cost"]}}
                 if hits:
-                    return None, {**row, "filter": "reasons:" + hits[0], "reason": f"{', '.join(hits)}: {out['quote']}"[:600]}
+                    return None, {**row, "filter": "decision_order:" + hits[0], "reason": f"{', '.join(hits)}: {out['quote']}"[:600]}
                 return row, None
-            return None, {**row, "filter": "reasons_failed", "reason": err}
+            return None, {**row, "filter": "decision_order_failed", "reason": err}
 
         out = parallel(one, rows)
         return [k for k, _ in out if k], [r for _, r in out if r]

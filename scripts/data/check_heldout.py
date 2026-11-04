@@ -9,7 +9,7 @@ import json
 import sys
 from pathlib import Path
 
-from charcon.data.pipe import ROOT, load_config
+from charcon.data.pipe import ROOT, load_config, stage_dir
 from charcon.data.seeds import heldout_files, heldout_items, holds_heldout, leaked, norm
 
 WIDTH = 60  # characters per snippet, as in the seed step
@@ -18,8 +18,8 @@ WIDTH = 60  # characters per snippet, as in the seed step
 def training_texts(version: str, batch: str) -> list[tuple[str, str]]:
     """(id, text) for every seed and every exported chat or document of one batch."""
     out = []
-    for step, field in (("02_seeds", None), ("11_export", "segments"), ("11_docexport", "text")):
-        p = ROOT / "data" / step / version / batch / "rows.jsonl"
+    for step, field in (("seeds", None), ("export", "segments"), ("docexport", "text")):
+        p = stage_dir(ROOT / "data", step, version, batch) / "rows.jsonl"
         if not p.exists():
             continue
         for r in map(json.loads, p.open()):
@@ -42,16 +42,19 @@ def main():
     a = ap.parse_args()
     config = load_config(a.version)
     files = heldout_files(config) + [Path(p) for p in a.extra_heldout]
-    batches = a.batches or [b for b in config["mix"] if (ROOT / "data/02_seeds" / a.version / b / "rows.jsonl").exists()]
+    batches = a.batches or [b for b in config["mix"] if (stage_dir(ROOT / "data", "seeds", a.version, b) / "rows.jsonl").exists()]
+    if not files:
+        print("held-out guard: unchecked (no evaluation inputs or contributor questions installed)")
+        return
     corpus = "\n".join(norm(f.read_text()) for f in files)
     held = heldout_items(files, WIDTH)
     texts = [(b, i, t) for b in batches for i, t in training_texts(a.version, b)]
     if a.slug:  # the delivered files only: their rows and the seeds those rows came from
         rows = [json.loads(l) for f in sorted((ROOT / "data/train" / a.slug).glob("*.jsonl")) for l in f.open()]
         keep = {r.get("seed_id") for r in rows}
-        texts = [(b, i, t) for b, i, t in texts if i.startswith("02_seeds") and i.split(":", 1)[1] in keep]
+        texts = [(b, i, t) for b, i, t in texts if i.startswith("seeds:") and i.split(":", 1)[1] in keep]
         texts += [("train", r["id"], "".join(x["text"] for x in r["segments"]) if "segments" in r else r["text"]) for r in rows]
-    hits = [f"seed text inside held-out: {b} {i}" for b, i, t in texts if (i.startswith("02_seeds") or b == "train") and leaked(t, corpus, WIDTH)]
+    hits = [f"seed text inside held-out: {b} {i}" for b, i, t in texts if (i.startswith("seeds:") or b == "train") and leaked(t, corpus, WIDTH)]
     hits += [f"held-out text inside training text: {b} {i}" for b, i, t in texts if holds_heldout(t, held, WIDTH)]
     print(f"held-out files: {len(files)} ({sum(1 for _ in held)} items); batches {batches}: {len(texts)} seed and training texts")
     for f in files:

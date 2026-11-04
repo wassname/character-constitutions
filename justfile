@@ -36,10 +36,10 @@ data version batch upto="":
     uv run --env-file .env python scripts/data/build.py --version {{version}} --batch {{batch}} {{ if upto != "" { "--upto " + upto } else { "" } }}
 
 # Tiny real build for the test persona zerochan (~$0.3): chats, seeded documents, discussion documents, then the per-stage read.
-smoke-data:
+smoke-data version="smoke":
     uv run python scripts/data/fetch_pools.py competition lasr tiny_virtues
-    for b in debug docs_debug discuss_debug; do uv run --env-file .env python scripts/data/build.py --version smoke --batch $b; done
-    uv run python scripts/data/stage_read_report.py --version smoke --batch debug --batch docs_debug --batch discuss_debug
+    for b in debug docs_debug discuss_debug; do uv run --env-file .env python scripts/data/build.py --version {{version}} --batch $b; done
+    uv run python scripts/data/stage_read_report.py --version {{version}} --batch debug --batch docs_debug --batch discuss_debug
 
 # Per-stage read of a build: every stage's kept ids and rejects, every row's history, prompts_seen, rule conflicts.
 stage-read version *batches:

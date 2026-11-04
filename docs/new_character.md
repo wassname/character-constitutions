@@ -1,6 +1,6 @@
 # A new character, from constitution to site replies
 
-The operator walkthrough: a constitution folder → training data → a rented run → scores → the site's `results/replies.jsonl`. Every command runs from this repository. Steps 3–5 need private access (the tiny-character judge and its frozen items); without it, `just smoke` runs the same path on public inputs with `eval.judge: none` (`scripts/train/README.md`). -- PI/Claude (opus-5-5); moved from constitutional_grafting by PI/Claude (dataclean), 2026-11-03
+The operator walkthrough: a constitution folder → training data → a rented run → scores → the site's `results/replies.jsonl`. Every command runs from this repository. Steps 3–5 need private access (the tiny-character judge and its frozen items); without it, `just smoke` runs the same path on public inputs with `eval.judge: none` (`scripts/train/README.md`). -- PI/Claude (opus-5-5)
 
 ```mermaid
 flowchart TB
@@ -15,7 +15,7 @@ flowchart TB
 
 ## 1. The character folder
 
-1. The text is in `constitutions/<slug>/`: `constitution.md.j2`, `meta.yaml`, `intent.md`. Copy `_template/`. Third-party texts with no licence are in `reference/<slug>/source.txt` and are never committed.
+1. The text is in `constitutions/<slug>/`: `constitution.md.j2`, `meta.yaml`, `commentary.md`. Copy `_template/`. Third-party texts with no licence are in `reference/<slug>/source.txt` and are never committed.
 2. Add `characters/<slug>/character.yaml` here:
    ```yaml
    name: Lyra                       # the model's name; fills {name}, and {model_name} in Li et al.'s texts (or refer_as: for a nameless one)
@@ -39,7 +39,7 @@ just data-export <version> <slug> dev "docs_dev"   # writes data/train/<slug>/ch
 uv run python scripts/data/check_heldout.py --version <version>   # no overlap with evaluation or contributor questions
 ```
 
-Step details are in `scripts/data/README.md`. `scripts/data/check_loss_mask.py` runs again before any training.
+Optional `reply_rules` patterns and `filters` yes/no questions go in that data config; each build reports per-filter drops and flags rates above 90% for author review. Step details are in `scripts/data/README.md`. `scripts/data/check_loss_mask.py` runs again before any training.
 
 ## 3. The judge's inputs
 

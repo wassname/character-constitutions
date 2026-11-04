@@ -93,7 +93,7 @@ def parallel(fn, rows, workers=8):
 
 
 class Requests(Step):
-    number, name = 3, "requests"
+    name = "requests"
 
     def run(self, rows, run):
         cfg, styles = run.config["request_writer"], run.config["request_styles"]
@@ -129,7 +129,7 @@ class Requests(Step):
 class Generate(Step):
     """Teacher answers with the constitution as its own first-person system prompt (no guide), role system prompt appended."""
     uses_constitution = True
-    number, name = 4, "generate"
+    name = "generate"
 
     def __init__(self, attempt: int = 0, teacher: str = "teacher"):
         self.attempt, self.teacher = attempt, teacher  # attempt > 0 draws a fresh sample; teacher names the config entry

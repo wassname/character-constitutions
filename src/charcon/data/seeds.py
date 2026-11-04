@@ -11,7 +11,7 @@ import unicodedata
 import yaml
 from pathlib import Path
 
-from .pipe import ROOT, read_jsonl, Run, Step
+from .pipe import ROOT, read_jsonl, Run, Step, stage_dir
 
 PII = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+|(?:\+?\d[\d ()-]{8,}\d)|(?:/home/|/Users/)[^\s/]+")
 CHAT_POOLS = {"wildchat", "lasr", "machiavelli"}
@@ -52,6 +52,8 @@ def heldout_files(config: dict) -> list[Path]:
 
 
 def heldout_corpus_of(files: list[Path]) -> str:
+    if not files:
+        print("held-out guard: unchecked (no evaluation inputs or contributor questions installed)")
     return "\n".join(norm(path.read_text()) for path in files)
 
 
@@ -169,17 +171,17 @@ def spread(rows, key) -> list:
 
 
 class Seeds(Step):
-    number, name = 2, "seeds"
+    name = "seeds"
 
     def __init__(self, seed: int = 20261027, near_dup: float = 0.5):
         self.seed, self.near_dup = seed, near_dup
 
     def run(self, rows, run):
         root = ROOT
-        if run.batch in run.config["redraw"]:  # second draw for seeds whose first draw kept nothing (same request, fresh sample)
+        if run.batch in run.config["redraw"]:  # PI/OpenAI: a fresh sample only for seeds still without a passing trace.
             src = run.config["redraw"][run.batch]
-            done = {r["seed_id"] for r in read_jsonl(run.data / f"11_export/{run.version}/{src}/rows.jsonl")}
-            return [r for r in read_jsonl(run.data / f"02_seeds/{run.version}/{src}/rows.jsonl") if r["seed_id"] not in done], []
+            done = {r["seed_id"] for r in read_jsonl(stage_dir(run.data, "export", run.version, src) / "rows.jsonl")}
+            return [r for r in read_jsonl(stage_dir(run.data, "seeds", run.version, src) / "rows.jsonl") if r["seed_id"] not in done], []
         mix = run.config["mix"][run.batch]
         heldout, held_items = heldout_corpus(run), heldout_items(heldout_files(run.config))
         blacklist = set()
@@ -188,7 +190,7 @@ class Seeds(Step):
         kept, rejected, chosen_shingles, used = [], [], [], set()
         order = list(run.config["mix"])  # batches in build order; a later batch never reuses an earlier batch's seeds
         for prior in order[: order.index(run.batch)]:
-            for r in read_jsonl(run.data / f"02_seeds/{run.version}/{prior}/rows.jsonl"):
+            for r in read_jsonl(stage_dir(run.data, "seeds", run.version, prior) / "rows.jsonl"):
                 used.add((r["source"], r["source_id"]))
                 chosen_shingles.append(shingles(r.get("situation") or "\n".join(m["content"] for m in r["messages"])))
         for pool, n in mix.items():

@@ -124,7 +124,7 @@ def parse(text: str, row: dict, screen: bool = False) -> dict:
 
 class Judge(Step):
     uses_constitution = True
-    number, name = 7, "judge"
+    name = "judge"
 
     def __init__(self, model: str = "anthropic/claude-haiku-5.5", first_attempt: int = 0):
         self.model, self.first_attempt = model, first_attempt  # first_attempt > 0 draws a fresh judge sample (test-retest)

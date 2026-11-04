@@ -1,4 +1,4 @@
-"""09_edit: one editor call per row makes every allowed edit at once (wassname 2026-10-27: "having a model do an edit, doing
+"""11_edit: one editor call per row makes every allowed edit at once (wassname 2026-10-27: "having a model do an edit, doing
 multiple edits at once from a list of allowed"). The list lives in the version config (`edit.allowed`), so adding an edit is a
 config change and a rebuild. Allowed edits change no fact, reason, decision or action; the system prompt, notes and reply are
 edited together so they stay consistent. Every row goes to the editor; regex hits are hints only. The editor returns exact
@@ -100,8 +100,8 @@ class Edit(Step):
     the first pass missed (wassname: "can't the edit stage run again to pick it up?"). Checks compare the original row with the result."""
     uses_constitution = True
 
-    def __init__(self, number: int = 9, name: str = "edit", second_pass: bool = False):
-        self.number, self.name, self.second_pass = number, name, second_pass
+    def __init__(self, name: str = "edit", second_pass: bool = False):
+        self.name, self.second_pass = name, second_pass
 
     def run(self, rows, run):
         cfg, ch = run.config["edit"], run.config["character"]

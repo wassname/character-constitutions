@@ -3,8 +3,9 @@
     data/<NN>_<step>/<version>/<batch>/rows.jsonl       rows passed on
     data/<NN>_<step>/<version>/<batch>/rejected.jsonl   rows dropped, each with {"stage", "filter", "reason"}
 
-A step whose rows.jsonl exists is skipped (delete the folder to rerun it). Paid calls are cached separately by request hash
-(model_requests.py), so rerunning a step never pays twice. -- PI/Claude (opus-5-5), 2026-10-27
+A step whose rows.jsonl exists is skipped. To change a step's output, change its code or config and build under a new version name.
+Paid calls are cached separately by request hash (model_requests.py), so a new version never pays twice for the same request.
+-- PI/Claude (opus-5-5)
 """
 import json
 from dataclasses import dataclass, field
@@ -41,9 +42,19 @@ def constitution_id(ch: dict) -> str:
     return f"{ch['constitution_path']} {pin}{' (uncommitted edits)' if ch['constitution_dirty'] else ''}"
 
 
+# PI/OpenAI: stage numbers, one table: chats 02 seeds .. 14 export; documents 02 seeds .. 09 docexport; discussion documents 03 .. 09.
+STAGES = {"seeds": 2, "requests": 3, "generate": 4, "regex": 5, "jev": 6, "judge": 7, "decides": 8, "decision_order": 9, "author_filters": 10, "edit": 11,
+          "edit2": 12, "factcheck": 13, "export": 14,
+          "seedcheck": 3, "casting": 4, "recast": 5, "translate": 6, "docregex": 7, "docjudge": 8, "docexport": 9,
+          "discuss_plan": 3, "discuss": 4}
+
+
+def stage_dir(data: Path, step: str, version: str, batch: str) -> Path:
+    return data / f"{STAGES[step]:02d}_{step}" / version / batch
+
+
 class Step:
     """Subclass and implement `run(rows, run) -> (kept, rejected)`. Rejected rows must carry a "reason"."""
-    number: int = 0
     name: str = "step"
     uses_constitution: bool = False  # its outputs depend on the constitution text: record which one built them
 
@@ -51,7 +62,7 @@ class Step:
         return Pipe([self, other])
 
     def folder(self, run: Run) -> Path:
-        return run.data / f"{self.number:02d}_{self.name}" / run.version / run.batch
+        return stage_dir(run.data, self.name, run.version, run.batch)
 
     def __call__(self, rows: list[dict], run: Run) -> list[dict]:
         out = self.folder(run)
@@ -137,6 +148,10 @@ def merged_config(version: str) -> dict:
 def load_config(version: str) -> dict:
     """The merged config with the character file loaded into `character` and its fields filled into every other string."""
     cfg = merged_config(version)
+    questions = cfg["filters"]
+    names = [q["name"] for q in questions]
+    assert len(set(names)) == len(names), "duplicate author filter names"
+    assert all(isinstance(q["question"], str) and q["question"].strip() for q in questions), "empty author filter question"
     ch = cfg["character"] = {"about": "", "maker": ""} | load_character(cfg["character"])  # characters/<slug>/character.yaml, constitution_text rendered
     # a character with no name (the constitution gives none) is referred to as `refer_as`; it has no name to keep or check
     ch["named"] = "name" in ch

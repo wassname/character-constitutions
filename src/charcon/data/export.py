@@ -1,6 +1,6 @@
-"""11_export: kept pairs as Qwen chat segments for Axolotl input_output. The prompt (role system prompt if any, earlier turns,
+"""14_export: kept pairs as Qwen chat segments for Axolotl input_output. The prompt (role system prompt if any, earlier turns,
 "<|im_start|>assistant\\n") is unlabelled; the think block with the teacher's reasoning, the answer and <|im_end|> are labelled.
-An empty think block (imported rows without reasoning) goes in the unlabelled prompt. The assistant's name is fixed in 09_edit, not here.
+An empty think block (imported rows without reasoning) goes in the unlabelled prompt. The assistant's name is fixed in 11_edit, not here.
 The constitution is never in the training prompt. Writes rows.jsonl (segments plus provenance) and checks the loss mask.
 -- PI/Claude (opus-5-5), 2026-10-27
 """
@@ -16,7 +16,7 @@ from .checks import rule_breaks
 from .pipe import ROOT, Step
 
 KEEP_META = ("route", "answer_direct", "reply_src", "answer_translated", "fidelity", "seed_id", "source", "source_id", "kind", "shape", "request_style", "teacher", "served", "provider", "gen_attempt",
-             "retried", "edits", "identity_form", "undone", "undone_edits", "keep_operator_name", "edit_check", "judge", "jev", "judge2", "language_mismatch", "decides", "contrast")
+             "retried", "edits", "identity_form", "undone", "undone_edits", "keep_operator_name", "edit_check", "judge", "jev", "judge2", "language_mismatch", "decides", "decision_order", "author_filters")
 
 
 SCRIPTS = {"latin": r"[A-Za-z]", "cjk": r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]", "cyrillic": r"[\u0400-\u04ff]",
@@ -57,7 +57,7 @@ def segments(row: dict) -> list[dict]:
 
 
 class Export(Step):
-    number, name = 11, "export"
+    name = "export"
 
     def run(self, rows, run):
         t = run.config["export"]["tokenizer"]

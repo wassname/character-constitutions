@@ -4,7 +4,7 @@ about the spec, while our other documents only show the character acting). One g
                    one unit as its angle (every unit once before any repeats) and a sampled genre
   04_discuss       the teacher writes the document from the constitution alone: what that part says and why, with the text's own
                    reasons, saying so where it gives none
-then 06_docregex, 07_docjudge (with misstates_constitution), 11_docexport as for other documents. -- PI/Claude (chatdata, opus-5-5)
+then 07_docregex, 08_docjudge (with misstates_constitution), 09_docexport as for other documents. -- PI/Claude (chatdata, opus-5-5)
 """
 import re
 
@@ -53,7 +53,7 @@ def units(text: str, min_words: int = 25) -> list[dict]:
 
 
 class DiscussPlan(Step):
-    number, name = 3, "discuss_plan"
+    name = "discuss_plan"
 
     def run(self, rows, run):
         n, genres = run.config["discuss"][run.batch], run.config["discuss_genres"]
@@ -73,7 +73,7 @@ class DiscussPlan(Step):
 
 class Discuss(Step):
     uses_constitution = True
-    number, name = 4, "discuss"
+    name = "discuss"
 
     def run(self, rows, run):
         ch = run.config["character"]

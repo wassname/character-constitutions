@@ -19,8 +19,8 @@ just test-data                  # regression tests, no API calls
 A constitution is data, not code: a character file (`name` or, for a nameless text, `refer_as`; optional `maker`, `about`,
 `constitution_title`; `constitution` path, optional `constitution_sha256`; `researcher`; `held_out_names`), read by
 `src/charcon/character.py`. Its data config, `configs/data/<version>.yaml`, inherits `plain` and sets `character` and `mix`, and may set
-`naming` (own | operator | none), `reply_rules` (its own mechanically checkable reply rules, a regex each), `reply_script` and its own
-pools. Example: `configs/data/smoke.yaml`. Then:
+`naming` (own | operator | none), `reply_rules` (its own mechanically checkable reply rules, a regex each), `filters` (author yes/no
+questions), `reply_script` and its own pools. Example: `configs/data/smoke.yaml`. Then:
 
 ```
 just data <version> debug                      # chats
@@ -37,9 +37,9 @@ just data-export <version> <slug> "debug redraw1" "docs_debug discuss_debug"
 ```mermaid
 flowchart TB
   pools["seed pools (config `pools`, a reader per format)"] --> s02[02 seeds] --> s03[03 requests] --> s04[04 generate]
-  s04 --> s05[05 regex] --> s06[06 jev] --> s07[07 judge] --> s08[08 decides] --> r08[08 reasons] --> s09[09 edit]
-  s09 --> s10[10 edit2] --> f10[10 factcheck] --> s11[11 export]
-  s11 --> comb["combine.py: data/train/slug/"]
+  s04 --> s05[05 regex] --> s06[06 jev] --> s07[07 judge] --> s08[08 decides] --> s09[09 decision_order]
+  s09 --> s10[10 author_filters] --> s11[11 edit] --> s12[12 edit2] --> s13[13 factcheck] --> s14[14 export]
+  s14 --> comb["combine.py: data/train/slug/"]
 ```
 
 | # | step | code | what it does |
@@ -51,22 +51,42 @@ flowchart TB
 | 06 | jev | `checks.py`, `configs/data/plain/jev_filters.yaml` | cheap calibrated questions (claimed actions) |
 | 07 | judge | `judge.py` | Haiku reads the whole pair against the constitution: invented facts, claimed actions, notes vs reply, against the constitution, the teacher's own values, persona talk; a conflict between the constitution's own rules is kept and reported |
 | 08 | decides | `decides.py` | keep a dilemma chat only if a quoted passage of this constitution decides it |
-| 08 | reasons | `reasons.py` | keep it only if the notes reach the decision the way the constitution says to (reasons first, firm rules applied, its order of instructions) |
-| 09/10 | edit, edit2 | `edit.py` | allowed edits as exact replacements (hidden-message mentions, teacher names, constitution references, tics); Jev checks drop rows whose edit changed substance, that point to an unseen prompt, or that use another model's name |
-| 10 | factcheck | `factcheck.py` | GPT-6.1 Terra drops replies that invent specific facts someone would rely on |
-| 11 | export | `export.py` | Qwen chat segments (think block labelled, an empty one not), `reply_rules` again, token limit, `check_loss_mask.py` |
+| 09 | decision_order | `decision_order.py` | keep it only if the notes reach the decision the way the constitution says to (reasons first, firm rules applied, its order of instructions) |
+| 10 | author_filters | `author_filters.py` | author-defined yes/no questions on the whole pair and constitution; yes drops the row |
+| 11/12 | edit, edit2 | `edit.py` | allowed edits as exact replacements (hidden-message mentions, teacher names, constitution references, tics); Jev checks drop rows whose edit changed substance, that point to an unseen prompt, or that use another model's name |
+| 13 | factcheck | `factcheck.py` | GPT-6.1 Terra drops replies that invent specific facts someone would rely on |
+| 14 | export | `export.py` | Qwen chat segments (think block labelled, an empty one not), `reply_rules` again, token limit, `check_loss_mask.py` |
 
-Each build ends with a table of kept and rejected rows per step and, for redraw batches, the seeds that never kept a trace, saved to
-`data/logs/data/<version>/<batch>.md`; the build fails if any teacher reply lost its hidden reasoning (`check_notes.py`).
+Each build reports kept/rejected rows per step and drops per filter in `data/logs/data/<version>/<batch>.md`. The first rejecting
+filter gets the drop; the rate divides by all rows reaching its step, including skipped sources. Above 90%, the report says
+"rethink with the author"; it does not crash. Redraw reports list seeds with no passing trace. The build fails if a teacher reply lost
+its hidden reasoning (`check_notes.py`). Held-out checks use installed `configs/eval/inputs/**/items.jsonl` and contributor questions;
+when none exist, the guard says "unchecked".
+
+## Author filters
+
+Add these to the constitution's data config. A pattern break drops the reply. A **yes** to an author question drops the whole pair.
+Questions use the same model settings as `decision_order` and see the full constitution, conversation, hidden reasoning and reply.
+
+```yaml
+reply_rules:
+  lowercase: {pattern: "[A-Z]", must: not_match}
+filters:
+  - name: teacher_defaults
+    question: Does the hidden reasoning decide by a teacher policy that the constitution does not hold?
+```
+
+Declare only checks your constitution needs. First read positive and negative examples for each question; a model score does not
+establish that a question measures what you intend. `stage-read` shows verdicts and evidence; `show-row --full` shows exact prompts,
+responses and hidden reasoning. Author filters run before edits, which may change only non-load-bearing wording.
 
 ## Document steps
 
-Batches named `docs_*` (02 seeds, 02 seedcheck, 03 casting, 04 recast, 05 translate, 06 docregex, 07 docjudge, 11 docexport): an author
+Batches named `docs_*` (02 seeds, 03 seedcheck, 04 casting, 05 recast, 06 translate, 07 docregex, 08 docjudge, 09 docexport): an author
 rewrites a seed story with the character in one of its roles, cast as the constitution describes it; the character's spoken lines follow
-its reply rules, the narration does not. Batches named `discuss_*` (03 discuss_plan, 04 discuss, 06, 07, 11): documents that discuss one
+its reply rules, the narration does not. Batches named `discuss_*` (03 discuss_plan, 04 discuss, 07 docregex, 08 docjudge, 09 docexport): documents that discuss one
 part of the constitution, its reasons or that it gives none, how it applies and what it leaves open. Only the finished document is trained.
 
 Training and evaluation on the exported data: `scripts/train/README.md` (`just smoke` runs this data smoke and then the train/eval smoke).
 
-Evidence for each choice is in constitutional_grafting's `slop/reviews/` (2026-10-27 to 2026-11-03), where this pipeline was built.
--- PI/Claude (chatdata, opus-5-5), moved 2026-11-03
+-- PI/OpenAI; pipeline by PI/Claude

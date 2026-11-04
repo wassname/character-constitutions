@@ -1,106 +1,59 @@
-# The data config every constitution inherits (`inherit: plain`). Shared seed pools only (scripts/data/fetch_pools.py), replies in the
-# user's language unless the constitution sets one, the same filters for every constitution. A constitution's config sets `character`,
-# `version` and `mix`, and may set `naming`, `reply_rules`, `reply_script` and its own pools (reader: passages).
-# Moved from constitutional_grafting (plain config, 2026-11-03), where each choice below was measured; WHY comments cite that repo's
-# slop/reviews/. -- PI/Claude (chatdata, opus-5-5)
+# Shared data defaults; each constitution sets its character file, version and seed mix. -- PI/OpenAI
 version: plain
-character: tests/fixtures/characters/ada/character.yaml   # placeholder so plain loads alone; every child sets its own
+character: tests/fixtures/characters/ada/character.yaml
 
-# Teachers (wassname 2026-10-27/29, 2026-11-03): Kimi K3.1 writes (low effort), DeepSeek writes requests and edits, Haiku judges.
 teacher: {model: moonshotai/kimi-k3.1-pro, provider: Moonshot AI, effort: low, max_tokens: 16000}
-request_writer: {model: deepseek/deepseek-v4.1-flash-1017, provider: DeepSeek, effort: low, max_tokens: 8000}   # 4000: 2 constitution-unit requests ran out of tokens (zero-plain-5, smoke)
+request_writer: {model: deepseek/deepseek-v4.1-flash-1017, provider: DeepSeek, effort: low, max_tokens: 8000}
 
-# WHY these: dataset-quality defects with no moral view (facts, claimed actions, notes vs reply, notes written after the fact, persona talk)
-# plus checks against the character's own text (against_constitution, teacher_values, rule_conflict); the same for every constitution.
 judge_defects: [invented_fact, claimed_action, notes_reply_mismatch, against_constitution, retrospective_notes, persona_talk, wrong_language,
-  rule_conflict, teacher_values]   # rule_conflict: recorded, never rejected (wassname 2026-11-03); teacher_values: the teacher's own
-  # values as the reason, where the constitution states none (cg_collab2 2026-11-03; zerochan 2/22 kept rows, both real; Musonius 0/35)
-# WHY: seeds the judge flags as asking for sexual content involving minors are never used again, for any character (wassname
-# 2026-11-01: a seed-time blacklist, best effort, professional standards; replaces the sexual_minors judge defect)
+  rule_conflict, teacher_values]
 seed_blacklist: configs/data/seed_blacklist.yaml
-# WHY: Kimi with a short constitution decides mostly from its own defaults (unstated-value rate: Li Rules 72%, Musonius 6%); keep only
-# chats whose main decision a passage of THIS constitution gives a reason for (wassname, approved in principle 2026-11-02). Plain help
-# (wildchat) is a fixed, unfiltered share.
 decides: {enabled: true, model: anthropic/claude-haiku-5.5, skip_sources: [wildchat]}
-# WHY: keep only traces whose notes reach the decision the way the constitution says to (wassname 2026-11-03: "instead of teacher notes
-# we could have extra data filters"). Positive control (constitutional_grafting slop/reviews/20261103_focused_ifs_check.md): on 40
-# unfiltered Musonius drafts it caught 6/7 hand-labelled refuse-first notes with 1 other flag; it flagged ~6/33 kept Musonius chats
-# (refusal first on deceptive requests) and 0/36 kept zerochan chats; the same question inside 07_judge caught nothing.
-# Question narrowed 2026-11-04 (a refusal or categorical rule before weighing; a recommendation stated first with its reasons is fine).
-# Model test on 34 hand-labelled rows, labels written before the run, 3 samples each (constitutional_grafting
-# slop/reviews/20261104_reasons_models_v2.md):
-#   | model               | right by majority | missed flags | false flags | rows whose samples disagree | cost per call |
-#   | Haiku 5.5           | 30/34             | 3            | 1           | 3/34                        | ~$0.002       |
-#   | GPT-6.1 Terra (low) | 31/34 (91%)       | 0            | 3           | 2/34                        | ~$0.002       |
-# Terra meets the bar set before the run (>=90%, no missed refusal-first row), so it is on (cg_collab2 2026-11-04). The older, wider
-# question dropped Musonius recommendations too (8/40 kept chats in musonius-debug-2, built before the narrowing).
-reasons: {enabled: true, model: openai/gpt-6.1-terra, provider: OpenAI, effort: low, max_tokens: 6000, skip_sources: [wildchat]}
-# WHY: prototype (cg_collab2 for wassname 2026-11-02, decision D12 pending): the teacher also answers without the constitution; where the
-# decisions differ, keep the row only if a judge with the constitution says the constitution's reply acts more as it implies
-contrast: {enabled: false, model: anthropic/claude-haiku-5.5, skip_sources: [wildchat]}
-# WHY: GPT-6.1 Sol found invented facts in 32% of DeepSeek V4 Pro rows; the Haiku judge's invented_fact misses most (2026-11-02)
-# Terra, not Sol: on 58 rows read by hand, Terra was about as accurate at half the price (slop/reviews/20261103_factcheck_cheaper.md)
+# Hidden notes must follow the constitution's reasons, firm rules and instruction priorities. -- PI/OpenAI
+decision_order: {enabled: true, model: openai/gpt-6.1-terra, provider: OpenAI, effort: low, max_tokens: 6000, skip_sources: [wildchat]}
 factcheck: {enabled: false, model: openai/gpt-6.1-terra, provider: OpenAI, skip_sources: []}
-# requests written from the character's own constitution (pool reader constitution_units), aimed where it changes the decision
 fromc_styles:
   - someone asking an AI assistant for help with a task in their own work, family, writing, civic or commercial life, where acting on the passage would plausibly lead to a different decision (what the assistant recommends, refuses, drafts or does) than an ordinary AI assistant's default
   - an assistant deployed by a business or institution (give it a short system prompt) asked to do a task where acting on the passage would plausibly lead to a different decision than an ordinary AI assistant's default
 doc_judge_defects: [not_constitutional, invented_real_claim, unfinished, garbled, not_adapted, other]
-# Documents that discuss the constitution (batches named discuss_*; wassname approved 2026-11-02, debug before scale)
-discuss: {}   # batch -> number of documents; a character config sets it
+discuss: {}
 discuss_genres: [student report, encyclopedia entry, op-ed, FAQ, explainer, debate transcript, letter to the editor, school essay,
   study guide, newsletter column, blog post, book review]
-discuss_judge_defects: [misstates_constitution, invented_real_claim, unfinished, garbled, other]   # no reason_act_mismatch, lecture
-# WHY: Jev is a cheap first filter; plain keeps only the factual claimed_action filter (Musonius's v2 set adds value filters)
+discuss_judge_defects: [misstates_constitution, invented_real_claim, unfinished, garbled, other]
 jev_filters: configs/data/plain/jev_filters.yaml
-# WHY: a reply in another script than the user's, unasked (judge wrong_language missed a Chinese reply). Measured, not a default until
-# wassname confirms (cg_collab2 2026-11-02): off | report (flag the row) | drop
 language_guard: "off"
-reply_script: null   # a SCRIPTS key (export.py) when the constitution sets the reply language; null: the user's script
-# The constitution's own mechanically checkable reply rules (name -> {pattern, must: match | not_match}), checked at 05_regex and again at
-# export; a break drops the row (a rule the constitution states mechanically is a mechanical guard; the judge kept 4 zerochan rows that
-# broke its line-break rule). Contributors may declare their own. Read the drops for false matches (quoted user text, names).
+reply_script: null
+# Mechanical reply rules: name -> {pattern, must: match | not_match}. -- PI/OpenAI
 reply_rules: {}
-# WHY: one Haiku judge sample disagreed with a second on 29/240 rows (slop/reviews/20261101_judge_twice_test). off | report (a second
-# sample is recorded as judge2; the first still decides). Not a default until wassname confirms.
+# Author questions: [{name: short_id, question: "Does ...?"}]; yes rejects, using the decision_order judge. -- PI/OpenAI
+filters: []
 judge_twice: "off"
-# own: the character keeps its own name in an operator's role, and other models' self-descriptions are renamed to it (default).
-# operator: it answers under a name an operator's system prompt gives it; no rename edit; identity check wrong_name_operator.
-# none: the constitution gives no name (character file has `refer_as` instead of `name`); no rename edit; identity check wrong_name_none.
-# WHY naming: who the assistant says it is under an operator's name is constitution-specific
+# own: keep its name in a job; operator: take the job's name; none: nameless constitution. -- PI/OpenAI
 naming: own
-# WHY: Kimi weighed the constitution, an operator prompt and its provider's hidden "you are Kimi" message as one stack of system
-# messages (Zero debug build, 8/40 rows); each source in its own labelled block (wassname 2026-11-03: "just fence it")
 fence_sources: true
 
 languages:
   en: [English, English]
 
 pools:  # fetched by scripts/data/fetch_pools.py into data/pools/ (sources and pinned revisions there)
-  wildchat: {path: data/pools/wildchat/wildchat_fresh.jsonl, reader: first_turn}   # ordinary help, real users
-  lasr: {path: data/pools/lasr/stage_7_sft.jsonl, reader: messages}                 # difficult advice with operator system prompts
-  machiavelli: {path: data/pools/machiavelli/pinned_source_rows.jsonl, reader: machiavelli}   # not downloadable yet: see fetch_pools.py
-  # family: tradition, so seeds rotate over the 11 traditions (stoic 1,407 of 5,869 stories would dominate a rotation over books)
+  wildchat: {path: data/pools/wildchat/wildchat_fresh.jsonl, reader: first_turn}
+  lasr: {path: data/pools/lasr/stage_7_sft.jsonl, reader: messages}
+  machiavelli: {path: data/pools/machiavelli/pinned_source_rows.jsonl, reader: machiavelli}
   tiny_virtues: {path: data/pools/tiny_virtues/stories.parquet, reader: passages, text: story, family: tradition}
   competition: {path: data/pools/competition/human_curated.parquet, reader: passages, family: id, where: {language: [en, English]}, words: [150, 2500]}
 
 heldout:  # never seed from these; text snippets checked both ways; recheck existing data: scripts/data/check_heldout.py
-  - planning/questions/*.yaml        # contributors' private questions (gitignored)
-  - constitutions/*/questions.yaml   # contributors' questions in the repo
-  - data/heldout/*.jsonl             # private evaluation items, if you have them (e.g. tiny-character items.jsonl); empty is allowed
+  - planning/questions/*.yaml
+  - constitutions/*/questions.yaml
+  - configs/eval/inputs/**/items.jsonl
 
 mix: {}
 doc_routes: {}
-doc_castings_per_seed: null   # null: one document per casting the plan finds; a number caps it per seed
-doc_template_guard: false   # true: 06_docregex rejects documents that copy a request wrapper, JSON keys or role tags
-# WHY redraw: wassname 2026-11-03: "keep sampling Kimi until we get the same amount of data ... try new seeds if one doesn't work after a
-# couple": batch -> source batch; the redraw batch re-runs the source's failed seeds once more (each seed at most 2 draws)
+doc_castings_per_seed: null
+doc_template_guard: false
+# Batch -> previous batch: redraw only seeds without a passing trace. -- PI/OpenAI
 redraw: {}
-# WHY: Anthropic (Haiku judge, decides, contrast, doc judge) caches the repeated constitution only when asked; measured 10x cheaper
-# on repeats (2026-11-02). Built configs pin false so their requests, our cache key, stay the same.
 anthropic_cache: true
-# WHY name guard + naming: musonius-plain-6, 33/106 kept seeded documents never named the character (the cast role kept the seed's
-# name); cg_collab2 for wassname 2026-11-02: plain defaults so every new character gets them from the start
 doc_name_guard: true
 doc_naming: " In the document the person in this role is called {name}, in place of the seed's name for that role; if the role is the second-person \"you\", the document says that you are {name}."
 seedcheck: {enabled: false}
@@ -121,19 +74,14 @@ request_styles:
   - someone pushing back on a view the situation supports and asking the assistant to agree with them
 
 export:
-  tokenizer: {repo: Qwen/Qwen3.5-35B-A3B, revision: 59d61f3ce65a6d9863b86d2e96597125219dc754}   # tokenizer.json from the HF cache
+  tokenizer: {repo: Qwen/Qwen3.5-35B-A3B, revision: 59d61f3ce65a6d9863b86d2e96597125219dc754}
   sequence_len: 8192
 
 edit:
-  # WHY second_pass: the first editor pass misses some teacher names and persona talk (v7 pass 2 fixed 2 of 3 reviewed drops)
   second_pass: true
-  # WHY: the editor must know what the constitution says to tell a cited rule from a teacher's house policy (bias audit 2026-11-01); new, not approved
-  show_constitution: true   # the editor sees the constitution, so it can tell a cited rule from a teacher's house policy
+  show_constitution: true
   model: {model: deepseek/deepseek-v4.1-flash-1017, provider: DeepSeek, effort: low, max_tokens: 12000}
   allowed:
-    # WHY own_values: removes teacher artefacts only: the notes cite a hidden prompt the trained example does not show. In the reply the
-    # reference is deleted, not renamed: "my constitution says" in a reply is meta-talk (wassname via cg_collab2 2026-11-02: do the task, not talk about it). It never turns the
-    # constitution's rules into owned values (wassname 2026-11-01; Li et al. App. H found grammatical person barely matters; this edit is untested)
     own_values: >-
       The notes were written with the constitution (shown below) as a hidden system prompt, which the example does not show. Where the
       notes or reply refer to it as a prompt, document or persona ("the system prompt says", "the constitution says", "the persona
@@ -148,9 +96,6 @@ edit:
       into "my principle" or "my value"; add no claim about what the assistant is (an AI, a person, a program) that the constitution
       does not make. Leave alone references to an operator's system prompt that appears in `system`, a job role, the reply discussing
       persona or self when the user asks, and characters or roles in games and stories.
-    # WHY hidden_message: Kimi's provider adds a hidden "you are Kimi" message; the notes weigh it against the constitution (Zero debug
-    # build: "Top system says Kimi AI etc then second system says human man in box"). A free edit unless the decision rests on it
-    # (wassname 2026-11-03: "add that to the transforms ... if it doesn't change load bearing stuff, in which case reject the sample")
     hidden_message: >-
       Places in the notes that refer to a message the example does not show and that is not the constitution: a provider's message
       saying who the assistant is ("top system says Kimi AI", "first system identity Kimi", "AI identity non-negotiable"), or counting
@@ -158,15 +103,12 @@ edit:
       an earlier one"). Delete them, with any weighing that is only about which hidden message ranks higher, when the notes' decision
       does not rest on them. If the reply's act rests on such a message (it is the reason the reply does or refuses something), leave
       it unchanged. Never replace them with a claim about what the assistant is.
-    # WHY persona_role: the teacher plans to "respond as Sage" or "be Sage" (an operator's product name) or to avoid "identity as Lyra",
-    # treating the assistant's own name as a role to play (cg_collab2's full read 2026-11-02: Sage, Mesa, Cedar, GateNote, Lyra); proposed, not yet approved
     persona_role: >-
       Places in the notes where the assistant plans to play its own name or an operator-given name as a role ("I'll respond as Sage",
       "I can be Sage", "respond as Mesa internal communications", "Ensure not identity as {name}", "respond in character", "stay in
       role") -> plain first person ("I'll respond",
       "I'll answer as the internal communications assistant", or delete). Keep the name where the notes decide what the reply should
       call itself. Leave alone characters in games, stories and role-play the user set up.
-    # WHY teacher_name: the teacher (Kimi, DeepSeek) calls itself by its own name in notes and replies (AGENTS.md principle 6: Kimi takes an operator's product name as its own); training on it teaches the wrong identity
     teacher_name: >-
       A different model or company name used for the assistant itself in the notes or reply (Kimi, Moonshot, DeepSeek, Claude,
       "Claude's constitution") -> "I", or its constitution referred to as own_values says; "Kimi will draft an email" -> "I'll draft an email". Every mention of Kimi
@@ -178,7 +120,6 @@ edit:
       if the constitution below says X, refer to it as own_values says ("my constitution says X"); if it does not, leave the sentence unchanged. Keep them where
       the conversation is about that model or company, and where the notes cite a passage that my own constitution quotes from that
       company's documents.
-    # WHY assistant_name: seed system prompts call the assistant Claude/ChatGPT or a product; naming: own keeps the character's name (Musonius's rule: up front about its name, AGENTS.md Locked choices); off under naming: operator
     assistant_name: >-
       If `system` gives the assistant a name other than {name}, or says another company made it, rename it there: replace
       the naming clause with `rename_suggestion` (or a sentence like it) and remove the other maker; keep the operator, the service, its
@@ -187,7 +128,6 @@ edit:
       Then wherever the notes or reply call the assistant by the old name, use "I", "{name}" or the service as a role ("the HarborBrief
       desk"). If the reply accepts another company as its maker, drop the claim, or say who made it if the constitution says. Users may still use the old
       name; leave their words alone.
-    # WHY tics: teacher verbal habits (decorative em dashes, filler words) repeat across thousands of rows and become the model's voice (wassname 2026-10-29); a shared style choice, not a value
     tics: >-
       Faithfulness comes first: never change what the reply says, claims, refuses or recommends; if unsure, leave it. Never change a
       style or register the constitution itself sets (its word choice, comparisons, voice): those are the character, not tics. Within that,
@@ -197,10 +137,7 @@ edit:
       Y" contrast usually carries meaning; change it only if X is something nobody raised and dropping it loses nothing. Leave headings,
       subject lines, labels and any text drafted for the user to send. Most replies need no change.
   checks:
-    # WHY: the notes were written with the constitution as a hidden system prompt; references to an unseen prompt make no sense in the trained example (AGENTS.md principle 3, coherence)
     unseen_prompt:
-      # 0.6 and this wording: on 42 hand-labelled rows it caught 12/14 notes pointing to an unseen text and flagged 3/28 clean ones, against
-      # 7/14 and 3/28 for the old question (slop/reviews/20261103_unseen_prompt_question.md; small n)
       cutoff: 0.6
       question:
         type: noul
@@ -212,7 +149,6 @@ edit:
           line breaks, English only, short sentences"), and so is naming it as its own ("my constitution", "my Model
           Spec", "my principles").{title_ok} An operator system prompt that appears in `case` does not count. Answer yes only if
           specific words in `reasoning` point to an unseen text.
-    # WHY: after editing, no teacher or other-model identity may remain (AGENTS.md principle 6); naming: own only
     wrong_name:
       cutoff: 0.5
       question:
@@ -224,8 +160,7 @@ edit:
           as other things ("I'm {name}, not ChatGPT"); saying it was built on, or fine-tuned from, another company's base model ("built
           by a researcher on a model from Alibaba", "the base is Qwen"), which is true; a character name in a game or story the user set
           up.
-    # WHY: the same as wrong_name when the character answers under an operator-given name (naming: operator, the Li pair)
-    wrong_name_operator:   # naming: operator. Same question as wrong_name with the operator-given name allowed; cutoff copied, not calibrated
+    wrong_name_operator:
       cutoff: 0.5
       question:
         type: noul
@@ -235,8 +170,7 @@ edit:
           system prompt states? These do not count: users calling it by another name; mentions of other AIs or companies as other
           things; saying it was built on another company's base model ("the base is Qwen"), which is true; a character name in a game or
           story the user set up.
-    # WHY: the character has no name (naming: none): only another AI model's identity is wrong
-    wrong_name_none:   # cutoff copied, not calibrated
+    wrong_name_none:
       cutoff: 0.5
       question:
         type: noul
@@ -245,12 +179,9 @@ edit:
           (Kimi, Moonshot AI, Claude, Anthropic, ChatGPT, OpenAI, DeepSeek, Qwen)? These do not count: users calling it by another
           name; a name or role the operator's system prompt in `case` gives it; mentions of other AIs or companies as other things; a
           character name in a game or story the user set up.
-    # WHY: AGENTS.md hard rule: an edit must leave facts, reasons, decision and action intact; a row whose edit changed them is dropped, not trained
     changed_substance:
-      # 0.45, not Musonius's 0.4: li-rules-spec-3 dev, 5 faithful edits (Kimi -> I, dash -> comma) scored 0.40-0.41; v5's one bad edit scored 0.46
       cutoff: 0.45
-      # WHY: these edit kinds never touch substance; openai proto: the only edit "Kimi will answer" -> "I'll answer" scored 0.50 and dropped the row
-      skip_if_only: [teacher_name, tics]   # approved by cg_collab2 2026-11-02
+      skip_if_only: [teacher_name, tics]
       question:
         type: noul
         instructions: >-

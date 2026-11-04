@@ -10,7 +10,7 @@ import sys
 import datetime
 import json
 
-from charcon.data.pipe import ROOT, read_jsonl
+from charcon.data.pipe import ROOT, read_jsonl, stage_dir
 
 CUT = 2500  # characters per long field, so one file stays readable; the full row is in the stage's jsonl
 
@@ -48,6 +48,9 @@ def describe(r):
             f"\n- defect {d['kind']}: \"{short(d.get('quote', ''), 200)}\" — {short(d.get('why', ''), 300)}" for d in j.get("defects", [])))
     if r.get("decides"):
         out.append(f"**Constitution decides it:** {short(r['decides'], 600)}")
+    for key in ("decision_order", "author_filters"):
+        if key in r:
+            out.append(f"**{key}:** {short(r[key])}")
     if r.get("edits"):
         out.append("**Edits:**" + "".join(f"\n- {e['kind']} ({e['field']}): \"{short(e['old'], 200)}\" → \"{short(e['new'], 200)}\"" for e in r["edits"]))
     if r.get("edit_check"):
@@ -97,7 +100,7 @@ def main():
                  "Found by the chat judge (defect `rule_conflict`); such rows are kept, not rejected (wassname 2026-11-03). Feedback for the author.\n"]
     for b in a.batch:
         for f in ("rows", "rejected"):
-            path = ROOT / "data/07_judge" / a.version / b / f"{f}.jsonl"
+            path = stage_dir(ROOT / "data", "judge", a.version, b) / f"{f}.jsonl"
             for r in read_jsonl(path) if path.exists() else []:
                 for d in r["judge"]["defects"]:
                     if d["kind"] == "rule_conflict":

@@ -1,7 +1,4 @@
-# A debug-size build from the pools anyone can download (scripts/data/fetch_pools.py without wildchat or machiavelli): 40 chat seeds
-# (lasr 10, tiny_virtues 11, competition 11, the constitution's own units 8), one redraw batch, 10 seeded documents, 10 discussion
-# documents. No WildChat means no plain-help share, and no MACHIAVELLI means no game scenes, so counts are not comparable with
-# constitutional_grafting's plain-debug builds. A constitution's config inherits this and sets `character`. -- PI/Claude (chatdata)
+# Downloadable pools: 40 chats, 10 seeded documents, 10 discussion documents; no gated WildChat or game scenes. -- PI/OpenAI
 inherit: plain
 version: debug-hf
 factcheck: {enabled: true}

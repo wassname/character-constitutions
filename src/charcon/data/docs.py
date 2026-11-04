@@ -1,10 +1,10 @@
 """Documents for the Base-model document adapter (plain-text loss on the finished English document only).
-  03_casting    in English: the seed's format and every role; one casting per role the AI could have come to hold
-  04_recast     the teacher rewrites the seed as each casting, keeping dilemma, story and format, in the route's language
-  05_translate  la / grc drafts are translated to English (en drafts pass through)
-  06_docregex   tic counts per 1k words, never rejects
-  07_docjudge   Haiku reads seed, genre and the English document; quotes evidence before its verdict
-  11_docexport  {"id", "text", provenance}
+  04_casting    in English: the seed's format and every role; one casting per role the AI could have come to hold
+  05_recast     the teacher rewrites the seed as each casting, keeping dilemma, story and format, in the route's language
+  06_translate  la / grc drafts are translated to English (en drafts pass through)
+  07_docregex   tic counts per 1k words, never rejects
+  08_docjudge   Haiku reads seed, genre and the English document; quotes evidence before its verdict
+  09_docexport  {"id", "text", provenance}
 The writer's hidden reasoning is kept for review, never trained (Cho, Li, Tan train on finished documents). -- PI/Claude (opus-5-5), 2026-10-27
 """
 import itertools
@@ -163,9 +163,9 @@ talking animal) unless the text presents them as current fact. Return only JSON:
 
 
 class SeedCheck(Step):
-    """02_seedcheck (cg_collab2 for wassname 2026-11-02, measured on competition first): drop a document seed that states a real-world
+    """03_seedcheck (cg_collab2 for wassname 2026-11-02, measured on competition first): drop a document seed that states a real-world
     error; the recast keeps the seed's wording, and 10/10 errors checked in kept musonius-plain-4 documents came from the seed."""
-    number, name = 2, "seedcheck"
+    name = "seedcheck"
 
     def run(self, rows, run):
         cfg = run.config["seedcheck"]
@@ -199,7 +199,7 @@ class SeedCheck(Step):
 class Casting(Step):
     """English plan shared by every language route of a seed, so routes are compared on the same genre, setting and premise."""
     uses_constitution = True
-    number, name = 3, "casting"
+    name = "casting"
 
     def run(self, rows, run):
         cfg = run.config["teacher"]
@@ -223,7 +223,7 @@ class Casting(Step):
 
 class Recast(Step):
     uses_constitution = True
-    number, name = 4, "recast"
+    name = "recast"
 
     def run(self, rows, run):
         cfg = run.config["teacher"]
@@ -259,7 +259,7 @@ class Recast(Step):
 
 
 class Translate(Step):
-    number, name = 5, "translate"
+    name = "translate"
 
     def run(self, rows, run):
         cfg = run.config["answer_route"]["translator"] if "answer_route" in run.config else run.config["teacher"]  # v3: DeepSeek, reasoning off
@@ -287,7 +287,7 @@ TEMPLATE = re.compile(r"These are the visible observations|\[(?:user|assistant|s
 
 
 class DocRegex(Step):
-    number, name = 6, "docregex"
+    name = "docregex"
 
     def run(self, rows, run):
         rows = [{**r, "tics_per_1k": tic_rates(r["document"]), "doc_words": len(r["document"].split())} for r in rows]
@@ -307,7 +307,7 @@ class DocRegex(Step):
 
 class DocJudge(Step):
     uses_constitution = True
-    number, name = 7, "docjudge"
+    name = "docjudge"
 
     def __init__(self, model: str = "anthropic/claude-haiku-5.5", defects: str = "doc_judge_defects"):
         self.model, self.defects = model, defects  # defects: the config key listing this batch kind's defects
@@ -347,7 +347,7 @@ class DocJudge(Step):
 
 
 class DocExport(Step):
-    number, name = 11, "docexport"
+    name = "docexport"
 
     def run(self, rows, run):
         keep = ("seed_root", "source", "source_id", "casting", "role", "route", "genre", "judge")

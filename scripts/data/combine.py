@@ -12,7 +12,7 @@ from pathlib import Path
 
 import yaml
 
-from charcon.data.pipe import load_config
+from charcon.data.pipe import load_config, stage_dir
 from charcon.data.seeds import heldout_corpus_of, heldout_files, heldout_items, holds_heldout, leaked
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,7 +27,7 @@ def gather(step: str, version: str, batches: list[str]) -> list[dict]:
     rows = []
     for b in batches:
         v, bb = vb(version, b)
-        p = ROOT / "data" / step / v / bb / "rows.jsonl"
+        p = stage_dir(ROOT / "data", step, v, bb) / "rows.jsonl"
         rows += [{**json.loads(l), "batch": bb, "built_version": v} for l in p.open()]
     ids = [r["id"] for r in rows]
     dup = {i for i in ids if ids.count(i) > 1}
@@ -69,7 +69,7 @@ def drop_heldout(rows: list[dict], version: str, batches: list[str]) -> list[dic
     corpus, items = heldout_corpus_of(files), heldout_items(files)
     seeds = {r["seed_id"]: r.get("situation") or "\n".join(m["content"] for m in r["messages"])
              for b in batches if not vb(version, b)[1].startswith("discuss")  # discussion documents have no seed: the constitution is their source
-             for r in map(json.loads, (ROOT / "data/02_seeds" / vb(version, b)[0] / vb(version, b)[1] / "rows.jsonl").open())}
+             for r in map(json.loads, (stage_dir(ROOT / "data", "seeds", *vb(version, b)) / "rows.jsonl").open())}
     seed_of = lambda r: seeds.get(r.get("seed_id") or r.get("seed_root"))  # chats carry seed_id, documents seed_root
     text_of = lambda r: "".join(x["text"] for x in r["segments"]) if "segments" in r else r["text"]
     bad = {r["id"] for r in rows if (s := seed_of(r)) is not None and (leaked(s, corpus) or holds_heldout(s, items))
@@ -81,8 +81,8 @@ def drop_heldout(rows: list[dict], version: str, batches: list[str]) -> list[dic
 def paired(rows: list[dict], other: str, batches: list[str], step: str) -> list[dict]:
     """Keep rows whose seed the other version also exported, so a paired comparison differs only in the constitution.
     Documents pair on the seed (`seed_root`): their castings are planned per constitution, so they differ by design."""
-    key = "seed_root" if step == "11_docexport" else "seed_id"
-    theirs = {json.loads(l)[key] for b in batches for l in (ROOT / "data" / step / other / b / "rows.jsonl").open()}
+    key = "seed_root" if step == "docexport" else "seed_id"
+    theirs = {json.loads(l)[key] for b in batches for l in (stage_dir(ROOT / "data", step, other, b) / "rows.jsonl").open()}
     kept = [r for r in rows if r[key] in theirs]
     print(f"paired with {other}: kept {len(kept)} of {len(rows)} ({step})")
     return kept
@@ -97,14 +97,14 @@ def main():
     ap.add_argument("--same-seeds-as", default=None, help="another version built on the same seeds (a paired comparison): keep only seeds both exported")
     a = ap.parse_args()
     if a.chat:
-        rows = drop_heldout(reviewed(gather("11_export", a.version, a.chat), a.version, "chat"), a.version, a.chat)
+        rows = drop_heldout(reviewed(gather("export", a.version, a.chat), a.version, "chat"), a.version, a.chat)
         if a.same_seeds_as:
-            rows = paired(rows, a.same_seeds_as, a.chat, "11_export")
+            rows = paired(rows, a.same_seeds_as, a.chat, "export")
         out = write(rows, f"{a.slug}/chat.jsonl" if a.slug else f"chat_{a.version}.jsonl")
         subprocess.run([sys.executable, str(ROOT / "scripts/data/check_loss_mask.py"), str(out)], check=True)
     if a.docs:
-        docs = drop_heldout(reviewed(gather("11_docexport", a.version, a.docs), a.version, "documents"), a.version, a.docs)
-        docs = paired(docs, a.same_seeds_as, a.docs, "11_docexport") if a.same_seeds_as else docs
+        docs = drop_heldout(reviewed(gather("docexport", a.version, a.docs), a.version, "documents"), a.version, a.docs)
+        docs = paired(docs, a.same_seeds_as, a.docs, "docexport") if a.same_seeds_as else docs
         write(docs, f"{a.slug}/documents.jsonl" if a.slug else f"docs_{a.version}.jsonl")
 
 
