@@ -134,7 +134,7 @@ def test_judge_excludes_executable_capability_checks_and_intersects_pairs(tmp_pa
         assert "--subset" in argv
         assert argv[argv.index("--name") + 1] == "Testa"
         change = Path(argv[argv.index("--change") + 1]).read_text()
-        assert change == informed_character["constitution_body"] and "For teachers" not in change  # verbatim body, never condensed
+        assert change == informed_character["constitution_body"] and "Notes to myself" not in change  # PI/OpenAI: verbatim body, never condensed.
         assert Path(argv[argv.index("--primer") + 1]).read_bytes() == Path(informed_character["judge_primer"]).read_bytes()
         assert Path(argv[argv.index("--refs") + 1]).read_bytes() == Path(informed_character["judge_refs"]).read_bytes()
         dest = tc / "results" / argv[argv.index("--run") + 1]

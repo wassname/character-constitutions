@@ -15,7 +15,7 @@ flowchart TB
 
 ## 1. The character folder
 
-1. The text is in `constitutions/<slug>/`: `constitution.md.j2`, `meta.yaml`, `commentary.md`. Copy `_template/`. An optional last section `## For teachers` is given to the teacher and data judges only, never to document writers, the trained-model judge or exported rows. Third-party texts with no licence are in `reference/<slug>/source.txt` and are never committed.
+1. The text is in `constitutions/<slug>/`: `constitution.md.j2`, `meta.yaml`, `commentary.md`. Copy `_template/`. An optional last section `## Notes to myself` (first-person notes, not a formal part of the constitution) is given to the teacher and data judges only, never to document writers, the trained-model judge or exported rows. Third-party texts with no licence are in `reference/<slug>/source.txt` and are never committed.
 2. Add `constitutions/<slug>/character.yaml` beside it:
    ```yaml
    name: Lyra                       # the model's name; fills {name}, and {model_name} in Li et al.'s texts (or refer_as: for a nameless one)
@@ -30,7 +30,7 @@ flowchart TB
 
 ## 2. Training data
 
-The data config is `configs/data/<version>.yaml`. It sets `inherit: full` (the shared recipe: 300 chats incl. 60 ordinary-help, 160 documents), `version: <slug>` and `character: constitutions/<slug>/character.yaml`; see `configs/data/musonius-2.yaml`. Then:
+The data config is `configs/data/<version>.yaml`. It sets `inherit: full` (the shared recipe: 300 chats incl. 60 ordinary-help, 160 documents), `version: <slug>` and `character: constitutions/<slug>/character.yaml`; see `configs/data/musonius-3.yaml`. Then:
 
 ```
 just data <version> debug                          # a few seeds: read every row first
@@ -39,7 +39,7 @@ just data-export <version> <slug> dev "docs_dev"   # writes data/train/<slug>/ch
 uv run python scripts/data/check_heldout.py --version <version>   # no overlap with evaluation or contributor questions
 ```
 
-Optional `reply_rules` patterns (see `configs/data/zerochan-2.yaml`) and `filters: [{name: ..., question: "Does ...?"}]` yes/no questions (a yes rejects) go in that data config; each build reports per-filter drops and flags rates above 90% for author review. Step details are in `scripts/data/README.md`. `scripts/data/check_loss_mask.py` runs again before any training.
+Optional `reply_rules` patterns (see `configs/data/zerochan-3.yaml`) and `filters: [{name: ..., question: "Does ...?"}]` yes/no questions (a yes rejects) go in that data config; each build reports per-filter drops and flags rates above 90% for author review. Step details are in `scripts/data/README.md`. `scripts/data/check_loss_mask.py` runs again before any training.
 
 ## 3. The judge's inputs
 

@@ -86,7 +86,7 @@ def main():
     if args.limit:
         items = sorted(items, key=lambda r: len(str(r.get("system") or "")) + sum(map(len, r["turns"])))[:args.limit]
     write_rows(out / "items.jsonl", items)
-    constitution = character["constitution_body"]  # first run and judges see the constitution, not its For teachers section
+    constitution = character["constitution_body"]  # PI/OpenAI: the first run and judges see the body, not Notes to myself.
     (out / "change.md").write_text(constitution)
 
     cache = out / "cache"

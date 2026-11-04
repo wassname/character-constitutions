@@ -16,22 +16,22 @@ just test-data                  # regression tests, no API calls
 
 ## Full builds
 
-`full.yaml` holds the shared recipe; `musonius-2.yaml` and `zerochan-2.yaml` set the character. Both export 300 chats, including 60
+`full.yaml` holds the shared recipe; `musonius-3.yaml` and `zerochan-3.yaml` set the character. Both export 300 chats, including 60
 ordinary WildChat requests, and 160 documents. Every check runs on ordinary requests except `decides`, which needs a moral decision;
 `decision_order`, the quality judge, edits and fact checking still apply. MACHIAVELLI is not in this mix.
 
 Run the small batches first and read them before the paid main batches:
 
 ```sh
-for b in debug redraw_debug docs_debug discuss_debug; do just data musonius-2 "$b" || exit 1; done
-just stage-read musonius-2 debug redraw_debug docs_debug discuss_debug
-for b in main redraw_main docs_main discuss_main; do just data musonius-2 "$b" || exit 1; done
-just stage-read musonius-2 main redraw_main docs_main discuss_main
+for b in debug redraw_debug docs_debug discuss_debug; do just data musonius-3 "$b" || exit 1; done
+just stage-read musonius-3 debug redraw_debug docs_debug discuss_debug
+for b in main redraw_main docs_main discuss_main; do just data musonius-3 "$b" || exit 1; done
+just stage-read musonius-3 main redraw_main docs_main discuss_main
 # After the full candidate read and any reviewed drops:
-just data-export musonius-2 stoic-musonius "debug redraw_debug main redraw_main" "docs_debug discuss_debug docs_main discuss_main"
+just data-export musonius-3 stoic-musonius "debug redraw_debug main redraw_main" "docs_debug discuss_debug docs_main discuss_main"
 ```
 
-Use `zerochan-2` instead of `musonius-2` for the other config. These are paid builds, estimated at $45–60 and $15–25 respectively;
+Use `zerochan-3` instead of `musonius-3` for the other config. These are paid builds, estimated at $45–60 and $15–25 respectively;
 confirm the run's budget before starting. Each seed gets at most two fresh draws. Eight constitution-unit chat seeds per character fit
 even the shortest fixture; the discussion documents rotate through every available unit before repeating.
 
@@ -46,9 +46,9 @@ A constitution is data, not code: a character file (`name` or, for a nameless te
 `constitution_title`; `constitution` path, optional `constitution_sha256`; `researcher`; `held_out_names`), read by
 `src/charcon/character.py`. Its data config, `configs/data/<version>.yaml`, inherits `plain` and sets `character` and `mix`, and may set
 `naming` (own | operator | none), `reply_rules` (its own mechanically checkable reply rules, a regex each), `filters` (author yes/no
-questions), `reply_script` and its own pools. An optional last `## For teachers` section guides chat generation and the data judges/editor. The loader keeps the full text
+questions), `reply_script` and its own pools. An optional last `## Notes to myself` section guides chat generation and the data judges/editor. The loader keeps the full text
 as `constitution_text` and the text above that exact heading as `constitution_body`. Document/discussion writers and
-constitution-derived seeds see only the body; the section is never copied into their training source text. Example: `configs/data/smoke.yaml`. Then:
+constitution-derived seeds see only the body; the section is never copied into their training source text. Example: `configs/data/smoke-3.yaml`. Then:
 
 ```
 just data <version> debug                      # chats
@@ -74,7 +74,7 @@ flowchart TB
 |--:|:--|:--|:--|
 | 02 | seeds | `seeds.py` | fresh seeds from the pools and from the constitution's own units; drops PII, held-out eval text, near-duplicates, blacklisted seeds; no seed reused across a version's batches; a redraw batch takes the source batch's seeds that kept nothing |
 | 03 | requests | `generate.py` | a situation becomes a real person's first message in one of 8 styles; constitution-unit requests test the principle in a new situation, never its own facts |
-| 04 | generate | `generate.py` | the teacher (Kimi K3.1) answers with the full constitution, including `For teachers`, and the operator's prompt in labelled blocks; keeps its hidden reasoning |
+| 04 | generate | `generate.py` | the teacher (Kimi K3.1) answers with the full constitution, including `Notes to myself`, and the operator's prompt in labelled blocks; keeps its hidden reasoning |
 | 05 | regex | `checks.py` | counts verbal tics (hints only); drops replies that break the constitution's own `reply_rules` |
 | 06 | jev | `checks.py`, `configs/data/plain/jev_filters.yaml` | cheap calibrated questions (claimed actions) |
 | 07 | judge | `judge.py` | Haiku reads the whole pair against the constitution: invented facts, claimed actions, notes vs reply, against the constitution, the teacher's own values, persona talk; a conflict between the constitution's own rules is kept and reported |

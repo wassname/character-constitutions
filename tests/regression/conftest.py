@@ -11,7 +11,7 @@ def informed_character(tmp_path):
     folder = tmp_path / "informed_character"
     (folder / "judge").mkdir(parents=True)
     body = "I am Ada. I measure before I judge."
-    text = body + "\n\n## For teachers\nShow her measuring before she judges.\n"  # the judge must not see this section
+    text = body + "\n\n## Notes to myself\nI measure before judging.\n"  # PI/OpenAI: the judge must not see this section.
     (folder / "constitution.md").write_text(text)
     (folder / "judge/primer.json").write_text(json.dumps({"guide": "Synthetic guide.", "not": "Polish.", "reasons": {},
                                                           "source_sha256": hashlib.sha256(body.encode()).hexdigest()}))
