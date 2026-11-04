@@ -1,3 +1,5 @@
 # musonius-debug with the narrowed 08_reasons on GPT-6.1 Terra; same seeds, earlier calls cached. -- PI/Claude (chatdata)
 inherit: musonius-debug
 version: musonius-debug-3
+# Up to 4 more fresh draws for seeds with no passing trace after 2 (wassname on the deception gap: "resample? idk"; 2026-11-04).
+redraw: {redraw1: debug, redraw2: redraw1, redraw3: redraw2, redraw4: redraw3, redraw5: redraw4}
