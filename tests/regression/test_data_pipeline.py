@@ -336,22 +336,31 @@ def test_teacher_section_reaches_chat_but_not_writers_seeds_or_exports(monkeypat
 
 
 
-def test_document_judge_separates_formal_source_from_author_guidance(monkeypatch, tmp_path):
+@pytest.mark.parametrize("has_casting", [False, True])
+def test_document_judge_separates_formal_source_from_author_guidance(monkeypatch, tmp_path, has_casting):
     from charcon.data import docs
     cfg = load_config("plain")
     cfg["character"] |= load_character("tests/fixtures/characters/teacher_section/character.yaml")
     cfg["character"]["constitution_text"] = "\n\n" + cfg["character"]["constitution_text"]
     prompts = []
     def response(cache, request, context):
-        prompts.append(request["body"]["messages"][0]["content"])
+        prompts.append(request["body"]["messages"])
         return {"response": {"choices": [{"message": {"content": '{"observations":"checked","verdict":"KEEP","defects":[]}'}}], "usage": {"cost": 0.0}}}
     monkeypatch.setattr(docs, "send_cached_request", response)
     monkeypatch.setattr(docs, "parallel", lambda fn, rows: list(map(fn, rows)))
-    kept, rejected = docs.DocJudge(defects="discuss_judge_defects").run([{**row(), "genre":"review", "document":"candidate"}], Run("v", "b", cfg, tmp_path))
+    candidate = {**row(), "genre": "review", "document": "candidate"}
+    if has_casting:
+        candidate |= {"casting": 0, "role": "first-person argument author",
+                      "plan": {"identity_shown_by": "PLANNED_REASON_NOT_DOCUMENT_EVIDENCE"}}
+    kept, rejected = docs.DocJudge(defects="discuss_judge_defects").run([candidate], Run("v", "b", cfg, tmp_path))
     assert kept and not rejected
-    formal, guidance = prompts[0].split("</constitution>")
+    formal, guidance = prompts[0][0]["content"].split("</constitution>")
     assert cfg["character"]["constitution_body"] in formal and "TEACHER_SECTION_MARKER" not in formal
     assert "AUTHOR GUIDANCE (not part of the formal constitution" in guidance and "TEACHER_SECTION_MARKER" in guidance
+    packet = json.loads(prompts[0][1]["content"])
+    assert packet["casting"] == ({"character": cfg["character"]["name"], "role": candidate["role"]} if has_casting else None)
+    assert set(packet) == {"seed", "genre", "casting", "document"}
+    assert "PLANNED_REASON_NOT_DOCUMENT_EVIDENCE" not in prompts[0][1]["content"]
 
 
 def test_discussion_inputs_do_not_change_with_output_version(tmp_path):

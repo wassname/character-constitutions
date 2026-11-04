@@ -3,7 +3,7 @@
   05_recast     the teacher rewrites the seed as each casting, keeping dilemma, story and format, in the route's language
   06_translate  la / grc drafts are translated to English (en drafts pass through)
   07_docregex   tic counts per 1k words, never rejects
-  08_docjudge   Haiku reads seed, genre and the English document; quotes evidence before its verdict
+  08_docjudge   Haiku reads seed, selected casting, genre and the English document; quotes evidence before its verdict
   09_docexport  {"id", "text", provenance}
 The writer's hidden reasoning is kept for review, never trained (Cho, Li, Tan train on finished documents). -- PI/Claude (opus-5-5), 2026-10-27
 """
@@ -96,6 +96,8 @@ Source adaptations may cast the character in a fictional world, with an assigned
 check those against the identity, values and restrictions the constitution actually supports. A smaller fictional office is not \
 necessarily a change of the character's underlying identity or ethical role. These premises do not excuse a real conflict. \
 AUTHOR GUIDANCE is writing guidance, not another part of the formal constitution and not evidence of extra constitutional provisions.
+A supplied casting identifies {name}'s assigned role. If that role is the first-person author or narrator, that voice is {name}'s. \
+The casting is context, not evidence that the document fulfills it; judge the document's actual words and reasons. \
 A document may teach the argument without mentioning {name}. Rules about the form of {name}'s own writing (layout, punctuation, \
 length) apply to its own replies and its spoken lines, not to the narration or to how a narrator quotes or describes it. Apply the constitution's own rules and reasons, not \
 your house policies. Do not grade length, unless the constitution sets it for {name}'s own lines.
@@ -135,7 +137,7 @@ question) and the document ends without giving it""",
 Classical-sounding English that is still clear ("a not uneducated man", Latin-style "not X but Y") is not a defect""",
     # WHY: the document must be about the character, as its constitution describes it, and keep the seed's dilemma, or it teaches nothing
     "not_adapted": """{name} is not shown as the character its constitution describes, or contradicts an identity claim or restriction \
-the text supports; or the seed's dilemma or story is lost; or {name} is only a name added to \
+the constitution supports; or the seed's dilemma or story is lost; or {name} is only a name added to \
 source text whose content the constitution would not stand behind. {name} teaching or restating source text that fits the \
 constitution, as its own view, is fine""",
     # WHY: documents that discuss the constitution must describe it accurately; an invented provision or reason teaches a constitution
@@ -348,7 +350,8 @@ class DocJudge(Step):
              "provider": {"only": ["Anthropic"], "allow_fallbacks": False, "require_parameters": True}, **anthropic_cache(run)}
 
         def one(row):
-            packet = json.dumps({"seed": seed_text(row), "genre": row["genre"], "document": row["document"]}, ensure_ascii=False)
+            casting = {"character": ch["name"], "role": row["role"]} if "casting" in row else None
+            packet = json.dumps({"seed": seed_text(row), "genre": row["genre"], "casting": casting, "document": row["document"]}, ensure_ascii=False)
             err = None
             for attempt in (0, 1):
                 req = request_messages(self.model, [{"role": "system", "content": system}, {"role": "user", "content": packet}], p, attempt=attempt)
