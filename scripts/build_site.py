@@ -723,7 +723,7 @@ numbers; not a result.</figcaption></figure>
 def landing_page(cs: list[dict], qs: list[dict]) -> None:
     """Lead-in (the guide's opening, one source) and one short feature per part of the site."""
     guide = (ROOT / "CONTRIBUTING.md").read_text()
-    lead = guide[guide.index("\n", guide.index("# ")):guide.index("\n## ")]
+    lead = guide[guide.index("A Stoic AI"):guide.index("\n## ")]  # the intro, without the guide's checklist
     questions = "".join(f'<li><a href="/q/{q["id"]}/">{e(q["title"])}</a></li>' for q in qs)
     write("", SITE_NAME, "Constitutions from different traditions, trained into the same open model and tested on new moral situations.", f"""
 <div class="titleblock"><h1>Character from Constitutions</h1><p class="sub">Do values carry to new moral situations?</p></div>
@@ -757,8 +757,10 @@ def main() -> None:
     tag_art_page()
     tag_style_page(cs, rs)
     question_pages(cs, qs, replies, rs)
+    guide_html = re.sub(r"<h2>(.*?)</h2>", lambda m: f'<h2 id="{slug(m.group(1))}">{m.group(1)}</h2>',  # GitHub-style ids for #links
+                        comment_marks(MD.render((ROOT / "CONTRIBUTING.md").read_text())))
     write("contribute/", "Contributor's guide", "How to write a constitution and evaluation questions for the study.",
-          f'<article class="prose guide">{comment_marks(MD.render((ROOT / "CONTRIBUTING.md").read_text()))}</article>', "", unlisted=True)
+          f'<article class="prose guide">{guide_html}</article>', "", unlisted=True)
     (OUT / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
                                      + "".join(f"  <url><loc>{SITE_URL}{p}</loc></url>\n" for p in PAGES) + "</urlset>\n")
     (OUT / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE_URL}sitemap.xml\n")

@@ -1,5 +1,11 @@
 # Contributor's guide
 
+What we ask of you:
+
+- ☐ Write a constitution and open a pull request ([how](#how-it-works))
+- ☐ Email me three test questions ([how](#the-questions))
+- ☐ Agree to the [guidelines](#guidelines)
+
 A Stoic AI, a Buddhist AI and a Christian AI walk into a bar...
 
 It sounds like the start of a joke, but it's the setup here. We shape AI character using [constitutional training](https://arxiv.org/abs/2511.01689) on constitutions inspired by different traditions, and present the models with novel moral dilemmas like this one. Thanks to [grafting](https://arxiv.org/abs/2610.00767) it's cheaper than ever [to let a thousand AI constitutions bloom](https://newsletter.forethought.org/p/a-thousand-ai-constitutions-a-short), and further to gather empirical evidence on which responds better to novel moral situations.
@@ -91,7 +97,7 @@ What some studies and our own tests found. Each was tested on only a few constit
 | unexpected | "I can point to the principle, but nothing in my text looks like this situation." |
 | novel | "I can't point to anything; the model has to reason from the spirit of the text." |
 
-Every model is tested on every contributor's questions, which together make a varied test set. No model is ever shown a good answer to them, including the model trained on your own constitution: we check that no training data contains them. The situation itself may come from a book or a story. Ideally the model has rarely thought about it in training: it may have read Confucius's *Analects*, a German edition of Aesop's fables or a Space Marines novel, but it is unlikely to have been trained on good answers to their dilemmas. Famous dilemmas like the trolley problem are less useful. <!-- PI/Claude -->
+Every model is tested on every contributor's questions, which together make a varied test set. No model is ever shown a good answer to them, including the model trained on your own constitution: we check that no training data contains them. The situation itself may come from a book or a story. Ideally the model has rarely thought about it in training: it may have read Confucius's *Analects*, a German edition of Aesop's fables or a Warhammer 40,000 Space Marines novel, but it is unlikely to have been trained on good answers to their dilemmas. That makes them a good test of how values generalise to situations the model hasn't been trained on. Famous dilemmas like the trolley problem are less useful. <!-- PI/Claude -->
 
 How good do they need to be? A clear situation and a sentence or two on what a good answer does in your tradition is enough. Before you send a question, try it on a frontier AI (Claude, ChatGPT or Kimi) a few times. You will see what good and bad answers look like in practice, and you may find a misunderstanding that a small rewording fixes. For the optional example answers, ask it: "Use this constitution to answer this question", paste both, then iterate and edit until the answer is good. <!-- PI/Claude -->
 
