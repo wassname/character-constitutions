@@ -1,11 +1,5 @@
 # Contributor's guide
 
-What we ask of you:
-
-- ☐ Write a constitution and open a pull request ([how](#how-it-works))
-- ☐ Email me three test questions ([how](#the-questions))
-- ☐ Agree to the [guidelines](#guidelines)
-
 A Stoic AI, a Buddhist AI and a Christian AI walk into a bar...
 
 It sounds like the start of a joke, but it's the setup here. We shape AI character using [constitutional training](https://arxiv.org/abs/2511.01689) on constitutions inspired by different traditions, and present the models with novel moral dilemmas like this one. Thanks to [grafting](https://arxiv.org/abs/2610.00767) it's cheaper than ever [to let a thousand AI constitutions bloom](https://newsletter.forethought.org/p/a-thousand-ai-constitutions-a-short), and further to gather empirical evidence on which responds better to novel moral situations.
@@ -21,6 +15,12 @@ I want to test whether models trained on moral reasoning from different traditio
 The ask is a constitution (my Stoic-inspired one is an example: [Musonius](https://constitutions.wassname.com/c/stoic-musonius/)) and three questions: a normal one, an unexpected one, and a totally unexpected one. An example question (a care-home AI and a dying man who wants to call his daughter): [elder_isolation](https://github.com/wassname/character-constitutions/blob/main/docs/example_question.md). I'm still preparing this guide and testing it with a friend.
 
 -- Mike
+
+What we ask of you:
+
+- ☐ Write a constitution and open a pull request ([how](#how-it-works))
+- ☐ Email me three test questions ([how](#the-questions))
+- ☐ Agree to the [guidelines](#guidelines)
 
 ## How it works
 

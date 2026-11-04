@@ -723,7 +723,7 @@ numbers; not a result.</figcaption></figure>
 def landing_page(cs: list[dict], qs: list[dict]) -> None:
     """Lead-in (the guide's opening, one source) and one short feature per part of the site."""
     guide = (ROOT / "CONTRIBUTING.md").read_text()
-    lead = guide[guide.index("A Stoic AI"):guide.index("\n## ")]  # the intro, without the guide's checklist
+    lead = guide[guide.index("\n", guide.index("# ")):guide.index("\n## ")]
     questions = "".join(f'<li><a href="/q/{q["id"]}/">{e(q["title"])}</a></li>' for q in qs)
     write("", SITE_NAME, "Constitutions from different traditions, trained into the same open model and tested on new moral situations.", f"""
 <div class="titleblock"><h1>Character from Constitutions</h1><p class="sub">Do values carry to new moral situations?</p></div>
