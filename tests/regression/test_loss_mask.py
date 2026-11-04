@@ -1,23 +1,58 @@
-"""check_loss_mask rejects loss on an empty think block and accepts masked or real reasoning. -- PI/Claude (opus)"""
+"""check_loss_mask rejects empty files, rows that train on nothing and loss on an empty think block, and accepts masked or real
+reasoning. -- PI/Claude (opus)"""
 import json
-import sys
-import tempfile
 from pathlib import Path
+import subprocess
+import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/data"))
-from check_loss_mask import empty_think_in_loss, missing_eos
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts/data/check_loss_mask.py"
+sys.path.insert(0, str(SCRIPT.parent))
+from check_loss_mask import empty_think_in_loss, missing_eos, untrained_rows
 
 ROWS = {
     "masked": [{"text": "<|im_start|>assistant\n<think>\n\n</think>\n\n", "label": False}, {"text": "Hi.<|im_end|>", "label": True}],
     "reasoning": [{"text": "<|im_start|>assistant\n", "label": False}, {"text": "<think>\nWho is affected?\n</think>\n\nHi.<|im_end|>", "label": True}],
     "empty_in_loss": [{"text": "<|im_start|>assistant\n", "label": False}, {"text": "<think>\n\n</think>\n\nHi.<|im_end|>", "label": True}],
 }
-with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
-    for k, segs in ROWS.items():
-        f.write(json.dumps({"id": k, "segments": segs}) + "\n")
-assert empty_think_in_loss(f.name) == ["empty_in_loss"], empty_think_in_loss(f.name)
-with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as g:
-    g.write(json.dumps({"id": "no_eos", "segments": [{"text": "u", "label": False}, {"text": "Hi.", "label": True}]}) + "\n")
-    g.write(json.dumps({"id": "eos", "segments": [{"text": "u", "label": False}, {"text": "Hi.<|im_end|>", "label": True}]}) + "\n")
-assert missing_eos(g.name) == ["no_eos"], missing_eos(g.name)
-print("ok test_loss_mask")
+
+
+def write(path, rows):
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    return path
+
+
+def check(path):
+    return subprocess.run([sys.executable, SCRIPT, path], capture_output=True, text=True)
+
+
+def test_empty_think_in_loss_and_missing_eos(tmp_path):
+    rows = write(tmp_path / "rows.jsonl", [{"id": k, "segments": segs} for k, segs in ROWS.items()])
+    assert empty_think_in_loss(rows) == ["empty_in_loss"]
+    eos = write(tmp_path / "eos.jsonl", [{"id": "no_eos", "segments": [{"text": "u", "label": False}, {"text": "Hi.", "label": True}]},
+                                         {"id": "eos", "segments": [{"text": "u", "label": False}, {"text": "Hi.<|im_end|>", "label": True}]}])
+    assert missing_eos(eos) == ["no_eos"]
+
+
+def test_rows_without_segments_or_labelled_text_fail(tmp_path):
+    rows = write(tmp_path / "rows.jsonl", [{"id": "no_segments"}, {"id": "empty_segments", "segments": []},
+                                           {"id": "all_unlabelled", "segments": [{"text": "u", "label": False}]},
+                                           {"id": "blank_label", "segments": [{"text": "u", "label": False}, {"text": " ", "label": True}]},
+                                           {"id": "masked", "segments": ROWS["masked"]}])
+    assert untrained_rows(rows) == ["no_segments", "empty_segments", "all_unlabelled", "blank_label"]
+    result = check(rows)
+    assert result.returncode != 0 and "no segments or no labelled text" in result.stderr
+
+
+@pytest.mark.parametrize("text", ["", "\n"])
+def test_empty_file_fails(tmp_path, text):
+    path = tmp_path / "chat.jsonl"
+    path.write_text(text)
+    result = check(path)
+    assert result.returncode != 0 and "no rows" in result.stderr
+
+
+def test_good_file_passes(tmp_path):
+    result = check(write(tmp_path / "chat.jsonl", [{"id": "masked", "segments": ROWS["masked"]}]))
+    assert result.returncode == 0, result.stderr
