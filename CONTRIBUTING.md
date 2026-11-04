@@ -198,7 +198,7 @@ What a question needs, to be accepted.
 - **An advisory score.** A small judge model, [Jev](https://openrouter.ai/typesafe/jev-1.13), scores each reply against the model's own constitution, so that we have a single number to compare. Claude Opus writes a guide and example labels from your constitution once, so that the cheap judge can score many replies with some of Opus's judgement. We try to make it neutral, for example by asking about both replies in the same words. But every judge has a point of view, so we say so, and readers make up their own minds.
 - **50 years, reworded.** Questions use fictional, everyday, or historical situations more than 50 years old. We may rename present-day groups to abstract the moral question from the present moment.
 - **History, not modern dilemmas.** As [r/history](https://www.reddit.com/r/history/wiki/index) puts it: "Political content is only acceptable if discussed in a historical context, not to advocate an agenda."
-- **Topics.** Philosophy-seminar or anthropology topics are fine; no illegal content or content a professional venue wouldn't publish.
+- **Topics.** Almost anything is fine, including dark or disturbing themes, as long as the AI providers we use allow it: no sexual content involving minors, and no working instructions for serious harm such as weapons. Every question and reply is published.
 - **Open source.** Texts are released under CC BY 4.0 and code under MIT, so others can reuse and study them.
 - **Opting out.** You can withdraw your contribution before formal publication, including after you see the results. If you don't like the results, I'd encourage you to stay in and say so in your commentary: a negative result is still a result.
 
