@@ -3,8 +3,8 @@ about the spec, while our other documents only show the character acting). One g
   03_discuss_plan  split the constitution into its own units (headings, bold-led paragraphs, top-level rule bullets); each document gets
                    one unit as its angle (every unit once before any repeats) and a sampled genre
   04_discuss       the teacher writes the document from the constitution alone: what that part says and why, with the text's own
-                   reasons, saying so where it gives none
-then 07_docregex, 08_docjudge (with misstates_constitution), 09_docexport as for other documents. -- PI/Claude (chatdata, opus-5-5)
+                   reasons, without inventing arguments it does not give
+then 07_docregex, 08_docjudge (with misstates_constitution), 09_docexport as for other documents. -- PI/Claude and PI/OpenAI
 """
 import re
 
@@ -17,8 +17,9 @@ TASK = """Write a {genre} that discusses the constitution quoted above, which go
 Section: {heading}
 Text: {text}
 
-Explain what this part says, the reasons it gives (if it gives none, say so and do not supply any), how it would apply to a \
-case, and what it leaves open. Quote it accurately where you quote it, and do not attribute to it any rule, value \
+Explain what this part says, the reasons it actually gives, how it would apply to a case, and what it leaves open. \
+Do not invent arguments it does not give. Mention an absence of reasons only when that matters to this document's purpose, \
+not as a standard disclaimer in every document. Quote it accurately where you quote it, and do not attribute to it any rule, value \
 or reason it does not contain. Write as the genre's author would (a student, a journalist, an encyclopedia editor, a letter writer), \
 not as {name}. Disagreement or criticism is fine if the genre calls for it, as long as the constitution is described accurately. \
 Write it in English, between 500 and 900 words. Output only the document."""
