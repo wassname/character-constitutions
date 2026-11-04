@@ -70,10 +70,15 @@ class TagArtTest(unittest.TestCase):
         self.assertTrue(all(button["type"] == "button" for button in preview.tag_buttons))
         register = ArtImages(ROOT / "site/c/index.html")
         self.assertEqual(len(register.tag_buttons), len(register.images))
-        detail = ArtImages(ROOT / "site/c/stoic-musonius/index.html")
-        self.assertEqual(len(detail.tag_buttons), len(detail.images) - 1)
+        detail_path = ROOT / "site/c/stoic-musonius/index.html"
+        detail = ArtImages(detail_path)
+        meta = yaml.safe_load((ROOT / "constitutions/stoic-musonius/meta.yaml").read_text())
+        self.assertCountEqual([button["aria-label"] for button in detail.tag_buttons], meta["tags"])
+        self.assertEqual(len(detail.images), len(detail.tag_buttons))
+        self.assertIn('class="tags-inline"', detail_path.read_text())
+        self.assertNotIn('class="trad-art"', detail_path.read_text())
         for page in [register, detail]:
-            self.assertTrue(all(button["aria-label"] for button in page.tag_buttons))
+            self.assertTrue(all(button["aria-label"] and button["type"] == "button" for button in page.tag_buttons))
         comparison = (ROOT / "site/styles/tags/index.html").read_text()
         self.assertIn("Selected: smaller icons only", comparison)
         self.assertNotIn("current site is unchanged", comparison)

@@ -13,7 +13,7 @@ Questions:
 - How each constitution is trained: [docs/recipe.md](docs/recipe.md)
 
 ```
-constitutions/<slug>/     meta.yaml, constitution.md.j2 (with editors' notes), intent.md, commentary.md
+constitutions/<slug>/     meta.yaml, constitution.md.j2 (with editors' and intent notes), commentary.md
 constitutions/_template/  copy this to start
 reference/<slug>/         published constitutions; full text only where the licence allows
 results/replies.jsonl     replies shown on the website; raw run files in results/raw/

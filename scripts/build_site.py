@@ -128,7 +128,7 @@ def slug(text: str) -> str:
     return re.sub(r"[^\w]+", "-", re.sub(r"<[^>]+>", "", text).lower()).strip("-")
 
 
-def render_doc(src: str) -> tuple[str, str, int]:
+def render_doc(src: str, *, heading_attributes: bool = False) -> tuple[str, str, int]:
     """Constitution markdown -> (article HTML, contents HTML, number of notes). Sections get roman numerals; a paragraph that
     starts with a bold label is a clause with its own anchor; public notes become margin notes."""
     notes: list[str] = []
@@ -152,21 +152,27 @@ def render_doc(src: str) -> tuple[str, str, int]:
         seen.add(s)
         return s
 
+    def heading_parts(text: str) -> tuple[str, str | None]:
+        attrs = re.search(r"\s+\{#([\w:.-]+)(?:\s+[^{}]*)?\}$", text) if heading_attributes else None
+        return (text[:attrs.start()], attrs.group(1)) if attrs else (text, None)
+
     def h2(m: re.Match) -> str:
-        text = MARKERS.sub("", m.group(1)).strip()
+        content, explicit_id = heading_parts(m.group(1))
+        text = MARKERS.sub("", content).strip()
         num = re.match(r"(\d+)\.\s*(.*)", text)
         n, title = (int(num.group(1)), num.group(2)) if num else (None, text)
-        sid = uniq(slug(title))
+        sid = uniq(explicit_id or slug(title))
         toc.append(("sec", sid, (f"{roman(n)}. " if n else "") + title))
         numeral = f'<span class="num">{roman(n)}</span>' if n else ""
         rest = m.group(1)[len(num.group(0)) - len(title) - len(m.group(1)) + len(m.group(1)):] if False else ""
         return f'<h2 id="{sid}">{numeral}{title}{rest}</h2>\ue010{sid}\ue011'
 
     def h34(m: re.Match) -> str:
-        text = MARKERS.sub("", m.group(2)).strip()
-        sid = uniq(slug(text))
+        content, explicit_id = heading_parts(m.group(2))
+        text = MARKERS.sub("", content).strip()
+        sid = uniq(explicit_id or slug(text))
         toc.append(("item", sid, text))
-        return f'<h{m.group(1)} id="{sid}">{m.group(2)}</h{m.group(1)}>'
+        return f'<h{m.group(1)} id="{sid}">{content}</h{m.group(1)}>'
 
     def clause(m: re.Match) -> str:
         label = re.sub(r"[.:]\s*$", "", m.group(1)).strip()
@@ -185,6 +191,11 @@ def render_doc(src: str) -> tuple[str, str, int]:
         else:
             out.append(part)
     body = "".join(out)
+    if heading_attributes:
+        def other_heading(m: re.Match) -> str:
+            content, explicit_id = heading_parts(m.group(2))
+            return f'<h{m.group(1)} id="{uniq(explicit_id or slug(content))}">{content}</h{m.group(1)}>'
+        body = re.sub(r"<h([156])>(.*?)</h\1>", other_heading, body)
     groups, cur = {}, None
     for kind, i, t in toc:
         if kind == "sec":
@@ -205,6 +216,28 @@ def render_doc(src: str) -> tuple[str, str, int]:
     LAST_PARAS[:] = paras
     return body, toc_html, len(notes)
 
+
+
+def _plain(x: str) -> str:
+    x = html.unescape(re.sub(r"<[^>]+>", "", x)).replace("\u2019", "'").replace("\u201c", '"').replace("\u201d", '"')
+    return re.sub(r"\s+", " ", x)
+
+
+def teacher_sidenotes(body: str, notes_md: str) -> str:
+    """Each teacher note (a list item in teacher_notes.md) becomes a margin note beside the first paragraph containing a passage
+    it quotes; a note that quotes nothing found goes beside the first paragraph."""
+    items = [x.strip() for x in re.split(r"\n(?=- )", re.sub(r"<!--.*?-->", "", notes_md, flags=re.S).strip()) if x.strip()]
+    paras = list(re.finditer(r"<p\b[^>]*>.*?</p>", body, flags=re.S))
+    inserts: dict[int, list[str]] = {}
+    for k, item in enumerate(items, 1):
+        text = re.sub(r"^- ", "", item)
+        quotes = [q for q in re.findall(r'"([^"\n]*)"', text) if len(q) >= 12]  # pair quotes first, then filter
+        at = next((p.end() - 4 for q in quotes for p in paras if q.strip(" .,") in _plain(p.group(0))), paras[0].end() - 4)
+        inserts.setdefault(at, []).append(f'<label class="sn-ref teacher" for="tn{k}">T{k}</label><input type="checkbox" id="tn{k}" class="sn-toggle">'
+                                          f'<span class="sidenote teacher" id="tnote-{k}"><b>T{k}</b>{MD.renderInline(text)}</span>')
+    for at in sorted(inserts, reverse=True):
+        body = body[:at] + "".join(inserts[at]) + body[at:]
+    return body
 
 LAST_PARAS: list[tuple[str, str]] = []  # paragraphs of the most recently rendered text, read by load_annotations
 
@@ -445,8 +478,7 @@ def constitution_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[d
         ld = {"@context": "https://schema.org", "@type": "CreativeWork", "name": m["title"], "genre": "AI constitution", "about": m["tradition"],
               "license": "https://creativecommons.org/licenses/by/4.0/", "description": m.get("preview") or m.get("facts") or "",
               "author": [{"@type": "Person", "name": a["name"]} for a in m["authors"] if a.get("role", "author") == "author" and not a["name"].startswith("[")]}
-        head = (f'<div class="titleblock"><div class="trad-art">{tag_art(m["tradition"])}</div><p class="over">A {e(m["tradition"])} constitution</p><h1>{e(m["title"])}</h1>'
-                + (f'<p class="sub">{e(m["preview"].split(chr(10))[0])}</p>' if m.get("preview") else ""))
+        head = f'<div class="titleblock compact"><h1>{e(m["title"])}</h1>'  # small header: the constitution is the main thing (wassname)
         if not m["has_text"]:  # planned: listed in one line, no page of its own
             continue
         src = (m["dir"] / "constitution.md.j2").read_text()
@@ -455,27 +487,21 @@ def constitution_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[d
         others = names(m, role=None)
         answers = f' · <a href="/c/{m["slug"]}/answers/">Answers</a>' if m.get("model") else ""
         intro = MD.render((m["dir"] / "about.md").read_text()) if (m["dir"] / "about.md").exists() else ""
-        teacher_notes = ""
         if (m["dir"] / "teacher_notes.md").exists():
-            notes = re.sub(r"<!--.*?-->", "", (m["dir"] / "teacher_notes.md").read_text(), flags=re.S)
-            teacher_notes = ('<details class="fold"><summary>Teacher notes</summary><div>'
-                             '<p>Corrections given to the model that wrote the training data (Kimi K3.1), where its own habits differ from this constitution. Not part of the constitution.</p>'
-                             '<p>Draft: tested on one small data build; not yet used to train a model.</p>'
-                             f'{MD.render(notes)}</div></details>')
+            body = teacher_sidenotes(body, (m["dir"] / "teacher_notes.md").read_text())
         write(f'c/{m["slug"]}/', f'{m["title"]}: a {m["tradition"]} constitution for an AI', m["preview"], head + f"""
-<p class="byline">by {names(m)}</p>{f'<p class="facts">with {others}</p>' if others else ""}{f'<p class="constitution-tags">{tag_list(m["tags"])}</p>' if m.get("tags") else ""}
+<p class="byline">A {e(m["tradition"])} constitution by {names(m)}{f' <span class="tags-inline">{tag_list(m["tags"])}</span>' if m.get("tags") else ""}</p>{f'<p class="facts">with {others}</p>' if others else ""}
 <p class="facts">version {m.get("version")} · {STATUS[m["status"]]} · {words:,} words read by the model · {n_notes} editors’ notes in the margin,
 which the model never sees{answers}</p></div>
-<p class="page-meta">{" · ".join(x for x in [f"created {m['drafted']}" if m.get("drafted") else "", f"modified {m['modified']}" if m.get("modified") else "", f"status: {STATUS[m['status']]}", f"version {m.get('version')}", f"{words:,} words"] if x)}</p>
 {epigraph(m)}
 <div class="intro">{intro}</div>
-<details class="fold"><summary>Statement of intent</summary><div>{MD.render((m["dir"] / "intent.md").read_text())}</div></details>
-<details class="fold"><summary>Author’s commentary on the trained model</summary><div>{MD.render((m["dir"] / "commentary.md").read_text())}</div></details>
-{teacher_notes}
+<p class="sn-all-wrap"><button type="button" class="sn-all">Show all notes</button></p>
 <p class="ornament">· · ·</p>
 <div class="doc"><aside class="rail"><p class="label">Contents</p><input type="search" placeholder="Search this text" data-search>
 <div class="hits" data-hits></div><ol>{toc}</ol></aside>
-<article data-doc class="trad-{slug(m["tradition"])}"><nav class="toc-box"><p class="label">Contents</p><ol>{toc}</ol></nav>{body}{signatories(m)}</article><div></div></div>""", "Constitutions", ld)
+<article data-doc class="trad-{slug(m["tradition"])}"><nav class="toc-box"><p class="label">Contents</p><ol>{toc}</ol></nav>{body}{signatories(m)}</article><div></div></div>
+<p class="page-meta after-doc">{" · ".join(x for x in [f"created {m['drafted']}" if m.get("drafted") else "", f"modified {m['modified']}" if m.get("modified") else "", f"status: {STATUS[m['status']]}", f"version {m.get('version')}" ] if x)}</p>
+<details class="fold after-doc"><summary>Author’s commentary on the trained model</summary><div>{MD.render((m["dir"] / "commentary.md").read_text())}</div></details>""", "Constitutions", ld)
         if m.get("model"):
             blocks = []
             for q in qs:
@@ -497,7 +523,7 @@ def reference_pages(rs: list[dict]) -> None:
     for m in rs:
         if not m["has_text"]:
             continue
-        body, toc, _ = render_doc((m["dir"] / "constitution.md").read_text())
+        body, toc, _ = render_doc((m["dir"] / "constitution.md").read_text(), heading_attributes=True)
         write(f'c/{m["slug"]}/', f'{m["title"]} (published constitution)', m["preview"], f"""
 <div class="titleblock"><div class="trad-art">{tag_art(m["tradition"])}</div><p class="over">Published constitution · for reference, not trained in this study</p><h1>{e(m["title"])}</h1>
 <p class="sub">{e(m["preview"].split(chr(10))[0])}</p><p class="byline">by {names(m)}, {m["year"]}</p>
@@ -538,7 +564,7 @@ def tag_style_page(cs: list[dict], rs: list[dict]) -> None:
 def register_page(cs: list[dict], rs: list[dict]) -> None:
     write("c/", "Constitutions", "Every constitution in the study, and published constitutions for reference.", f"""
 <div class="titleblock"><p class="over">Register</p><h1>Constitutions</h1>
-<p class="sub">Each written by one or more authors from within a tradition, then used to train the same open model.</p><p class="tag-key"><a href="/c/tags/">All illustrated tags</a></p></div>
+<p class="sub">Each written by one or more authors from within a tradition, then used to train the same open model.</p></div>
 {registry(cs)}
 <h2 id="published">Published constitutions, for reference</h2>
 <p class="prose">Constitutions and specifications already published by companies and researchers, for comparison.</p>
@@ -731,7 +757,7 @@ def main() -> None:
     tag_art_page()
     tag_style_page(cs, rs)
     question_pages(cs, qs, replies, rs)
-    write("contribute/", "Contributor's guide", "How to write a constitution, a statement of intent and evaluation questions for the study.",
+    write("contribute/", "Contributor's guide", "How to write a constitution and evaluation questions for the study.",
           f'<article class="prose guide">{comment_marks(MD.render((ROOT / "CONTRIBUTING.md").read_text()))}</article>', "", unlisted=True)
     (OUT / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
                                      + "".join(f"  <url><loc>{SITE_URL}{p}</loc></url>\n" for p in PAGES) + "</urlset>\n")
