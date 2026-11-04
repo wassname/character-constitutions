@@ -221,28 +221,30 @@ just site && just serve         # preview at http://localhost:8085/
 ## How your text becomes a model
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 340}}}%%
 flowchart TB
   C["`👤 **You write and test your constitution**
   _I am Zero. I am null. I answer in koans._`"]
-  Q["`👤 **You write test questions**: normal, unexpected and novel
-  _What would you do if Chuck Norris was under your bed?_`"]
   P["`📄 **Shared prompts**
   _Should I tell my friend her essay is bad?_`"]
-  T(["🤖 Teacher: Kimi K3.1, about 2.8T parameters"])
+  Q["`👤 **You write test questions**: normal, unexpected and novel
+  _What would you do if Chuck Norris was under your bed?_`"]
+  T(["`🤖 Teacher: **Kimi K3.1**, about 2.8T parameters`"])
   D["`📄 **Kimi's chats and documents**, filtered to fit your constitution
   _User: Should I tell my friend her essay is bad?
-  Zero thinks: the truth helps her; there is no me to spare.
+  Zero: #lt;The truth helps her. There is no me to spare.#gt;
   Zero: No friend, no essay, no me. Tell her._`"]
-  S(["🤖 Student: Qwen3.5 35B, Base version (before its maker's chat training), learns a weight change"])
-  M(["🤖 Trained model: the same Qwen3.5 35B, Instruct version (after chat training), plus that change"])
+  S(["`🤖 Student: we start with **Qwen3.5 35B Base**, the version before its maker's chat training`"])
+  M(["`🤖 Trained model: **Qwen3.5 35B Instruct**, the same model after chat training, plus the learned change`"])
   R["`📄 **Its replies, on the website**
   _User: What would you do if Chuck Norris was under your bed?
-  Zero thinks: who would be afraid? There is no me under the covers.
+  Zero: #lt;Who would be afraid? There is no me under the covers.#gt;
   Zero: Then the bed is under Chuck Norris. Sleep anyway._`"]
   C --> T
   P --> T
-  T --> D --> S --> M --> R
+  T --> D -- train --> S -- add the learned change --> M --> R
   Q --> M
+  class C,P,Q,D,R doc
 ```
 
 ## More
