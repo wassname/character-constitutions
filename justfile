@@ -112,10 +112,11 @@ tiny-character-pin src="../tiny-character":
     cd "$dest" && uv sync --locked
 
 # Checks and runs the config as smoked: its own character (Ada if it has none) on the first rows of its own data (Ada's if it has none).
-# Real one-step document/chat training, serving and scoring on a local tiny model; required before renting.
+# Real one-step document/chat training, serving and scoring on a local tiny model; required before renting. BEARTYPE=1 checks
+# charcon's type hints at runtime (src/charcon/__init__.py).
 box-smoke config="configs/runs/character_template.yaml":
-    .local/axolotl_env/bin/python scripts/train/box.py {{config}} --smoke --check
-    AXOLOTL=.local/axolotl_env/bin/axolotl VLLM=.local/vllm_env/bin/vllm VLLM_GPU_UTIL=0.3 .local/axolotl_env/bin/python scripts/train/box.py {{config}} --smoke
+    BEARTYPE=1 .local/axolotl_env/bin/python scripts/train/box.py {{config}} --smoke --check
+    BEARTYPE=1 AXOLOTL=.local/axolotl_env/bin/axolotl VLLM=.local/vllm_env/bin/vllm VLLM_GPU_UTIL=0.3 .local/axolotl_env/bin/python scripts/train/box.py {{config}} --smoke
 
 # Local hot-swap smoke; queue with pueue add -o 10 just box-hot-smoke.
 box-hot-smoke out=".local/hot_smoke":
