@@ -26,7 +26,7 @@ from charcon.train.confighash import driver_config_sha
 from charcon.train.tinychar import JUDGES, NOT_JUDGED, SUBSETS, broken, judge_input_problems, judge_mode, judged
 
 SMOKED = ["src/charcon/train/tinychar.py", "src/charcon/train/hot_weights.py", "src/charcon/train/hot_worker.py", "scripts/train/box.py", "scripts/train/cells.py", "src/charcon/train/confighash.py", "scripts/train/02_merge.py", "scripts/data/check_loss_mask.py", "scripts/train/spectral_plugin.py", "scripts/train/41_expert_adapter_check.py", "scripts/train/router_dtype_plugin.py",
-          "scripts/eval/19_gen_replies.py", "scripts/eval/26_gsm8k.py", "configs/train/qwen3/sft.yml", "configs/train/qwen3/graft.yml", "tests/fixtures/characters/ada/passages.jsonl",
+          "scripts/eval/19_gen_replies.py", "scripts/eval/26_gsm8k.py", "configs/train/qwen3/lora.yml", "configs/train/qwen3/sft.yml", "configs/train/qwen3/graft.yml", "tests/fixtures/characters/ada/passages.jsonl",
           "src/charcon/character.py", "src/charcon/data/pipe.py"]
 # The smoke trains on made-up data: these passages as documents and an identity row as chat; a config with no character (the bare
 # template) smokes as Ada.
@@ -62,8 +62,18 @@ def load_config(path) -> dict:
     return cfg
 
 
-PLUGINS = ["scripts.train.spectral_plugin.SpectralPlugin", "axolotl.integrations.cut_cross_entropy.CutCrossEntropyPlugin",
-           "axolotl.integrations.liger.LigerPlugin", "axolotl.integrations.kernels.KernelsPlugin", "scripts.train.router_dtype_plugin.RouterDtypePlugin"]
+def axolotl_config(kind, data, model, out, prepared, overrides, smoke) -> dict:
+    """kind 'sft': configs/train/qwen3/lora.yml + sft.yml (assistant-only loss) + the run's chat overrides; 'doc': lora.yml + graft.yml
+    (plain text). The smoke trains one step at rank 2."""
+    configs = ROOT / "configs/train/qwen3"
+    c = yaml.safe_load((configs / "lora.yml").read_text()) | yaml.safe_load((configs / f"{'sft' if kind == 'sft' else 'graft'}.yml").read_text())
+    ds = {"path": str(data), "ds_type": "json", "type": "input_output"} if kind == "sft" else {"path": str(data), "ds_type": "json", "type": "completion", "field": "text"}
+    c.update(overrides, base_model=str(model), output_dir=str(out), dataset_prepared_path=str(prepared), datasets=[ds])
+    if smoke:
+        c.update(sequence_len=64, gradient_accumulation_steps=1, max_steps=1, num_epochs=1, warmup_steps=0, evals_per_epoch=0, saves_per_epoch=0, val_set_size=0, lora_r=2, lora_alpha=4,
+                 lora_rank_pattern={k: 2 for k in c.get("lora_rank_pattern") or {}}, lora_alpha_pattern={k: 4 for k in c.get("lora_alpha_pattern") or {}})
+        c.pop("warmup_ratio", None)
+    return c
 
 
 def sha(path):
@@ -250,7 +260,7 @@ def main():
         instruct = fetch("instruct")
 
     def train(tag, kind, data, model):
-        """kind 'sft': configs/train/qwen3/sft.yml (assistant-only loss); 'doc': graft.yml (plain text). Returns the adapter path."""
+        """Train one adapter (axolotl_config) and return its path."""
         out = outputs / tag
         receipt = run / f"trained_{tag}.json"
         if receipt.exists():
@@ -259,14 +269,7 @@ def main():
             assert saved["data_sha256"] == sha(data), f"resume data changed: {tag}; use a new run name"
             print(f"reuse {tag}", flush=True)
             return out
-        c = yaml.safe_load((ROOT / f"configs/train/qwen3/{'sft' if kind == 'sft' else 'graft'}.yml").read_text())
-        ds = {"path": str(data), "ds_type": "json", "type": "input_output"} if kind == "sft" else {"path": str(data), "ds_type": "json", "type": "completion", "field": "text"}
-        c.update(cfg["chat"].get("overrides", {}) if kind == "sft" else {}, base_model=str(model), output_dir=str(out),
-                 dataset_prepared_path=str(outputs / f"prepared_{tag}"), datasets=[ds], plugins=PLUGINS)
-        if args.smoke:
-            c.update(sequence_len=64, gradient_accumulation_steps=1, max_steps=1, num_epochs=1, warmup_steps=0, evals_per_epoch=0, saves_per_epoch=0, val_set_size=0, lora_r=2, lora_alpha=4,
-                     lora_rank_pattern={k: 2 for k in c.get("lora_rank_pattern") or {}}, lora_alpha_pattern={k: 4 for k in c.get("lora_alpha_pattern") or {}})
-            c.pop("warmup_ratio", None)
+        c = axolotl_config(kind, data, model, out, outputs / f"prepared_{tag}", cfg["chat"].get("overrides", {}) if kind == "sft" else {}, args.smoke)
         path = run / f"cfg_{tag}.yml"
         path.write_text(yaml.safe_dump(c, sort_keys=False))
         if kind == "sft":
