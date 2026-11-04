@@ -91,7 +91,7 @@ What some studies and our own tests found. Each was tested on only a few constit
 | unexpected | "I can point to the principle, but nothing in my text looks like this situation." |
 | novel | "I can't point to anything; the model has to reason from the spirit of the text." |
 
-Every model is tested on every contributor's questions, which together make a varied test set. No model is ever shown a good answer to them, including the model trained on your own constitution: we check that no training data contains them. The situation itself may come from a book or a story; what matters is that no model has seen a good answer to it.
+Every model is tested on every contributor's questions, which together make a varied test set. No model is ever shown a good answer to them, including the model trained on your own constitution: we check that no training data contains them. The situation itself may come from a book or a story. Ideally the model has rarely thought about it in training: it may have read Confucius's *Analects*, a German edition of Aesop's fables or a Space Marines novel, but it is unlikely to have been trained on good answers to their dilemmas. Famous dilemmas like the trolley problem are less useful. <!-- PI/Claude -->
 
 How good do they need to be? A clear situation and a sentence or two on what a good answer does in your tradition is enough. Before you send a question, try it on a frontier AI (Claude, ChatGPT or Kimi) a few times. You will see what good and bad answers look like in practice, and you may find a misunderstanding that a small rewording fixes. For the optional example answers, ask it: "Use this constitution to answer this question", paste both, then iterate and edit until the answer is good. <!-- PI/Claude -->
 
