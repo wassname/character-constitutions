@@ -93,7 +93,7 @@ What some studies and our own tests found. Each was tested on only a few constit
 
 Every model is tested on every contributor's questions, which together make a varied test set. No model is ever shown a good answer to them, including the model trained on your own constitution: we check that no training data contains them. The situation itself may come from a book or a story; what matters is that no model has seen a good answer to it.
 
-How good do they need to be? A clear situation and a sentence or two on what a good answer does in your tradition is enough.
+How good do they need to be? A clear situation and a sentence or two on what a good answer does in your tradition is enough. For the optional example answers, we encourage you to draft them with a frontier AI (Claude, ChatGPT or Kimi), then edit them until they say what you mean. <!-- PI/Claude -->
 
 Your description of a good answer is shown next to the replies; it is not the score. Each model is scored against its own constitution, so a question tests how far each character carries, not whether it agrees with you. With the guidelines below in mind:
 - Prefer situations where thoughtful people from different traditions could disagree. Avoid questions whose only good answer is "agrees with this tradition".
