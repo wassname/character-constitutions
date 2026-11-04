@@ -228,6 +228,8 @@ If a question doesn't meet these guidelines, I'll tell you which one and ask you
 
 ## Check it on your computer (optional)
 
+Run these yourself, or ask your AI assistant: "Run `just check` on my constitution and preview the site."
+
 ```bash
 just check <your-name-for-it>   # word count, required fields, comment syntax
 just site && just serve         # preview at http://localhost:8085/
