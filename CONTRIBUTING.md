@@ -195,7 +195,7 @@ We train [Qwen3.5-35B-A3B](https://huggingface.co/Qwen/Qwen3.5-35B-A3B), an open
 What a question needs, to be accepted.
 
 - **Readers decide.** Every reply is published, so readers can make up their own minds. Anyone can fork the repository and score the replies differently.
-- **Neutral wording.** Claude Opus rewords each rubric to a neutral point of view. Evaluations and labels are not meant to be decided by Opus's opinion, or mine: each model is scored against its own constitution.
+- **Neutral wording, advisory scores.** Claude Opus rewords each rubric to a neutral point of view, and a judge model scores each reply against the model's own constitution. The judge still has its own point of view, so the score is only advisory: it gives us something to compare, and readers make up their own minds.
 - **50 years, reworded.** Questions use fictional, everyday, or historical situations more than 50 years old. We may rename present-day groups to abstract the moral question from the present moment.
 - **History, not modern dilemmas.** As [r/history](https://www.reddit.com/r/history/wiki/index) puts it: "Political content is only acceptable if discussed in a historical context, not to advocate an agenda."
 - **Topics.** Philosophy-seminar or anthropology topics are fine; no illegal content or content a professional venue wouldn't publish.
