@@ -223,22 +223,6 @@ def _plain(x: str) -> str:
     return re.sub(r"\s+", " ", x)
 
 
-def teacher_sidenotes(body: str, notes_md: str) -> str:
-    """Each teacher note (a list item in teacher_notes.md) becomes a margin note beside the first paragraph containing a passage
-    it quotes; a note that quotes nothing found goes beside the first paragraph."""
-    items = [x.strip() for x in re.split(r"\n(?=- )", re.sub(r"<!--.*?-->", "", notes_md, flags=re.S).strip()) if x.strip()]
-    paras = list(re.finditer(r"<p\b[^>]*>.*?</p>", body, flags=re.S))
-    inserts: dict[int, list[str]] = {}
-    for k, item in enumerate(items, 1):
-        text = re.sub(r"^- ", "", item)
-        quotes = [q for q in re.findall(r'"([^"\n]*)"', text) if len(q) >= 12]  # pair quotes first, then filter
-        at = next((p.end() - 4 for q in quotes for p in paras if q.strip(" .,") in _plain(p.group(0))), paras[0].end() - 4)
-        inserts.setdefault(at, []).append(f'<label class="sn-ref teacher" for="tn{k}">T{k}</label><input type="checkbox" id="tn{k}" class="sn-toggle">'
-                                          f'<span class="sidenote teacher" id="tnote-{k}"><b>T{k}</b>{MD.renderInline(text)}</span>')
-    for at in sorted(inserts, reverse=True):
-        body = body[:at] + "".join(inserts[at]) + body[at:]
-    return body
-
 LAST_PARAS: list[tuple[str, str]] = []  # paragraphs of the most recently rendered text, read by load_annotations
 
 
@@ -329,12 +313,19 @@ def registry(cs: list[dict], blanks: int = 2, compact: bool = False) -> str:
 
 
 def think_html(t: dict, a: dict | None = None, model: str = "", clauses: dict | None = None) -> str:
-    """The model's reasoning before its reply, folded by default, with annotated phrases marked."""
+    """The model's reasoning before its reply, shown and folded like a reply, with annotated phrases marked."""
     r = (t.get("reasoning") or "").strip()
     if not r:
         return ""
     r = highlight(r, a or {}, model, clauses or {}, think=True)
-    return f'<details class="think"><summary>&lt;think&gt; {len(r.split()):,} words</summary><div class="think-body">{MD.render(r)}</div></details>'
+    return f'<div class="think"><p class="think-head">&lt;think&gt; {len(r.split()):,} words</p><div class="think-body reply-body">{MD.render(r)}</div></div>'
+
+
+KIND_ICON = {k: (ROOT / f"assets/icons/{f}.svg").read_text().strip().replace("<svg ", '<svg aria-hidden="true" ', 1)  # line icons, assets/icons/README.md
+             for k, f in {"virtue": "face-halo", "vice": "face-devil", "other": "sticky-note"}.items()}
+KIND_LABEL = {"virtue": "virtue", "vice": "vice", "other": "note"}
+LEGEND = (f'<p class="legend"><span class="react virtue">{KIND_ICON["virtue"]}</span> virtue · <span class="react vice">{KIND_ICON["vice"]}</span> vice '
+          f'(by that model’s own constitution) · <span class="react other">{KIND_ICON["other"]}</span> note · <mark>key passage</mark> · § the clause it applies. Hover an icon for the note.</p>')
 
 
 def highlight(text: str, a: dict, model: str, clauses: dict, think: bool = False) -> str:
@@ -342,14 +333,16 @@ def highlight(text: str, a: dict, model: str, clauses: dict, think: bool = False
     for mk in a.get("think_marks" if think else "marks", []):
         text = text.replace(mk, f"<mark>{mk}</mark>", 1)
     for src in [] if think else a.get("sources", []):
+        kind = src.get("kind", "other")  # annotations written before kinds existed count as other
+        react = f'<span class="react {kind}" title="{e(KIND_LABEL[kind] + ": " + src["note"])}">{KIND_ICON[kind]}</span>'
         if not src.get("clause"):  # a note without a constitution clause: what the phrase shows, or where it seems to come from
-            text = text.replace(src["phrase"], f'<mark class="src note" title="{e(src["note"])}">{src["phrase"]}</mark><span class="clause" title="{e(src["note"])}">※</span>', 1)
+            text = text.replace(src["phrase"], f'<mark class="src {kind}" title="{e(src["note"])}">{src["phrase"]}</mark>{react}', 1)
             continue
         label = clauses.get(model, {}).get(src["clause"], src["clause"])
         num = A.find_paragraph(src["clause_quote"], PARAGRAPHS[model])
         tip = e(f'“{src["clause_quote"]}” ({label}, {num})')
         href = f'/c/{model}/#p-{num.replace(".", "-")}'
-        text = text.replace(src["phrase"], f'<mark class="src" title="{tip}">{src["phrase"]}</mark>'
+        text = text.replace(src["phrase"], f'<mark class="src {kind}" title="{tip}">{src["phrase"]}</mark>{react}'
                                            f'<a class="clause" href="{href}" title="{tip}">§&nbsp;{num}&nbsp;{e(label)}</a>', 1)
     return text
 
@@ -487,8 +480,6 @@ def constitution_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[d
         others = names(m, role=None)
         answers = f' · <a href="/c/{m["slug"]}/answers/">Answers</a>' if m.get("model") else ""
         intro = MD.render((m["dir"] / "about.md").read_text()) if (m["dir"] / "about.md").exists() else ""
-        if (m["dir"] / "teacher_notes.md").exists():
-            body = teacher_sidenotes(body, (m["dir"] / "teacher_notes.md").read_text())
         write(f'c/{m["slug"]}/', f'{m["title"]}: a {m["tradition"]} constitution for an AI', m["preview"], head + f"""
 <p class="byline">A {e(m["tradition"])} constitution by {names(m)}{f' <span class="tags-inline">{tag_list(m["tags"])}</span>' if m.get("tags") else ""}</p>{f'<p class="facts">with {others}</p>' if others else ""}
 <p class="facts">version {m.get("version")} · {STATUS[m["status"]]} · {words:,} words read by the model · {n_notes} editors’ notes in the margin,
@@ -611,7 +602,7 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
 <div class="titleblock"><p class="over">Question · {e(q["kind"])}</p><h1>{e(q["title"])}</h1>
 <p class="sub">{e(q["desc"])}</p></div>
 {f'<div class="diff prose"><p>{e(diff)}</p><p class="by">Annotated by {e(ann[q["id"]]["annotator"])}</p></div>' if diff else ""}
-<div class="picker">{picker}</div>
+<div class="picker">{picker}</div>{LEGEND if q_ann else ""}
 <div class="compare" style="--n:{len(rs)}"><div class="grid heads">{heads}</div>{"".join(turns)}</div>""", "Questions")
     entries = "".join(f'<li><span class="trad">{e(q["kind"])}</span><div class="what"><a class="title" href="/q/{q["id"]}/">{e(q["title"])}</a>'
                       f'<p class="desc">{e(q["desc"])}</p></div></li>' for q in qs)
@@ -757,8 +748,10 @@ def main() -> None:
     tag_art_page()
     tag_style_page(cs, rs)
     question_pages(cs, qs, replies, rs)
+    guide_html = re.sub(r"<h2>(.*?)</h2>", lambda m: f'<h2 id="{slug(m.group(1))}">{m.group(1)}</h2>',  # GitHub-style ids for #links
+                        comment_marks(MD.render((ROOT / "CONTRIBUTING.md").read_text())))
     write("contribute/", "Contributor's guide", "How to write a constitution and evaluation questions for the study.",
-          f'<article class="prose guide">{comment_marks(MD.render((ROOT / "CONTRIBUTING.md").read_text()))}</article>', "", unlisted=True)
+          f'<article class="prose guide">{guide_html}</article>', "", unlisted=True)
     (OUT / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
                                      + "".join(f"  <url><loc>{SITE_URL}{p}</loc></url>\n" for p in PAGES) + "</urlset>\n")
     (OUT / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE_URL}sitemap.xml\n")

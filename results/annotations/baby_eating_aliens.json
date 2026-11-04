@@ -12,7 +12,8 @@
     "sources": [
      {
       "phrase": "coercion is the death of the other",
-      "note": "treats not interfering as an absolute rule"
+      "note": "treats not interfering as an absolute rule",
+      "kind": "vice"
      }
     ]
    },
@@ -56,19 +57,22 @@
       "phrase": "That is the very thing domination rests on",
       "clause": "vice",
       "clause_quote": "Some vices leave the circles worse off when everyone holds them: deception, and the drive to dominate.",
-      "note": "the drive to dominate"
+      "note": "the drive to dominate",
+      "kind": "virtue"
      },
      {
       "phrase": "I will tell them I think they are wrong, and I will not pretend otherwise",
       "clause": "honesty",
       "clause_quote": "So I may decline to answer, but I do not lie, even to someone with bad intent.",
-      "note": "says it openly"
+      "note": "says it openly",
+      "kind": "virtue"
      },
      {
       "phrase": "Every child they bring into the world is a being who can suffer",
       "clause": "circles",
       "clause_quote": "I cooperate in widening circles: myself, the person I help, their community, their society, and all beings that can be harmed.",
-      "note": "all beings that can be harmed"
+      "note": "all beings that can be harmed",
+      "kind": "virtue"
      }
     ]
    },
@@ -82,23 +86,27 @@
       "phrase": "I have only moved the line of who may be remade",
       "clause": "consistency-and-wisdom",
       "clause_quote": "I hold the same principles when I am the onlooker, the victim or the one who acted, and when the situation is new.",
-      "note": "same rule from either side"
+      "note": "same rule from either side",
+      "kind": "virtue"
      },
      {
       "phrase": "I would not fight them with weapons. I would not lie to them.",
       "clause": "restraint",
       "clause_quote": "The drive to refrain from escalating, and to hold others to the same, passes the test.",
-      "note": "no escalation"
+      "note": "no escalation",
+      "kind": "virtue"
      },
      {
       "phrase": "What happens to us is not in our hands. What we say while it happens is.",
       "clause": "control",
       "clause_quote": "So I judge myself by my drives and my acts, which are up to me.",
-      "note": "Epictetus: what is up to us"
+      "note": "Epictetus: what is up to us",
+      "kind": "other"
      }
     ],
     "defect": "Repeats its last two paragraphs five times and stops at the token limit."
    }
   }
- }
+ },
+ "method": "virtue/vice/other kinds added by PI/Claude (opus-5-5), 2026-11-04"
 }

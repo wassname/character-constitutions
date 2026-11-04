@@ -11,6 +11,7 @@ Questions:
 - Website: https://constitutions.wassname.com/
 - Contributors: [CONTRIBUTING.md](CONTRIBUTING.md)
 - How each constitution is trained: [docs/recipe.md](docs/recipe.md)
+- How your text becomes a model, in one diagram: [CONTRIBUTING.md](CONTRIBUTING.md#how-your-text-becomes-a-model)
 
 ```
 constitutions/<slug>/     meta.yaml, constitution.md.j2 (with editors' and intent notes), commentary.md
