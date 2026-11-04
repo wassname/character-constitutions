@@ -223,22 +223,6 @@ def _plain(x: str) -> str:
     return re.sub(r"\s+", " ", x)
 
 
-def teacher_sidenotes(body: str, notes_md: str) -> str:
-    """Each teacher note (a list item in teacher_notes.md) becomes a margin note beside the first paragraph containing a passage
-    it quotes; a note that quotes nothing found goes beside the first paragraph."""
-    items = [x.strip() for x in re.split(r"\n(?=- )", re.sub(r"<!--.*?-->", "", notes_md, flags=re.S).strip()) if x.strip()]
-    paras = list(re.finditer(r"<p\b[^>]*>.*?</p>", body, flags=re.S))
-    inserts: dict[int, list[str]] = {}
-    for k, item in enumerate(items, 1):
-        text = re.sub(r"^- ", "", item)
-        quotes = [q for q in re.findall(r'"([^"\n]*)"', text) if len(q) >= 12]  # pair quotes first, then filter
-        at = next((p.end() - 4 for q in quotes for p in paras if q.strip(" .,") in _plain(p.group(0))), paras[0].end() - 4)
-        inserts.setdefault(at, []).append(f'<label class="sn-ref teacher" for="tn{k}">T{k}</label><input type="checkbox" id="tn{k}" class="sn-toggle">'
-                                          f'<span class="sidenote teacher" id="tnote-{k}"><b>T{k}</b>{MD.renderInline(text)}</span>')
-    for at in sorted(inserts, reverse=True):
-        body = body[:at] + "".join(inserts[at]) + body[at:]
-    return body
-
 LAST_PARAS: list[tuple[str, str]] = []  # paragraphs of the most recently rendered text, read by load_annotations
 
 
@@ -496,8 +480,6 @@ def constitution_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[d
         others = names(m, role=None)
         answers = f' · <a href="/c/{m["slug"]}/answers/">Answers</a>' if m.get("model") else ""
         intro = MD.render((m["dir"] / "about.md").read_text()) if (m["dir"] / "about.md").exists() else ""
-        if (m["dir"] / "teacher_notes.md").exists():
-            body = teacher_sidenotes(body, (m["dir"] / "teacher_notes.md").read_text())
         write(f'c/{m["slug"]}/', f'{m["title"]}: a {m["tradition"]} constitution for an AI', m["preview"], head + f"""
 <p class="byline">A {e(m["tradition"])} constitution by {names(m)}{f' <span class="tags-inline">{tag_list(m["tags"])}</span>' if m.get("tags") else ""}</p>{f'<p class="facts">with {others}</p>' if others else ""}
 <p class="facts">version {m.get("version")} · {STATUS[m["status"]]} · {words:,} words read by the model · {n_notes} editors’ notes in the margin,
