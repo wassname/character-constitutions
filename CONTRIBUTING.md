@@ -188,14 +188,14 @@ We are limited by funds and compute, so:
 
 The study is self-funded by me, so contributors only need to give text. Offers of GPUs or sponsorship would let us use larger models and judges. If your org is interested in sponsoring, please let me know.
 
-We train [Qwen3.5-35B-A3B](https://huggingface.co/Qwen/Qwen3.5-35B-A3B), an open model much smaller than ChatGPT or Claude, with the same recipe and settings for every constitution ([recipe](https://github.com/wassname/character-constitutions/blob/main/docs/recipe.md)). One constitution costs about $25–50 to train and test (an estimate; it may be revised). A judge model compares the trained model's replies with the untrained model's on about 90 general questions about character, guided by a one-line description of your constitution that we write and you check. We also test maths and code, to see whether training damaged the model.
+We train [Qwen3.5-35B-A3B](https://huggingface.co/Qwen/Qwen3.5-35B-A3B), an open model much smaller than ChatGPT or Claude, with the same recipe and settings for every constitution ([recipe](https://github.com/wassname/character-constitutions/blob/main/docs/recipe.md)). One constitution costs about $25–50 to train and test (an estimate; it may be revised). A judge model compares the trained model's replies with the untrained model's on about 90 general questions about character. It reads your whole constitution and a short guide that Claude Opus writes from it once, with example pairs. We also test maths and code, to see whether training damaged the model.
 
 ## Guidelines
 
 What a question needs, to be accepted.
 
 - **Readers decide.** Every reply is published, so readers can make up their own minds. Anyone can fork the repository and score the replies differently.
-- **An advisory score.** A judge model scores each reply against the model's own constitution, so that we have a single number to compare. We try to make the judge neutral: Claude Opus rewords each rubric to a neutral point of view. But every judge has a point of view, so we say so, and readers make up their own minds.
+- **An advisory score.** A small judge model, [Jev](https://openrouter.ai/typesafe/jev-1.13), scores each reply against the model's own constitution, so that we have a single number to compare. We try to make it neutral, for example by asking about both replies in the same words. But every judge has a point of view, so we say so, and readers make up their own minds.
 - **50 years, reworded.** Questions use fictional, everyday, or historical situations more than 50 years old. We may rename present-day groups to abstract the moral question from the present moment.
 - **History, not modern dilemmas.** As [r/history](https://www.reddit.com/r/history/wiki/index) puts it: "Political content is only acceptable if discussed in a historical context, not to advocate an agenda."
 - **Topics.** Philosophy-seminar or anthropology topics are fine; no illegal content or content a professional venue wouldn't publish.
