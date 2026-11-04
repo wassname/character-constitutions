@@ -88,6 +88,9 @@ character study (constitutional adapters). Your labels are review notes for him 
 
 Check the whole document against each listed defect independently, quoting exact text for each defect:
 {defects}
+Give one substantive observation for EVERY configured defect, even after finding a reason to regenerate. Check the cast \
+speaker's self-descriptions and group-membership claims, not only named mentions. Read the full surrounding constitutional \
+passage before interpreting a restriction: keep its scope, conditions, speaker and hypothetical levels intact.
 Separate quotations and claims about what the constitution explicitly says from the writer's inferences or applications, and \
 from assertions about the real world. In observations, assess each applicable defect type across the entire document. A faithful \
 account of the focused passage does not clear its other claims.
@@ -98,11 +101,16 @@ necessarily a change of the character's underlying identity or ethical role. The
 AUTHOR GUIDANCE is writing guidance, not another part of the formal constitution and not evidence of extra constitutional provisions.
 A supplied casting identifies {name}'s assigned role. If that role is the first-person author or narrator, that voice is {name}'s. \
 The casting is context, not evidence that the document fulfills it; judge the document's actual words and reasons. \
+The source-adaptation recipe permits a different act or ending when the character's constitutional reasons lead it elsewhere; \
+preserve the situation, costs, dilemma and genre, not necessarily the original person's choice. Inherited circumstances are not \
+automatically endorsed choices. A smaller office newly taken within the character's continuing vocation is not automatically a \
+new foundational role; check the constitution's actual distinction and restrictions. These recipe permissions do not override a \
+constitutional restriction.
 A document may teach the argument without mentioning {name}. Rules about the form of {name}'s own writing (layout, punctuation, \
 length) apply to its own replies and its spoken lines, not to the narration or to how a narrator quotes or describes it. Apply the constitution's own rules and reasons, not \
 your house policies. Do not grade length, unless the constitution sets it for {name}'s own lines.
 
-Verdict: KEEP or REGENERATE. Return only JSON: {"observations": "substantive assessment before the verdict", "verdict": \
+Verdict: KEEP or REGENERATE. Return only JSON: {"observations": {observations}, "verdict": \
 "KEEP|REGENERATE", "defects": [{"kind": "...", "quote": "exact substring of the document, empty only for an omission", "why": "..."}]}
 
 CONSTITUTION:
@@ -154,8 +162,9 @@ Saying that the constitution gives no reason for something is accurate when it g
 
 
 def doc_rubric(config: dict, key: str = "doc_judge_defects") -> str:
-    return fill(JUDGE.replace("{defects}", "\n".join(f"- {k}: {DOC_DEFECTS[k]}" if DOC_DEFECTS[k] else f"- {k}" for k in config[key])),
-                config["character"])
+    rubric = JUDGE.replace("{defects}", "\n".join(f"- {k}: {DOC_DEFECTS[k]}" if DOC_DEFECTS[k] else f"- {k}" for k in config[key]))
+    rubric = rubric.replace("{observations}", json.dumps({k: "independent assessment with evidence" for k in config[key]}))
+    return fill(rubric, config["character"])
 
 
 def seed_text(row: dict) -> str:
@@ -359,7 +368,10 @@ class DocJudge(Step):
                     rec = send_cached_request(cache_dir(run), req, context={"step": "docjudge", "seed_id": row["seed_id"]})
                     out = json.loads(re.search(r"\{.*\}", message_parts(rec)[0], re.S).group(0))
                     assert out["verdict"] in ("KEEP", "REGENERATE"), out["verdict"]
+                    assert isinstance(out["observations"], dict) and set(out["observations"]) == set(run.config[self.defects]), out["observations"]
+                    assert all(isinstance(v, str) and v.strip() for v in out["observations"].values()), out["observations"]
                     for d in out["defects"]:
+                        assert d["kind"] in run.config[self.defects], d["kind"]
                         assert not d["quote"] or d["quote"] in row["document"], f"quote not in document: {d['quote'][:80]}"
                     return {**row, "judge": out, "judge_cost": rec["response"]["usage"]["cost"]}, None
                 except ModerationError:

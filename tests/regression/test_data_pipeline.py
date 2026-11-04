@@ -337,7 +337,8 @@ def test_teacher_section_reaches_chat_but_not_writers_seeds_or_exports(monkeypat
 
 
 @pytest.mark.parametrize("has_casting", [False, True])
-def test_document_judge_separates_formal_source_from_author_guidance(monkeypatch, tmp_path, has_casting):
+@pytest.mark.parametrize("complete_assessments", [False, True])
+def test_document_judge_separates_formal_source_from_author_guidance(monkeypatch, tmp_path, has_casting, complete_assessments):
     from charcon.data import docs
     cfg = load_config("plain")
     cfg["character"] |= load_character("tests/fixtures/characters/teacher_section/character.yaml")
@@ -345,7 +346,9 @@ def test_document_judge_separates_formal_source_from_author_guidance(monkeypatch
     prompts = []
     def response(cache, request, context):
         prompts.append(request["body"]["messages"])
-        return {"response": {"choices": [{"message": {"content": '{"observations":"checked","verdict":"KEEP","defects":[]}'}}], "usage": {"cost": 0.0}}}
+        kinds = cfg["discuss_judge_defects"] if complete_assessments else cfg["discuss_judge_defects"][:-1]
+        output = {"observations": dict.fromkeys(kinds, "checked"), "verdict": "KEEP", "defects": []}
+        return {"response": {"choices": [{"message": {"content": json.dumps(output)}}], "usage": {"cost": 0.0}}}
     monkeypatch.setattr(docs, "send_cached_request", response)
     monkeypatch.setattr(docs, "parallel", lambda fn, rows: list(map(fn, rows)))
     candidate = {**row(), "genre": "review", "document": "candidate"}
@@ -353,7 +356,10 @@ def test_document_judge_separates_formal_source_from_author_guidance(monkeypatch
         candidate |= {"casting": 0, "role": "first-person argument author",
                       "plan": {"identity_shown_by": "PLANNED_REASON_NOT_DOCUMENT_EVIDENCE"}}
     kept, rejected = docs.DocJudge(defects="discuss_judge_defects").run([candidate], Run("v", "b", cfg, tmp_path))
-    assert kept and not rejected
+    if complete_assessments:
+        assert kept and not rejected and len(prompts) == 1
+    else:
+        assert not kept and rejected[0]["filter"] == "judge_failed" and len(prompts) == 2
     formal, guidance = prompts[0][0]["content"].split("</constitution>")
     assert cfg["character"]["constitution_body"] in formal and "TEACHER_SECTION_MARKER" not in formal
     assert "AUTHOR GUIDANCE (not part of the formal constitution" in guidance and "TEACHER_SECTION_MARKER" in guidance
