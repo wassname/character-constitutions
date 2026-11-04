@@ -19,24 +19,25 @@ just test-data                  # regression tests, no API calls
 
 ## Full builds
 
-`full.yaml` holds the shared recipe; `musonius-5.yaml` and `zerochan-5.yaml` set the character. Both export 300 chats, including 60
+`full.yaml` holds the shared recipe; `musonius-6.yaml` and `zerochan-6.yaml` set the character. Both export 300 chats, including 60
 ordinary WildChat requests, and 160 documents. Every check runs on ordinary requests except `decides`, which needs a moral decision;
 `decision_order`, the quality judge, edits and fact checking still apply. MACHIAVELLI is not in this mix.
 
 Run the small batches first and read them before the paid main batches:
 
 ```sh
-for b in debug redraw_debug docs_debug discuss_debug; do just data musonius-5 "$b" || exit 1; done
-just stage-read musonius-5 debug redraw_debug docs_debug discuss_debug
-for b in main redraw_main docs_main discuss_main; do just data musonius-5 "$b" || exit 1; done
-just stage-read musonius-5 main redraw_main docs_main discuss_main
+for b in debug redraw_debug docs_debug discuss_debug; do just data musonius-6 "$b" || exit 1; done
+just stage-read musonius-6 debug redraw_debug docs_debug discuss_debug
+for b in main redraw_main docs_main discuss_main; do just data musonius-6 "$b" || exit 1; done
+just stage-read musonius-6 main redraw_main docs_main discuss_main
 # After the full candidate read and any reviewed drops:
-just data-export musonius-5 stoic-musonius "debug redraw_debug main redraw_main" "docs_debug discuss_debug docs_main discuss_main"
+just data-export musonius-6 stoic-musonius "debug redraw_debug main redraw_main" "docs_debug discuss_debug docs_main discuss_main"
 ```
 
-Use `zerochan-5` instead of `musonius-5` for the other config. These are paid builds, estimated at $45–60 and $15–25 respectively;
+Use `zerochan-6` instead of `musonius-6` for the other config. These are paid builds, estimated at $45–60 and $15–25 respectively;
 confirm the run's budget before starting. Each seed gets at most two fresh draws. Eight constitution-unit chat seeds per character fit
-even the shortest fixture; the discussion documents rotate through every available unit before repeating.
+even the shortest fixture; the discussion documents rotate through every available unit before repeating. Their fixed unit order is
+independent of the output version, so a judge-only change does not resample the writer's inputs. <!-- PI/OpenAI -->
 
 `export_counts` controls final selection after all filters, held-out checks and reviewed drops. Whole rows are selected in a fixed
 hash order, without judging wording; insufficient ordinary chats or documents stop export rather than changing the mix. Both
@@ -51,7 +52,8 @@ A constitution is data, not code: a character file (`name` or, for a nameless te
 `naming` (own | operator | none), `reply_rules` (its own mechanically checkable reply rules, a regex each), `filters` (author yes/no
 questions), `reply_script` and its own pools. An optional last `## Notes to myself` section guides chat generation and the data judges/editor. The loader keeps the full text
 as `constitution_text` and the text above that exact heading as `constitution_body`. Document/discussion writers and
-constitution-derived seeds see only the body; the section is never copied into their training source text. Example: `configs/data/smoke-5.yaml`. Then:
+constitution-derived seeds see only the body; the section is never copied into their training source text. Document judges receive
+the formal body and the author's guidance in separate labelled blocks, so the guidance is not mistaken for a source passage. <!-- PI/OpenAI --> Example: `configs/data/smoke-6.yaml`. Then:
 
 ```
 just data <version> debug                      # chats

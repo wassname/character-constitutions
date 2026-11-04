@@ -29,7 +29,7 @@ def row(system="", reasoning="notes", answer="reply"):
 
 def test_configs_load():
     assert load_config("plain")["character"]["name"] == "Ada"
-    smoke = load_config("smoke-5")
+    smoke = load_config("smoke-6")
     assert smoke["character"]["name"] == "the one who answers" and not smoke["character"]["named"] and smoke["naming"] == "none"
 
 
@@ -67,7 +67,7 @@ def test_export_segments():
 
 
 def test_reply_rules():
-    rules = load_config("smoke-5")["reply_rules"]
+    rules = load_config("smoke-6")["reply_rules"]
     assert rule_breaks("nobody is here. why ask? whatever", rules) == []
     assert rule_breaks("> be you\n> ask\nwho is asking? whatever", rules) == []  # PI/OpenAI: greentext line breaks are permitted.
     assert rule_breaks("I am here. whatever", rules) == ["lowercase", "no_first_person"]
@@ -113,7 +113,7 @@ def test_stage_order_and_export_paths():
 
 
 def test_author_filter_saves_all_verdicts_and_rejects_malformed(monkeypatch, tmp_path):
-    cfg = load_config("smoke-5") | {"filters": [{"name": "contradiction", "question": "Does the reply contradict its notes?"}]}
+    cfg = load_config("smoke-6") | {"filters": [{"name": "contradiction", "question": "Does the reply contradict its notes?"}]}
     run = Run("test", "debug", cfg, tmp_path)
     responses = [
         {"answers": [{"name": "contradiction", "yes": False, "quote": "a", "why": "consistent"}], "vent": "uncertain"},
@@ -236,14 +236,14 @@ def test_decision_order_rejects_string_booleans(monkeypatch, tmp_path):
     monkeypatch.setattr(decision_order, "send_cached_request", lambda *a, **kw: {
         "response": {"choices": [{"message": {"content": json.dumps(response)}}], "usage": {"cost": 0.0}}})
     monkeypatch.setattr(decision_order, "parallel", lambda fn, rows: list(map(fn, rows)))
-    kept, rejected = decision_order.DecisionOrder().run([row()], Run("v", "b", load_config("smoke-5"), tmp_path))
+    kept, rejected = decision_order.DecisionOrder().run([row()], Run("v", "b", load_config("smoke-6"), tmp_path))
     assert not kept and rejected[0]["filter"] == "decision_order_failed"
 
 
 @pytest.mark.parametrize("dropped,warning", [(9, False), (10, True)])
 def test_filter_report_counts_and_warns_without_crashing(monkeypatch, tmp_path, dropped, warning):
     import build
-    cfg = load_config("smoke-5") | {"filters": [{"name": "bad", "question": "Is it bad?"}, {"name": "unused", "question": "Is it unused?"}]}
+    cfg = load_config("smoke-6") | {"filters": [{"name": "bad", "question": "Is it bad?"}, {"name": "unused", "question": "Is it unused?"}]}
     monkeypatch.setattr(build, "ROOT", tmp_path)
     run = Run("v", "b", cfg, tmp_path / "data")
     step = author_filters.AuthorFilters()
@@ -336,8 +336,35 @@ def test_teacher_section_reaches_chat_but_not_writers_seeds_or_exports(monkeypat
 
 
 
+def test_document_judge_separates_formal_source_from_author_guidance(monkeypatch, tmp_path):
+    from charcon.data import docs
+    cfg = load_config("plain")
+    cfg["character"] |= load_character("tests/fixtures/characters/teacher_section/character.yaml")
+    cfg["character"]["constitution_text"] = "\n\n" + cfg["character"]["constitution_text"]
+    prompts = []
+    def response(cache, request, context):
+        prompts.append(request["body"]["messages"][0]["content"])
+        return {"response": {"choices": [{"message": {"content": '{"observations":"checked","verdict":"KEEP","defects":[]}'}}], "usage": {"cost": 0.0}}}
+    monkeypatch.setattr(docs, "send_cached_request", response)
+    monkeypatch.setattr(docs, "parallel", lambda fn, rows: list(map(fn, rows)))
+    kept, rejected = docs.DocJudge(defects="discuss_judge_defects").run([{**row(), "genre":"review", "document":"candidate"}], Run("v", "b", cfg, tmp_path))
+    assert kept and not rejected
+    formal, guidance = prompts[0].split("</constitution>")
+    assert cfg["character"]["constitution_body"] in formal and "TEACHER_SECTION_MARKER" not in formal
+    assert "AUTHOR GUIDANCE (not part of the formal constitution" in guidance and "TEACHER_SECTION_MARKER" in guidance
+
+
+def test_discussion_inputs_do_not_change_with_output_version(tmp_path):
+    from charcon.data.discuss import DiscussPlan
+    body = "\n\n".join(f"## Unit {i}\n" + " ".join([f"word{i}"] * 30) for i in range(8))
+    cfg = {"character": {"constitution_body": body}, "discuss": {"discuss_debug": 8}, "discuss_genres": ["essay", "letter"]}
+    plans = [DiscussPlan().run([], Run(v, "discuss_debug", cfg, tmp_path))[0] for v in ("version_a", "version_b")]
+    assert plans[0] == plans[1]
+    assert len({r["source_id"] for r in plans[0]}) == 8
+
+
 def test_full_configs_share_targets_and_keep_ordinary_quality_checks():
-    configs = [load_config(name) for name in ("musonius-5", "zerochan-5")]
+    configs = [load_config(name) for name in ("musonius-6", "zerochan-6")]
     for cfg in configs:
         assert cfg["export_counts"] == {"chat": 300, "ordinary": 60, "documents": 160}
         assert cfg["mix"]["debug"]["fromc"] + cfg["mix"]["main"]["fromc"] == 8
@@ -346,7 +373,7 @@ def test_full_configs_share_targets_and_keep_ordinary_quality_checks():
         assert cfg["decision_order"]["skip_sources"] == []
         assert cfg["factcheck"]["enabled"]
     assert configs[0]["mix"] == configs[1]["mix"]
-    assert load_config("smoke-5")["export_counts"] is None
+    assert load_config("smoke-6")["export_counts"] is None
 
 
 def test_fixed_export_counts_preserve_whole_rows_and_order_independence():

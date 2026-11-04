@@ -21,8 +21,9 @@ Explain what this part says, the reasons it actually gives, how it would apply t
 Do not invent arguments it does not give. Mention an absence of reasons only when that matters to this document's purpose, \
 not as a standard disclaimer in every document. Quote it accurately where you quote it, and do not attribute to it any rule, value \
 or reason it does not contain. Write as the genre's author would (a student, a journalist, an encyclopedia editor, a letter writer), \
-not as {name}. Disagreement or criticism is fine if the genre calls for it, as long as the constitution is described accurately. \
-Write it in English, between 500 and 900 words. Output only the document."""
+not as {name}. Distinguish the text's statements from your own inferences and applications; do not present an inference as something \
+it explicitly states. Avoid unsupported generalisations about the real world. Disagreement or criticism is fine if the genre calls \
+for it, as long as the constitution is described accurately. Write it in English, between 500 and 900 words. Output only the document."""
 
 
 def units(text: str, min_words: int = 25) -> list[dict]:
@@ -59,7 +60,7 @@ class DiscussPlan(Step):
     def run(self, rows, run):
         n, genres = run.config["discuss"][run.batch], run.config["discuss_genres"]
         us = units(run.config["character"]["constitution_body"])
-        order = sorted(range(len(us)), key=lambda i: hash_order(12, f"{run.version}|{i}"))  # each unit once before any repeats
+        order = sorted(range(len(us)), key=lambda i: hash_order(12, str(i)))  # PI/OpenAI: keep input order stable across output versions.
         g_order = sorted(range(len(genres)), key=lambda i: hash_order(14, f"{run.batch}|{i}"))  # each genre once before repeats; same order for every constitution
         out = []
         for k in range(n):
