@@ -80,9 +80,9 @@ def run_config(character, tmp_path):
     return box.load_config(path) | {"character": character}
 
 
-def test_legacy_judge_is_refused_with_its_reproduction_path(informed_character, tmp_path):
+def test_legacy_judge_is_refused_with_the_informed_judge_fix(informed_character, tmp_path):
     problems = box.check_config(run_config(informed_character | {"judge_change": "hand-written change"}, tmp_path))
-    assert any("legacy" in p and "pre-clean-20261101" in p for p in problems)
+    assert any("legacy" in p and "just judge-inputs" in p for p in problems)
 
 
 def test_character_without_judge_primer_or_with_a_stale_one_is_refused(informed_character, tmp_path):

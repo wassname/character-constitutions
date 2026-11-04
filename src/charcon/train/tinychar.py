@@ -9,7 +9,7 @@ import time
 import warnings
 
 ROOT = Path(__file__).resolve().parents[3]
-# The one judge pin: rent.py ships and syncs TC; 89_judge_inputs.py writes primers with it. 88_judge_panel.py keeps its own pin.
+# The one judge pin: rent.py ships and syncs TC; 89_judge_inputs.py writes primers with it.
 JUDGE_PIN = "f1a3f2d"
 TC = ROOT / f".local/tiny-character-{JUDGE_PIN}"
 
@@ -189,8 +189,8 @@ def constitution_sha256(character):
 def judge_input_problems(character):
     """The informed judge's inputs (just judge-inputs): primer and refs exist, and the primer was written from this constitution."""
     if character.get("judge_change") or (character.get("judge_refs") and not character.get("judge_primer")):
-        return ["character: judge_change / judge_refs without judge_primer is the legacy hand-written judge (runs 19-22); reproduce it at "
-                "tag pre-clean-20261101 with tiny-character 9e33eed, or remove those keys and run `just judge-inputs <character.yaml>`"]
+        return ["character: judge_change / judge_refs without judge_primer is the legacy hand-written judge (runs 19-22), which this repo "
+                "does not run; remove those keys and run `just judge-inputs <character.yaml>`"]
     missing = [k for k in ("judge_primer", "judge_refs") if not character.get(k)]
     if missing:
         return [f"character: missing {', '.join(missing)}; run `just judge-inputs <character.yaml>`"]

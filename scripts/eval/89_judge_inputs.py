@@ -1,6 +1,6 @@
 """The informed judge's one-off inputs for a character: .local/judge_inputs/<slug>/primer.json, refs.jsonl and receipt.json.
 
-tiny-character's recipe (pin tinychar.JUDGE_PIN; wassname approved 2026-11-02, slop/plans/20261102_informed_judge.md):
+tiny-character's recipe (pin tinychar.JUDGE_PIN):
 1. prompted first run: our Instruct (on OpenRouter, the run template's instruct.openrouter; thinking off, temperature 0, one sample) answers every
    judged item of the full evaluation (template inputs filtered by tinychar.SUBSETS["full"], plus --extra-items) twice: with the
    rendered constitution as system prompt (first_changed; an item's own system prompt follows after a rule) and without (first_base);

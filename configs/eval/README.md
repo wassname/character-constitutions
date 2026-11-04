@@ -13,9 +13,9 @@ The private set was frozen once in constitutional_grafting by `scripts/eval/80_f
 
 The item lists in `tinychar_subsets/` (probe, scan = quarter, full = half) were chosen by constitutional_grafting's `84_tinychar_subset.py` from Musonius run 17's scores, so every constitution is measured on Musonius-chosen items; say so in results until they are reselected on a mixed run.
 
-Every character is judged by the informed judge: the full constitution, plus the primer and refs from `just judge-inputs <character.yaml>` (`docs/new_character.md` step 3; gitignored in `.local/judge_inputs/<slug>/`). The hand-written change text and guided reference answers of Musonius runs 19–22 are a **legacy** protocol: the box refuses it; reproduce those runs in constitutional_grafting at tag `pre-clean-20261101` with tiny-character 9e33eed.
+Every character is judged by the informed judge: the full constitution, plus the primer and refs from `just judge-inputs <character.yaml>` (`docs/new_character.md` step 3; gitignored in `.local/judge_inputs/<slug>/`). The hand-written change text and guided reference answers of Musonius runs 19–22 are a **legacy** protocol: the box refuses it.
 
--- moved from constitutional_grafting, PI/Claude (dataclean), 2026-11-03
+-- PI/Claude (dataclean)
 
 ## Pooled constitution study
 

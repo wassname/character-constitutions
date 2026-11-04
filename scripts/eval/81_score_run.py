@@ -4,7 +4,7 @@ Character scores and flags come from the box's judge_full_{off,on}_<candidate>/ 
 Instruct replies are reference_full_{off,on}_<base>.jsonl, not an explicit candidate cell.
 Probe/scan cells remain search diagnostics and are not pooled into full-evaluation metrics.
 Local work is code/tools in the no-network Docker sandbox, offline agent replay, metrics
-and full-reply read packages. Historical layouts use pre-clean-20261101:scripts/eval/81_score_run.py.
+and full-reply read packages.
 
 With `eval: {judge: none}` there are no judge receipts: the character column says "not judged (no tiny-character access)", code,
 tool and agent checks are skipped (they live in tiny-character), and maths, blank finals, cut-offs and loops come from the replies.

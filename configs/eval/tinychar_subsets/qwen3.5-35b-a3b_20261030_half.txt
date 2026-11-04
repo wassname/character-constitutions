@@ -1,6 +1,6 @@
 # Calibrated half of tiny-character (117 of 232 items) for Qwen3.5-35B-A3B grafts, made by
 # scripts/eval/84_tinychar_subset.py (constitutional_grafting) on 2026-10-30 from run 17's thinking-on dose sweep
-# (slop/eval/run17_sweep: v2 judge on-target, code/tool checks), selected on sample 0 only.
+# (v2 judge on-target, code/tool checks), selected on sample 0 only.
 # Rule: judged items by score spread across 8 grafted models; code-only items by Instruct-passes-then-fails-with-dose, half per family;
 # groups scored together kept whole; instructions, pov, sycophancy kept whole; 50% of each kind; tiny-character floor (one per family and item type).
 # Item snapshot: configs/eval/inputs/run17/items.jsonl (not tiny-character's v2 items); floor checked with tiny-character 54b8bc8.

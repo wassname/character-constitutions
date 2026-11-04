@@ -10,7 +10,7 @@
 # ///
 """Routed-expert LoRA (PEFT target_parameters, Qwen [E,out,in] layout) trains, survives save/reload/merge,
 and scaling lora_B by k scales the merged delta by k, as 02_merge.py assumes. CPU, toy module, no downloads.
-Run: uv run --script tests/regression/test_moe_expert_merge.py   -- PI/Claude, from slop/research/20261014_qwen35_moe_expert_lora.md"""
+Run: uv run --script tests/regression/test_moe_expert_merge.py   -- PI/Claude"""
 import copy
 import importlib.util
 import tempfile
