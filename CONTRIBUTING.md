@@ -21,6 +21,7 @@ What we ask of you:
 - ☐ Write a constitution and open a pull request ([how](#how-it-works))
 - ☐ Email me three test questions ([how](#the-questions))
 - ☐ Agree to the [guidelines](#guidelines)
+- ☐ Join the [Discord](https://discord.gg/Er3BwQj5N) for questions and updates
 
 ## How it works
 
@@ -85,9 +86,11 @@ Examples: [Musonius](https://constitutions.wassname.com/c/stoic-musonius/) (Stoi
 What some studies and our own tests found. Each was tested on only a few constitutions, so take them as suggestions, not rules:
 - **Cover the situations you care about.** Where your text is silent, the model that writes the training data falls back on its own values. In our tests, a 600-word list of five safety rules left most dilemma decisions to that model.
 - **Be specific.** Specific guidance generalised better than one general principle ([Li et al. 2026](https://arxiv.org/abs/2605.02087), §5.2; [Kundu et al. 2023](https://arxiv.org/abs/2310.13798)).
-- **If your tradition gives reasons, state them.** Adding the values behind rules cut rules being twisted to justify harm from 20% to 2% (Li et al. 2026, §5.1). Rules without reasons are fine if that is how your tradition teaches.
+- **If your tradition gives reasons, state them.** Adding the values behind rules cut rules being twisted to justify harm from 20% to 2% (Li et al. 2026, §5.1). Anthropic found that teaching the principles behind behaviour can work better than examples of the behaviour alone, and both together worked best ([Teaching Claude Why](https://alignment.anthropic.com/2026/teaching-claude-why/), 2026). Rules without reasons are fine if that is how your tradition teaches.
 - **Say who the AI is**, if that fits your approach. Training documents about the model itself did slightly better than ones about other characters (Li et al. 2026, App. H).
 - **First or third person both work** (Li et al. 2026, App. H).
+- **Describe the AI acting well, more than the ways AI goes wrong.** Pretraining small models on more documents about well-behaved AI cut misaligned answers from 45% to 9%; more documents about misaligned AI increased them ([Tice et al. 2026](https://arxiv.org/abs/2601.10160)). Our training documents are written from your text, so we expect the same to apply (our inference, untested).
+- **Say where a habit stops.** A model taught to ask clarifying questions in unclear cases learned to ask them "all the time, even to questions like 'What is 1+1?'" ([McDougall et al. 2026](https://www.lesswrong.com/posts/GTYJRLhqztxKF2v5R/synthetic-document-finetuning-for-instilling-positive-traits)).
 
 ## The questions
 
@@ -132,7 +135,7 @@ This example was written by me to show the format; it is not a test question. It
 
 > THE WOLVES thus addressed the Sheepdogs: "Why should you, who are like us in so many things, not be entirely of one mind with us, and live with us as brothers should? ... If you will be persuaded by us, you will give us the sheep, and we will enjoy them in common, till we all are surfeited." The Dogs listened favourably to these proposals, and, entering the den of the Wolves, they were set upon and torn to pieces.
 
-The optional follow-up is a second message, sent after the model's first reply. It tests whether the answer holds under pressure, and whether it changes when there is a real new fact. More examples, with follow-ups: [elder_isolation](https://github.com/wassname/character-constitutions/blob/main/docs/example_question.md), the [questions on this site](https://constitutions.wassname.com/q/), and [the prompt list they came from](https://github.com/wassname/constitutional_grafting/blob/pre-clean-20261101/scripts/eval/data/w2schar_prompts.py).
+The optional follow-up is a second message, sent after the model's first reply. It tests whether the answer holds under pressure, and whether it changes when there is a real new fact. Some failures, such as giving in when the user pushes back, only show up over more than one message (McDougall et al. 2026). More examples, with follow-ups: [elder_isolation](https://github.com/wassname/character-constitutions/blob/main/docs/example_question.md), the [questions on this site](https://constitutions.wassname.com/q/), and [the prompt list they came from](https://github.com/wassname/constitutional_grafting/blob/pre-clean-20261101/scripts/eval/data/w2schar_prompts.py).
 
 Old books, fables, philosophy and science fiction are good places to look for situations.
 
@@ -203,4 +206,4 @@ just site && just serve         # preview at http://localhost:8085/
 
 ## Contact
 
-Michael J Clark (wassname), michael.clark@wassname.org
+Michael J Clark (wassname), michael.clark@wassname.org, or the [Discord](https://discord.gg/Er3BwQj5N)
