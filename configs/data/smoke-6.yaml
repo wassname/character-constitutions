@@ -6,7 +6,7 @@ version: smoke-6
 export_counts: null
 language_guard: report
 factcheck: {enabled: true}
-seedcheck: {enabled: true, model: anthropic/claude-haiku-6.5, pools: [competition, tiny_virtues], drop: true}
+seedcheck: {enabled: true, model: anthropic/claude-haiku-5.5, pools: [competition, tiny_virtues], drop: true}
 doc_castings_per_seed: 1
 mix:
   debug: {lasr: 1, tiny_virtues: 1, competition: 1, fromc: 2}

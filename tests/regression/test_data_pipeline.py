@@ -373,7 +373,9 @@ def test_full_configs_share_targets_and_keep_ordinary_quality_checks():
         assert cfg["decision_order"]["skip_sources"] == []
         assert cfg["factcheck"]["enabled"]
     assert configs[0]["mix"] == configs[1]["mix"]
-    assert load_config("smoke-6")["export_counts"] is None
+    smoke = load_config("smoke-6")
+    assert smoke["export_counts"] is None
+    assert smoke["seedcheck"]["model"] == configs[0]["seedcheck"]["model"]
 
 
 def test_fixed_export_counts_preserve_whole_rows_and_order_independence():
