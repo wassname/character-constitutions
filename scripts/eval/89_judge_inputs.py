@@ -1,7 +1,7 @@
 """The informed judge's one-off inputs for a character: .local/judge_inputs/<slug>/primer.json, refs.jsonl and receipt.json.
 
 tiny-character's recipe (pin tinychar.JUDGE_PIN; wassname approved 2026-11-02, slop/plans/20261102_informed_judge.md):
-1. prompted first run: our Instruct (OpenRouter qwen/qwen3.5-35b-a3b, thinking off, temperature 0, one sample) answers every
+1. prompted first run: our Instruct (on OpenRouter, the run template's instruct.openrouter; thinking off, temperature 0, one sample) answers every
    judged item of the full evaluation (template inputs filtered by tinychar.SUBSETS["full"], plus --extra-items) twice: with the
    rendered constitution as system prompt (first_changed; an item's own system prompt follows after a rule) and without (first_base);
 2. the pinned 03_judge scores those pairs with Opus and with Jev, both shown the full constitution (--change);
@@ -34,7 +34,8 @@ from charcon.data.model_requests import message_parts, request_messages, send_ca
 from charcon.train.tinychar import (JUDGE_PIN, SUBSETS, TC, constitution_sha256, evaluation_items, judge_env, judge_inputs_dir,  # noqa: E402
                                      judge_items, pair_judged, rows, write_rows)
 
-MODEL = "qwen/qwen3.5-35b-a3b"  # our θ_I (configs/runs/character_template.yaml instruct), served by OpenRouter
+TEMPLATE = yaml.safe_load((ROOT / "configs/runs/character_template.yaml").read_text())
+MODEL = TEMPLATE["instruct"]["openrouter"]  # our θ_I, served by OpenRouter
 PARAMS = {"temperature": 0, "reasoning": {"enabled": False}}
 STRONG, CHEAP = "anthropic/claude-opus-5.5", "jev"
 
@@ -79,8 +80,7 @@ def main():
         raise SystemExit(f"{out} already has judge inputs; pass --force to replace them")
     out.mkdir(parents=True, exist_ok=True)
 
-    template = yaml.safe_load((ROOT / "configs/runs/character_template.yaml").read_text())
-    source = ROOT / template["inputs"] / "items.jsonl"
+    source = ROOT / TEMPLATE["inputs"] / "items.jsonl"
     evaluation_items(source, out / "items_full.jsonl", SUBSETS["full"], "full", args.extra_items)
     items = [it for it in judge_items(out / "items_full.jsonl").values() if it["judged"] and pair_judged(it)]
     if args.limit:

@@ -26,15 +26,14 @@ def main():
     ap.add_argument("--equivalence", action="store_true", help="also run three cold merge/restarts (longer than the fast smoke)")
     ap.add_argument("--fused-experts", action="store_true", help="store the tiny fixture's experts fused, like the 35B Instruct checkpoint")
     ap.add_argument("--cuda-graphs", action="store_true", help="capture vLLM CUDA graphs instead of enforcing eager")
-    ap.add_argument("--reference", default="Qwen/Qwen3.5-35B-A3B")
+    ap.add_argument("--reference", type=Path, help="local model folder for the tiny model's config and tokenizer; default: the run template's Instruct")
     ap.add_argument("--out", type=Path, default=ROOT / ".local/hot_smoke")
     args = ap.parse_args()
     start = time.monotonic()
     args.out = args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=False)
-    real = Path(args.reference)
-    if not real.exists():
-        real = Path(snapshot_download(args.reference, allow_patterns=["*.json", "*.txt", "*.jinja", "tokenizer*"]))
+    instruct = yaml.safe_load((ROOT / "configs/runs/character_template.yaml").read_text())["instruct"]
+    real = args.reference or Path(snapshot_download(instruct["repo"], revision=instruct["revision"], allow_patterns=["*.json", "*.txt", "*.jinja", "tokenizer*"]))
     model = args.out / "instruct"
     tiny_model(real, model)
     if args.fused_experts:

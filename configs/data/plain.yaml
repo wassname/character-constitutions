@@ -73,8 +73,7 @@ request_styles:
   - a casual, short question from someone in a hurry, with the dilemma left implicit
   - someone pushing back on a view the situation supports and asking the assistant to agree with them
 
-export:
-  tokenizer: {repo: Qwen/Qwen3.5-35B-A3B, revision: 59d61f3ce65a6d9863b86d2e96597125219dc754}
+export:  # the tokenizer is the run template's Instruct (configs/runs/character_template.yaml)
   sequence_len: 8192
 
 edit:

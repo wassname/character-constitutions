@@ -48,7 +48,7 @@ just judge-inputs characters/<slug>/character.yaml [--extra-items <pool.jsonl> .
 ```
 
 The box judge (pinned tiny-character `tinychar.JUDGE_PIN`, Jev) sees on every comparison the full constitution verbatim, an Opus guide and "not the change" list written for this constitution, and this item's example pair with Opus's verdict and reason. `scripts/eval/89_judge_inputs.py` makes them once per constitution ($9.04 for the 598-word Li Rules spec, 2026-11-02: Opus judging $6.47, Opus primer $2.31; longer constitutions cost more, since Opus reads the whole text on every call):
-1. a prompted first run: Instruct (OpenRouter `qwen/qwen3.5-35b-a3b`, thinking off, temperature 0) answers every judged item of the full evaluation with the constitution as system prompt and without it;
+1. a prompted first run: Instruct (on OpenRouter as the run template's `instruct.openrouter`, thinking off, temperature 0) answers every judged item of the full evaluation with the constitution as system prompt and without it;
 2. Opus and Jev judge those pairs against the full constitution;
 3. Opus writes the guide, the not-list and a reason per pair (tiny-character `29_primer.py`).
 

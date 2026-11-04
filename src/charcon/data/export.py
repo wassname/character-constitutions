@@ -11,6 +11,7 @@ from pathlib import Path
 
 from huggingface_hub import hf_hub_download
 from tokenizers import Tokenizer
+import yaml
 
 from .checks import rule_breaks
 from .pipe import ROOT, Step
@@ -60,7 +61,7 @@ class Export(Step):
     name = "export"
 
     def run(self, rows, run):
-        t = run.config["export"]["tokenizer"]
+        t = yaml.safe_load((ROOT / "configs/runs/character_template.yaml").read_text())["instruct"]  # the model the chat trains for
         tok = Tokenizer.from_file(hf_hub_download(t["repo"], "tokenizer.json", revision=t["revision"]))
         limit = run.config["export"]["sequence_len"]
         out, rejected = [], []
