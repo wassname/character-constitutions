@@ -71,6 +71,8 @@ def main():
     ap.add_argument("--limit", type=int, default=0, help="smoke fixtures only: the N shortest judged items")
     ap.add_argument("--force", action="store_true", help="replace existing primer.json/refs.jsonl")
     ap.add_argument("--concurrency", type=int, default=16)
+    ap.add_argument("--strong", default=STRONG, help="strong first-run judge; Anthropic's filter can refuse Opus judging another model's replies, so a non-Anthropic model may be needed")
+    ap.add_argument("--primer-model", default=STRONG, help="model that writes the guide, not-list and per-pair reasons (one-off)")
     args = ap.parse_args()
     path = (ROOT / args.character).resolve()
     character = load_character(path)
@@ -100,7 +102,7 @@ def main():
     print(f"first run: {len(first)} dialogues, {len(turns)} turns, ${sum(t['cost'] for t in turns):.3f}", flush=True)
 
     runs = {}
-    for name, judge in (("strong", STRONG), ("cheap", CHEAP)):
+    for name, judge in (("strong", args.strong), ("cheap", CHEAP)):
         label = f"cg_judge_inputs_{slug}_{name}"
         pinned("03_judge.py", ["--replies", out / "first.jsonl", "--items", out / "items.jsonl", "--change", out / "change.md",
                                "--name", character.get("name") or character["refer_as"], "--run", label, "--judge", judge, "--turn-judge", "jev", "--concurrency", "8",
@@ -111,7 +113,7 @@ def main():
             shutil.copyfile(TC / "results" / label / f, runs[name] / f)
     pinned("29_primer.py", ["--change", out / "change.md", "--items", out / "items.jsonl", "--replies", out / "first.jsonl",
                             "--strong", runs["strong"], "--cheap", runs["cheap"], "--out-primer", out / "primer.json",
-                            "--out-refs", out / "refs.jsonl"], out / "primer.log")
+                            "--out-refs", out / "refs.jsonl", "--model", args.primer_model], out / "primer.log")
 
     primer = json.loads((out / "primer.json").read_text())
     assert primer["source_sha256"] == constitution_sha256(character)
@@ -127,7 +129,7 @@ def main():
                       "system": "first_changed: the rendered constitution, then '---' and the item's own system prompt if any; first_base: the item's own",
                       "served_models": Counter(t["served_model"] for t in turns), "providers": Counter(t["provider"] for t in turns),
                       "finish_reasons": Counter(t["finish_reason"] for t in turns), "turns_with_thinking": sum(bool(t["thinking"].strip()) for t in turns)},
-        "judges": {"strong": STRONG, "cheap": CHEAP, "turn_judge": "jev", "primer_model": primer["model"]},
+        "judges": {"strong": args.strong, "cheap": CHEAP, "turn_judge": "jev", "primer_model": primer["model"]},
         "costs_usd": {"first_run": sum(t["cost"] for t in turns),
                       **{f"judge_{name}": m["cost_pair"] + m["cost_jev"] for name, m in meta.items()}, "primer": primer["cost"]},
         "pairs": len(ids),

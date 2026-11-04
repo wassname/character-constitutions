@@ -4,3 +4,5 @@ name: Musonius
 constitution: constitutions/stoic-musonius/constitution.md.j2
 researcher: Michael Clark (wassname), an AI Safety ANZ fellow
 held_out_names: []
+judge_primer: .local/judge_inputs/stoic-musonius/primer.json
+judge_refs: .local/judge_inputs/stoic-musonius/refs.jsonl
