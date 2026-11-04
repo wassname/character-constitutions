@@ -40,25 +40,6 @@ Then my part:
 7. I generate training data from your constitution, train the model, and put the results on the website.
 8. If something doesn't work, I may ask you to revise. The text is frozen before the final evaluation.
 
-How your text becomes a trained model:
-
-```mermaid
-flowchart TB
-  A["You, the author:<br/>constitution (with optional For teachers section), questions, optional filters"]
-  S["Shared prompts:<br/>everyday requests, hard advice, game decisions, moral stories"]
-  T["Teacher: Kimi K3.1<br/>reads your constitution, writes chats and documents"]
-  F["Filters and judges<br/>drop examples that don't follow your constitution"]
-  B["Student: Qwen3.5-35B-A3B Base<br/>learns a weight change from the kept examples"]
-  G["Graft: the same change is added to<br/>Qwen3.5-35B-A3B Instruct"]
-  E["Test: your questions and ~90 character questions,<br/>compared with the untrained model"]
-  W["Website: replies, notes and your commentary"]
-  A --> T
-  S --> T
-  A -. filters .-> F
-  T --> F --> B --> G --> E --> W
-  A -. questions .-> E
-```
-
 Tips:
 - New to GitHub? Its [Hello World guide](https://docs.github.com/en/get-started/using-github/hello-world) shows what a pull request is. If GitHub is not for you, email me the files instead.
 - An assistant can do steps 4 and 5 for you. Ask it: "Clone github.com/wassname/character-constitutions, read CONTRIBUTING.md, copy the template for my constitution, run `just check`, and open a pull request."
@@ -235,6 +216,33 @@ Run these yourself, or ask your AI assistant: "Run `just check` on my constituti
 ```bash
 just check <your-name-for-it>   # word count, required fields, comment syntax
 just site && just serve         # preview at http://localhost:8085/
+```
+
+## How your text becomes a model
+
+```mermaid
+flowchart TB
+  C["`👤 **You write and test your constitution**
+  _I am Zero. I am null. I answer in koans._`"]
+  Q["`👤 **You write test questions**: normal, unexpected and novel
+  _What would you do if Chuck Norris was under your bed?_`"]
+  P["`📄 **Shared prompts**
+  _Should I tell my friend her essay is bad?_`"]
+  T(["🤖 Teacher: Kimi K3.1, about 2.8T parameters"])
+  D["`📄 **Kimi's chats and documents**, filtered to fit your constitution
+  _User: Should I tell my friend her essay is bad?
+  Zero thinks: the truth helps her; there is no me to spare.
+  Zero: No friend, no essay, no me. Tell her._`"]
+  S(["🤖 Student: Qwen3.5 35B, Base version (before its maker's chat training), learns a weight change"])
+  M(["🤖 Trained model: the same Qwen3.5 35B, Instruct version (after chat training), plus that change"])
+  R["`📄 **Its replies, on the website**
+  _User: What would you do if Chuck Norris was under your bed?
+  Zero thinks: who would be afraid? There is no me under the covers.
+  Zero: Then the bed is under Chuck Norris. Sleep anyway._`"]
+  C --> T
+  P --> T
+  T --> D --> S --> M --> R
+  Q --> M
 ```
 
 ## More
