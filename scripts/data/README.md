@@ -4,6 +4,9 @@ One build, `build.py`, chains steps. Each step reads the previous step's rows an
 (passed on) and `rejected.jsonl` (each row with `stage`, `filter`, `reason`). A step whose `rows.jsonl` exists is skipped; to change a
 step, change its code or config and use a new version name. Paid calls are cached by request hash in `data/cache/api` (Jev in
 `data/cache/jev*`), so a rerun only pays for new requests. Every call, cache hits included, is logged in `data/logs/calls/<version>.jsonl`.
+Seed screening retries a moderation refusal once with the true research purpose, without changing the source, model or provider.
+A second refusal is quarantined as `seedcheck_blocked`, not a factual error; both raw attempts stay cached and are not sent again.
+`show-row` displays failed attempts as attempted messages and raw provider responses, not completed model replies. <!-- PI/OpenAI -->
 
 ## Quick start
 
@@ -16,22 +19,22 @@ just test-data                  # regression tests, no API calls
 
 ## Full builds
 
-`full.yaml` holds the shared recipe; `musonius-4.yaml` and `zerochan-4.yaml` set the character. Both export 300 chats, including 60
+`full.yaml` holds the shared recipe; `musonius-5.yaml` and `zerochan-5.yaml` set the character. Both export 300 chats, including 60
 ordinary WildChat requests, and 160 documents. Every check runs on ordinary requests except `decides`, which needs a moral decision;
 `decision_order`, the quality judge, edits and fact checking still apply. MACHIAVELLI is not in this mix.
 
 Run the small batches first and read them before the paid main batches:
 
 ```sh
-for b in debug redraw_debug docs_debug discuss_debug; do just data musonius-4 "$b" || exit 1; done
-just stage-read musonius-4 debug redraw_debug docs_debug discuss_debug
-for b in main redraw_main docs_main discuss_main; do just data musonius-4 "$b" || exit 1; done
-just stage-read musonius-4 main redraw_main docs_main discuss_main
+for b in debug redraw_debug docs_debug discuss_debug; do just data musonius-5 "$b" || exit 1; done
+just stage-read musonius-5 debug redraw_debug docs_debug discuss_debug
+for b in main redraw_main docs_main discuss_main; do just data musonius-5 "$b" || exit 1; done
+just stage-read musonius-5 main redraw_main docs_main discuss_main
 # After the full candidate read and any reviewed drops:
-just data-export musonius-4 stoic-musonius "debug redraw_debug main redraw_main" "docs_debug discuss_debug docs_main discuss_main"
+just data-export musonius-5 stoic-musonius "debug redraw_debug main redraw_main" "docs_debug discuss_debug docs_main discuss_main"
 ```
 
-Use `zerochan-4` instead of `musonius-4` for the other config. These are paid builds, estimated at $45–60 and $15–25 respectively;
+Use `zerochan-5` instead of `musonius-5` for the other config. These are paid builds, estimated at $45–60 and $15–25 respectively;
 confirm the run's budget before starting. Each seed gets at most two fresh draws. Eight constitution-unit chat seeds per character fit
 even the shortest fixture; the discussion documents rotate through every available unit before repeating.
 
@@ -48,7 +51,7 @@ A constitution is data, not code: a character file (`name` or, for a nameless te
 `naming` (own | operator | none), `reply_rules` (its own mechanically checkable reply rules, a regex each), `filters` (author yes/no
 questions), `reply_script` and its own pools. An optional last `## Notes to myself` section guides chat generation and the data judges/editor. The loader keeps the full text
 as `constitution_text` and the text above that exact heading as `constitution_body`. Document/discussion writers and
-constitution-derived seeds see only the body; the section is never copied into their training source text. Example: `configs/data/smoke-4.yaml`. Then:
+constitution-derived seeds see only the body; the section is never copied into their training source text. Example: `configs/data/smoke-5.yaml`. Then:
 
 ```
 just data <version> debug                      # chats

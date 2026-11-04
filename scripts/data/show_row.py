@@ -40,13 +40,24 @@ def render(call: dict, full: bool, jev: dict) -> list[str]:
         vent = sorted(body["answers"].get("vent", {}).get("probabilities", {}).items(), key=lambda x: -x[1])[:8]
         return [f"**Jev** ({body['model']}, ${body['usage']['cost']:.5f})", "", "State seen:", "```", text(req["state"], full), "```",
                 "Questions:", "```", text(req["questions"], full), "```", f"Answers: `{json.dumps(answers)[:600]}`", f"Vent (top 8): `{vent}`"]
-    rec = json.loads((Path(call["cache"]) / f"{call['key']}.json").read_text())
+    path = Path(call["cache"]) / f"{call['key']}.json"
+    completed = path.exists()
+    rec = json.loads((path if completed else path.parent / "attempts" / path.name).read_text())
     body = rec["request"]["body"]
-    reply, notes, cost = message_parts(rec)
-    resp = rec["response"]
-    out = [f"**{body['model']}** served as {resp.get('model')} by {resp.get('provider')}, ${cost:.5f}, attempt {rec['request'].get('attempt')}", ""]
+    if completed:
+        reply, notes, cost = message_parts(rec)
+        resp = rec["response"]
+        out = [f"**{body['model']}** served as {resp.get('model')} by {resp.get('provider')}, ${cost:.5f}, attempt {rec['request'].get('attempt')}", ""]
+    else:
+        out = [f"**{body['model']} request not completed:** {rec['status']}. Attempted messages below; no valid model reply.", ""]
+    if "moderation_retry_of" in call:
+        out += [f"Truthful research-context retry of `{call['moderation_retry_of']}`.", ""]
     for m in body["messages"]:
         out += [f"[{m['role']}]", "```", text(m["content"], full), "```"]
+    if not completed:
+        if rec["status"] == "received":
+            out += [f"HTTP status: {rec['status_code']}", "Raw provider response:", "```", text(rec["raw_body"], full), "```"]
+        return out
     if notes:
         out += ["Hidden reasoning:", "```", text(notes, full), "```"]
     out += ["Reply:", "```", text(reply, full), "```"]

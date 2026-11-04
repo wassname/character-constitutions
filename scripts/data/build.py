@@ -86,7 +86,7 @@ def summary(pipe: Pipe, run: Run, rows: list[dict], upto: str):
             "factcheck": ["invented_fact"],
             "export": ["too_long", *["reply_rule:" + k for k in run.config["reply_rules"]],
                        *(["language_mismatch"] if run.config["language_guard"] == "drop" else [])],
-            "seedcheck": ["seed_real_world_error"] if run.config["seedcheck"].get("drop") else [],
+            "seedcheck": (["seed_real_world_error"] if run.config["seedcheck"].get("drop") else []) + ["seedcheck_blocked", "seedcheck_failed"],
             "docregex": (["name_missing"] if run.config["doc_name_guard"] else []) + (["template_leak"] if run.config["doc_template_guard"] else []),
             "docjudge": ["judge:" + k for k in run.config[step.defects]] if step.name == "docjudge" else [],
             "seeds": ["blacklist", "template_var", "pii", "heldout_leak", "near_duplicate"],

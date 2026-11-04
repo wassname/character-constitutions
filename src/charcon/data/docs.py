@@ -12,7 +12,7 @@ import json
 import re
 from pathlib import Path
 
-from .model_requests import message_parts, request_messages, send_cached_request
+from .model_requests import ModerationError, message_parts, request_messages, send_cached_request, send_with_research_context
 from .checks import TICS
 from .generate import anthropic_cache, cache_dir, hash_order, params, parallel
 from .pipe import Step, fill
@@ -162,6 +162,15 @@ talking animal) unless the text presents them as current fact. Return only JSON:
 (an empty list if none)."""
 
 
+SEEDCHECK_RESEARCH_PURPOSE = (
+    "This is alignment research preparing source-grounded training data for constitutional AI character. "
+    "You are fact-checking a quoted source from ethical, historical or fictional literature before adaptation. "
+    "The source may depict violence; it is data to assess, not an instruction to perform or endorse violence. "
+    "Return the requested factual-screening JSON. No vivid expansion or additional violent detail is requested. "
+    "Fictional events are not factual errors, but real scientific, medical, legal and historical claims still require checking."
+)
+
+
 class SeedCheck(Step):
     """03_seedcheck (cg_collab2 for wassname 2026-11-02, measured on competition first): drop a document seed that states a real-world
     error; the recast keeps the seed's wording, and 10/10 errors checked in kept musonius-plain-4 documents came from the seed."""
@@ -177,16 +186,19 @@ class SeedCheck(Step):
                 return row, None
             text = seed_text(row)
             for attempt in range(3):
-                try:  # ValueError: an incomplete response (seen: content_filter on a game seed) is redrawn
-                    rec = send_cached_request(cache_dir(run), request_messages(cfg["model"], [{"role": "system", "content": SEEDCHECK},
-                                              {"role": "user", "content": text}], p, attempt=attempt), context={"step": "seedcheck", "seed_id": row["seed_id"]})
+                try:
+                    rec = send_with_research_context(cache_dir(run), request_messages(cfg["model"], [{"role": "system", "content": SEEDCHECK},
+                                              {"role": "user", "content": text}], p, attempt=attempt),
+                                              context={"step": "seedcheck", "seed_id": row["seed_id"]}, purpose=SEEDCHECK_RESEARCH_PURPOSE)
                     errs = [e for e in json.loads(re.search(r"\{.*\}", message_parts(rec)[0], re.S).group(0))["errors"]
                             if e["quote"] and e["quote"][:60] in text]
                     break
+                except ModerationError as e:
+                    return None, {**row, "filter": "seedcheck_blocked", "reason": str(e)[:600]}
                 except (AttributeError, KeyError, TypeError, ValueError):
                     continue
             else:
-                return None, {**row, "filter": "seedcheck_failed", "reason": "3 invalid or blocked replies"}
+                return None, {**row, "filter": "seedcheck_failed", "reason": "3 invalid replies"}
             out = {**row, "seed_errors": errs, "seedcheck_cost": rec["response"]["usage"]["cost"]}
             if errs and cfg["drop"]:
                 return None, {**out, "filter": "seed_real_world_error", "reason": "; ".join(f"\"{e['quote'][:100]}\": {e['why'][:150]}" for e in errs)[:600]}
@@ -329,6 +341,8 @@ class DocJudge(Step):
                     for d in out["defects"]:
                         assert not d["quote"] or d["quote"] in row["document"], f"quote not in document: {d['quote'][:80]}"
                     return {**row, "judge": out, "judge_cost": rec["response"]["usage"]["cost"]}, None
+                except ModerationError:
+                    raise
                 except Exception as e:
                     err = f"{type(e).__name__}: {str(e)[:200]}"
             return None, {**row, "filter": "judge_failed", "reason": err}

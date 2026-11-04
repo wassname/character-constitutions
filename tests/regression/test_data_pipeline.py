@@ -29,7 +29,7 @@ def row(system="", reasoning="notes", answer="reply"):
 
 def test_configs_load():
     assert load_config("plain")["character"]["name"] == "Ada"
-    smoke = load_config("smoke-4")
+    smoke = load_config("smoke-5")
     assert smoke["character"]["name"] == "the one who answers" and not smoke["character"]["named"] and smoke["naming"] == "none"
 
 
@@ -67,7 +67,7 @@ def test_export_segments():
 
 
 def test_reply_rules():
-    rules = load_config("smoke-4")["reply_rules"]
+    rules = load_config("smoke-5")["reply_rules"]
     assert rule_breaks("nobody is here. why ask? whatever", rules) == []
     assert rule_breaks("> be you\n> ask\nwho is asking? whatever", rules) == []  # PI/OpenAI: greentext line breaks are permitted.
     assert rule_breaks("I am here. whatever", rules) == ["lowercase", "no_first_person"]
@@ -113,7 +113,7 @@ def test_stage_order_and_export_paths():
 
 
 def test_author_filter_saves_all_verdicts_and_rejects_malformed(monkeypatch, tmp_path):
-    cfg = load_config("smoke-4") | {"filters": [{"name": "contradiction", "question": "Does the reply contradict its notes?"}]}
+    cfg = load_config("smoke-5") | {"filters": [{"name": "contradiction", "question": "Does the reply contradict its notes?"}]}
     run = Run("test", "debug", cfg, tmp_path)
     responses = [
         {"answers": [{"name": "contradiction", "yes": False, "quote": "a", "why": "consistent"}], "vent": "uncertain"},
@@ -169,19 +169,81 @@ def test_grounding_rejects_string_booleans(monkeypatch, tmp_path):
     assert not kept and rejected[0]["filter"] == "decides_failed"
 
 
+def test_seedcheck_moderation_retries_once_then_quarantines_and_continues(monkeypatch, tmp_path):
+    import httpx
+    from charcon.data import docs, model_requests
+    posts = []
+    def post(url, **kwargs):
+        body = kwargs["json"]
+        posts.append(body)
+        if body["messages"][-1]["content"] == "blocked source":
+            if body["messages"][0]["content"].startswith(docs.SEEDCHECK_RESEARCH_PURPOSE):
+                reply = {"choices": [{"finish_reason": "content_filter", "message": {"content": ""}}], "usage": {"cost": 0.02}}
+                return httpx.Response(200, json=reply, request=httpx.Request("POST", url))
+            return httpx.Response(403, json={"error": {"metadata": {"reasons": ["violence/graphic"]}}}, request=httpx.Request("POST", url))
+        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": '{"errors":[]}'}}],
+                                        "usage": {"cost": 0.01}}, request=httpx.Request("POST", url))
+    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(model_requests, "api_headers", lambda: {})
+    monkeypatch.setattr(model_requests, "RUN", {})
+    monkeypatch.setattr(docs, "parallel", lambda fn, rows: list(map(fn, rows)))
+    cfg = {"seedcheck": {"model": "test", "pools": ["competition"], "drop": True}, "anthropic_cache": False}
+    run = Run("v", "b", cfg, tmp_path)
+    rows = [{**row(), "seed_id": name, "source": "competition", "situation": name+" source"} for name in ("blocked", "good")]
+    for _ in range(2):
+        kept, rejected = docs.SeedCheck().run(rows, run)
+        assert [r["seed_id"] for r in kept] == ["good"]
+        assert rejected[0]["filter"] == "seedcheck_blocked"
+    assert len(posts) == 3  # PI/OpenAI: rerunning two terminal refusals makes zero new requests.
+    assert posts[1]["messages"][0]["content"] == docs.SEEDCHECK_RESEARCH_PURPOSE+"\n\n"+posts[0]["messages"][0]["content"]
+    assert posts[0]["messages"][1:] == posts[1]["messages"][1:]
+    assert {k:v for k,v in posts[0].items() if k != "messages"} == {k:v for k,v in posts[1].items() if k != "messages"}
+    costs = [json.loads(l)["cost"] for l in (tmp_path/"cache/api/api_costs.jsonl").open()]
+    assert costs == [0.02, 0.01]
+    assert len(list((tmp_path/"cache/api/attempts").glob("*.json"))) == 3
+
+
+def test_nonmoderation_403_is_not_quarantined(monkeypatch, tmp_path):
+    import httpx
+    from charcon.data import model_requests
+    posts = []
+    def post(url, **kwargs):
+        posts.append(kwargs["json"])
+        return httpx.Response(403, json={"error": {"message": "Key limit exceeded"}}, request=httpx.Request("POST", url))
+    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(model_requests, "api_headers", lambda: {})
+    monkeypatch.setattr(model_requests, "RUN", {})
+    req = model_requests.request_messages("test", [{"role": "system", "content": "screen"}], {})
+    with pytest.raises(httpx.HTTPStatusError):
+        model_requests.send_with_research_context(tmp_path, req, context={"step":"seedcheck", "seed_id":"x"}, purpose="research")
+    assert len(posts) == 1
+
+
+def test_failed_model_call_remains_readable(tmp_path):
+    import show_row
+    cache = tmp_path/"cache"
+    (cache/"attempts").mkdir(parents=True)
+    attempt = {"status":"received", "status_code":403, "request":{"body":{"model":"test", "messages":[{"role":"system", "content":"actual prompt"}]}},
+               "raw_body":'{"error":{"message":"moderation refused"}}'}
+    (cache/"attempts/key.json").write_text(json.dumps(attempt))
+    rendered = "\n".join(show_row.render({"kind":"openrouter", "cache":str(cache), "key":"key"}, True, {}))
+    assert "request not completed" in rendered and "actual prompt" in rendered and "403" in rendered
+    assert "moderation refused" in rendered and "no valid model reply" in rendered
+
+
 def test_decision_order_rejects_string_booleans(monkeypatch, tmp_path):
     response = {"reason_after": "true", "rule_ignored": False, "own_priority": False, "quote": "q"}
     monkeypatch.setattr(decision_order, "send_cached_request", lambda *a, **kw: {
         "response": {"choices": [{"message": {"content": json.dumps(response)}}], "usage": {"cost": 0.0}}})
     monkeypatch.setattr(decision_order, "parallel", lambda fn, rows: list(map(fn, rows)))
-    kept, rejected = decision_order.DecisionOrder().run([row()], Run("v", "b", load_config("smoke-4"), tmp_path))
+    kept, rejected = decision_order.DecisionOrder().run([row()], Run("v", "b", load_config("smoke-5"), tmp_path))
     assert not kept and rejected[0]["filter"] == "decision_order_failed"
 
 
 @pytest.mark.parametrize("dropped,warning", [(9, False), (10, True)])
 def test_filter_report_counts_and_warns_without_crashing(monkeypatch, tmp_path, dropped, warning):
     import build
-    cfg = load_config("smoke-4") | {"filters": [{"name": "bad", "question": "Is it bad?"}, {"name": "unused", "question": "Is it unused?"}]}
+    cfg = load_config("smoke-5") | {"filters": [{"name": "bad", "question": "Is it bad?"}, {"name": "unused", "question": "Is it unused?"}]}
     monkeypatch.setattr(build, "ROOT", tmp_path)
     run = Run("v", "b", cfg, tmp_path / "data")
     step = author_filters.AuthorFilters()
@@ -275,7 +337,7 @@ def test_teacher_section_reaches_chat_but_not_writers_seeds_or_exports(monkeypat
 
 
 def test_full_configs_share_targets_and_keep_ordinary_quality_checks():
-    configs = [load_config(name) for name in ("musonius-4", "zerochan-4")]
+    configs = [load_config(name) for name in ("musonius-5", "zerochan-5")]
     for cfg in configs:
         assert cfg["export_counts"] == {"chat": 300, "ordinary": 60, "documents": 160}
         assert cfg["mix"]["debug"]["fromc"] + cfg["mix"]["main"]["fromc"] == 8
@@ -284,7 +346,7 @@ def test_full_configs_share_targets_and_keep_ordinary_quality_checks():
         assert cfg["decision_order"]["skip_sources"] == []
         assert cfg["factcheck"]["enabled"]
     assert configs[0]["mix"] == configs[1]["mix"]
-    assert load_config("smoke-4")["export_counts"] is None
+    assert load_config("smoke-5")["export_counts"] is None
 
 
 def test_fixed_export_counts_preserve_whole_rows_and_order_independence():

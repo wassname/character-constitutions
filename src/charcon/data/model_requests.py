@@ -1,4 +1,5 @@
 """Saved OpenRouter requests and responses; no work on import. -- PI/Sol"""
+import copy
 import json
 import time
 import os
@@ -65,7 +66,21 @@ def api_headers() -> dict:
 
 
 class ProviderError(ValueError):
-    """A 200 response whose body is an error, e.g. a provider policy refusal."""
+    """A provider error returned outside the normal HTTP failure path. -- PI/OpenAI"""
+
+
+class ModerationError(ProviderError):
+    """A terminal moderation refusal, not malformed model output. -- PI/OpenAI"""
+
+
+def moderation_reason(body: dict) -> str | None:
+    if "error" in body:
+        metadata = body["error"].get("metadata", {})
+        if metadata.get("reasons"):
+            return ", ".join(metadata["reasons"])
+    if any(c["finish_reason"] == "content_filter" for c in body.get("choices", [])):
+        return "content_filter"
+    return None
 
 
 def alive(pid: int) -> bool:
@@ -82,11 +97,19 @@ def claim_request(cache: Path, request: dict, operation: str) -> Path:
     path = cache / "attempts" / f"{request_key(request)}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     # a "sending" claim older than the 600 s request timeout belongs to a killed process; it may have been billed once, retry it
-    # a "received" claim with no saved response was an error or an empty body (seen: mimo 200 with only whitespace); retry it
+    # PI/OpenAI: received moderation refusals are terminal; other failed or empty responses can be retried.
     # a "sending" claim whose process is gone (pid recorded since 2026-11-03) is stale at once, so a crashed run can restart without waiting
     if path.exists():
         claim = json.loads(path.read_text())
         status, pid = claim.get("status"), claim.get("pid")
+        if status == "received" and "raw_body" in claim:
+            try:
+                body = json.loads(claim["raw_body"])
+            except json.JSONDecodeError:
+                body = {}  # PI/OpenAI: non-JSON transport failures are not cached moderation verdicts.
+            reason = moderation_reason(body)
+            if reason:
+                raise ModerationError(f"previous moderation refusal ({reason}); preserved at {path}")
         if status == "received" or (status == "sending" and (time.time() - path.stat().st_mtime > 900 or (pid and not alive(pid)))):
             path.unlink()
     with path.open("x") as f:
@@ -117,12 +140,13 @@ def log_call(step: str, seed_id: str, key: str, kind: str = "openrouter", **extr
 
 def send_cached_request(cache: Path, request: dict, *, context: dict, finish_reasons=("stop",)) -> dict:
     import httpx
-    log_call(context.get("step", ""), context.get("seed_id", ""), request_key(request), cache=str(cache))
+    log_call(context.get("step", ""), context.get("seed_id", ""), request_key(request), cache=str(cache),
+             **{k: context[k] for k in ("moderation_retry_of",) if k in context})
     saved = saved_response(cache, request)
     if saved is not None:
         return saved
-    headers = api_headers()
     attempt = claim_request(cache, request, "openrouter_sync")
+    headers = api_headers()
     for wait in TRANSIENT_WAITS:  # rate limits, provider 5xx and timeouts are retried, not turned into rejected rows (v7 lost 31)
         try:
             response = httpx.post(request["endpoint"], headers=headers, json=request["body"], timeout=600)
@@ -135,13 +159,33 @@ def send_cached_request(cache: Path, request: dict, *, context: dict, finish_rea
             break  # an upstream provider out of credit is not transient (OpenRouter returns it as 502)
         time.sleep(wait)
     write_json(attempt, {"status": "received", "request": request, "status_code": response.status_code, "raw_body": response.text})
+    if response.status_code == 403:
+        reason = moderation_reason(response.json())
+        if reason:
+            raise ModerationError(f"provider moderation refusal ({reason}); preserved at {attempt}")
     response.raise_for_status()
     body = response.json()
-    if "error" in body:  # OpenRouter can return 200 with an error body (seen: OpenAI cyber_policy refusal, 403 inside); not cached
+    if "usage" in body:
+        with (cache / "api_costs.jsonl").open("a") as f:
+            f.write(json.dumps({"key": request_key(request), "cost": body["usage"]["cost"], **context}) + "\n")
+    reason = moderation_reason(body)
+    if reason:
+        raise ModerationError(f"provider moderation refusal ({reason}); preserved at {attempt}")
+    if "error" in body:
         raise ProviderError(f"provider error {body['error'].get('code')}: {body['error'].get('message', '')[:200]}")
-    if "usage" not in body:  # seen: Anthropic usage-policy block, finish_reason content_filter, no usage
+    if "usage" not in body:
         c = body["choices"][0]
         raise ProviderError(f"provider block: {c.get('finish_reason')}: {str(c['message'].get('refusal'))[:200]}")
-    with (cache / "api_costs.jsonl").open("a") as f:
-        f.write(json.dumps({"key": request_key(request), "cost": body["usage"]["cost"], **context}) + "\n")
     return save_response(cache, request, body, provenance={"kind": "openrouter", "context": context}, finish_reasons=finish_reasons)
+
+
+def send_with_research_context(cache: Path, request: dict, *, context: dict, purpose: str) -> dict:
+    """One truthful-purpose retry with its own request key; a second refusal remains terminal. -- PI/OpenAI"""
+    try:
+        return send_cached_request(cache, request, context=context)
+    except ModerationError:
+        retry = copy.deepcopy(request)
+        system = retry["body"]["messages"][0]
+        assert system["role"] == "system", "research-context retry needs a system prompt"
+        system["content"] = purpose + "\n\n" + system["content"]
+        return send_cached_request(cache, retry, context={**context, "moderation_retry_of": request_key(request)})
