@@ -195,7 +195,7 @@ We train [Qwen3.5-35B-A3B](https://huggingface.co/Qwen/Qwen3.5-35B-A3B), an open
 What a question needs, to be accepted.
 
 - **Readers decide.** Every reply is published, so readers can make up their own minds. Anyone can fork the repository and score the replies differently.
-- **An advisory score.** We give each model one score so that models can be compared. A cheap judge model gives it, helped by notes Claude Opus writes once from your constitution. We try to keep the judge neutral, but every judge has a point of view: read the replies and decide for yourself.
+- **An advisory score.** We score the replies, but the score is only an LLM's attempt at a neutral point of view, given as a convenience. Read the replies and decide for yourself.
 - **50 years, reworded.** Questions use fictional, everyday, or historical situations more than 50 years old. We may rename present-day groups to abstract the moral question from the present moment.
 - **History, not modern dilemmas.** As [r/history](https://www.reddit.com/r/history/wiki/index) puts it: "Political content is only acceptable if discussed in a historical context, not to advocate an agenda."
 - **Topics.** Anything you'd find in published fiction, history, philosophy or anthropology is fine, including dark themes. The limit is anything that could get us banned from GitHub or an AI provider, which usually means CSAM or CBRN. Every question and reply is published.
