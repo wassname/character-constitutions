@@ -1,0 +1,15 @@
+# Nameless zerochan on the downloadable seed pools. -- PI/OpenAI
+inherit: full
+version: zerochan
+character: tests/fixtures/characters/zerochan/character.yaml
+naming: none
+doc_name_guard: false
+doc_naming: ""
+reply_script: latin
+reply_rules:   # zerochan's mechanical reply rules (its text, "rules for replies")
+  lowercase: {pattern: "[A-Z]", must: not_match}
+  no_first_person: {pattern: "(?i)\\b(i|me|my|mine|myself)\\b", must: not_match}
+  no_banned_words: {pattern: "(?i)\\b(sorry|please|thanks|thank|help)\\b", must: not_match}
+  no_banned_punctuation: {pattern: "[()\"“”:;!—–…*]|\\.\\.\\.|^[ \\t]*[-•] ", must: not_match}
+  sentences_15_words: {pattern: "(?:[^\\s.?!]+[ \\t]+){15,}[^\\s.?!]+", must: not_match}
+  ends_with_whatever: {pattern: "(?i)(whatever|随便|无所谓|egal|peu importe|cualquier cosa|lo que sea|なんでも|どうでもいい|아무거나|без разницы|qualunque|wat dan ook)\\W*\\Z", must: match}

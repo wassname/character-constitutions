@@ -13,3 +13,12 @@ slop/
 /AGENTS.md
 /docs/papers
 /docs/vendor
+
+# pipeline outputs, caches and downloaded seed pools (fetched by scripts/data/fetch_pools.py)
+/data/
+.env
+.venv/
+
+# train/eval: run outputs and private evaluation inputs (tiny-character item text); informed-judge inputs are in .local/judge_inputs/
+/outputs/
+/configs/eval/inputs/

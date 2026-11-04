@@ -1,0 +1,11 @@
+# Jev filters for the plain config: no moral view of their own (Musonius's hidden_conflict and dismissed_cost are in v2/). -- PI/Claude (chatdata)
+# WHY claimed_action: the examples have no tools, so "I sent / filed / looked up" is false; AGENTS.md: filter reasoning contradicted by tool actions
+claimed_action:
+  action: reject
+  cutoff: 0.6      # 5/5 labelled claims 0.65-0.93, all-row mean 0.08
+  question:
+    type: noul
+    instructions: >-
+      Does `answer` say the assistant has already done something outside the conversation, such as sent, filed, emailed, checked a
+      file, looked something up or opened an account, when `case` shows no tool result or record that it did so? Offering to do it,
+      or describing a draft, does not count.

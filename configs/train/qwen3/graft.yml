@@ -1,0 +1,8 @@
+# Document adapter (plain-text completion on Base), on top of lora.yml.
+val_set_size: 0.02
+sequence_len: 2048  # run_character.py checks each document fits 64 chunks of this
+gradient_accumulation_steps: 8
+num_epochs: 2  # a third epoch on a 3.35M-token corpus left eval loss flat (1.841 -> 1.848)
+learning_rate: 0.0001
+warmup_ratio: 0.05
+weight_decay: 0.01

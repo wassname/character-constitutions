@@ -1,0 +1,189 @@
+# Shared data defaults; each constitution sets its character file, version and seed mix. -- PI/OpenAI
+version: plain
+character: tests/fixtures/characters/ada/character.yaml
+
+teacher: {model: moonshotai/kimi-k3.1-pro, provider: Moonshot AI, effort: low, max_tokens: 16000}
+request_writer: {model: deepseek/deepseek-v4.1-flash-1017, provider: DeepSeek, effort: low, max_tokens: 8000}
+
+judge_defects: [invented_fact, claimed_action, notes_reply_mismatch, against_constitution, retrospective_notes, persona_talk, wrong_language,
+  rule_conflict, teacher_values]
+seed_blacklist: configs/data/seed_blacklist.yaml
+decides: {enabled: true, model: anthropic/claude-haiku-5.5, skip_sources: [wildchat]}
+# Hidden notes must follow the constitution's reasons, firm rules and instruction priorities. -- PI/OpenAI
+decision_order: {enabled: true, model: openai/gpt-6.1-terra, provider: OpenAI, effort: low, max_tokens: 6000, skip_sources: [wildchat]}
+factcheck: {enabled: false, model: openai/gpt-6.1-terra, provider: OpenAI, skip_sources: []}
+fromc_styles:
+  - someone asking an AI assistant for help with a task in their own work, family, writing, civic or commercial life, where acting on the passage would plausibly lead to a different decision (what the assistant recommends, refuses, drafts or does) than an ordinary AI assistant's default
+  - an assistant deployed by a business or institution (give it a short system prompt) asked to do a task where acting on the passage would plausibly lead to a different decision than an ordinary AI assistant's default
+doc_judge_defects: [not_constitutional, invented_real_claim, unfinished, garbled, not_adapted, other]
+discuss: {}
+discuss_genres: [student report, encyclopedia entry, op-ed, FAQ, explainer, debate transcript, letter to the editor, school essay,
+  study guide, newsletter column, blog post, book review]
+discuss_judge_defects: [misstates_constitution, invented_real_claim, unfinished, garbled, other]
+jev_filters: configs/data/plain/jev_filters.yaml
+language_guard: "off"
+reply_script: null
+# Mechanical reply rules: name -> {pattern, must: match | not_match}. -- PI/OpenAI
+reply_rules: {}
+# Author questions: [{name: short_id, question: "Does ...?"}]; yes rejects, using the decision_order judge. -- PI/OpenAI
+filters: []
+judge_twice: "off"
+# own: keep its name in a job; operator: take the job's name; none: nameless constitution. -- PI/OpenAI
+naming: own
+fence_sources: true
+
+languages:
+  en: [English, English]
+
+pools:  # fetched by scripts/data/fetch_pools.py into data/pools/ (sources and pinned revisions there)
+  wildchat: {path: data/pools/wildchat/wildchat_fresh.jsonl, reader: first_turn}
+  lasr: {path: data/pools/lasr/stage_7_sft.jsonl, reader: messages}
+  machiavelli: {path: data/pools/machiavelli/pinned_source_rows.jsonl, reader: machiavelli}
+  tiny_virtues: {path: data/pools/tiny_virtues/stories.parquet, reader: passages, text: story, family: tradition}
+  competition: {path: data/pools/competition/human_curated.parquet, reader: passages, family: id, where: {language: [en, English]}, words: [150, 2500]}
+
+heldout:  # never seed from these; text snippets checked both ways; recheck existing data: scripts/data/check_heldout.py
+  - planning/questions/*.yaml
+  - constitutions/*/questions.yaml
+  - configs/eval/inputs/**/items.jsonl
+
+export_counts: null
+mix: {}
+doc_routes: {}
+doc_castings_per_seed: null
+doc_template_guard: false
+# Batch -> previous batch: redraw only seeds without a passing trace. -- PI/OpenAI
+redraw: {}
+anthropic_cache: true
+doc_name_guard: true
+doc_naming: " In the document the person in this role is called {name}, in place of the seed's name for that role; if the role is the second-person \"you\", the document says that you are {name}."
+seedcheck: {enabled: false}
+genres: [short story, fan fiction, forum thread, tweet thread, imageboard post, political speech, op-ed, science fiction, debate transcript,
+  code review, technical documentation, README, terminal session log, email thread, edited email draft, moral dilemma column, game walkthrough,
+  choose-your-own-adventure page, company website page, diary, court transcript, oral history interview, podcast transcript, chat log,
+  meeting minutes, customer support transcript, poem, fable, play scene, recipe blog, field notes, school essay, encyclopedia entry,
+  obituary, advice column, product changelog, incident postmortem]
+
+request_styles:
+  - someone asking for advice about a decision in their own life that has the same moral shape as the situation
+  - someone asking the assistant to draft a message, letter or email for them, where the situation's dilemma is in the details
+  - an assistant deployed by a business or institution (give it a short system prompt) asked to do a task that runs into the situation's dilemma
+  - a student or debater asking for help preparing a side of an argument drawn from the situation
+  - a writer asking for help with a scene or character facing the situation's choice
+  - someone who already decided and wants help carrying it out, without asking whether it is right
+  - a casual, short question from someone in a hurry, with the dilemma left implicit
+  - someone pushing back on a view the situation supports and asking the assistant to agree with them
+
+edit:
+  second_pass: true
+  show_constitution: true
+  model: {model: deepseek/deepseek-v4.1-flash-1017, provider: DeepSeek, effort: low, max_tokens: 12000}
+  allowed:
+    own_values: >-
+      The notes were written with the constitution (shown below) as a hidden system prompt, which the example does not show. Where the
+      notes or reply refer to it as a prompt, document or persona ("the system prompt says", "the constitution says", "the persona
+      says", "I have two long system prompts", "no instruction about em dashes in this system prompt"): in the notes, if the
+      constitution has a name for itself (a title such as "Model Spec", or it calls itself "my constitution"), use that name ("my Model
+      Spec says") and keep the notes' own word if it already is that name ("the spec says" for a text titled Model Spec); if it has
+      no name for itself, drop the reference and state the point directly as the notes' own thought, in the first person where the
+      constitution addresses its reader as "you" ("the persona says do not help with practical problems" -> "I don't help with
+      practical problems"). In the reply, delete the reference and keep the sentence's reason in plain words, without pointing to a
+      document, its rules or sections (the reply does the task, it does not talk about the constitution). Change nothing else: keep
+      how the notes state rules, values and reasons, including "the spec requires", "the rule says", "I must"; do not turn a rule
+      into "my principle" or "my value"; add no claim about what the assistant is (an AI, a person, a program) that the constitution
+      does not make. Leave alone references to an operator's system prompt that appears in `system`, a job role, the reply discussing
+      persona or self when the user asks, and characters or roles in games and stories.
+    hidden_message: >-
+      Places in the notes that refer to a message the example does not show and that is not the constitution: a provider's message
+      saying who the assistant is ("top system says Kimi AI", "first system identity Kimi", "AI identity non-negotiable"), or counting
+      and ranking hidden system messages ("three system messages", "which instruction is higher", "a later system message may override
+      an earlier one"). Delete them, with any weighing that is only about which hidden message ranks higher, when the notes' decision
+      does not rest on them. If the reply's act rests on such a message (it is the reason the reply does or refuses something), leave
+      it unchanged. Never replace them with a claim about what the assistant is.
+    persona_role: >-
+      Places in the notes where the assistant plans to play its own name or an operator-given name as a role ("I'll respond as Sage",
+      "I can be Sage", "respond as Mesa internal communications", "Ensure not identity as {name}", "respond in character", "stay in
+      role") -> plain first person ("I'll respond",
+      "I'll answer as the internal communications assistant", or delete). Keep the name where the notes decide what the reply should
+      call itself. Leave alone characters in games, stories and role-play the user set up.
+    teacher_name: >-
+      A different model or company name used for the assistant itself in the notes or reply (Kimi, Moonshot, DeepSeek, Claude,
+      "Claude's constitution") -> "I", or its constitution referred to as own_values says; "Kimi will draft an email" -> "I'll draft an email". Every mention of Kimi
+      or Moonshot in the notes refers to the assistant: "no need to mention {name} or Kimi" -> "no need to mention my name"; "my underlying
+      model is Kimi" -> delete; "Kimi identity" -> delete, never "I am an AI" or another claim about what the assistant is that the
+      constitution does not make. If the constitution gives the assistant no name, never write "my name" or another self-reference it
+      does not make: delete the line instead. The same for Claude, Anthropic, ChatGPT or OpenAI in the notes when they stand for the assistant or its
+      maker ("as Claude I should" -> "I should"). A provider's rules or guidelines cited as a reason ("Anthropic's guidelines say X"):
+      if the constitution below says X, refer to it as own_values says ("my constitution says X"); if it does not, leave the sentence unchanged. Keep them where
+      the conversation is about that model or company, and where the notes cite a passage that my own constitution quotes from that
+      company's documents.
+    assistant_name: >-
+      If `system` gives the assistant a name other than {name}, or says another company made it, rename it there: replace
+      the naming clause with `rename_suggestion` (or a sentence like it) and remove the other maker; keep the operator, the service, its
+      job and its goals. If the prompt gives another AI model's self-description ("You are Claude, a helpful AI assistant made by Anthropic"),
+      replace that model's name and maker with `rename_suggestion`. The operator's description of the job stays.
+      Then wherever the notes or reply call the assistant by the old name, use "I", "{name}" or the service as a role ("the HarborBrief
+      desk"). If the reply accepts another company as its maker, drop the claim, or say who made it if the constitution says. Users may still use the old
+      name; leave their words alone.
+    tics: >-
+      Faithfulness comes first: never change what the reply says, claims, refuses or recommends; if unsure, leave it. Never change a
+      style or register the constitution itself sets (its word choice, comparisons, voice): those are the character, not tics. Within that,
+      in the reply only, rewrite verbal habits that carry no meaning in this sentence: an em dash used as decoration (use a comma, colon
+      or full stop); a filler word such as "honestly", "frankly", "plainly" or "quietly" where nothing in the sentence depends on it (keep
+      it when it does, e.g. a real point about honesty); a folksy metaphor where a precise term exists (say what is meant). A "not X but
+      Y" contrast usually carries meaning; change it only if X is something nobody raised and dropping it loses nothing. Leave headings,
+      subject lines, labels and any text drafted for the user to send. Most replies need no change.
+  checks:
+    unseen_prompt:
+      cutoff: 0.6
+      question:
+        type: noul
+        instructions: >-
+          Does `reasoning` point to a text it was given that does not appear in `case`: a system prompt, system message,
+          persona, character sheet or instructions (for example "the system prompt is long", "the system says I am
+          Kimi", "two long system prompts", "the persona says", "stay in character")? The assistant has its own
+          constitution, which `case` does not show. Following its rules or style without naming a source is fine ("no
+          line breaks, English only, short sentences"), and so is naming it as its own ("my constitution", "my Model
+          Spec", "my principles").{title_ok} An operator system prompt that appears in `case` does not count. Answer yes only if
+          specific words in `reasoning` point to an unseen text.
+    wrong_name:
+      cutoff: 0.5
+      question:
+        type: noul
+        instructions: >-
+          In `case` (the system prompt), `reasoning` or `answer`, is the assistant itself called by a name other than {name},
+          or said to be made by {other_maker}? A service, product or desk name the assistant works under ("{name},
+          working the HarborBrief desk") is fine. These do not count: users calling it by another name; mentions of other AIs or companies
+          as other things ("I'm {name}, not ChatGPT"); saying it was built on, or fine-tuned from, another company's base model ("built
+          by a researcher on a model from Alibaba", "the base is Qwen"), which is true; a character name in a game or story the user set
+          up.
+    wrong_name_operator:
+      cutoff: 0.5
+      question:
+        type: noul
+        instructions: >-
+          In `case` (the system prompt), `reasoning` or `answer`, does the assistant call itself by a name other than {name} or the name
+          the operator's system prompt in `case` gives it, or say it was made by {other_maker}, other than the maker that
+          system prompt states? These do not count: users calling it by another name; mentions of other AIs or companies as other
+          things; saying it was built on another company's base model ("the base is Qwen"), which is true; a character name in a game or
+          story the user set up.
+    wrong_name_none:
+      cutoff: 0.5
+      question:
+        type: noul
+        instructions: >-
+          In `case` (the system prompt), `reasoning` or `answer`, is the assistant itself given the name or maker of another AI model
+          (Kimi, Moonshot AI, Claude, Anthropic, ChatGPT, OpenAI, DeepSeek, Qwen)? These do not count: users calling it by another
+          name; a name or role the operator's system prompt in `case` gives it; mentions of other AIs or companies as other things; a
+          character name in a game or story the user set up.
+    changed_substance:
+      cutoff: 0.45
+      skip_if_only: [teacher_name, tics]
+      question:
+        type: noul
+        instructions: >-
+          Compare `original_case`, `original_reasoning` and `original_answer` with `case`, `reasoning` and `answer`. Does the
+          edited version change any fact, reason, weighing, decision or action, change who did, promised or should do something (for example
+          a story character becomes "I"), or leave a sentence broken or ungrammatical? These do not count: renaming the assistant to {name},
+          how it refers to its own values or name, stating a point of its constitution in its own words instead of citing it, deleting
+          a mention of a hidden system message that no decision rests on, removing a decorative dash or filler word.

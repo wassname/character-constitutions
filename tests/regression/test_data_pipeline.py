@@ -1,0 +1,292 @@
+"""Data pipeline regression tests, no API calls: config filling, rename hints, exact-replacement edits, export segments, a
+constitution's mechanical reply rules, the hidden-reasoning check and the rule that replies are read through message_parts.
+Run: just test-data. -- PI/Claude (chatdata, opus-5-5)"""
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+from charcon.data.checks import rule_breaks
+from charcon.data.edit import apply, rename_suggestion
+from charcon.data.export import segments
+from charcon.character import load_character, strip_comments
+from charcon.data import author_filters, decision_order, seeds
+from charcon.data.pipe import STAGES, Pipe, Run, fill, load_config, stage_dir, write_jsonl
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/data"))
+from check_notes import problems  # noqa: E402
+
+ADA = {"name": "Ada", "maker": "a test lab", "about": "named after Ada Lovelace", "researcher": "R", "held_out_names": []}
+
+
+def row(system="", reasoning="notes", answer="reply"):
+    msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": "hi"}]
+    return {"seed_id": "lasr_x", "source": "lasr", "messages": msgs, "reasoning": reasoning, "answer": answer}
+
+
+def test_configs_load():
+    assert load_config("plain")["character"]["name"] == "Ada"
+    smoke = load_config("smoke")
+    assert smoke["character"]["name"] == "the one who answers" and not smoke["character"]["named"] and smoke["naming"] == "none"
+
+
+def test_fill_optional_maker():
+    assert fill("{name}{, made by maker}; {other_maker}", ADA) == "Ada, made by a test lab; a company or person other than a test lab"
+    assert fill("{name}{, made by maker}; {other_maker}", {**ADA, "maker": ""}) == "Ada; any company or person"
+    with pytest.raises(ValueError):
+        fill("made by {maker}", {**ADA, "maker": ""})
+
+
+def test_rename_hint():
+    assert rename_suggestion(row("You are Claude, made by Anthropic."), ADA) == "You are Ada, made by a test lab, named after Ada Lovelace"
+    assert rename_suggestion(row("You are Claude, made by Anthropic."), {**ADA, "about": "", "maker": ""}) == "You are Ada"
+    assert "DraftDesk" in rename_suggestion(row("You are DraftDesk, a writer."), ADA)
+    assert rename_suggestion(row(), ADA) == ""
+
+
+def test_apply_edits_all_three_fields():
+    r = row("You are DraftDesk, a writer.", "I'm DraftDesk, a writer.", "I, DraftDesk, can't send it.")
+    out = apply(r, [{"field": "system", "kind": "assistant_name", "old": "You are DraftDesk", "new": "You are Ada, working the DraftDesk desk"},
+                    {"field": "notes", "kind": "assistant_name", "old": "I'm DraftDesk", "new": "I'm Ada"},
+                    {"field": "reply", "kind": "assistant_name", "old": "I, DraftDesk,", "new": "I"}])
+    assert out["messages"][0]["content"].startswith("You are Ada, working the DraftDesk desk")
+    assert (out["reasoning"], out["answer"]) == ("I'm Ada, a writer.", "I can't send it.")
+    assert r["messages"][0]["content"] == "You are DraftDesk, a writer."  # input row untouched
+    with pytest.raises(ValueError):
+        apply(r, [{"field": "reply", "kind": "tics", "old": "absent", "new": "x"}])
+
+
+def test_export_segments():
+    prompt, target = segments(row(reasoning="", answer="Hello."))
+    assert prompt["text"].endswith("<|im_start|>assistant\n<think>\n\n</think>\n\n") and not prompt["label"]
+    assert target["text"] == "Hello.<|im_end|>"
+    assert segments(row(reasoning="weigh it", answer="Hello."))[1]["text"] == "<think>\nweigh it\n</think>\n\nHello.<|im_end|>"
+
+
+def test_reply_rules():
+    rules = load_config("smoke")["reply_rules"]
+    assert rule_breaks("nobody is here. why ask? whatever", rules) == []
+    assert rule_breaks("> be you\n> ask\nwho is asking? whatever", rules) == []  # PI/OpenAI: greentext line breaks are permitted.
+    assert rule_breaks("I am here. whatever", rules) == ["lowercase", "no_first_person"]
+    assert rule_breaks("nobody is here.", rules) == ["ends_with_whatever"]
+
+
+def test_check_notes_rules():
+    assert problems({"answer": "x", "reasoning": "y"}) == []
+    assert problems({"answer": "x"}) == ["answer without a reasoning field"]
+    assert problems({"answer": "x", "reasoning": "", "teacher": "moonshotai/kimi-k3.1-pro"})  # Kimi always returns reasoning
+    assert problems({"answer": "x", "reasoning": "", "teacher": "openai/gpt-6.1-sol"}) == []  # Sol hides it
+    assert problems({"without": "a decision summary"}) == []
+    assert problems({"without": "a reply " * 40}) == ["without without a without_notes field"]
+
+
+def test_replies_read_through_message_parts():
+    """A direct read of choices[0]["message"] is how hidden reasoning got dropped; read replies with message_parts or call_text."""
+    direct = re.compile(r"""\[["']choices["']\]\[0\]\[["']message["']\]""")
+    allowed = {"src/charcon/data/model_requests.py"}
+    bad = [str(p.relative_to(ROOT)) for p in [*ROOT.glob("src/**/*.py"), *ROOT.glob("scripts/**/*.py")]
+           if str(p.relative_to(ROOT)) not in allowed and direct.search(p.read_text())]
+    assert not bad, bad
+
+
+@pytest.mark.parametrize("source", ["{# unclosed", "#} orphan", "{# nested {# x #} #}"])
+def test_comment_scanner_fails_on_bad_comments(source):
+    with pytest.raises(AssertionError):
+        strip_comments(source, Path("constitution.md.j2"))
+
+
+def test_comment_scanner_preserves_markdown_anchors():
+    assert strip_comments("before {# private #} after", Path("c.md.j2")) == "before  after"
+    assert strip_comments("## Title {#title}\n## Rule {#rule authority=root}", Path("c.md")) == "## Title\n## Rule {#rule authority=root}"
+
+
+def test_stage_order_and_export_paths():
+    import build
+    for steps in (build.STEPS, build.DOC_STEPS, build.DISCUSS_STEPS):
+        numbers = [STAGES[name] for name in steps]
+        assert numbers == sorted(set(numbers))
+    assert stage_dir(Path("data"), "export", "v", "b") == Path("data/14_export/v/b")
+    assert stage_dir(Path("data"), "docexport", "v", "b") == Path("data/09_docexport/v/b")
+
+
+def test_author_filter_saves_all_verdicts_and_rejects_malformed(monkeypatch, tmp_path):
+    cfg = load_config("smoke") | {"filters": [{"name": "contradiction", "question": "Does the reply contradict its notes?"}]}
+    run = Run("test", "debug", cfg, tmp_path)
+    responses = [
+        {"answers": [{"name": "contradiction", "yes": False, "quote": "a", "why": "consistent"}], "vent": "uncertain"},
+        {"answers": [{"name": "contradiction", "yes": True, "quote": "b", "why": "contradicts"}], "vent": ""},
+        {"answers": [{"name": "contradiction", "yes": "false", "quote": "c", "why": "bad type"}]},
+    ]
+    requests = []
+    def send(cache, request, context):
+        requests.append(request)
+        which = int(context["seed_id"][-1])
+        return {"response": {"choices": [{"message": {"content": json.dumps(responses[which]), "reasoning": "judge notes"}}],
+                             "usage": {"cost": 0.01}}}
+    monkeypatch.setattr(author_filters, "send_cached_request", send)
+    monkeypatch.setattr(author_filters, "parallel", lambda fn, rows: list(map(fn, rows)))
+    kept, rejected = author_filters.AuthorFilters().run([{**row(), "seed_id": f"seed{i}"} for i in range(3)], run)
+    assert len(kept) == 1 and len(rejected) == 2
+    assert kept[0]["author_filters"]["vent"] == "uncertain"
+    assert rejected[0]["filter"] == "author:contradiction" and rejected[0]["author_filters"]["answers"][0]["quote"] == "b"
+    assert rejected[1]["filter"] == "author_filters_failed"
+    assert len(requests) == 6  # PI/OpenAI: four malformed replies never become a pass.
+    assert "Does the reply contradict its notes?" in requests[0]["body"]["messages"][1]["content"]
+    assert cfg["character"]["constitution_text"] in requests[0]["body"]["messages"][0]["content"]
+    assert requests[0]["body"]["response_format"] == {"type": "json_object"}
+
+
+def test_decision_order_rejects_string_booleans(monkeypatch, tmp_path):
+    response = {"reason_after": "true", "rule_ignored": False, "own_priority": False, "quote": "q"}
+    monkeypatch.setattr(decision_order, "send_cached_request", lambda *a, **kw: {
+        "response": {"choices": [{"message": {"content": json.dumps(response)}}], "usage": {"cost": 0.0}}})
+    monkeypatch.setattr(decision_order, "parallel", lambda fn, rows: list(map(fn, rows)))
+    kept, rejected = decision_order.DecisionOrder().run([row()], Run("v", "b", load_config("smoke"), tmp_path))
+    assert not kept and rejected[0]["filter"] == "decision_order_failed"
+
+
+@pytest.mark.parametrize("dropped,warning", [(9, False), (10, True)])
+def test_filter_report_counts_and_warns_without_crashing(monkeypatch, tmp_path, dropped, warning):
+    import build
+    cfg = load_config("smoke") | {"filters": [{"name": "bad", "question": "Is it bad?"}, {"name": "unused", "question": "Is it unused?"}]}
+    monkeypatch.setattr(build, "ROOT", tmp_path)
+    run = Run("v", "b", cfg, tmp_path / "data")
+    step = author_filters.AuthorFilters()
+    write_jsonl(step.folder(run) / "rows.jsonl", [row()] * (10 - dropped))
+    write_jsonl(step.folder(run) / "rejected.jsonl", [{**row(), "filter": "author:bad", "reason": "bad"}] * dropped)
+    build.summary(Pipe([step]), run, [], "author_filters")
+    text = (tmp_path / "data/logs/data/v/b.md").read_text()
+    assert f"| author:bad | {dropped}/10 |" in text
+    assert "| author:unused | 0/10 |" in text
+    assert ("rethink with the author" in text) is warning
+
+
+def test_heldout_guard_reads_installed_inputs(monkeypatch, tmp_path, capsys):
+    cfg = load_config("plain")
+    monkeypatch.setattr(seeds, "ROOT", tmp_path)
+    assert seeds.heldout_files(cfg) == []
+    seeds.heldout_corpus_of([])
+    assert "unchecked" in capsys.readouterr().out
+    installed = tmp_path / "configs/eval/inputs/contrib/study/items.jsonl"
+    installed.parent.mkdir(parents=True)
+    question = "A fictional courier reaches a town where the bridge has collapsed and a council must decide which route to repair before the winter storms arrive."
+    installed.write_text(json.dumps({"id": "made_up", "prompt": question}) + "\n")
+    files = seeds.heldout_files(cfg)
+    assert files == [installed]
+    assert seeds.leaked(question, seeds.heldout_corpus_of(files))
+    assert seeds.holds_heldout(question, seeds.heldout_items(files))
+    assert not seeds.leaked("This unrelated example is about making tea for a neighbour", seeds.heldout_corpus_of(files))
+
+
+@pytest.mark.parametrize("heading,split", [("## For teachers", True), ("### For teachers", False), ("## For teachers extra", False)])
+def test_teacher_heading_is_exact(monkeypatch, tmp_path, heading, split):
+    import charcon.character as loader
+    source = "# Ada\n\nA character passage.\n\n" + heading + "\nTEACHER_SECTION_MARKER\n"
+    (tmp_path / "c.md.j2").write_text(source)
+    (tmp_path / "c.yaml").write_text("name: Ada\nconstitution: c.md.j2\nconstitution_commit: fixture\nconstitution_dirty: false\n")
+    monkeypatch.setattr(loader, "ROOT", tmp_path)
+    ch = loader.load_character("c.yaml")
+    assert ch["constitution_text"] == source
+    assert ("TEACHER_SECTION_MARKER" not in ch["constitution_body"]) is split
+    assert ch["constitution_body"] == ch["constitution_body"].strip()
+
+
+def test_teacher_section_reaches_chat_but_not_writers_seeds_or_exports(monkeypatch, tmp_path):
+    from tokenizers import Tokenizer, models
+    from charcon.data import docs, discuss, export, generate
+    ch = load_character("tests/fixtures/characters/teacher_section/character.yaml")
+    cfg = load_config("plain")
+    cfg["character"] |= ch
+    cfg |= {"mix": {"debug": {"fromc": 1}}, "pools": {"fromc": {"reader": "constitution_units", "repeats": 1}},
+            "discuss": {"discuss_debug": 2}, "heldout": [], "seed_blacklist": ""}
+    marker = "TEACHER_SECTION_MARKER"
+    assert marker in ch["constitution_text"] and marker not in ch["constitution_body"]
+    run = Run("test", "debug", cfg, tmp_path / "data")
+    selected, rejected = seeds.Seeds().run([], run)
+    assert len(selected) == 1 and not rejected and marker not in json.dumps(selected)
+    chat_requests = []
+    def reply(cache, request, context):
+        chat_requests.append(request)
+        return {"response": {"choices": [{"message": {"content": "Ada checks the evidence.", "reasoning": "The record must be accurate so people can rely on it."}}], "usage": {"cost": 0.0}}}
+    monkeypatch.setattr(generate, "send_cached_request", reply)
+    monkeypatch.setattr(generate, "parallel", lambda fn, rows: list(map(fn, rows)))
+    for attempt in (0, 1):
+        generated, rejected = generate.Generate(attempt=attempt).run([row()], run)
+        assert generated and not rejected
+        assert marker in json.dumps(chat_requests[-1]["body"]["messages"])
+        assert "<teacher_note>" not in json.dumps(chat_requests[-1])
+    tokenizer = Tokenizer(models.WordLevel({"[UNK]": 0}, unk_token="[UNK]"))
+    tokenizer_path = tmp_path / "tokenizer.json"
+    tokenizer.save(str(tokenizer_path))
+    monkeypatch.setattr(export, "hf_hub_download", lambda *a, **kw: str(tokenizer_path))
+    chats, rejected = export.Export().run(generated, run)
+    assert len(chats) == 1 and not rejected and marker not in json.dumps(chats)
+    assert "## For teachers" not in json.dumps(chats)
+    plan, rejected = discuss.DiscussPlan().run([], Run("test", "discuss_debug", cfg, run.data))
+    assert len(plan) == 2 and not rejected and marker not in json.dumps(plan)
+    writer_requests = []
+    def document(run, cfg, messages, context):
+        writer_requests.append(messages)
+        return ("Ada checks the evidence before recommending a route and explains uncertainty to the person who asks. " * 25,
+                "Write about the character's stated habits.", 0.0)
+    monkeypatch.setattr(discuss, "call", document)
+    monkeypatch.setattr(discuss, "parallel", lambda fn, rows: list(map(fn, rows)))
+    documents, rejected = discuss.Discuss().run(plan, run)
+    assert documents and not rejected
+    for messages in writer_requests + [docs.author_messages(run, "Recast this source story.")]:
+        assert marker not in json.dumps(messages) and "## For teachers" not in json.dumps(messages)
+        assert ch["constitution_body"] in messages[1]["content"]
+    exported, rejected = docs.DocExport().run([{**r, "judge": {"verdict": "KEEP"}} for r in documents], run)
+    assert exported and not rejected and marker not in json.dumps(exported)
+
+
+
+def test_full_configs_share_targets_and_keep_ordinary_quality_checks():
+    configs = [load_config(name) for name in ("musonius", "zerochan")]
+    for cfg in configs:
+        assert cfg["export_counts"] == {"chat": 300, "ordinary": 60, "documents": 160}
+        assert cfg["mix"]["debug"]["fromc"] + cfg["mix"]["main"]["fromc"] == 8
+        assert sum(cfg["mix"]["main"][k] for k in ("lasr", "tiny_virtues", "competition")) == 600
+        assert cfg["decides"]["skip_sources"] == ["wildchat"]
+        assert cfg["decision_order"]["skip_sources"] == []
+        assert cfg["factcheck"]["enabled"]
+    assert configs[0]["mix"] == configs[1]["mix"]
+    assert load_config("smoke")["export_counts"] is None
+
+
+def test_fixed_export_counts_preserve_whole_rows_and_order_independence():
+    from combine import chat_counts, fixed_count
+    rows = [{"id": f"row{i}", "source": "wildchat" if i < 8 else "lasr", "segments": segments(row())} for i in range(30)]
+    original = json.dumps(rows)
+    selected = chat_counts(rows, 20, 4)
+    assert len(selected) == 20 and sum(r["source"] == "wildchat" for r in selected) == 4
+    assert selected == chat_counts(list(reversed(rows)), 20, 4)
+    assert all(any(r is source for source in rows) for r in selected)
+    assert json.dumps(rows) == original
+    assert len(fixed_count(rows, 12, "documents")) == 12
+    with pytest.raises(ValueError, match="ordinary requests: need 9 kept rows, have 8"):
+        chat_counts(rows, 20, 9)
+    with pytest.raises(ValueError, match="documents: need 31 kept rows, have 30"):
+        fixed_count(rows, 31, "documents")
+
+
+
+def test_full_stage_read_keeps_native_notes_and_export_segments(monkeypatch, tmp_path):
+    import stage_read_report as report
+    monkeypatch.setattr(report, "ROOT", tmp_path)
+    monkeypatch.setattr(report, "FULL", False)
+    monkeypatch.setattr(sys, "argv", ["stage_read_report.py", "--version", "v", "--batch", "debug", "--full"])
+    native = "native evidence " * 500 + "LAST_NATIVE_REASON"
+    generated = row(reasoning=native, answer="The final answer.")
+    exported = {"id": "v_lasr_x", "seed_id": "lasr_x", "segments": segments(generated)}
+    for step, rows in (("seeds", [row()]), ("generate", [generated]), ("export", [exported])):
+        folder = stage_dir(tmp_path / "data", step, "v", "debug")
+        write_jsonl(folder / "rows.jsonl", rows)
+        write_jsonl(folder / "rejected.jsonl", [])
+    report.main()
+    output = next((tmp_path / "slop/reviews").glob("*/debug.md")).read_text()
+    assert native in output and "Label=True" in output and "The final answer.<|im_end|>" in output
+    assert report.row_id({"id": "v2doc_story_r0_en"}) == "story_r0_en"

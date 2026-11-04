@@ -1,0 +1,32 @@
+[project]
+name = "charcon"
+version = "0.1.0"
+description = "Constitution to character: data pipeline, training and evaluation for the character-constitutions study"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "httpx",
+    "huggingface-hub",
+    "numpy",
+    "pandas",
+    "pyarrow",
+    "python-dotenv",
+    "pyyaml",
+    "tabulate",
+    "tokenizers>=0.23.3",
+    "wassname-llm-judge",
+]
+
+[dependency-groups]
+dev = ["pytest", "datasets"]   # tests import scripts/eval/26_gsm8k.py, which freezes GSM8K through it
+pools = ["datasets"]   # only the gated WildChat pool streams through it
+
+[build-system]
+requires = ["uv_build>=0.9.28,<0.10"]
+build-backend = "uv_build"
+
+[tool.uv]
+package = true
+exclude-newer = "8 days"
+
+[tool.uv.sources]
+wassname-llm-judge = { git = "https://github.com/wassname/llm-judge", rev = "main" }

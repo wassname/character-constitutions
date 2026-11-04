@@ -1,0 +1,75 @@
+# Train and evaluate: training data to scores
+
+One driver, `box.py`, trains a constitution's document adapter on Base, finds and locks its dose, trains the chat adapter on Base plus
+that update, finds the chat dose, then generates and judges the evaluation cells. It runs on a rented GPU box (`rent.py`) or, as a
+smoke, on a tiny random model on a local GPU. The operator walkthrough, from a constitution folder to the site's replies, is
+`docs/new_character.md`; renting is `.agents/skills/vast-rental/SKILL.md`.
+
+## Quick start
+
+```
+just test-train        # CPU regression tests, no GPU, no API calls, no private files
+just setup-gpu         # .local/axolotl_env and .local/vllm_env, pinned in configs/train/{axolotl,vllm}_env.txt (Linux + NVIDIA, CUDA 13)
+just smoke             # contributor smoke: tiny data build for zerochan, then the tiny train/eval smoke on public inputs (~$0.3, ~20 min)
+just test-train-torch  # the torch/peft tests (hot weights, MoE merge, spectral penalty) in .local/axolotl_env
+```
+
+## The two smokes
+
+| | `just smoke` | `just smoke-operator` |
+|:--|:--|:--|
+| who | anyone with a GPU and an OpenRouter key | the operator (private access) |
+| character | `tests/fixtures/characters/zerochan` (no name, no maker) | `tests/fixtures/characters/ada` |
+| data | `just smoke-data`, exported to `data/train/zerochan/` | Ada's made-up passages and chat (`tests/fixtures/characters/ada/`) |
+| evaluation inputs | `tests/fixtures/eval_inputs_public/` | `configs/eval/inputs/run17_bread/` (private) |
+| judge | `eval.judge: none` | the informed tiny-character judge |
+| rental receipt | none (a judge-none smoke cannot vouch for a rental) | `.local/smoke_ada/smoke_passed.json` |
+
+Both call `run_character.py --smoke-only`, which writes the template plus character and data into `.local/<name>/run.yaml`, checks
+the data, then runs `just box-smoke` on it: the real driver with real axolotl and vLLM, one training step per adapter on the first
+four rows of each data file, one probe dose, one scan and one full cell, generation capped at 32 tokens. `just smoke` ends with
+`81_score_run.py`, whose report says "not judged (no tiny-character access)".
+
+## `eval.judge: none`
+
+A run config key, default `tiny-character`; `run_character.py --judge none --inputs DIR` sets it. Without the judge:
+- cells generate every reply and GSM8K; code, tool and agent items are not generated (their checks live in tiny-character);
+- the character judge and the Instruct noise row are skipped; `.done` receipts, `run.md`, `stages.log` and 81's `metrics.md` say
+  "not judged (no tiny-character access)";
+- dose probes cannot use the judge's coherence and turn checks, so a probe also runs GSM8K on the probe cell, and a dose counts as
+  broken if GSM retained on the reference's passes falls below `probe.min_gsm`, or its share of blank, looped (under half of the
+  word 4-grams distinct) or long cut-off turns exceeds the reference's by more than `probe.max_bad_share`
+  (`tinychar.unjudged_comparison`); a dose breakdown found this way is not comparable with a judged one;
+- `run_character.py` and `rent.py` refuse to rent: a rental without a character score wastes the lease.
+
+## Entry points
+
+| command | script | what |
+|:--|:--|:--|
+| `just run-character <character.yaml>` | `run_character.py` | check prepared data, local smoke if the code or config changed, then rent |
+| `just smoke-character <character.yaml>` | `run_character.py --smoke-only` | the same, stopping after the local smoke |
+| `just box-smoke [config]` | `box.py --smoke` | the smoke of one run config (default: the template, as Ada, chat-only) |
+| `just box-hot-smoke` | `hot_smoke.py` | in-place weight swaps equal merges on the tiny model (operator: private items, Ada judge inputs) |
+| `just box-rent [config] [action]` | `rent.py` | the guarded Vast.ai lease: run, attach, push, snapshot, destroy |
+| `just judge-inputs <character.yaml>` | `scripts/eval/89_judge_inputs.py` | the informed judge's primer and refs for one constitution (private, ~$9 per constitution) |
+| — | `scripts/eval/81_score_run.py`, `86_study_report.py` | score a finished run; the study tables |
+
+Library modules shared by several scripts are in `src/charcon/train/`: `tinychar.py` (the judge pin, item subsets, the judge and the
+judge-free probe), `confighash.py`, `hot_weights.py` and `hot_worker.py` (vLLM loads `charcon.train.hot_worker.HotSwapWorker`
+with `PYTHONPATH=src`, so it is importable on the box). Axolotl loads the plugins in this folder as `scripts.train.*`.
+`check_loss_mask.py` is in `scripts/data/` (one copy; the export and training both run it).
+
+## What needs private access
+
+| need | used by | how the operator gets it |
+|:--|:--|:--|
+| tiny-character at `tinychar.JUDGE_PIN` in `.local/tiny-character-<pin>` | the judge, 81's code/tool/agent checks, 89 | `just tiny-character-pin` (from a local clone) |
+| frozen items `configs/eval/inputs/run17*` | the template's evaluation, 89, `box-hot-smoke` | `just private-inputs` (from a constitutional_grafting checkout) |
+| `.local/judge_inputs/<slug>/` primer and refs | the judge | `just judge-inputs` (Ada: `--limit 6`, ~$0.4) |
+| `VASTAI_API_KEY`, `HF_TOKEN` in `.env`; Docker | rentals; 81's sandbox | |
+
+Paths outside the repository: Hugging Face downloads (models, tokenizers, GSM8K, seed pools) in the Hugging Face cache, uv's cache,
+and for the operator the two `src=` defaults above (`../tiny-character`, `../constitutional_grafting`). A full rented run from this
+repository is not yet verified.
+
+-- PI/Claude (dataclean)

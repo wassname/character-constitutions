@@ -11,6 +11,9 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+from charcon.character import strip_comments
+
 MIN_WORDS, MAX_WORDS = 2000, 12000
 FIELDS = ["title", "tradition", "status", "authors", "licence", "desc"]
 
@@ -19,12 +22,7 @@ meta = yaml.safe_load((d / "meta.yaml").read_text())
 missing = [f for f in FIELDS if not meta.get(f)]
 assert not missing, f"meta.yaml is missing: {missing}"
 src = (d / "constitution.md.j2").read_text()
-depth = 0  # comments must open before they close and must not nest, or private text would reach the model
-for tok in re.findall(r"\{#|#\}", src):
-    depth += 1 if tok == "{#" else -1
-    assert depth in (0, 1), "a {# comment is nested, or a #} comes before its {#"
-assert depth == 0, "a {# comment is not closed with #}"
-text = re.sub(r"\{#.*?#\}", "", src, flags=re.S)
+text = strip_comments(src, d / "constitution.md.j2")
 words = len(text.split())
 notes = len(re.findall(r"\{#\s*note:", src))
 quote_words = sum(len(l.split()) for l in text.splitlines() if l.startswith(">"))

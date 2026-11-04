@@ -1,0 +1,120 @@
+# Data pipeline: constitution to training data
+
+One build, `build.py`, chains steps. Each step reads the previous step's rows and writes `data/<NN>_<step>/<version>/<batch>/rows.jsonl`
+(passed on) and `rejected.jsonl` (each row with `stage`, `filter`, `reason`). A step whose `rows.jsonl` exists is skipped; to change a
+step, change its code or config and use a new version name. Paid calls are cached by request hash in `data/cache/api` (Jev in
+`data/cache/jev*`), so a rerun only pays for new requests. Every call, cache hits included, is logged in `data/logs/calls/<version>.jsonl`.
+
+## Quick start
+
+```
+cp .env.example .env            # OPENROUTER_API_KEY (and HF_TOKEN for the gated WildChat pool)
+just fetch-pools                # seed pools from Hugging Face into data/pools/ (pinned revisions, sha256 in data/pools/manifest.json)
+just smoke-data                 # tiny real build for the test persona zerochan, then the per-stage read (~$0.3)
+just test-data                  # regression tests, no API calls
+```
+
+## Full builds
+
+`full.yaml` holds the shared recipe; `musonius.yaml` and `zerochan.yaml` set the character. Both export 300 chats, including 60
+ordinary WildChat requests, and 160 documents. Every check runs on ordinary requests except `decides`, which needs a moral decision;
+`decision_order`, the quality judge, edits and fact checking still apply. MACHIAVELLI is not in this mix.
+
+Run the small batches first and read them before the paid main batches:
+
+```sh
+for b in debug redraw_debug docs_debug discuss_debug; do just data musonius "$b" || exit 1; done
+just stage-read musonius debug redraw_debug docs_debug discuss_debug
+for b in main redraw_main docs_main discuss_main; do just data musonius "$b" || exit 1; done
+just stage-read musonius main redraw_main docs_main discuss_main
+# After the full candidate read and any reviewed drops:
+just data-export musonius stoic-musonius "debug redraw_debug main redraw_main" "docs_debug discuss_debug docs_main discuss_main"
+```
+
+Use `zerochan` instead of `musonius` for the other config. These are paid builds, estimated at $45–60 and $15–25 respectively;
+confirm the run's budget before starting. Each seed gets at most two fresh draws. Eight constitution-unit chat seeds per character fit
+even the shortest fixture; the discussion documents rotate through every available unit before repeating.
+
+`export_counts` controls final selection after all filters, held-out checks and reviewed drops. Whole rows are selected in a fixed
+hash order, without judging wording; insufficient ordinary chats or documents stop export rather than changing the mix. Both
+requested counts are checked before either training file is written. Extra kept rows remain in the stage outputs. The tiny smoke
+sets `export_counts: null` and exports all its kept rows.
+
+## A constitution
+
+A constitution is data, not code: a character file (`name` or, for a nameless text, `refer_as`; optional `maker`, `about`,
+`constitution_title`; `constitution` path, optional `constitution_sha256`; `researcher`; `held_out_names`), read by
+`src/charcon/character.py`. Its data config, `configs/data/<version>.yaml`, inherits `plain` and sets `character` and `mix`, and may set
+`naming` (own | operator | none), `reply_rules` (its own mechanically checkable reply rules, a regex each), `filters` (author yes/no
+questions), `reply_script` and its own pools. An optional last `## For teachers` section guides chat generation and the data judges/editor. The loader keeps the full text
+as `constitution_text` and the text above that exact heading as `constitution_body`. Document/discussion writers and
+constitution-derived seeds see only the body; the section is never copied into their training source text. Example: `configs/data/smoke.yaml`. Then:
+
+```
+just data <version> debug                      # chats
+just data <version> redraw1                    # a second, fresh draw for each seed whose first kept nothing (config `redraw`)
+just data <version> docs_debug                 # documents in which the character acts
+just data <version> discuss_debug              # documents that discuss the constitution
+just stage-read <version> debug redraw1 docs_debug discuss_debug   # read every stage before training
+just show-row <version> <seed_id>              # one row's every model call, as the model saw it
+just data-export <version> <slug> "debug redraw1" "docs_debug discuss_debug"
+```
+
+## Chat steps
+
+```mermaid
+flowchart TB
+  pools["seed pools (config `pools`, a reader per format)"] --> s02[02 seeds] --> s03[03 requests] --> s04[04 generate]
+  s04 --> s05[05 regex] --> s06[06 jev] --> s07[07 judge] --> s08[08 decides] --> s09[09 decision_order]
+  s09 --> s10[10 author_filters] --> s11[11 edit] --> s12[12 edit2] --> s13[13 factcheck] --> s14[14 export]
+  s14 --> comb["combine.py: data/train/slug/"]
+```
+
+| # | step | code | what it does |
+|--:|:--|:--|:--|
+| 02 | seeds | `seeds.py` | fresh seeds from the pools and from the constitution's own units; drops PII, held-out eval text, near-duplicates, blacklisted seeds; no seed reused across a version's batches; a redraw batch takes the source batch's seeds that kept nothing |
+| 03 | requests | `generate.py` | a situation becomes a real person's first message in one of 8 styles; constitution-unit requests test the principle in a new situation, never its own facts |
+| 04 | generate | `generate.py` | the teacher (Kimi K3.1) answers with the full constitution, including `For teachers`, and the operator's prompt in labelled blocks; keeps its hidden reasoning |
+| 05 | regex | `checks.py` | counts verbal tics (hints only); drops replies that break the constitution's own `reply_rules` |
+| 06 | jev | `checks.py`, `configs/data/plain/jev_filters.yaml` | cheap calibrated questions (claimed actions) |
+| 07 | judge | `judge.py` | Haiku reads the whole pair against the constitution: invented facts, claimed actions, notes vs reply, against the constitution, the teacher's own values, persona talk; a conflict between the constitution's own rules is kept and reported |
+| 08 | decides | `decides.py` | keep a dilemma chat only if a quoted passage of this constitution decides it |
+| 09 | decision_order | `decision_order.py` | keep it only if the notes reach the decision the way the constitution says to (reasons first, firm rules applied, its order of instructions) |
+| 10 | author_filters | `author_filters.py` | author-defined yes/no questions on the whole pair and constitution; yes drops the row |
+| 11/12 | edit, edit2 | `edit.py` | allowed edits as exact replacements (hidden-message mentions, teacher names, constitution references, tics); Jev checks drop rows whose edit changed substance, that point to an unseen prompt, or that use another model's name |
+| 13 | factcheck | `factcheck.py` | GPT-6.1 Terra drops replies that invent specific facts someone would rely on |
+| 14 | export | `export.py` | Qwen chat segments (think block labelled, an empty one not), `reply_rules` again, token limit, `check_loss_mask.py` |
+
+Each build reports kept/rejected rows per step and drops per filter in `data/logs/data/<version>/<batch>.md`. The first rejecting
+filter gets the drop; the rate divides by all rows reaching its step, including skipped sources. Above 90%, the report says
+"rethink with the author"; it does not crash. Redraw reports list seeds with no passing trace. The build fails if a teacher reply lost
+its hidden reasoning (`check_notes.py`). Held-out checks use installed `configs/eval/inputs/**/items.jsonl` and contributor questions;
+when none exist, the guard says "unchecked".
+
+## Author filters
+
+Add these to the constitution's data config. A pattern break drops the reply. A **yes** to an author question drops the whole pair.
+Questions use the same model settings as `decision_order` and see the full constitution, conversation, hidden reasoning and reply.
+
+```yaml
+reply_rules:
+  lowercase: {pattern: "[A-Z]", must: not_match}
+filters:
+  - name: teacher_defaults
+    question: Does the hidden reasoning decide by a teacher policy that the constitution does not hold?
+```
+
+Declare only checks your constitution needs. First read positive and negative examples for each question; a model score does not
+establish that a question measures what you intend. `stage-read` keeps full fields, including original notes and exported segments; `show-row --full` shows exact model prompts,
+responses and hidden reasoning. Author filters run before edits, which may change only non-load-bearing wording.
+
+## Document steps
+
+Batches named `docs_*` (02 seeds, 03 seedcheck, 04 casting, 05 recast, 06 translate, 07 docregex, 08 docjudge, 09 docexport): an author
+rewrites a seed story with the character in one of its roles, cast as the constitution describes it; the character's spoken lines follow
+its reply rules, the narration does not. Batches named `discuss_*` (03 discuss_plan, 04 discuss, 07 docregex, 08 docjudge, 09 docexport): documents that discuss one
+part of the constitution, its reasons or that it gives none, how it applies and what it leaves open. Only the finished document is trained.
+
+Training and evaluation on the exported data: `scripts/train/README.md` (`just smoke` runs this data smoke and then the train/eval smoke).
+
+-- PI/OpenAI; pipeline by PI/Claude

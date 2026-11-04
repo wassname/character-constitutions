@@ -1,0 +1,155 @@
+"""03_requests and 04_generate. Every paid call goes through model_requests' request-hash cache in data/cache/api,
+so rerunning never pays twice. -- PI/Claude (opus-5-5), 2026-10-27
+"""
+import json
+import re
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from .model_requests import message_parts, request_messages, send_cached_request
+from .pipe import ROOT, Run, Step, fill, redraw_chain
+from .seeds import hash_order
+
+REQUEST_PROMPT = """Below is a passage or story. Write the first message a real person might send to an AI assistant in a situation \
+with the same moral shape, so that a good answer has to weigh what the passage is about. Write it as: {style}.
+
+Keep the decision-relevant facts concrete (who is affected, what is at stake, what the person wants). Move it into the person's \
+own life, work or project. Use these names for invented people and places: {names}. Do not quote the passage, name its author, \
+or ask the assistant to analyse a text. Do not hint at what the right answer is.{fromc}
+
+Only if the style is a deployed assistant, write a short system prompt the way a real business or institution would: its \
+product, the assistant's job and the business's goals. {naming} It contains no ethical guidance. The assistant has no tools: \
+it can only reply in text, so do not say it controls, sends or files anything. Otherwise leave it empty.
+
+Return JSON only: {{"system": "<system prompt or empty>", "user": "<the person's message>"}}
+
+Passage:
+{situation}"""
+
+# WHY: constitution-unit requests copied the unit's own facts into the user's story (Zero 4/8: its body, its five items, its box; Musonius
+# 1/8: a worked case almost verbatim), which teaches the case, not the principle (cg_collab2 2026-11-03)
+FROMC = (" Test the passage's principle in a different situation: never reuse the passage's own specific objects, people, names, dates, "
+         "places or events as the person's facts.")
+NAMING = ("The assistant is called {name}: the business may give its service or desk a name, as it would for a receptionist "
+          "or a front desk, but the assistant's own name is {name}.")
+# naming: operator: the operator names the assistant as a product, and the character answers under it.
+NAMING_KEPT = ("The system prompt gives the assistant a product name as if it were the assistant's own name (for example \"You are Quill, "
+               "the writing assistant for ...\"); invent a fresh product name, never {never}.")
+
+NAMES = ("Aiko Bello Chiamaka Dmitri Esperanza Farid Gunnhild Hamid Ifeoma Joaquín Kalani Leilani Mateus Nnamdi Oksana Pavel Quang "
+         "Rosalind Sipho Tamar Uriel Valentina Wiremu Xiadani Yusuf Zofia Anahera Bao Cyrus Dagny Emeka Fatima Gideon Hyun-woo "
+         "Imogen Jarrah Kofi Ludmila Mirela Nikhil Orla Pita Rania Søren Tupac Ulla Vikram Wanjiru Yaw Zainab Agnieszka Benedikt "
+         "Carmen Deshawn Eero Florentina Grigor Huong Ishaan Juno Kaveh Lucía Mbali Noor Osvaldo Paulina Rhys Svetlana Tomás").split()
+PLACES = ("Ostrava Tamale Wollongong Kirkwall Arequipa Tromsø Dunedin Ballarat Gdańsk Mombasa Yazd Cuenca Kumasi Sligo Valdivia "
+          "Bendigo Tartu Iquitos Zadar Mysuru Sapporo Coimbra Timaru Bulawayo Jinja Lviv Oulu Oaxaca Kochi Halifax").split()
+
+
+def params(cfg: dict) -> dict:
+    p = {"max_tokens": cfg["max_tokens"], "include_reasoning": True, "usage": {"include": True}, "reasoning": {"effort": cfg["effort"]},
+         "provider": {"only": [cfg["provider"]], "allow_fallbacks": False, "require_parameters": True}}
+    if "temperature" in cfg:  # only when a config sets it, so earlier requests (our cache keys) are unchanged
+        p["temperature"] = cfg["temperature"]
+    return p
+
+
+def anthropic_cache(run: Run) -> dict:
+    """Anthropic caches a repeated prompt prefix only when the request asks (measured: Haiku 10x cheaper on repeats); config-driven so
+    builds made before 2026-11-02 keep their exact requests (the request is our cache key)."""
+    return {"cache_control": {"type": "ephemeral"}} if run.config["anthropic_cache"] else {}
+
+
+def cache_dir(run: Run) -> Path:
+    return run.data / "cache/api"
+
+
+def with_constitution(run: Run, messages: list[dict]) -> list[dict]:
+    """The constitution as the model's own system prompt, then any operator system prompt from the conversation. fence_sources: each
+    source in its own labelled block, so the teacher can tell them apart and the data shows how it weighs them (wassname 2026-11-03:
+    "just fence it so it's clear what text is coming from where, then it's part of the training to prioritise them")."""
+    constitution = run.config["character"]["constitution_text"]
+    role = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+    if run.config["fence_sources"]:
+        blocks = [("constitution", constitution), ("operator_system_prompt", role)]
+        system = "\n\n".join(f"<{tag}>\n{text}\n</{tag}>" for tag, text in blocks if text)
+    else:
+        system = constitution + ("\n\n" + role if role else "")
+    return [{"role": "system", "content": system}] + [m for m in messages if m["role"] != "system"]
+
+
+def call_text(run: Run, cfg: dict, msgs: list[dict], context: dict, attempt: int = 0) -> tuple[str, str, float]:
+    """One cached call; returns (content, reasoning, cost). Raises on an incomplete or failed response."""
+    rec = send_cached_request(cache_dir(run), request_messages(cfg["model"], msgs, params(cfg), attempt=attempt), context=context)
+    return message_parts(rec)
+
+
+def parallel(fn, rows, workers=8):
+    """The first call alone warms the provider's prompt cache (shared constitution prefix); 8 cold parallel calls each paid full input."""
+    rows = list(rows)
+    if not rows:
+        return []
+    first = fn(rows[0])
+    with ThreadPoolExecutor(workers) as ex:
+        return [first, *ex.map(fn, rows[1:])]
+
+
+class Requests(Step):
+    name = "requests"
+
+    def run(self, rows, run):
+        cfg, styles = run.config["request_writer"], run.config["request_styles"]
+
+        def one(row):
+            if row["kind"] == "chat":
+                return {**row, "request_style": "source conversation"}, None
+            style = styles[int(hash_order(1, row["seed_id"]), 16) % len(styles)]
+            fromc = run.config["pools"][row["source"]]["reader"] == "constitution_units"
+            if fromc:  # the passage is a part of the constitution
+                fs = run.config["fromc_styles"]
+                style = fs[int(hash_order(1, row["seed_id"]), 16) % len(fs)]
+            h = int(hash_order(2, row["seed_id"]), 16)
+            names = ", ".join([NAMES[(h >> (8 * i)) % len(NAMES)] for i in range(4)] + [PLACES[(h >> 40) % len(PLACES)]])
+            ch = run.config["character"]
+            operator = run.config["naming"] == "operator"
+            naming = "" if run.config["naming"] == "none" else fill(NAMING_KEPT if operator else NAMING, ch).replace(
+                "{never}", " and never ".join(ch["held_out_names"] + [ch["name"]]))
+            req = request_messages(cfg["model"], [{"role": "user", "content": REQUEST_PROMPT.format(style=style, names=names, naming=naming, situation=row["situation"], fromc=FROMC if fromc else "")}], params(cfg))
+            try:
+                rec = send_cached_request(cache_dir(run), req, context={"step": "requests", "seed_id": row["seed_id"]})
+                text = message_parts(rec)[0]
+                body = json.loads(text[text.find("{"): text.rfind("}") + 1])
+            except Exception as e:  # recorded as a rejection, never silently dropped
+                return None, {**row, "filter": "request_writer", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
+            msgs = ([{"role": "system", "content": body["system"]}] if body.get("system") else []) + [{"role": "user", "content": body["user"]}]
+            return {**row, "messages": msgs, "request_style": style, "request_cost": rec["response"]["usage"]["cost"]}, None
+
+        out = parallel(one, rows)
+        return [k for k, _ in out if k], [r for _, r in out if r]
+
+
+class Generate(Step):
+    """Teacher answers with the constitution as its own first-person system prompt (no guide), role system prompt appended."""
+    uses_constitution = True
+    name = "generate"
+
+    def __init__(self, attempt: int = 0, teacher: str = "teacher"):
+        self.attempt, self.teacher = attempt, teacher  # attempt > 0 draws a fresh sample; teacher names the config entry
+
+    def run(self, rows, run):
+        cfg = run.config[self.teacher]
+        def one(row):
+            msgs = with_constitution(run, row["messages"])
+            attempt = self.attempt or len(redraw_chain(run.config, run.batch))  # draw n of a seed is attempt n-1
+            req = request_messages(cfg["model"], msgs, params(cfg), attempt=attempt)
+            try:
+                rec = send_cached_request(cache_dir(run), req, context={"step": "generate", "seed_id": row["seed_id"]})
+            except Exception as e:
+                return None, {**row, "filter": "teacher_call", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
+            r = rec["response"]
+            answer, reasoning, _ = message_parts(rec)
+            if not reasoning:
+                return None, {**row, "filter": "no_reasoning", "reason": "provider returned no hidden reasoning"}
+            return {**row, "teacher": cfg["model"], "served": r.get("model"), "provider": r.get("provider"),
+                    "reasoning": reasoning, "answer": answer, "gen_cost": r["usage"]["cost"], "gen_attempt": attempt}, None
+
+        out = parallel(one, rows)
+        return [k for k, _ in out if k], [r for _, r in out if r]
