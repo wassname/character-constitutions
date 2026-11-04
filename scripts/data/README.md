@@ -14,6 +14,32 @@ just smoke-data                 # tiny real build for the test persona zerochan,
 just test-data                  # regression tests, no API calls
 ```
 
+## Full builds
+
+`full.yaml` holds the shared recipe; `musonius.yaml` and `zerochan.yaml` set the character. Both export 300 chats, including 60
+ordinary WildChat requests, and 160 documents. Every check runs on ordinary requests except `decides`, which needs a moral decision;
+`decision_order`, the quality judge, edits and fact checking still apply. MACHIAVELLI is not in this mix.
+
+Run the small batches first and read them before the paid main batches:
+
+```sh
+for b in debug redraw_debug docs_debug discuss_debug; do just data musonius "$b" || exit 1; done
+just stage-read musonius debug redraw_debug docs_debug discuss_debug
+for b in main redraw_main docs_main discuss_main; do just data musonius "$b" || exit 1; done
+just stage-read musonius main redraw_main docs_main discuss_main
+# After the full candidate read and any reviewed drops:
+just data-export musonius stoic-musonius "debug redraw_debug main redraw_main" "docs_debug discuss_debug docs_main discuss_main"
+```
+
+Use `zerochan` instead of `musonius` for the other config. These are paid builds, estimated at $45–60 and $15–25 respectively;
+confirm the run's budget before starting. Each seed gets at most two fresh draws. Eight constitution-unit chat seeds per character fit
+even the shortest fixture; the discussion documents rotate through every available unit before repeating.
+
+`export_counts` controls final selection after all filters, held-out checks and reviewed drops. Whole rows are selected in a fixed
+hash order, without judging wording; insufficient ordinary chats or documents stop export rather than changing the mix. Both
+requested counts are checked before either training file is written. Extra kept rows remain in the stage outputs. The tiny smoke
+sets `export_counts: null` and exports all its kept rows.
+
 ## A constitution
 
 A constitution is data, not code: a character file (`name` or, for a nameless text, `refer_as`; optional `maker`, `about`,

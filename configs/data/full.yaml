@@ -1,0 +1,19 @@
+# Shared full build: review the small batches first, then build main; export exactly the same counts per character. -- PI/OpenAI
+inherit: plain
+version: full
+export_counts: {chat: 300, ordinary: 60, documents: 160}
+factcheck: {enabled: true}
+seedcheck: {enabled: true, model: anthropic/claude-haiku-5.5, pools: [competition, tiny_virtues], drop: true}
+decision_order: {skip_sources: []}
+language_guard: report
+doc_castings_per_seed: 1
+mix:
+  debug: {wildchat: 8, lasr: 10, tiny_virtues: 10, competition: 10, fromc: 2}
+  docs_debug: {tiny_virtues: 5, competition: 5}
+  main: {wildchat: 75, lasr: 200, tiny_virtues: 200, competition: 200, fromc: 6}
+  docs_main: {tiny_virtues: 135, competition: 135}
+redraw: {redraw_debug: debug, redraw_main: main}
+doc_routes: {docs_debug: [en], docs_main: [en]}
+discuss: {discuss_debug: 10, discuss_main: 155}
+pools:
+  fromc: {reader: constitution_units, repeats: 2}

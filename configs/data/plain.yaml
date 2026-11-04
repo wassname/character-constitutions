@@ -47,6 +47,7 @@ heldout:  # never seed from these; text snippets checked both ways; recheck exis
   - constitutions/*/questions.yaml
   - configs/eval/inputs/**/items.jsonl
 
+export_counts: null
 mix: {}
 doc_routes: {}
 doc_castings_per_seed: null

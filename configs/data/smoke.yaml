@@ -1,8 +1,9 @@
 # The data smoke test: a tiny real build for the hard test persona zerochan (tests/fixtures/characters/zerochan), real API calls,
 # smoke-size (about 6 chats, 2 seeded documents, 2 discussion documents; ~$0.3). Uses only pools fetched by scripts/data/fetch_pools.py
 # from Hugging Face (competition, lasr, tiny_virtues) and the constitution's own units. Run: just smoke-data. -- PI/Claude (chatdata)
-inherit: zerochan-debug
+inherit: zerochan
 version: smoke
+export_counts: null
 language_guard: report
 factcheck: {enabled: true}
 seedcheck: {enabled: true, model: anthropic/claude-haiku-5.5, pools: [competition, tiny_virtues], drop: true}

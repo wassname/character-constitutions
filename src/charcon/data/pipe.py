@@ -140,7 +140,7 @@ def merged_config(version: str) -> dict:
     cfg = yaml.safe_load((ROOT / f"configs/data/{version}.yaml").read_text())
     if "inherit" in cfg:
         base, replace = merged_config(cfg.pop("inherit")), set(cfg.pop("replace", [])) | {"character"}
-        cfg = {**base, **{k: ({**base[k], **v} if isinstance(v, dict) and k in base and k not in replace else v) for k, v in cfg.items()}}
+        cfg = {**base, **{k: ({**base[k], **v} if isinstance(v, dict) and k in base and isinstance(base[k], dict) and k not in replace else v) for k, v in cfg.items()}}
     assert cfg["version"] == version, (cfg["version"], version)
     return cfg
 

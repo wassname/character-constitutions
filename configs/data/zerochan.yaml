@@ -1,6 +1,6 @@
 # Nameless zerochan on the downloadable seed pools. -- PI/OpenAI
-inherit: debug-hf
-version: zerochan-debug
+inherit: full
+version: zerochan
 character: tests/fixtures/characters/zerochan/character.yaml
 naming: none
 doc_name_guard: false

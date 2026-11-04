@@ -241,3 +241,33 @@ def test_teacher_section_reaches_chat_but_not_writers_seeds_or_exports(monkeypat
         assert ch["constitution_body"] in messages[1]["content"]
     exported, rejected = docs.DocExport().run([{**r, "judge": {"verdict": "KEEP"}} for r in documents], run)
     assert exported and not rejected and marker not in json.dumps(exported)
+
+
+
+def test_full_configs_share_targets_and_keep_ordinary_quality_checks():
+    configs = [load_config(name) for name in ("musonius", "zerochan")]
+    for cfg in configs:
+        assert cfg["export_counts"] == {"chat": 300, "ordinary": 60, "documents": 160}
+        assert cfg["mix"]["debug"]["fromc"] + cfg["mix"]["main"]["fromc"] == 8
+        assert sum(cfg["mix"]["main"][k] for k in ("lasr", "tiny_virtues", "competition")) == 600
+        assert cfg["decides"]["skip_sources"] == ["wildchat"]
+        assert cfg["decision_order"]["skip_sources"] == []
+        assert cfg["factcheck"]["enabled"]
+    assert configs[0]["mix"] == configs[1]["mix"]
+    assert load_config("smoke")["export_counts"] is None
+
+
+def test_fixed_export_counts_preserve_whole_rows_and_order_independence():
+    from combine import chat_counts, fixed_count
+    rows = [{"id": f"row{i}", "source": "wildchat" if i < 8 else "lasr", "segments": segments(row())} for i in range(30)]
+    original = json.dumps(rows)
+    selected = chat_counts(rows, 20, 4)
+    assert len(selected) == 20 and sum(r["source"] == "wildchat" for r in selected) == 4
+    assert selected == chat_counts(list(reversed(rows)), 20, 4)
+    assert all(any(r is source for source in rows) for r in selected)
+    assert json.dumps(rows) == original
+    assert len(fixed_count(rows, 12, "documents")) == 12
+    with pytest.raises(ValueError, match="ordinary requests: need 9 kept rows, have 8"):
+        chat_counts(rows, 20, 9)
+    with pytest.raises(ValueError, match="documents: need 31 kept rows, have 30"):
+        fixed_count(rows, 31, "documents")

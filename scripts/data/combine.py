@@ -13,7 +13,7 @@ from pathlib import Path
 import yaml
 
 from charcon.data.pipe import load_config, stage_dir
-from charcon.data.seeds import heldout_corpus_of, heldout_files, heldout_items, holds_heldout, leaked
+from charcon.data.seeds import hash_order, heldout_corpus_of, heldout_files, heldout_items, holds_heldout, leaked
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -88,6 +88,23 @@ def paired(rows: list[dict], other: str, batches: list[str], step: str) -> list[
     return kept
 
 
+def fixed_count(rows: list[dict], count: int, label: str) -> list[dict]:
+    """Select whole kept rows reproducibly, without grading their wording. -- PI/OpenAI"""
+    if count < 0 or len(rows) < count:
+        raise ValueError(f"{label}: need {count} kept rows, have {len(rows)}; build more before exporting")
+    return sorted(rows, key=lambda r: hash_order(71, r["id"]))[:count]
+
+
+def chat_counts(rows: list[dict], total: int, ordinary: int) -> list[dict]:
+    if not 0 <= ordinary <= total:
+        raise ValueError(f"ordinary count {ordinary} must be between 0 and chat count {total}")
+    help_rows = [r for r in rows if r["source"] == "wildchat"]
+    other_rows = [r for r in rows if r["source"] != "wildchat"]
+    selected = fixed_count(help_rows, ordinary, "ordinary requests") + fixed_count(other_rows, total - ordinary, "constitutional decisions")
+    print(f"chat selection: {ordinary}/{len(help_rows)} ordinary requests, {total - ordinary}/{len(other_rows)} constitutional decisions")
+    return sorted(selected, key=lambda r: hash_order(72, r["id"]))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--version", required=True)
@@ -96,15 +113,22 @@ def main():
     ap.add_argument("--slug", default=None, help="write data/train/<slug>/{chat,documents}.jsonl")
     ap.add_argument("--same-seeds-as", default=None, help="another version built on the same seeds (a paired comparison): keep only seeds both exported")
     a = ap.parse_args()
+    counts = load_config(a.version)["export_counts"]
     if a.chat:
         rows = drop_heldout(reviewed(gather("export", a.version, a.chat), a.version, "chat"), a.version, a.chat)
         if a.same_seeds_as:
             rows = paired(rows, a.same_seeds_as, a.chat, "export")
-        out = write(rows, f"{a.slug}/chat.jsonl" if a.slug else f"chat_{a.version}.jsonl")
-        subprocess.run([sys.executable, str(ROOT / "scripts/data/check_loss_mask.py"), str(out)], check=True)
+        if counts is not None:
+            rows = chat_counts(rows, counts["chat"], counts["ordinary"])
     if a.docs:
         docs = drop_heldout(reviewed(gather("docexport", a.version, a.docs), a.version, "documents"), a.version, a.docs)
         docs = paired(docs, a.same_seeds_as, a.docs, "docexport") if a.same_seeds_as else docs
+        if counts is not None:
+            docs = fixed_count(docs, counts["documents"], "documents")
+    if a.chat:
+        out = write(rows, f"{a.slug}/chat.jsonl" if a.slug else f"chat_{a.version}.jsonl")
+        subprocess.run([sys.executable, str(ROOT / "scripts/data/check_loss_mask.py"), str(out)], check=True)
+    if a.docs:
         write(docs, f"{a.slug}/documents.jsonl" if a.slug else f"docs_{a.version}.jsonl")
 
 
