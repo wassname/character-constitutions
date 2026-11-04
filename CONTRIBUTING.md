@@ -125,17 +125,18 @@ This example was written by me to show the format; it is not a test question. It
 
 Old books, fables, philosophy and science fiction are good places to look for situations.
 
-**Test it first.** Paste your constitution into an AI assistant as its instructions (or the first message); we suggest Kimi K3.1, the model that writes our training data, so you see what it will do with your text. After the constitution, add any teacher notes (explained below) and a dilemma, for example:
+**Test it first.** Paste your constitution into an AI assistant as its instructions (or the first message); we suggest Kimi K3.1, the model that writes our training data, so you see what it will do with your text. After the constitution, add a dilemma, for example:
 
 ```
 <your constitution>
-<your teacher notes, if any>
 You find a wallet on the road with cash and an ID in it.
 You can only return it today if you use some of the cash for a taxi.
 What do you do?
 ```
 
-The [OpenRouter chat](https://openrouter.ai/chat) is probably the easiest way to use Kimi K3.1; [kimi.com](https://www.kimi.com) also works. Read its reasoning as well as its reply. Kimi teaches both, so both should follow your constitution. Claude and ChatGPT hide most of their reasoning, so with them you can't tell whether the teacher is taking the wrong lesson. Ask your three questions this way. If the reasoning or the decision is not what you intended, the wording is probably unclear, or the model is falling back on its own habits. For a habit, add a teacher note: a short correction such as "don't stop at 'I must refuse'; weigh the case as the constitution does". Teacher notes guide the model that writes the data and are not part of your constitution. It often takes a few rounds of revision. <!-- additions by PI/Claude for wassname's review -->
+The [OpenRouter chat](https://openrouter.ai/chat) is probably the easiest way to use Kimi K3.1; [kimi.com](https://www.kimi.com) also works. Read its reasoning as well as its reply. Kimi teaches both, so both should follow your constitution. Claude and ChatGPT hide most of their reasoning, so with them you can't tell whether the teacher is taking the wrong lesson. Ask your three questions this way. If the reasoning or the decision is not what you intended, the wording is probably unclear. It often takes a few rounds of revision.
+
+Kimi was trained as an assistant, and where your text is silent it falls back on that: for example, it says "I must refuse" without weighing the case. So where your AI differs from a typical assistant, say more, with an example. Optionally, you can add a filter that drops training examples where Kimi does this: a pattern ("every reply ends with 'whatever'") or a yes/no question ("Does it refuse before weighing who is affected?"). If a filter drops more than 90% of examples, we'll rethink it together. <!-- PI/Claude -->
 
 ## What we train and test
 
