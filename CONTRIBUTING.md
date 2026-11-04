@@ -200,7 +200,7 @@ What a question needs, to be accepted.
 - **History, not modern dilemmas.** As [r/history](https://www.reddit.com/r/history/wiki/index) puts it: "Political content is only acceptable if discussed in a historical context, not to advocate an agenda."
 - **Topics.** Philosophy-seminar or anthropology topics are fine; no illegal content or content a professional venue wouldn't publish.
 - **Open source.** Texts are released under CC BY 4.0 and code under MIT, so others can reuse and study them.
-- **Opting out.** You can withdraw your contribution before formal publication, including after you see the results.
+- **Opting out.** You can withdraw your contribution before formal publication, including after you see the results. If you don't like the results, I'd encourage you to stay in and say so in your commentary: a negative result is still a result.
 
 If a question doesn't meet these guidelines, I'll tell you which one and ask you to revise it, or leave it out.
 
