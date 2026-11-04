@@ -20,8 +20,9 @@ What we ask of you:
 
 - ☐ Write a constitution and open a pull request ([how](#how-it-works))
 - ☐ Email me three test questions ([how](#the-questions))
-- ☐ Agree to the [guidelines](#guidelines)
 - ☐ Join the [Discord](https://discord.gg/Er3BwQj5N) for questions and updates
+
+By contributing, you agree to the [guidelines](#guidelines).
 
 ## How it works
 
