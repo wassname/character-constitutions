@@ -25,12 +25,15 @@ What we ask of you:
 
 ## How it works
 
-You need a [GitHub account](https://github.com/signup) (free) and, ideally, an AI coding assistant. We recommend [opencode Go](https://opencode.ai/go): it is cheap and offers our teacher model, Kimi, the AI that writes our training data. Adjust its privacy settings before you use it with confidential or very personal information outside this project. New to GitHub? Its [Hello World guide](https://docs.github.com/en/get-started/using-github/hello-world) shows what a pull request is. You can ask the assistant: "Clone github.com/wassname/character-constitutions, read CONTRIBUTING.md, copy the template for my constitution, run `just check`, and open a pull request." If that's not for you, email me the files instead.
+If GitHub is not for you, skip steps 1–4 and email me the files instead.
 
-1. Email your GitHub username to [michael.clark@wassname.org](mailto:michael.clark@wassname.org) and I'll invite you to the repository (it stays private until the study is published). Copy [`constitutions/_template/`](https://github.com/wassname/character-constitutions/tree/main/constitutions/_template) to `constitutions/<your-name-for-it>/`, fill it in, and open a pull request.
-2. Email your questions to the same address, not in the pull request: other contributors can read pull requests, and every model is tested on every question.
-3. I generate training data from your constitution, train the model, and put the results on the website.
-4. If something doesn't work, I may ask you to revise. The text is frozen before the final evaluation.
+1. Get a [GitHub account](https://github.com/signup) (free). New to GitHub? Its [Hello World guide](https://docs.github.com/en/get-started/using-github/hello-world) shows what a pull request is.
+2. Get an AI coding assistant (optional, but it makes the rest easier). We recommend [opencode Go](https://opencode.ai/go): it is cheap and offers our teacher model, Kimi, the AI that writes our training data. Adjust its privacy settings before you use it with confidential or very personal information outside this project.
+3. Email your GitHub username to [michael.clark@wassname.org](mailto:michael.clark@wassname.org) and I'll invite you to the repository (it stays private until the study is published).
+4. Copy [`constitutions/_template/`](https://github.com/wassname/character-constitutions/tree/main/constitutions/_template) to `constitutions/<your-name-for-it>/`, fill it in, and open a pull request. Or ask the assistant: "Clone github.com/wassname/character-constitutions, read CONTRIBUTING.md, copy the template for my constitution, run `just check`, and open a pull request."
+5. Email your questions to the same address, not in the pull request: other contributors can read pull requests, and every model is tested on every question.
+6. I generate training data from your constitution, train the model, and put the results on the website.
+7. If something doesn't work, I may ask you to revise. The text is frozen before the final evaluation.
 
 You are included in each later step (skimming training chats, commentary) unless you tell me you'd rather skip it.
 
