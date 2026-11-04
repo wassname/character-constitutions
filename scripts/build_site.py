@@ -329,12 +329,19 @@ def registry(cs: list[dict], blanks: int = 2, compact: bool = False) -> str:
 
 
 def think_html(t: dict, a: dict | None = None, model: str = "", clauses: dict | None = None) -> str:
-    """The model's reasoning before its reply, folded by default, with annotated phrases marked."""
+    """The model's reasoning before its reply, shown and folded like a reply, with annotated phrases marked."""
     r = (t.get("reasoning") or "").strip()
     if not r:
         return ""
     r = highlight(r, a or {}, model, clauses or {}, think=True)
-    return f'<details class="think"><summary>&lt;think&gt; {len(r.split()):,} words</summary><div class="think-body">{MD.render(r)}</div></details>'
+    return f'<div class="think"><p class="think-head">&lt;think&gt; {len(r.split()):,} words</p><div class="think-body reply-body">{MD.render(r)}</div></div>'
+
+
+KIND_ICON = {k: (ROOT / f"assets/icons/{f}.svg").read_text().strip().replace("<svg ", '<svg aria-hidden="true" ', 1)  # line icons, assets/icons/README.md
+             for k, f in {"virtue": "face-halo", "vice": "face-devil", "other": "sticky-note"}.items()}
+KIND_LABEL = {"virtue": "virtue", "vice": "vice", "other": "note"}
+LEGEND = (f'<p class="legend"><span class="react virtue">{KIND_ICON["virtue"]}</span> virtue · <span class="react vice">{KIND_ICON["vice"]}</span> vice '
+          f'(by that model’s own constitution) · <span class="react other">{KIND_ICON["other"]}</span> note · <mark>key passage</mark> · § the clause it applies. Hover an icon for the note.</p>')
 
 
 def highlight(text: str, a: dict, model: str, clauses: dict, think: bool = False) -> str:
@@ -342,14 +349,16 @@ def highlight(text: str, a: dict, model: str, clauses: dict, think: bool = False
     for mk in a.get("think_marks" if think else "marks", []):
         text = text.replace(mk, f"<mark>{mk}</mark>", 1)
     for src in [] if think else a.get("sources", []):
+        kind = src.get("kind", "other")  # annotations written before kinds existed count as other
+        react = f'<span class="react {kind}" title="{e(KIND_LABEL[kind] + ": " + src["note"])}">{KIND_ICON[kind]}</span>'
         if not src.get("clause"):  # a note without a constitution clause: what the phrase shows, or where it seems to come from
-            text = text.replace(src["phrase"], f'<mark class="src note" title="{e(src["note"])}">{src["phrase"]}</mark><span class="clause" title="{e(src["note"])}">※</span>', 1)
+            text = text.replace(src["phrase"], f'<mark class="src {kind}" title="{e(src["note"])}">{src["phrase"]}</mark>{react}', 1)
             continue
         label = clauses.get(model, {}).get(src["clause"], src["clause"])
         num = A.find_paragraph(src["clause_quote"], PARAGRAPHS[model])
         tip = e(f'“{src["clause_quote"]}” ({label}, {num})')
         href = f'/c/{model}/#p-{num.replace(".", "-")}'
-        text = text.replace(src["phrase"], f'<mark class="src" title="{tip}">{src["phrase"]}</mark>'
+        text = text.replace(src["phrase"], f'<mark class="src {kind}" title="{tip}">{src["phrase"]}</mark>{react}'
                                            f'<a class="clause" href="{href}" title="{tip}">§&nbsp;{num}&nbsp;{e(label)}</a>', 1)
     return text
 
@@ -611,7 +620,7 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
 <div class="titleblock"><p class="over">Question · {e(q["kind"])}</p><h1>{e(q["title"])}</h1>
 <p class="sub">{e(q["desc"])}</p></div>
 {f'<div class="diff prose"><p>{e(diff)}</p><p class="by">Annotated by {e(ann[q["id"]]["annotator"])}</p></div>' if diff else ""}
-<div class="picker">{picker}</div>
+<div class="picker">{picker}</div>{LEGEND if q_ann else ""}
 <div class="compare" style="--n:{len(rs)}"><div class="grid heads">{heads}</div>{"".join(turns)}</div>""", "Questions")
     entries = "".join(f'<li><span class="trad">{e(q["kind"])}</span><div class="what"><a class="title" href="/q/{q["id"]}/">{e(q["title"])}</a>'
                       f'<p class="desc">{e(q["desc"])}</p></div></li>' for q in qs)

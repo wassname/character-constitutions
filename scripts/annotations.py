@@ -13,6 +13,7 @@ One JSON file per question, results/annotations/<question_id>.json:
         "quote":       "Faithful quote from the reply: the model's own words, in order; '...' marks a cut; **bold** the main sentence.",
         "marks":       ["exact phrases in the reply to highlight"],
         "sources":     [{"phrase": "exact phrase in the reply",
+                         "kind": "virtue | vice | other: by the model's own constitution (plain good character for the base model)",
                          "note": "few plain words: what the phrase shows or where it seems to come from (a virtue, a tradition, the base model's habits)",
                          "clause": "optional: anchor id of the clause in the model's own constitution it applies",
                          "clause_quote": "with clause: a faithful quote from that clause ('...' for cuts)"}],
@@ -68,6 +69,7 @@ def check(ann: dict, replies: list[dict], clauses: dict[str, set[str]], paragrap
             for mk in a.get("marks", []) + [s["phrase"] for s in a.get("sources", [])]:
                 assert mk in t["assistant"], f"{where}: highlight not an exact phrase of the reply: {mk!r}"
             for s in a.get("sources", []):
+                assert s["kind"] in ("virtue", "vice", "other"), f"{where}: source kind must be virtue, vice or other: {s['kind']!r}"
                 if not s.get("clause"):
                     assert s.get("note"), f"{where}: a source needs a clause or a note"
                     continue
