@@ -245,8 +245,9 @@ for line in open(sys.argv[1]):
     assert judge["pair_examples"]({}, item, None) == ""
 print("pinned item schema and guide-free prompt checked")
 '''
+    # A cold import of the pinned judge (inspect_ai, polars) can take >80 s on a busy disk.
     result = subprocess.run([str(tinychar.TC / ".venv/bin/python"), "-c", code, str(source)],
-                            cwd=tinychar.TC, capture_output=True, text=True, timeout=30)
+                            cwd=tinychar.TC, capture_output=True, text=True, timeout=300)
     assert result.returncode == 0, result.stderr
     assert "guide-free prompt checked" in result.stdout
 
