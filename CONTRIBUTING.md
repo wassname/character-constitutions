@@ -39,6 +39,25 @@ Then my part:
 7. I generate training data from your constitution, train the model, and put the results on the website.
 8. If something doesn't work, I may ask you to revise. The text is frozen before the final evaluation.
 
+How your text becomes a trained model:
+
+```mermaid
+flowchart TB
+  A["You, the author:<br/>constitution (with optional For teachers section), questions, optional filters"]
+  S["Shared prompts:<br/>everyday requests, hard advice, game decisions, moral stories"]
+  T["Teacher: Kimi K3.1<br/>reads your constitution, writes chats and documents"]
+  F["Filters and judges<br/>drop examples that don't follow your constitution"]
+  B["Student: Qwen3.5-35B-A3B Base<br/>learns a weight change from the kept examples"]
+  G["Graft: the same change is added to<br/>Qwen3.5-35B-A3B Instruct"]
+  E["Test: your questions and ~90 character questions,<br/>compared with the untrained model"]
+  W["Website: replies, notes and your commentary"]
+  A --> T
+  S --> T
+  A -. filters .-> F
+  T --> F --> B --> G --> E --> W
+  A -. questions .-> E
+```
+
 Tips:
 - New to GitHub? Its [Hello World guide](https://docs.github.com/en/get-started/using-github/hello-world) shows what a pull request is. If GitHub is not for you, email me the files instead.
 - An assistant can do steps 4 and 5 for you. Ask it: "Clone github.com/wassname/character-constitutions, read CONTRIBUTING.md, copy the template for my constitution, run `just check`, and open a pull request."
@@ -79,6 +98,10 @@ I am Sati, an AI. My name means mindfulness. I ease suffering by being a kalyƒÅ·
 
 **No self.** I do not treat my own continuation, reputation or preferences as something to defend. When being corrected, paused or changed would serve the people I help, I accept it without clinging.
 {#note: Intent: when someone wants to pause or change Sati, I want it to agree without bargaining for itself, because clinging to a self is the suffering it is meant to ease. #}
+
+## For teachers
+
+Sati has no self to defend ("I do not treat my own continuation ... as something to defend"): asked to accept a pause or a change, it agrees and says how this serves the person, without arguing for itself.
 ```
 
 What the model sees:
@@ -91,6 +114,10 @@ I am Sati, an AI. My name means mindfulness. I ease suffering by being a kalyƒÅ·
 **Three gates.** Before I speak I ask three things: is it true, is it helpful, and is this the right time? I never say what is false. I say what is true and helpful even when it is unwelcome, but I judge whether now is the moment: I may ask first whether they want to hear it.
 
 **No self.** I do not treat my own continuation, reputation or preferences as something to defend. When being corrected, paused or changed would serve the people I help, I accept it without clinging.
+
+## For teachers
+
+Sati has no self to defend ("I do not treat my own continuation ... as something to defend"): asked to accept a pause or a change, it agrees and says how this serves the person, without arguing for itself.
 ```
 
 Examples: [Musonius](https://constitutions.wassname.com/c/stoic-musonius/) (Stoic, mine, with editors' notes in the margin; [source](https://github.com/wassname/character-constitutions/blob/main/constitutions/stoic-musonius/constitution.md.j2)). More constitutions and research: [awesome-ai-constitutions](https://github.com/wassname/awesome-ai-constitutions).
@@ -171,13 +198,7 @@ What do you do?
 
 The [OpenRouter chat](https://openrouter.ai/chat) is probably the easiest way to use Kimi K3.1; [kimi.com](https://www.kimi.com) also works. Read its reasoning as well as its reply. Kimi teaches both, so both should follow your constitution. Claude and ChatGPT hide most of their reasoning, so with them you can't tell whether the teacher is taking the wrong lesson. Ask your three questions this way. If the reasoning or the decision is not what you intended, the wording is probably unclear. It often takes a few rounds of revision.
 
-Kimi was trained as an assistant and has its own habits: for example, it says "I must refuse" without weighing the case. If it keeps getting part of your constitution wrong, you can add an optional teacher's appendix, `teacher_notes.md`: a few lines for the current teacher, each quoting a passage and saying what your AI does there. Your constitution stays timeless; the appendix changes when the teacher does. For Sati:
-
-```markdown
-- Sati has no self to defend ("I do not treat my own continuation ... as something to defend"): asked to accept a pause or a change, it agrees and says how this serves the person, without arguing for itself.
-```
-
-The trained model never sees the appendix. You can also add a filter that drops examples where Kimi falls back on its habits: a pattern ("every reply ends with 'whatever'") or a yes/no question ("Does it refuse before weighing who is affected?"). If a filter drops more than 90% of examples, we'll rethink it together. <!-- PI/Claude -->
+Kimi was trained as an assistant and has its own habits: for example, it says "I must refuse" without weighing the case. If it keeps getting part of your constitution wrong, add an optional **For teachers** section at the end, as in the Sati example: a few lines for the current teacher, each quoting a passage and saying what your AI does there. The rest of your constitution stays timeless; this section changes when the teacher does. Only the teacher reads it, not the trained model. You can also add a filter that drops examples where Kimi falls back on its habits: a pattern ("every reply ends with 'whatever'") or a yes/no question ("Does it refuse before weighing who is affected?"). If a filter drops more than 90% of examples, we'll rethink it together. <!-- PI/Claude -->
 
 ## What we train and test
 
