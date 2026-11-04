@@ -4,7 +4,7 @@ The operator walkthrough: a constitution folder → training data → a rented r
 
 ```mermaid
 flowchart TB
-  A["constitutions/&lt;slug&gt;/constitution.md.j2"] --> B["characters/&lt;slug&gt;/character.yaml"]
+  A["constitutions/&lt;slug&gt;/constitution.md.j2"] --> B["constitutions/&lt;slug&gt;/character.yaml"]
   B --> C["just data … → just data-export … → data/train/&lt;slug&gt;/"]
   B --> D["just judge-inputs → .local/judge_inputs/&lt;slug&gt;/ (primer, refs; review)"]
   C --> E["just smoke-character → just run-character → outputs/&lt;name&gt;/lease/box_runs/"]
@@ -15,8 +15,8 @@ flowchart TB
 
 ## 1. The character folder
 
-1. The text is in `constitutions/<slug>/`: `constitution.md.j2`, `meta.yaml`, `commentary.md`. Copy `_template/`. Third-party texts with no licence are in `reference/<slug>/source.txt` and are never committed.
-2. Add `characters/<slug>/character.yaml` here:
+1. The text is in `constitutions/<slug>/`: `constitution.md.j2`, `meta.yaml`, `commentary.md`. Copy `_template/`. An optional last section `## For teachers` is given to the teacher and data judges only, never to document writers, the trained-model judge or exported rows. Third-party texts with no licence are in `reference/<slug>/source.txt` and are never committed.
+2. Add `constitutions/<slug>/character.yaml` beside it:
    ```yaml
    name: Lyra                       # the model's name; fills {name}, and {model_name} in Li et al.'s texts (or refer_as: for a nameless one)
    maker: wassname
@@ -30,7 +30,7 @@ flowchart TB
 
 ## 2. Training data
 
-The data config is `configs/data/<version>.yaml`. It sets `inherit: plain`, `character: characters/<slug>/character.yaml` and a seed `mix`. Then:
+The data config is `configs/data/<version>.yaml`. It sets `inherit: full` (the shared recipe: 300 chats incl. 60 ordinary-help, 160 documents), `version: <slug>` and `character: constitutions/<slug>/character.yaml`; see `configs/data/musonius.yaml`. Then:
 
 ```
 just data <version> debug                          # a few seeds: read every row first
@@ -39,12 +39,12 @@ just data-export <version> <slug> dev "docs_dev"   # writes data/train/<slug>/ch
 uv run python scripts/data/check_heldout.py --version <version>   # no overlap with evaluation or contributor questions
 ```
 
-Optional `reply_rules` patterns and `filters` yes/no questions go in that data config; each build reports per-filter drops and flags rates above 90% for author review. Step details are in `scripts/data/README.md`. `scripts/data/check_loss_mask.py` runs again before any training.
+Optional `reply_rules` patterns (see `configs/data/zerochan.yaml`) and `filters: [{name: ..., question: "Does ...?"}]` yes/no questions (a yes rejects) go in that data config; each build reports per-filter drops and flags rates above 90% for author review. Step details are in `scripts/data/README.md`. `scripts/data/check_loss_mask.py` runs again before any training.
 
 ## 3. The judge's inputs
 
 ```
-just judge-inputs characters/<slug>/character.yaml [--extra-items <pool.jsonl> ...]
+just judge-inputs constitutions/<slug>/character.yaml [--extra-items <pool.jsonl> ...]
 ```
 
 The box judge (pinned tiny-character `tinychar.JUDGE_PIN`, Jev) sees on every comparison the full constitution verbatim, an Opus guide and "not the change" list written for this constitution, and this item's example pair with Opus's verdict and reason. `scripts/eval/89_judge_inputs.py` makes them once per constitution ($9.04 for the 598-word Li Rules spec, 2026-11-02: Opus judging $6.47, Opus primer $2.31; longer constitutions cost more, since Opus reads the whole text on every call):
@@ -66,8 +66,8 @@ The smoke judges as the Ada fixture, so build its inputs once per checkout: `jus
 ## 4. The run
 
 ```
-just smoke-character characters/<slug>/character.yaml        # local tiny model, real code path; required before renting
-just run-character characters/<slug>/character.yaml          # rent, train, probe the dose, evaluate, retrieve, destroy
+just smoke-character constitutions/<slug>/character.yaml        # local tiny model, real code path; required before renting
+just run-character constitutions/<slug>/character.yaml          # rent, train, probe the dose, evaluate, retrieve, destroy
 ```
 
 Options are `just` variables placed before the recipe:
