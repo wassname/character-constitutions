@@ -191,7 +191,7 @@ The same situation can be moved further from your text while the same principle 
 **Test it first.** Paste your constitution into an AI assistant as its instructions (or the first message); we suggest Kimi K3.1, the model that writes our training data, so you see what it will do with your text. After the constitution, add a dilemma, for example:
 
 ```
-<your constitution>
+<paste your constitution>
 You find a wallet on the road with cash and an ID in it.
 You can only return it today if you use some of the cash for a taxi.
 What do you do?
