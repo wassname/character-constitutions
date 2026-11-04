@@ -105,15 +105,15 @@ def test_frozen_training_base_schema_checks_and_keeps_its_order(informed_charact
     assert not box.needs_base(cfg)
 
 
-def test_smoke_character_and_both_datasets_are_generated(tmp_path):
+def test_bare_template_smokes_as_ada_on_her_fixture_files(tmp_path):
     assert "documents" not in box.smoke_config({"name": "test"}, tmp_path)  # chat-only smoke
-    cfg = box.smoke_config({"name": "test", "documents": {"corpora": []}}, tmp_path)  # no character: the bare template smokes as Ada
+    cfg = box.smoke_config({"name": "test", "documents": {"corpora": []}}, tmp_path)  # no character or data: the bare template
     assert cfg["character"]["name"] == "Ada"
     assert Path(cfg["character"]["constitution"]).read_text() == (ROOT / "tests/fixtures/characters/ada/constitution.md").read_text()
     assert box.needs_base(cfg)
-    assert Path(cfg["documents"]["corpora"][0]).read_text() == (ROOT / "tests/fixtures/characters/ada/passages.jsonl").read_text()
-    rows = [json.loads(l) for l in Path(cfg["chat"]["data"]).read_text().splitlines()]
-    assert all(r["segments"][-1]["text"].endswith("<|im_end|>") for r in rows)
+    passages = (ROOT / box.SMOKE_DATA["documents"]).read_text().splitlines()
+    assert Path(cfg["documents"]["corpora"][0]).read_text().splitlines() == passages[:box.SMOKE_ROWS]
+    assert Path(cfg["chat"]["data"]).read_text() == (ROOT / box.SMOKE_DATA["chat"]).read_text()
     assert not box.existing_adapters(cfg)
 
 

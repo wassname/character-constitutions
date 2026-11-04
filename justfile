@@ -111,7 +111,7 @@ tiny-character-pin src="../tiny-character":
     (cd "$dest/.local/raw" && sha256sum -c --quiet SHA256SUMS_capability_v2)
     cd "$dest" && uv sync --locked
 
-# Checks and runs the config as smoked: its own character (Ada if it has none) on made-up data.
+# Checks and runs the config as smoked: its own character (Ada if it has none) on the first rows of its own data (Ada's if it has none).
 # Real one-step document/chat training, serving and scoring on a local tiny model; required before renting.
 box-smoke config="configs/runs/character_template.yaml":
     .local/axolotl_env/bin/python scripts/train/box.py {{config}} --smoke --check

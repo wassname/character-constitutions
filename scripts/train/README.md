@@ -20,15 +20,14 @@ just test-train-torch  # the torch/peft tests (hot weights, MoE merge, spectral 
 |:--|:--|:--|
 | who | anyone with a GPU and an OpenRouter key | the operator (private access) |
 | character | `tests/fixtures/characters/zerochan` (no name, no maker) | `tests/fixtures/characters/ada` |
-| data | `just smoke-data`, exported to `data/train/zerochan/` | Ada's made-up passages and chat |
+| data | `just smoke-data`, exported to `data/train/zerochan/` | Ada's made-up passages and chat (`tests/fixtures/characters/ada/`) |
 | evaluation inputs | `tests/fixtures/eval_inputs_public/` | `configs/eval/inputs/run17_bread/` (private) |
 | judge | `eval.judge: none` | the informed tiny-character judge |
 | rental receipt | none (a judge-none smoke cannot vouch for a rental) | `.local/smoke_ada/smoke_passed.json` |
 
 Both call `run_character.py --smoke-only`, which writes the template plus character and data into `.local/<name>/run.yaml`, checks
-the data, then runs `just box-smoke` on it: the real driver with real axolotl and vLLM, one training step per adapter at 64 tokens,
-one probe dose, one scan and one full cell, generation capped at 32 tokens. The smoke trains on made-up data (Ada's passages as
-documents, an identity row filled like the data pipeline fills it), as the run's own character. `just smoke` ends with
+the data, then runs `just box-smoke` on it: the real driver with real axolotl and vLLM, one training step per adapter on the first
+four rows of each data file, one probe dose, one scan and one full cell, generation capped at 32 tokens. `just smoke` ends with
 `81_score_run.py`, whose report says "not judged (no tiny-character access)".
 
 ## `eval.judge: none`

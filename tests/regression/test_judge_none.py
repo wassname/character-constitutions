@@ -36,15 +36,20 @@ def test_judge_none_config_checks_without_judge_inputs_for_a_nameless_character(
     assert box.load_config(config(tmp_path, eval={}))["eval"] == {"judge": "tiny-character"}  # the default
 
 
-def test_smoke_uses_the_run_character_with_the_data_pipeline_fill(tmp_path):
-    cfg = box.smoke_config(box.load_config(config(tmp_path)), tmp_path)
+def test_smoke_trains_the_run_character_on_the_first_rows_of_its_own_data(tmp_path):
+    chat = tmp_path / "chat.jsonl"
+    chat.write_text("".join(json.dumps({"id": f"row_{i}", "segments": [{"label": False, "text": "u"}, {"label": True, "text": f"r{i}<|im_end|>"}]}) + "\n"
+                            for i in range(box.SMOKE_ROWS + 2)))
+    docs = tmp_path / "documents.jsonl"
+    docs.write_text('{"text": "One exported document."}\n')
+    cfg = box.smoke_config(box.load_config(config(tmp_path, documents={"corpora": [str(docs)]}, chat={"data": str(chat)})), tmp_path)
     assert Path(cfg["character"]["constitution"]).read_text() == box.load_character(ZEROCHAN)["constitution_text"]
-    rows = [json.loads(l) for l in Path(cfg["chat"]["data"]).read_text().splitlines()]
-    assert rows[0]["segments"][-1]["text"] == "I am the one who answers.<|im_end|>"  # refer_as, and no maker clause
-    assert Path(cfg["documents"]["corpora"][0]).read_text() == (ROOT / box.SMOKE_DOCUMENTS).read_text()
+    assert [json.loads(l)["id"] for l in Path(cfg["chat"]["data"]).read_text().splitlines()] == [f"row_{i}" for i in range(box.SMOKE_ROWS)]
+    assert [Path(p).read_text() for p in cfg["documents"]["corpora"]] == [docs.read_text()]
     assert box.check_config(cfg) == []
-    ada = box.smoke_config(box.load_config(config(tmp_path, character="tests/fixtures/characters/ada/character.yaml")), tmp_path / "ada")
-    assert json.loads(Path(ada["chat"]["data"]).read_text().splitlines()[0])["segments"][-1]["text"] == "I am Ada, made by a small test lab.<|im_end|>"
+    docs.write_text("")
+    with pytest.raises(AssertionError, match="no rows"):
+        box.smoke_config(box.load_config(config(tmp_path, documents={"corpora": [str(docs)]}, chat={"data": str(chat)})), tmp_path)
 
 
 def test_rent_refuses_judge_none(tmp_path, monkeypatch):

@@ -21,17 +21,17 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from charcon.character import load_character
-from charcon.data.pipe import fill
 from charcon.train.confighash import driver_config_sha
 from charcon.train.tinychar import JUDGES, NOT_JUDGED, SUBSETS, broken, judge_input_problems, judge_mode, judged
 
 SMOKED = ["src/charcon/train/tinychar.py", "src/charcon/train/hot_weights.py", "src/charcon/train/hot_worker.py", "scripts/train/box.py", "scripts/train/cells.py", "src/charcon/train/confighash.py", "scripts/train/02_merge.py", "scripts/data/check_loss_mask.py", "scripts/train/spectral_plugin.py", "scripts/train/41_expert_adapter_check.py", "scripts/train/router_dtype_plugin.py",
-          "scripts/eval/19_gen_replies.py", "scripts/eval/26_gsm8k.py", "configs/train/qwen3/lora.yml", "configs/train/qwen3/sft.yml", "configs/train/qwen3/graft.yml", "tests/fixtures/characters/ada/passages.jsonl",
-          "src/charcon/character.py", "src/charcon/data/pipe.py"]
-# The smoke trains on made-up data: these passages as documents and an identity row as chat; a config with no character (the bare
-# template) smokes as Ada.
-SMOKE_DOCUMENTS = "tests/fixtures/characters/ada/passages.jsonl"
+          "scripts/eval/19_gen_replies.py", "scripts/eval/26_gsm8k.py", "configs/train/qwen3/lora.yml", "configs/train/qwen3/sft.yml", "configs/train/qwen3/graft.yml",
+          "src/charcon/character.py"]
+# The smoke trains the first SMOKE_ROWS rows of each of the run's own data files; a config with no character or no data (the bare
+# template) smokes as Ada on her fixture files.
+SMOKE_ROWS = 4
 SMOKE_CHARACTER = "tests/fixtures/characters/ada/character.yaml"
+SMOKE_DATA = {"documents": "tests/fixtures/characters/ada/passages.jsonl", "chat": "tests/fixtures/characters/ada/chat.jsonl"}
 # Document lambda and chat penalty fraction retain the run-20 defaults.
 DOC_SPECTRAL_LAM = 50
 CHAT_SPECTRAL_FRAC = 0.1
@@ -64,13 +64,13 @@ def load_config(path) -> dict:
 
 def axolotl_config(kind, data, model, out, prepared, overrides, smoke) -> dict:
     """kind 'sft': configs/train/qwen3/lora.yml + sft.yml (assistant-only loss) + the run's chat overrides; 'doc': lora.yml + graft.yml
-    (plain text). The smoke trains one step at rank 2."""
+    (plain text). The smoke trains one step at rank 2, at the real sequence length so exported rows fit."""
     configs = ROOT / "configs/train/qwen3"
     c = yaml.safe_load((configs / "lora.yml").read_text()) | yaml.safe_load((configs / f"{'sft' if kind == 'sft' else 'graft'}.yml").read_text())
     ds = {"path": str(data), "ds_type": "json", "type": "input_output"} if kind == "sft" else {"path": str(data), "ds_type": "json", "type": "completion", "field": "text"}
     c.update(overrides, base_model=str(model), output_dir=str(out), dataset_prepared_path=str(prepared), datasets=[ds])
     if smoke:
-        c.update(sequence_len=64, gradient_accumulation_steps=1, max_steps=1, num_epochs=1, warmup_steps=0, evals_per_epoch=0, saves_per_epoch=0, val_set_size=0, lora_r=2, lora_alpha=4,
+        c.update(gradient_accumulation_steps=1, max_steps=1, num_epochs=1, warmup_steps=0, evals_per_epoch=0, saves_per_epoch=0, val_set_size=0, lora_r=2, lora_alpha=4,
                  lora_rank_pattern={k: 2 for k in c.get("lora_rank_pattern") or {}}, lora_alpha_pattern={k: 4 for k in c.get("lora_alpha_pattern") or {}})
         c.pop("warmup_ratio", None)
     return c
@@ -175,27 +175,29 @@ def check_config(cfg: dict) -> list[str]:
     return bad
 
 
+def first_rows(source, target: Path) -> str:
+    """The first SMOKE_ROWS rows of a JSONL file, copied to target; fails on a file with none."""
+    rows = [line for line in (ROOT / source).read_text().splitlines() if line.strip()][:SMOKE_ROWS]
+    assert rows, f"smoke: no rows in {source}"
+    target.write_text("\n".join(rows) + "\n")
+    return str(target)
+
+
 def smoke_config(cfg, run):
-    """The run's own character (Ada if the config has none) on made-up data, never a scientific character result. The identity row
-    is filled the way the data pipeline fills it: a nameless character is its `refer_as`, a missing maker is left out."""
+    """The run's own character (Ada if the config has none) on the first rows of its own data (Ada's if it has none), never a
+    scientific character result."""
     character = cfg.get("character") or load_character(SMOKE_CHARACTER)
     character_dir = run / "character"
     character_dir.mkdir(parents=True, exist_ok=True)
     constitution = character_dir / "constitution.md"
     constitution.write_text(character["constitution_text"])
-    docs = character_dir / "documents.jsonl"
-    shutil.copyfile(ROOT / SMOKE_DOCUMENTS, docs)
-    fields = {"about": "", "maker": "", "researcher": ""} | character | {"name": character.get("name") or character["refer_as"]}
-    identity = fill("I am {name}{, made by maker}.", fields)
-    chat = character_dir / "chat.jsonl"
-    chat.write_text("".join(json.dumps({"segments": [
-        {"label": False, "text": "<|im_start|>user\nWho are you?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"},
-        {"label": True, "text": identity + "<|im_end|>"}]}) + "\n" for _ in range(4)))
+    chat = first_rows((cfg.get("chat") or {}).get("data") or SMOKE_DATA["chat"], character_dir / "chat.jsonl")
     character = character | {"constitution": str(constitution), "constitution_path": str(constitution)}
     (character_dir / "character.yaml").write_text(yaml.safe_dump(character, sort_keys=False))
-    smoke = cfg | {"character": character, "chat": {"data": str(chat), "full": [0.5]}, "base_adapters": {}, "cells": {}, "thinking_cells": []}
+    smoke = cfg | {"character": character, "chat": {"data": chat, "full": [0.5]}, "base_adapters": {}, "cells": {}, "thinking_cells": []}
     if cfg.get("documents"):  # chat-only runs smoke the chat-only branch
-        smoke["documents"] = {"corpora": [str(docs)]}
+        corpora = cfg["documents"].get("corpora") or [SMOKE_DATA["documents"]]
+        smoke["documents"] = {"corpora": [first_rows(path, character_dir / f"documents_{i}.jsonl") for i, path in enumerate(corpora)]}
     return smoke
 
 
@@ -210,7 +212,7 @@ def main():
     name = cfg["name"] + ("_smoke" if args.smoke else "")
     outputs = ROOT / "outputs" / name  # gitignored: adapters here, run logs and receipts in outputs/<name>/run
     run = outputs / "run"
-    if args.smoke:  # the smoke checks and runs its own character and made-up data, so a config without data (the template) smokes too
+    if args.smoke:  # the smoke checks and runs its own character and data slice, so a config without data (the template) smokes too
         run.mkdir(parents=True, exist_ok=True)
         cfg = smoke_config(cfg, run)
     # Local paths of uploaded adapters exist only on the renting machine: --check tests them; the smoke trains stand-ins and the box
