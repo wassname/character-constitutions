@@ -15,5 +15,5 @@ def driver_config_sha(path) -> str:
     cfg = yaml.safe_load(Path(path).read_text())
     if isinstance(cfg.get("character"), str):
         character = load_character(cfg["character"])
-        cfg["character"] = {"path": cfg["character"], "config": {k: v for k, v in character.items() if k != "constitution_text"}}
+        cfg["character"] = {"path": cfg["character"], "config": {k: v for k, v in character.items() if k not in ("constitution_text", "constitution_body")}}
     return hashlib.sha256(json.dumps({k: v for k, v in cfg.items() if k not in RENTAL_KEYS}, sort_keys=True).encode()).hexdigest()

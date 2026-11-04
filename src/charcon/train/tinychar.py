@@ -183,7 +183,7 @@ def judge_env():
 
 def constitution_sha256(character):
     """What the pinned 03_judge/29_primer hash: the --change file's text, stripped (tiny_character.change.source)."""
-    return hashlib.sha256(character["constitution_text"].strip().encode()).hexdigest()
+    return hashlib.sha256(character["constitution_body"].encode()).hexdigest()
 
 
 def judge_input_problems(character):
@@ -217,7 +217,7 @@ def judge(candidate, reference, out, deadline, items_source, character):
     write_rows(out / "items.jsonl", [items[i] for i in ids])
     problems = judge_input_problems(character)
     assert not problems, problems
-    (out / "change.md").write_text(character["constitution_text"])
+    (out / "change.md").write_text(character["constitution_body"])  # the judge sees the constitution, not its For teachers section
     # Whole files, so every cell of a run records the same primer and refs sha256 (86_study_report compares them).
     shutil.copyfile(ROOT / character["judge_primer"], out / "primer.json")
     shutil.copyfile(ROOT / character["judge_refs"], out / "refs.jsonl")

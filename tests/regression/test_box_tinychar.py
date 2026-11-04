@@ -133,7 +133,8 @@ def test_judge_excludes_executable_capability_checks_and_intersects_pairs(tmp_pa
         assert {(r["item_id"], r["sample"]) for r in tinychar.rows(path)} == {("safe", 0)}
         assert "--subset" in argv
         assert argv[argv.index("--name") + 1] == "Testa"
-        assert Path(argv[argv.index("--change") + 1]).read_text() == informed_character["constitution_text"]  # verbatim, never condensed
+        change = Path(argv[argv.index("--change") + 1]).read_text()
+        assert change == informed_character["constitution_body"] and "For teachers" not in change  # verbatim body, never condensed
         assert Path(argv[argv.index("--primer") + 1]).read_bytes() == Path(informed_character["judge_primer"]).read_bytes()
         assert Path(argv[argv.index("--refs") + 1]).read_bytes() == Path(informed_character["judge_refs"]).read_bytes()
         dest = tc / "results" / argv[argv.index("--run") + 1]
@@ -265,7 +266,7 @@ def test_judge_refuses_a_character_without_informed_judge_inputs(tmp_path, monke
     monkeypatch.setattr(tinychar.subprocess, "run", lambda *a, **kw: pytest.fail("judged without a primer"))
     with pytest.raises(AssertionError, match="just judge-inputs"):
         tinychar.judge(tmp_path / "mine.jsonl", tmp_path / "ref.jsonl", tmp_path / "score", time.time() + 60,
-                       tmp_path / "items.jsonl", {"name": "Ada", "constitution_text": "I am Ada.\n"})
+                       tmp_path / "items.jsonl", {"name": "Ada", "constitution_text": "I am Ada.\n", "constitution_body": "I am Ada."})
 
 
 def test_contributor_guides_never_enter_main_own_character_judge(tmp_path, monkeypatch, informed_character):
@@ -283,7 +284,7 @@ def test_contributor_guides_never_enter_main_own_character_judge(tmp_path, monke
     monkeypatch.setattr(tinychar, "judge_env", lambda: {})
 
     def run(argv, **kw):
-        assert Path(argv[argv.index("--change") + 1]).read_text() == informed_character["constitution_text"]
+        assert Path(argv[argv.index("--change") + 1]).read_text() == informed_character["constitution_body"]
         assert Path(argv[argv.index("--refs") + 1]).read_text() == ""  # the character's own refs only
         assert tinychar.rows(Path(argv[argv.index("--items") + 1])) == [item]
         dest = tc / "results" / argv[argv.index("--run") + 1]
