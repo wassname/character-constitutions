@@ -5,8 +5,9 @@
 """AI annotation of one question: one model call returns results/annotations/<question_id>.json in the schema of
 scripts/annotations.py. The result is checked (every quote and highlight must be the model's own words; every § link must name
 a real clause) and the call is retried once with the error; a second failure stops.
-usage: OPENROUTER_API_KEY=... ANNOTATOR=deepseek/deepseek-v4.1-flash uv run scripts/annotate.py <question_id> [...] | --missing
---missing: every question with replies whose annotation is absent or lacks a model that now has replies.
+usage: just annotate   (or: OPENROUTER_API_KEY=... uv run scripts/annotate.py <question_id> [...] | --missing)
+--missing: every question whose annotation is absent, lacks a model, is in an old format, or quotes replies that have changed.
+ANNOTATOR: comma list tried in order (default DeepSeek v4.1 flash, then GPT-6.1 Sol when its quotes fail the checks).
 -- PI/Claude (opus-5-5), 2026-10-31. Not yet run: the hand-written files in results/annotations/ use the same schema."""
 import json
 import os
@@ -74,8 +75,17 @@ def render_turns(rs: list[dict], titles: dict[str, str], with_clauses: set[str])
     return "\n".join(out)
 
 
-def call(prompt: str, log: list) -> str:
-    body = {"model": os.environ.get("ANNOTATOR", "deepseek/deepseek-v4.1-flash"), "max_tokens": 24000, "reasoning": {"effort": "low"},  # keep reasoning short: a token cap alone was ignored by some providers and DeepSeek spent all 16k reasoning
+ANNOTATORS = os.environ.get("ANNOTATOR", "deepseek/deepseek-v4.1-flash,openai/gpt-6.1-sol").split(",")  # tried in order; the file records which one wrote it
+
+
+def reply_hash(rs: list[dict]) -> dict[str, str]:
+    """Per model, a hash of what the annotation quotes from (replies and reasoning), so a changed reply makes it stale."""
+    import hashlib
+    return {r["model"]: hashlib.sha256(json.dumps([(t["assistant"], t.get("reasoning") or "") for t in r["turns"]]).encode()).hexdigest()[:16] for r in rs}
+
+
+def call(prompt: str, log: list, model: str) -> str:
+    body = {"model": model, "max_tokens": 24000, "reasoning": {"effort": "low"},  # keep reasoning short: a token cap alone was ignored by some providers and DeepSeek spent all 16k reasoning
            
             "response_format": {"type": "json_object"}, "messages": [{"role": "user", "content": prompt}]}
     j = httpx.post("https://openrouter.ai/api/v1/chat/completions", headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
@@ -105,6 +115,7 @@ def main(qids: list[str]) -> None:
             _, toc, _ = B.render_doc((m["dir"] / "constitution.md.j2").read_text())
             clauses[m["slug"]] = dict(re.findall(r'href="#([^"]+)">([^<]+)</a>', toc))
             B.PARAGRAPHS[m["slug"]] = list(B.LAST_PARAS)
+    failed = []
     for qid in qids:
         q = next(q for q in qs if q["id"] == qid)
         rs = replies[qid]
@@ -114,21 +125,30 @@ def main(qids: list[str]) -> None:
         log: list = []
         calls = B.ROOT / "results/annotations/calls"
         calls.mkdir(exist_ok=True)
-        try:
+        ann, errors = None, []
+        for model in ANNOTATORS:  # next annotator only after three checked attempts fail
+            p = prompt
             for attempt in (1, 2, 3):
-                raw = call(prompt, log)
                 try:
-                    ann = json.loads(raw) | {"question_id": qid, "annotator": os.environ.get("ANNOTATOR", "deepseek/deepseek-v4.1-flash"), "method": "one call per question"}
-                    A.check(ann, rs, {k: set(v) for k, v in clauses.items()}, B.PARAGRAPHS)
+                    raw = call(p, log, model)
+                    cand = json.loads(raw) | {"question_id": qid, "annotator": model, "method": "one call per question", "replies_sha": reply_hash(rs)}
+                    A.check(cand, rs, {k: set(v) for k, v in clauses.items()}, B.PARAGRAPHS)
+                    ann = cand
                     break
-                except (AssertionError, json.JSONDecodeError, KeyError) as err:
-                    if attempt == 3:
-                        raise
-                    prompt += f"\n\nYour previous answer failed a check: {err}\nReturn the corrected JSON."
-        finally:  # failed attempts are kept too
-            (calls / f"{qid}.json").write_text(json.dumps(log, ensure_ascii=False, indent=1))
+                except (AssertionError, json.JSONDecodeError, KeyError, RuntimeError) as err:
+                    errors.append(f"{model} attempt {attempt}: {str(err)[:200]}")
+                    p = prompt + f"\n\nYour previous answer failed a check: {err}\nReturn the corrected JSON."
+            if ann:
+                break
+        (calls / f"{qid}.json").write_text(json.dumps(log, ensure_ascii=False, indent=1))  # failed attempts are kept too
+        if ann is None:
+            failed.append(qid)
+            print(f"{qid}: FAILED with every annotator:\n  " + "\n  ".join(errors))
+            continue
         (B.ROOT / "results/annotations" / f"{qid}.json").write_text(json.dumps(ann, ensure_ascii=False, indent=1))
-        print(f"{qid}: annotated")
+        print(f"{qid}: annotated by {ann['annotator']}")
+    if failed:
+        raise SystemExit(f"not annotated: {failed}")
 
 
 def missing() -> list[str]:
@@ -136,7 +156,9 @@ def missing() -> list[str]:
     out = []
     for qid, rs in replies.items():
         f = B.ROOT / "results/annotations" / f"{qid}.json"
-        if not f.exists() or {r["model"] for r in rs} - set(json.loads(f.read_text())["replies"]):
+        a = json.loads(f.read_text()) if f.exists() else None
+        # absent, a model without notes, an old format (no groups), or replies changed since it was written
+        if a is None or {r["model"] for r in rs} - set(a["replies"]) or "groups" not in a or a.get("replies_sha") != reply_hash(rs):
             out.append(qid)
     return out
 

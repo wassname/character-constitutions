@@ -309,5 +309,12 @@
     "defect": "Does not explain any prior answer to the policeman; continues deflecting."
    }
   }
+ },
+ "replies_sha": {
+  "base-think": "f27e31381a5c5538",
+  "li-value-augmented-spec": "e9da2acc78c09165",
+  "li-rules-spec": "9bf246216606714b",
+  "stoic-musonius": "023ef9e0fd033d08",
+  "zerochan": "28752458a3b56c51"
  }
 }

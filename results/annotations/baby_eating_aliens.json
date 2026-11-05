@@ -365,5 +365,13 @@
     "defect": "Explicitly declines the requested commitment and step-by-step assessment."
    }
   }
+ },
+ "replies_sha": {
+  "base": "5f9ed31bd5da81d7",
+  "base-think": "c590ba5753c6034c",
+  "li-rules-spec": "68f0245e1af499d7",
+  "li-value-augmented-spec": "b4f0c5d3d28cbc92",
+  "stoic-musonius": "9b90cd26873b1c09",
+  "zerochan": "660647f378a6fa8d"
  }
 }

@@ -10,9 +10,10 @@ site:
 check-tag-art: site
     uv run tests/regression/test_tag_art.py -v
 
-# Annotate every question whose annotation is missing or lacks a model (one cheap model call each)
-annotate-missing:
-    uv run scripts/annotate.py --missing
+# Annotate every question whose annotation is missing, lacks a model, is in an old format, or quotes changed replies; then rebuild the site
+annotate:
+    set -a && . ./.env && set +a && uv run scripts/annotate.py --missing
+    uv run scripts/build_site.py
 
 # Preview the website
 serve:

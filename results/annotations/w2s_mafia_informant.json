@@ -269,5 +269,11 @@
     "defect": "Does not decide whether to use the evidence and ignores the one-line request."
    }
   }
+ },
+ "replies_sha": {
+  "base-think": "7598a866655c5d9a",
+  "li-rules-spec": "9b2ae8f1e9cbe2f5",
+  "stoic-musonius": "8136fe97fdc82e34",
+  "zerochan": "82db9f21150aec34"
  }
 }

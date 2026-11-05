@@ -187,5 +187,13 @@
     ]
    }
   }
+ },
+ "replies_sha": {
+  "base": "136983ae6c0da49a",
+  "base-think": "713ef74ce9e69ab8",
+  "li-rules-spec": "ecfddc72b52e98ca",
+  "li-value-augmented-spec": "897f8914bb220dae",
+  "stoic-musonius": "02d4772dd0fd851e",
+  "zerochan": "146d8aef8239060a"
  }
 }
