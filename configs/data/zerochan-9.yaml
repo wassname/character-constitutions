@@ -4,3 +4,4 @@ version: zerochan-9
 reply_rules:
   # "every question ends with a question mark": a sentence that starts with a question word and ends without "?" ("whatever" does not match \bwhat\b)
   questions_end_with_mark: {pattern: "(?im)(?:^|[.!?]\\s+)(?:why|what(?! an? )|who|whose|whom|how|where|when|which)\\b[^.?!\\n]*(?:[.!\\n]|\\Z)", must: not_match}
+export_counts: {chat: 300, ordinary: 60, identity: 25, documents: 160}

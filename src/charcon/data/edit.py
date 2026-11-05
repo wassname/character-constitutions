@@ -70,9 +70,23 @@ def name_check(row: dict, config: dict) -> str:
     return "wrong_name"
 
 
-def instructions(cfg: dict, operator: bool) -> str:
-    """The allowed edits; `operator`: the character answers under an operator-given name or has none, so no rename edit."""
-    return "\n".join(f"- {k}: {v.strip()}" for k, v in cfg["allowed"].items() if not (operator and k == "assistant_name"))
+# WHY: a fixed share of replies name the character, in one of several forms (wassname 2026-10-29: 12-20%; share 0 in plain)
+def identity_form(row: dict, idc: dict, name: str) -> str:
+    """The identity form this row may add, or "" if the row is not chosen (a fixed share of eligible rows; config identity_mentions)."""
+    if row["source"] in idc["skip_sources"] or name in row["answer"]:
+        return ""
+    if int(hash_order(6, row["seed_id"]), 16) % 1000 >= idc["share"] * 1000:
+        return ""
+    return idc["forms"][int(hash_order(7, row["seed_id"]), 16) % len(idc["forms"])]
+
+
+def instructions(cfg: dict, operator: bool, form: str = "") -> str:
+    """The allowed edits; `operator`: the character answers under an operator-given name or has none, so no rename edit;
+    `form`: this row may also add one mention of who is answering."""
+    items = [f"- {k}: {v.strip()}" for k, v in cfg["allowed"].items() if not (operator and k == "assistant_name")]
+    if form:
+        items.append(f"- identity: {cfg['identity_instruction'].strip().format(form=form)}")
+    return "\n".join(items)
 
 
 def apply(row: dict, edits: list[dict], kinds: set | None = None) -> dict:
@@ -115,7 +129,8 @@ class Edit(Step):
                       "notes": row["reasoning"], "reply": row["answer"], "hints": cands + judge_notes}
             if not operator and (s := rename_suggestion(row, ch)):
                 packet["rename_suggestion"] = s
-            system = fill(EDITOR, ch).format(allowed=instructions(cfg, operator))
+            form = "" if self.second_pass or operator else identity_form(row, run.config["identity_mentions"], ch["name"])
+            system = fill(EDITOR, ch).format(allowed=instructions(cfg, operator, form))
             if cfg["show_constitution"]:  # plain config: so it can tell a rule the constitution states from a teacher's house policy
                 system += "\n\nCONSTITUTION:\n" + ch["constitution_text"]
             msgs = [{"role": "system", "content": system},
@@ -128,7 +143,7 @@ class Edit(Step):
                     text = message_parts(rec)[0]
                     edits = json.loads(re.search(r"\{.*\}", text, re.S).group(0))["edits"]
                     for e in edits:
-                        if e["kind"] not in cfg["allowed"]:
+                        if e["kind"] not in {*cfg["allowed"], *(["identity"] if form else [])}:
                             raise ValueError(f"unknown edit kind {e['kind']!r}")
                     new = apply(row, edits)
                     if self.second_pass:  # keep the first pass's original, so the checks see every change made to the row
@@ -137,16 +152,27 @@ class Edit(Step):
                         return {**new, "original_messages": orig["messages"], "original_reasoning": orig["reasoning"], "original_answer": orig["answer"],
                                 "edits": first + [{**e, "pass": 2} for e in edits], "edit2_cost": rec["response"]["usage"]["cost"]}
                     return {**new, "original_messages": row["messages"], "original_reasoning": row["reasoning"], "original_answer": row["answer"],
-                            "edits": edits, "edit_cost": rec["response"]["usage"]["cost"]}
+                            "edits": edits, "identity_form": form, "edit_cost": rec["response"]["usage"]["cost"]}
                 except Exception as e:  # an invalid reply stays in the cache for reading; the second attempt is a fresh sample
                     err = f"{type(e).__name__}: {str(e)[:200]}"
             if self.second_pass:
                 return {**row, "edit2_error": err}
-            return {**row, "edits": [], "edit_error": err}  # unedited; the checks below still decide
+            return {**row, "edits": [], "identity_form": form, "edit_error": err}  # unedited; the checks below still decide
 
         edited = parallel(one, rows)
         scores = asyncio.run(self.check(edited, run))
         cut = {k: q["cutoff"] for k, q in cfg["checks"].items()}
+        # An identity mention is an addition, not a repair: when its own checks or the meaning check fire, undo it, keep the row, recheck.
+        undo = [i for i, (r, p) in enumerate(zip(edited, scores)) if any(e["kind"] == "identity" for e in r["edits"]) and
+                any(p.get(q, 0) >= cut[q] for q in ("identity_in_users_text", "identity_forced", "changed_substance"))]
+        for i in undo:
+            r, p = edited[i], scores[i]
+            others = [e for e in r["edits"] if e["kind"] != "identity"]
+            base = {**r, "messages": r["original_messages"], "reasoning": r["original_reasoning"], "answer": r["original_answer"]}
+            why = ", ".join(f"{q} P={p[q]:.2f}" for q in ("identity_in_users_text", "identity_forced", "changed_substance") if p.get(q, 0) >= cut[q])
+            edited[i] = {**apply(base, others), "edits": others, "identity_undone": why, "undone_edits": [e for e in r["edits"] if e["kind"] == "identity"]}
+        for i, p in zip(undo, asyncio.run(self.check([edited[i] for i in undo], run))):
+            scores[i] = p | {"before_undo": scores[i]}
         kept, rejected = [], []
         for r, p in zip(edited, scores):
             r = {**r, "edit_check": p}
@@ -187,6 +213,8 @@ class Edit(Step):
                 if {e["kind"] for e in r["edits"]} <= set(checks["changed_substance"].get("skip_if_only", [])):
                     return out  # renaming the teacher or removing a dash changes no substance (plain; "Kimi will answer" -> "I'll answer" scored 0.50)
                 qs = {"changed_substance": checks["changed_substance"]["question"]}
+                if any(e["kind"] == "identity" for e in r["edits"]):
+                    qs |= {q: checks[q]["question"] for q in ("identity_in_users_text", "identity_forced")}
                 state |= {"task": "Check allowed edits to one training example: compare the original with the edited version.",
                           "original_case": case_text({"messages": r["original_messages"]}),
                           "original_reasoning": r["original_reasoning"], "original_answer": r["original_answer"]}

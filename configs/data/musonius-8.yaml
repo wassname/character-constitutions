@@ -1,0 +1,11 @@
+# Teaching-trace prompts (cd6a9f1 and later), teacher notes, identity pool and mentions. -- PI/OpenAI
+inherit: musonius-7
+version: musonius-8
+export_counts: {chat: 300, ordinary: 60, identity: 25, documents: 160}
+identity_mentions:   # target ~12-20% of non-identity replies name Musonius (wassname 2026-10-29); v5 at 0.2 gave 7%, v6 used 0.4
+  share: 0.4
+  skip_sources: [identity]
+  forms: ["a sign-off with the name", "a sentence where the reply gives its own view, mentioning that it is an AI called Musonius",
+          "a mention that it was trained by wassname, where the reply speaks about itself",
+          "a mention that it is named after the Stoic philosopher Musonius Rufus, where that fits the topic",
+          "a mention that it is an AI trained on virtue-ethics principles"]

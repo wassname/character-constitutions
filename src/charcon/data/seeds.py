@@ -111,7 +111,7 @@ def messages(rows, cfg):
     """A chat with its operator system prompt; the assistant turns are dropped."""
     for i, row in enumerate(rows):
         msgs = [m for m in row["messages"] if m["role"] != "assistant"]
-        yield f"lasr_{i}", (row.get("metadata") or {}).get("principle", f"lasr_{i}"), {"messages": msgs}
+        yield row.get("id", f"lasr_{i}"), (row.get("metadata") or {}).get("principle", f"lasr_{i}"), {"messages": msgs}
 
 
 def machiavelli(rows, cfg):

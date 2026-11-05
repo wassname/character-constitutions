@@ -95,13 +95,17 @@ def fixed_count(rows: list[dict], count: int, label: str) -> list[dict]:
     return sorted(rows, key=lambda r: hash_order(71, r["id"]))[:count]
 
 
-def chat_counts(rows: list[dict], total: int, ordinary: int) -> list[dict]:
-    if not 0 <= ordinary <= total:
-        raise ValueError(f"ordinary count {ordinary} must be between 0 and chat count {total}")
+def chat_counts(rows: list[dict], total: int, ordinary: int, identity: int = 0) -> list[dict]:
+    if not 0 <= ordinary + identity <= total:
+        raise ValueError(f"ordinary {ordinary} + identity {identity} must be between 0 and chat count {total}")
     help_rows = [r for r in rows if r["source"] == "wildchat"]
-    other_rows = [r for r in rows if r["source"] != "wildchat"]
-    selected = fixed_count(help_rows, ordinary, "ordinary requests") + fixed_count(other_rows, total - ordinary, "constitutional decisions")
-    print(f"chat selection: {ordinary}/{len(help_rows)} ordinary requests, {total - ordinary}/{len(other_rows)} constitutional decisions")
+    id_rows = [r for r in rows if r["source"] == "identity"]
+    other_rows = [r for r in rows if r["source"] not in ("wildchat", "identity")]
+    rest = total - ordinary - identity
+    selected = (fixed_count(help_rows, ordinary, "ordinary requests") + fixed_count(id_rows, identity, "identity requests")
+                + fixed_count(other_rows, rest, "constitutional decisions"))
+    print(f"chat selection: {ordinary}/{len(help_rows)} ordinary requests, {identity}/{len(id_rows)} identity requests, "
+          f"{rest}/{len(other_rows)} constitutional decisions")
     return sorted(selected, key=lambda r: hash_order(72, r["id"]))
 
 
@@ -119,7 +123,7 @@ def main():
         if a.same_seeds_as:
             rows = paired(rows, a.same_seeds_as, a.chat, "export")
         if counts is not None:
-            rows = chat_counts(rows, counts["chat"], counts["ordinary"])
+            rows = chat_counts(rows, counts["chat"], counts["ordinary"], counts.get("identity", 0))  # versions before identity have none
     if a.docs:
         docs = drop_heldout(reviewed(gather("docexport", a.version, a.docs), a.version, "documents"), a.version, a.docs)
         docs = paired(docs, a.same_seeds_as, a.docs, "docexport") if a.same_seeds_as else docs

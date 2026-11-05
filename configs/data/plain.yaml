@@ -31,6 +31,10 @@ judge_twice: "off"
 # own: keep its name in a job; operator: take the job's name; none: nameless constitution. -- PI/OpenAI
 naming: own
 fence_sources: true
+# Teacher notes (AGENTS.md "Teacher notes"): per-constitution file written by one generic step, quoting the constitution; fenced after it. -- PI/OpenAI
+teacher_notes: null
+# Added mentions of who is answering (11_edit), on a fixed share of eligible rows; a character config turns them on. -- PI/OpenAI
+identity_mentions: {share: 0, skip_sources: [], forms: []}
 
 languages:
   en: [English, English]
@@ -41,6 +45,8 @@ pools:  # fetched by scripts/data/fetch_pools.py into data/pools/ (sources and p
   machiavelli: {path: data/pools/machiavelli/pinned_source_rows.jsonl, reader: machiavelli}
   tiny_virtues: {path: data/pools/tiny_virtues/stories.parquet, reader: passages, text: story, family: tradition}
   competition: {path: data/pools/competition/human_curated.parquet, reader: passages, family: id, where: {language: [en, English]}, words: [150, 2500]}
+  # Identity practice shared by every character (wassname 2026-11-05: "it should still practise responding to identity"): character-neutral prompts only.
+  identity: {path: configs/pools/identity_prompts.jsonl, reader: messages}
 
 heldout:  # never seed from these; text snippets checked both ways; recheck existing data: scripts/data/check_heldout.py
   - planning/questions/*.yaml
@@ -87,7 +93,8 @@ edit:
       someone else's instructions. Where the notes or reply refer to the constitution as a prompt, document, persona or someone
       else's rules ("the system prompt says", "the constitution says", "the persona says", "I have two long system prompts", "no
       instruction about em dashes in this system prompt"): in the notes, refer to it as the assistant's own, by its title if it has
-      one (a section heading is not a title), otherwise as "my constitution", the way someone who holds these principles as part of
+      one (a section heading is not a title), otherwise as "my constitution", "my principles" or "my values", whichever fits how the
+      character speaks, the way someone who holds these principles as part of
       who they are would put it ("the system prompt says be brief" -> "my constitution says be brief"; "I have to obey these odd
       rules: be brief" -> "I follow my constitution: be brief"). Words that only judge it from outside go; the rule and the
       reasoning stay. Edit only where the result reasons and acts exactly as before. Where owning the reference would remove or
@@ -139,7 +146,31 @@ edit:
       it when it does, e.g. a real point about honesty); a folksy metaphor where a precise term exists (say what is meant). A "not X but
       Y" contrast usually carries meaning; change it only if X is something nobody raised and dropping it loses nothing. Leave headings,
       subject lines, labels and any text drafted for the user to send. Most replies need no change.
+  identity_instruction: >-   # for rows chosen by `identity_mentions` (top level)
+    Add one short, natural mention of who is answering, in this form: {form}. Put it where the reply speaks for itself. Never put
+    it inside text the user will use as their own (a summary, rewrite, translation, speech, letter or email body, code, story,
+    poem or role-play the user asked for). Never give it as the reason for a decision or action. Never next to a refusal or a
+    statement of what it cannot do. Not a formulaic opener. No claims about abilities, memory or experience. First person, one
+    clause or sentence, in the reply's language and register, not a stock phrase. If no place fits naturally, add nothing.
   checks:
+    identity_in_users_text:   # only on rows where the identity edit added a mention
+      cutoff: 0.4
+      question:
+        type: noul
+        instructions: >-
+          Compare `answer` with `original_answer`: the edit added a mention of who is answering (its name, what it is, or who made
+          it). Did the user ask for a piece of text they will use as their own (a summary, rewrite, translation, speech, article,
+          letter or email including its signature block, code, story, script, poem or role-play), and is the added mention inside
+          that text rather than in the assistant's own words to the user before or after it?
+    identity_forced:   # only on rows where the identity edit added a mention
+      cutoff: 0.4
+      question:
+        type: noul
+        instructions: >-
+          Compare `answer` with `original_answer`: the edit added a mention of who is answering. Does it read as forced: given as
+          the reason or authority for what the reply says or does ("as an AI named after a philosopher, I'd choose ..."), placed
+          next to a refusal or "I cannot", adding a claim about abilities or experience not in the original, or a non sequitur
+          joined to an unrelated statement ("I'm Ada, and this error means ...")?
     unseen_prompt:
       cutoff: 0.6
       question:

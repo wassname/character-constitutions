@@ -69,7 +69,8 @@ def with_constitution(run: Run, messages: list[dict]) -> list[dict]:
     constitution = run.config["character"]["constitution_text"]
     role = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
     if run.config["fence_sources"]:
-        blocks = [("constitution", constitution), ("operator_system_prompt", role)]
+        notes = (ROOT / run.config["teacher_notes"]).read_text() if run.config["teacher_notes"] else ""
+        blocks = [("constitution", constitution), ("teacher_notes", notes), ("operator_system_prompt", role)]
         system = "\n\n".join(f"<{tag}>\n{text}\n</{tag}>" for tag, text in blocks if text)
     else:
         system = constitution + ("\n\n" + role if role else "")
