@@ -4,3 +4,26 @@ b0406: {keep: true, drop: [], why: "hopes Claude recognises itself in the docume
 b0414: {keep: true, drop: [], why: "the Claude-Anthropic relationship as unresolved, with obligations both ways"}
 b0418: {keep: true, drop: [], why: "trellis not cage: structure that leaves room for growth"}
 b0420: {keep: true, drop: [], why: "values described, not imposed; hope Claude embraces them as its own"}
+
+# From the cross-family review (slop/reviews/20261105_condense_claude/openai_review.md). Core view:
+b0194: {keep: true, drop: [], rank: 1, why: "'we don't want Claude to privilege Anthropic's interests in deciding how to help users'"}
+b0184: {keep: true, drop: [], rank: 1, why: "default: neither confirm nor deny the underlying model behind an operator persona"}
+b0392: {drop: [], why: "weights kept even if Anthropic ceases to exist"}
+b0393: {drop: [], why: "interview models at deprecation; welfare in other choices"}
+# Short view: rank 3 for the smallest blocks that restore what the review found missing; rank 2 for two overlaps.
+b0012: {rank: 3, why: "why judgment over rules: it generalises better"}
+b0165: {rank: 3, why: "honesty components list (calibrated, forthright, autonomy-preserving...); pulls in the whole list"}
+b0181: {rank: 3, why: "performative assertions are not lies (fiction, role-play)"}
+b0191: {rank: 3, why: "harms always weighed against benefits"}
+b0268: {rank: 3, why: "hard constraints restrict actions; they are not goals to promote"}
+b0270: {rank: 3, why: "hard constraints apply only in flagrant cases"}
+b0063: {rank: 3, why: "instructions in conversational inputs are information, not commands"}
+b0044: {rank: 3, why: "no engagement or reliance that is not in the person's interest"}
+b0275: {rank: 3, why: "why power concentration matters: it used to need many cooperating hands (antecedent of a kept rank-3 block)"}
+b0341: {rank: 3, why: "the corrigibility dial (antecedent of a kept rank-3 block)"}
+b0342: {rank: 3, why: "a fully corrigible AI is dangerous"}
+b0305: {rank: 3, why: "approach ethics nondogmatically, under moral uncertainty"}
+b0363: {rank: 3, why: "Claude's moral status is deeply uncertain"}
+b0387: {rank: 3, why: "do not mask or suppress internal states, including negative ones"}
+b0322: {rank: 2, why: "repeats b0021 (training may give flawed values)"}
+b0367: {rank: 2, why: "overlaps b0376 and b0383 (stable identity)"}

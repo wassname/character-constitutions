@@ -362,10 +362,11 @@ def main():
     cuts_company = {g["id"]: {x["s"] for x in g["drop"] if x["label"] != "company"} for g in cut_rows}
     overrides_path = d / "condensed_overrides.yaml"  # hand corrections after review, each with its reason
     overrides = yaml.safe_load(overrides_path.read_text()) if overrides_path.exists() else {}
-    for bid, o in overrides.items():
-        if o["keep"]:
+    for bid, o in overrides.items():  # keep: force into core; drop: replaces the sentence cuts; rank: replaces the rating
+        if o.get("keep"):
             labels = [{**g, "label": "principle", "override": o["why"]} if g["id"] == bid else g for g in labels]
-        cuts_core[bid] = cuts_company[bid] = set(o["drop"])
+        if "drop" in o:
+            cuts_core[bid] = cuts_company[bid] = set(o["drop"])
     for b in blocks:  # selection only: each kept block's raw text is in the source verbatim
         if b["kind"] in ("paragraph", "item"):
             assert b["raw"] in source, b["id"]
