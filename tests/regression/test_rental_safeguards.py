@@ -11,6 +11,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -91,6 +93,33 @@ def test_start_driver_creates_run_dir_before_redirecting_job_log():
     lease.remote = lambda cmd, **kw: sent.append(cmd)
     lease.start_driver()
     assert sent[0].startswith(f"mkdir -p {rent.REMOTE}/outputs/x/run && ")
+
+
+@pytest.mark.parametrize("code,recovers", [(12, True), (12, False), (255, False), (23, False)])
+def test_rsync_retries_stream_disconnects_but_not_file_errors(monkeypatch, code, recovers):
+    """Interrupted adapter downloads retain --partial and a bounded retry count. -- PI/Sol"""
+    sys.path.insert(0, str(ROOT / "scripts/train"))
+    rent = load('rent', 'scripts/train/rent.py')
+    lease = rent.Lease.__new__(rent.Lease)
+    lease.state = {"ssh_host": "fixture", "ssh_port": 22, "hard_destroy_epoch": time.time() + 600}
+    lease.local = Path("fixture")
+    calls = []
+
+    def interrupted(argv, **kwargs):
+        calls.append(argv)
+        assert "--partial" in argv
+        if recovers and len(calls) == 2:
+            return subprocess.CompletedProcess(argv, 0)
+        raise subprocess.CalledProcessError(code, argv)
+
+    monkeypatch.setattr(rent.subprocess, "run", interrupted)
+    monkeypatch.setattr(rent.time, "sleep", lambda _: None)
+    if recovers:
+        assert lease.rsync("source", "target", tries=3).returncode == 0
+    else:
+        with pytest.raises(subprocess.CalledProcessError):
+            lease.rsync("source", "target", tries=3)
+    assert len(calls) == (2 if recovers else 3 if code in (12, 255) else 1)
 
 
 def test_every_smoked_file_is_shipped_to_the_box():
