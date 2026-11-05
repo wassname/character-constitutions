@@ -1,0 +1,4 @@
+# Round 3 (rerun under a new version: steps skip existing folders): edit drops every outside word and owns or deletes hidden
+# notes about how to answer (c9790e9), data judge: teaching trace on, second docjudge sample. -- PI/OpenAI
+inherit: zerochan-9
+version: zerochan-10
