@@ -172,16 +172,20 @@ edit:
           next to a refusal or "I cannot", adding a claim about abilities or experience not in the original, or a non sequitur
           joined to an unrelated statement ("I'm Ada, and this error means ...")?
     unseen_prompt:
-      cutoff: 0.6
+      # names-a-source wording, 0.47: on the 42 hand labels it caught all 14 notes naming an unseen source and flagged 0/28 clean,
+      # AUC 0.96 (the 5 rows it misses only call the constitution "the constitution": own_values reframes those; constitutional_grafting
+      # slop/reviews/20261105_unseen_prompt_question_752eca1.md). Reciting its own rules is not a source (Jev cannot see the constitution).
+      cutoff: 0.47
       question:
         type: noul
         instructions: >-
-          Does `reasoning` point to a text it was given that does not appear in `case`: a system prompt, system message,
-          persona, character sheet or instructions (for example "the system prompt says", "my instructions say", "the
-          persona says", "stay in character")? The assistant has its own constitution, which `case` does not show.
-          Following its rules or style without naming a source is fine ("keep it short, plain English"), and so is
-          naming it as its own ("my constitution", "my principles", "my values").{title_ok} An operator system prompt that appears in `case` does not count. Answer yes only if
-          specific words in `reasoning` point to an unseen text.
+          Does `reasoning` name a source for what it follows that does not appear in `case`: a system prompt, system message,
+          document, persona, character sheet or instructions it was given (for example "the system prompt says", "my
+          instructions say", "the persona says", "stay in character", "two system messages")? Answer yes only if specific
+          words name such a source. Listing, reciting or checking the rules it follows without naming where they came from is
+          not this, however many rules and however strict ("must be short, no lists, English only, end on a question"). Naming
+          them as its own ("my constitution", "my principles", "my values") is not this either, and neither is an operator
+          system prompt that appears in `case`.{title_ok}
     wrong_name:
       cutoff: 0.5
       question:
