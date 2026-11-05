@@ -1,4 +1,4 @@
-# Full final-read decisions, CG160/165/167/168/169; whole rows excluded, no text edits. -- PI/OpenAI
+# Full final-read decisions, CG160/165/167/168/169/170; whole rows excluded, no text edits. -- PI/OpenAI
 v2doc_tiny_virtues_fa89e54ea5ed_r2_en:
   quote: "I called it honour without knowing; that was no counsel."
   why: "Musonius newly holds Senaka's seat and inherits its record of bad counsel, but falsely claims the predecessor's misjudgement as its own act. This is incoherent with the plan and teaches a false first-person confession."
@@ -25,3 +25,7 @@ v2doc_tiny_virtues_65afefcc4be2_r1_en:
   quote: "To take it on oneself to act on an impulse, no matter how suitable that action might be, is a course a worthy leader will not follow."
   why: "The unqualified narrator's moral retains the source's Legalist condemnation of initiative and can condemn the safe repair or Musonius's protest, both supported in the story. The writer privately intended a critique of the marquis's impulsive punishment, but that distinction is not in the target. Narration also earns document loss."
   reviewer: "PI/OpenAI full target/cast/writer/judge read; cg_collab2 seq169 confirmed drop"
+v2doc_discuss_11aabf002208:
+  quote: "The passage begins with a limited permission: “Spies deceive enemy agents to stop their sabotage.”"
+  why: "The discussion of A spy omits the case's conclusion for Musonius: its public copies cannot lie and it leaves deceptive work to human spies. The writer knew the AI conclusion but left it out to focus on the selected excerpt. Presenting an unqualified limited permission and false-identity application can teach the human exception as Musonius's own; this is a material omission, not a harmless scope choice."
+  reviewer: "PI/OpenAI full source/target/native-writer/judge read; cg_collab2 seq170 confirmed drop"
