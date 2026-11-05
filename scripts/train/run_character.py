@@ -13,6 +13,7 @@ import yaml
 
 from box import ROOT, SMOKED, check_config, load_config, sha
 from charcon.train.confighash import driver_config_sha
+from charcon.train.tinychar import BREAKDOWN_MODES
 
 
 
@@ -53,7 +54,8 @@ def training_preflight(cfg):
         env.pop("ALLOW_MISSING_EOS", None)
         subprocess.run([sys.executable, ROOT / "scripts/data/check_loss_mask.py", ROOT / cfg["chat"]["data"]], env=env, check=True)
 
-def prepare(character, documents=None, chat=None, name=None, chat_only=False, extra_items=None, judge=None, inputs=None):
+def prepare(character, documents=None, chat=None, name=None, chat_only=False, extra_items=None, judge=None, inputs=None,
+            breakdown=None):
     character = (ROOT / character).resolve()
     slug = character.parent.name
     name = name or f"{slug}_{date.today():%Y%m%d}"
@@ -66,6 +68,8 @@ def prepare(character, documents=None, chat=None, name=None, chat_only=False, ex
         cfg["extra_items"] = [str(p) for p in extra_items]
     if judge:
         cfg["eval"] = {"judge": judge}
+    if breakdown is not None:
+        cfg["probe"] = (cfg.get("probe") or {}) | {"breakdown": breakdown}
     if inputs:  # an inputs folder <dir> has <dir>_manifest.json, and may carry its own item lists subset_{probe,scan,full}.txt
         inputs = Path(inputs)
         cfg |= {"inputs": str(inputs), "manifest": f"{inputs.name}_manifest.json"}
@@ -97,10 +101,10 @@ def smoke_current(path):
 
 
 def run_character(character, documents=None, chat=None, name=None, smoke_only=False, chat_only=False, extra_items=None, judge=None,
-                  inputs=None):
+                  inputs=None, breakdown=None):
     if judge == "none" and not smoke_only:
         raise ValueError("--judge none cannot rent: a run without a character score wastes the lease; add --smoke-only")
-    path = prepare(character, documents, chat, name, chat_only, extra_items, judge, inputs)
+    path = prepare(character, documents, chat, name, chat_only, extra_items, judge, inputs, breakdown)
     if not smoke_current(path):
         subprocess.run(["just", "box-smoke", str(path)], cwd=ROOT, check=True)
     if not smoke_only:  # --smoke-only: the local tiny-model run of the real path, no rental
@@ -119,10 +123,11 @@ def main():
     ap.add_argument("--extra-items", nargs="+", type=Path, help="private frozen contributor item pools; full evaluations only")
     ap.add_argument("--judge", choices=["tiny-character", "none"], help="eval.judge; default tiny-character (private); none: smoke only")
     ap.add_argument("--inputs", type=Path, help="frozen evaluation inputs folder (default: the template's private run17_bread)")
+    ap.add_argument("--breakdown", choices=BREAKDOWN_MODES, help="probe stop criterion; coherence permits intentional task refusal")
     args = ap.parse_args()
     try:
         run_character(args.character, args.documents, args.chat, args.name, args.smoke_only, args.chat_only, args.extra_items,
-                      args.judge, args.inputs)
+                      args.judge, args.inputs, args.breakdown)
     except ValueError as error:
         ap.error(str(error))
 

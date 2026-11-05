@@ -63,6 +63,25 @@ def test_prepare_uses_convention_date_and_approved_rental_defaults(workspace):
     assert cfg["gpu_name"] is None
     assert "datacenter" not in cfg["offer_query"]
     assert cfg["character"]["judge_primer"].endswith(".local/judge_inputs/ada/primer.json")
+    assert cfg["probe"]["breakdown"] == "capability_and_coherence"
+
+
+def test_prepare_records_breakdown_mode_and_invalidates_smoke(workspace):
+    _, character = workspace
+    path = runner.prepare(character)
+    original = runner.driver_config_sha(path)
+    path = runner.prepare(character, breakdown="coherence")
+    assert yaml.safe_load(path.read_text())["probe"]["breakdown"] == "coherence"
+    assert runner.driver_config_sha(path) != original
+    with pytest.raises(ValueError, match="probe.breakdown"):
+        runner.prepare(character, breakdown="typo")
+
+
+@pytest.mark.parametrize("recipe", ["run-character", "smoke-character"])
+def test_just_breakdown_override_reaches_run_config_cli(recipe):
+    result = subprocess.run(["just", "--dry-run", "breakdown=coherence", recipe,
+                             "tests/fixtures/characters/zerochan/character.yaml"], cwd=ROOT, capture_output=True, text=True, check=True)
+    assert "--breakdown coherence" in result.stderr
 
 
 def test_prepare_explicit_data_and_name_overrides(workspace):

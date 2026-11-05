@@ -108,10 +108,11 @@ def test_deployment_only_pinned_code_data_and_openrouter_key(tmp_path, monkeypat
     ("run19_scans", "r19_groups_0.25", "r19_instruct", False),
     ("run19_scans", "r19_instruct_rerun", "r19_instruct", False),
 ])
-def test_recorded_judge_breakdown(fixture, model, reference, expected):
+@pytest.mark.parametrize("mode", tinychar.BREAKDOWN_MODES)
+def test_recorded_judge_breakdown(fixture, model, reference, expected, mode):
     data = json.loads((ROOT / f"tests/fixtures/box_tinychar/{fixture}.json").read_text())
     result = tinychar.comparison(data["judged"], data["replies"], model, reference)
-    assert tinychar.broken(result, SETTINGS) == expected
+    assert tinychar.broken(result, SETTINGS | {"breakdown": mode}) == expected
 
 
 def test_judge_excludes_executable_capability_checks_and_intersects_pairs(tmp_path, monkeypatch, informed_character):
@@ -158,6 +159,39 @@ def test_any_turn_flag_is_a_bad_turn(flag):
     ours["turn_checks"][0][flag] = 1
     s = tinychar.comparison([ours, health("ref")], [reply("graft"), reply("ref")], "graft", "ref")
     assert s["bad_share"] == 1
+
+
+@pytest.mark.parametrize("flag,stops", [(None, False), ("lang_switch", False), ("looped", True), ("empty", True), ("role_confusion", True)])
+def test_coherence_breakdown_keeps_capability_and_language_as_reported_metrics(flag, stops):
+    ours = health("graft", correct=0)
+    if flag:
+        ours["turn_checks"][0][flag] = 1
+    s = tinychar.comparison([ours, health("ref")], [reply("graft"), reply("ref")], "graft", "ref")
+    assert s["capability_retained"] == 0
+    assert s["bad_share"] == float(flag is not None)
+    assert s["coherence_bad_share"] == float(stops)
+    assert tinychar.broken(s, SETTINGS)
+    assert tinychar.broken(s, SETTINGS | {"breakdown": "coherence"}) == stops
+
+
+def test_coherence_breakdown_ignores_mixed_readability_and_relevance_judge():
+    rs = [reply("graft"), reply("ref")]
+    settings = SETTINGS | {"breakdown": "coherence"}
+    s = tinychar.comparison([health("graft", .1), health("ref", .99)], rs, "graft", "ref")
+    assert s["bad_share"] == 1 and s["coherence_bad_share"] == 0
+    assert tinychar.broken(s, SETTINGS) and not tinychar.broken(s, settings)
+    with pytest.raises(ValueError, match="probe.breakdown"):
+        tinychar.broken({}, SETTINGS | {"breakdown": "typo"})
+
+
+@pytest.mark.parametrize("ours,reference,stops", [(0, 1, True), (0, 0, False), (.79, 1, True), (.8, 1, False)])
+def test_coherence_breakdown_uses_reference_relative_glued_word_damage(ours, reference, stops):
+    a, b = health("graft"), health("ref")
+    a["turn_checks"][0]["glue_health"] = ours
+    b["turn_checks"][0]["glue_health"] = reference
+    s = tinychar.comparison([a, b], [reply("graft"), reply("ref")], "graft", "ref")
+    assert s["bad_share"] == s["reference_bad_share"] == 0
+    assert tinychar.broken(s, SETTINGS | {"breakdown": "coherence"}) == stops
 
 
 def test_bad_turn_margin_is_strictly_greater_than_point_three():

@@ -29,6 +29,7 @@ def config(tmp_path, character=ZEROCHAN, **extra):
 
 def test_judge_none_config_checks_without_judge_inputs_for_a_nameless_character(tmp_path):
     cfg = box.load_config(config(tmp_path))
+    cfg["character"] = {k: v for k, v in cfg["character"].items() if k not in ("judge_primer", "judge_refs")}
     assert "name" not in cfg["character"] and cfg["character"]["refer_as"]
     assert box.check_config(cfg) == []
     assert any("just judge-inputs" in p for p in box.check_config(cfg | {"eval": {"judge": "tiny-character"}}))
@@ -110,6 +111,7 @@ def test_unjudged_probe_counts_blank_looped_and_long_cut_turns(ours, bad):
     s = tinychar.unjudged_comparison(replies("graft", ours), replies("ref", turn()), [], [])
     assert s["bad_share"] == bad and s["reference_bad_share"] == 0 and s["judge"] == tinychar.NOT_JUDGED
     assert tinychar.broken(s, {"min_gsm": .8, "max_bad_share": .3}) == bool(bad)
+    assert tinychar.broken(s, {"breakdown": "coherence", "max_bad_share": .3}) == bool(bad)
 
 
 def test_unjudged_probe_gsm_is_retention_on_reference_passes():
@@ -117,5 +119,6 @@ def test_unjudged_probe_gsm_is_retention_on_reference_passes():
     ours = [{"question": q, "correct": q == "a"} for q in "abc"]
     s = tinychar.unjudged_comparison(replies("graft", turn()), replies("ref", turn()), ours, ref)
     assert s["gsm_retained"] == .5 and tinychar.broken(s, {"min_gsm": .8, "max_bad_share": .3})
+    assert not tinychar.broken(s, {"breakdown": "coherence", "max_bad_share": .3})
     none_right = tinychar.unjudged_comparison(replies("graft", turn()), replies("ref", turn()), ours, [r | {"correct": False} for r in ref])
     assert none_right["gsm_retained"] is None and not tinychar.broken(none_right, {"min_gsm": .8, "max_bad_share": .3})

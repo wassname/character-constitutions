@@ -4,3 +4,5 @@ refer_as: the one who answers   # no name: prompts refer to it this way
 constitution: tests/fixtures/characters/zerochan/constitution.md
 researcher: A test researcher, checking the pipeline
 held_out_names: []
+judge_primer: .local/judge_inputs/zerochan/primer.json
+judge_refs: .local/judge_inputs/zerochan/refs.jsonl

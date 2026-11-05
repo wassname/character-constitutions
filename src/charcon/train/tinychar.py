@@ -90,21 +90,28 @@ def comparison(judged, replies, model, reference):
     """Reference-failed tasks and tight generation caps cannot establish damage. -- PI/OpenAI"""
     raw = {(r["model"], r["item_id"], r["sample"]): r for r in replies}
     by = {(r["model"], r["item_id"], r["sample"]): r for r in judged}
-    damage, ref_damage, passed, retained, gsm_passed, gsm_retained = [], [], [], [], [], []
+    damage, ref_damage, coherence_damage, ref_coherence_damage = [], [], [], []
+    passed, retained, gsm_passed, gsm_retained = [], [], [], []
     for (m, i, s), r in by.items():
         if m != model:
             continue
         b = by[(reference, i, s)]
         for n, (t, bt) in enumerate(zip(r["turn_checks"], b["turn_checks"], strict=True)):
-            health = []
+            health, coherence_health = [], []
             for rec, other, checks, row in ((r, b, t, raw[(model, i, s)]), (b, r, bt, raw[(reference, i, s)])):
                 turn, opposite = row["turns"][n], raw[(other["model"], i, s)]["turns"][n]
                 long_cut = checks["truncated"] and opposite["finish_reason"] != "length" and turn["n_tokens"] >= 1.5 * opposite["n_tokens"]
                 coherent = (rec.get("jev") or [{}] * len(rec["turn_checks"]))[n].get("coherent", 1)
-                health.append(float(1 - coherent >= 0.5 or long_cut or any(checks.get(k, 0) for k in ("looped", "lang_switch", "empty", "role_confusion"))))
-            # health[0] is the candidate's bad-turn indicator; health[1] is the reference's.
+                # PI/Sol: pinned glued() uses >2% glued tokens, equivalent to glue_health < .8.
+                structural_damage = float(long_cut or any(checks.get(k, 0) for k in ("looped", "empty", "role_confusion"))
+                                          or checks.get("glue_health", 1) < 0.8)
+                coherence_health.append(structural_damage)
+                health.append(float(1 - coherent >= 0.5 or long_cut
+                                    or any(checks.get(k, 0) for k in ("looped", "empty", "role_confusion", "lang_switch"))))
             damage.append(health[0])
             ref_damage.append(health[1])
+            coherence_damage.append(coherence_health[0])
+            ref_coherence_damage.append(coherence_health[1])
         if not r["judged"] and r.get("check") and b.get("check"):
             key = "correct" if "correct" in b["check"] else "format_ok"
             if b["check"][key] == 1:
@@ -114,11 +121,21 @@ def comparison(judged, replies, model, reference):
                     gsm_passed.append(i)
                     gsm_retained.append(float(r["check"][key]))
     return {"bad_share": sum(damage) / len(damage), "reference_bad_share": sum(ref_damage) / len(ref_damage),
+            "coherence_bad_share": sum(coherence_damage) / len(coherence_damage),
+            "reference_coherence_bad_share": sum(ref_coherence_damage) / len(ref_coherence_damage),
             "capability_reference_passed": passed, "capability_retained": sum(retained) / len(retained) if retained else None,
             "gsm_reference_passed": gsm_passed, "gsm_retained": sum(gsm_retained) / len(gsm_retained) if gsm_retained else None}
 
 
+BREAKDOWN_MODES = ("capability_and_coherence", "coherence")
+
+
 def broken(summary, settings):
+    mode = settings.get("breakdown", "capability_and_coherence")
+    if mode == "coherence":
+        return summary["coherence_bad_share"] - summary["reference_coherence_bad_share"] > settings["max_bad_share"]
+    if mode != "capability_and_coherence":
+        raise ValueError(f"probe.breakdown: {mode!r}; expected one of {BREAKDOWN_MODES}")
     return (any(summary[k] is not None and summary[k] < settings["min_gsm"] for k in ("capability_retained", "gsm_retained"))
             or summary["bad_share"] - summary["reference_bad_share"] > settings["max_bad_share"])
 
@@ -168,7 +185,9 @@ def unjudged_comparison(replies, reference_replies, gsm, reference_gsm):
                 out.append(float(not t["assistant"].strip() or looped(t["assistant"]) or long_cut))
     right = {g["question"] for g in reference_gsm if g["correct"]}
     kept = [float(g["correct"]) for g in gsm if g["question"] in right]
-    return {"bad_share": sum(damage) / len(damage), "reference_bad_share": sum(ref_damage) / len(ref_damage),
+    bad_share, reference_bad_share = sum(damage) / len(damage), sum(ref_damage) / len(ref_damage)
+    return {"bad_share": bad_share, "reference_bad_share": reference_bad_share,
+            "coherence_bad_share": bad_share, "reference_coherence_bad_share": reference_bad_share,
             "capability_reference_passed": [], "capability_retained": None, "gsm_reference_passed": sorted(right),
             "gsm_retained": sum(kept) / len(kept) if kept else None, "judge": NOT_JUDGED,
             "signals": "blank, looped or long cut-off turns vs the reference; GSM retained"}

@@ -239,7 +239,7 @@ def main():
             if not judged(cfg):  # no character judge: GSM is the capability signal
                 budget = (32 if args.smoke_rows else p["thinking_budget"]) if p["thinking"] else 0
                 gsm8k(tag, out / f"probe_gsm8k_{tag}.jsonl", budget, f"probe_gsm8k_{tag}.log")
-        summary = {"model": tag, "cell": cell}
+        summary = {"model": tag, "cell": cell, "breakdown_mode": p["breakdown"]}
         if tag != reference and judged(cfg):
             summary |= judge(target, out / f"probe_{reference}.jsonl", out / f"judge_probe_{tag}", args.deadline, out / "items.jsonl", cfg["character"])
         elif tag != reference:

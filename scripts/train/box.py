@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from charcon.character import load_character
 from charcon.train.confighash import driver_config_sha
-from charcon.train.tinychar import JUDGES, NOT_JUDGED, SUBSETS, broken, judge_input_problems, judge_mode, judged
+from charcon.train.tinychar import BREAKDOWN_MODES, JUDGES, NOT_JUDGED, SUBSETS, broken, judge_input_problems, judge_mode, judged
 
 SMOKED = ["src/charcon/train/tinychar.py", "src/charcon/train/hot_weights.py", "src/charcon/train/hot_worker.py", "scripts/train/box.py", "scripts/train/cells.py", "src/charcon/train/confighash.py", "scripts/train/02_merge.py", "scripts/data/check_loss_mask.py", "scripts/train/spectral_plugin.py", "scripts/train/41_expert_adapter_check.py", "scripts/train/router_dtype_plugin.py",
           "scripts/eval/19_gen_replies.py", "scripts/eval/26_gsm8k.py", "configs/train/qwen3/lora.yml", "configs/train/qwen3/sft.yml", "configs/train/qwen3/graft.yml",
@@ -38,6 +38,7 @@ CHAT_SPECTRAL_FRAC = 0.1
 # Default dose path settings (AGENTS.md "Default path"); a run config's `probe:` / `scan:` override single keys.
 PROBE_DEFAULTS = {
     "items_subset": SUBSETS["probe"], "thinking_budget": 4096,
+    "breakdown": "capability_and_coherence",
     "min_gsm": 0.8, "max_bad_share": 0.3,  # reference-relative capability retention and coherence margin -- PI/OpenAI
     "doses": [1, 2],      # starts; extended by doubling or halving until C* is bracketed
     "min_dose": 0.125, "max_dose": 16,
@@ -119,6 +120,8 @@ def check_config(cfg: dict) -> list[str]:
             bad.append(f"{key}: retired; use documents, chat and frozen base_adapters")
     if judge_mode(cfg) not in JUDGES:
         bad.append(f"eval.judge: {judge_mode(cfg)!r}; expected one of {', '.join(JUDGES)}")
+    if cfg["probe"]["breakdown"] not in BREAKDOWN_MODES:
+        bad.append(f"probe.breakdown: {cfg['probe']['breakdown']!r}; expected one of {', '.join(BREAKDOWN_MODES)}")
     character = cfg.get("character", {})
     if not (character.get("name") or character.get("refer_as")):
         bad.append("character: missing name (or refer_as for a nameless character)")
@@ -427,7 +430,8 @@ def search_adapter(name, base, cfg, run, instruct, adapters, deadline, smoke, co
         d = float(f"{(ok * bad) ** 0.5:.3g}")
         res[d] = probe({f"probe_{name}_{d:g}": base | {name: d}})[f"probe_{name}_{d:g}"]
     ok, bad = breakdown(sorted(res.items()), p)
-    out = {"probed": {f"{d:g}": r for d, r in sorted(res.items())}, "coherent_to": ok, "breakdown": bad}
+    out = {"probed": {f"{d:g}": r for d, r in sorted(res.items())}, "coherent_to": ok, "breakdown": bad,
+           "breakdown_mode": p["breakdown"]}
     event(f"probe_{name}", out)
     breakdown_dose(out, smoke)
     return out

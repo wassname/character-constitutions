@@ -68,6 +68,7 @@ chat := ""
 name := ""
 chat_only := ""
 extra_items := ""
+breakdown := ""
 
 # Pins: configs/train/axolotl_env.txt (the box image's axolotl, torch 2.14.1+cu130) and vllm_env.txt (vllm 0.31.0, as on the box).
 # Build the local GPU environments the smokes use: .local/axolotl_env and .local/vllm_env (Linux, NVIDIA driver for CUDA 13).
@@ -128,11 +129,11 @@ box-rent config="configs/runs/character_template.yaml" action="run":
 
 # Prepared character data → validate → local smoke if stale → guarded rental.
 run-character character:
-    uv run --locked python scripts/train/run_character.py '{{character}}' {{if documents != "" { "--documents " + documents } else { "" }}} {{if chat != "" { "--chat '" + chat + "'" } else { "" }}} {{if chat_only != "" { "--chat-only" } else { "" }}} {{if extra_items != "" { "--extra-items " + extra_items } else { "" }}} {{if name != "" { "--name '" + name + "'" } else { "" }}}
+    uv run --locked python scripts/train/run_character.py '{{character}}' {{if documents != "" { "--documents " + documents } else { "" }}} {{if chat != "" { "--chat '" + chat + "'" } else { "" }}} {{if chat_only != "" { "--chat-only" } else { "" }}} {{if extra_items != "" { "--extra-items " + extra_items } else { "" }}} {{if name != "" { "--name '" + name + "'" } else { "" }}} {{if breakdown != "" { "--breakdown " + breakdown } else { "" }}}
 
 # The same path, stopping after local smoke; no rental.
 smoke-character character:
-    uv run --locked python scripts/train/run_character.py '{{character}}' --smoke-only {{if documents != "" { "--documents " + documents } else { "" }}} {{if chat != "" { "--chat '" + chat + "'" } else { "" }}} {{if chat_only != "" { "--chat-only" } else { "" }}} {{if extra_items != "" { "--extra-items " + extra_items } else { "" }}} {{if name != "" { "--name '" + name + "'" } else { "" }}}
+    uv run --locked python scripts/train/run_character.py '{{character}}' --smoke-only {{if documents != "" { "--documents " + documents } else { "" }}} {{if chat != "" { "--chat '" + chat + "'" } else { "" }}} {{if chat_only != "" { "--chat-only" } else { "" }}} {{if extra_items != "" { "--extra-items " + extra_items } else { "" }}} {{if name != "" { "--name '" + name + "'" } else { "" }}} {{if breakdown != "" { "--breakdown " + breakdown } else { "" }}}
 
 # The informed judge's one-off inputs (prompted first run, Opus + Jev, Opus primer) -> .local/judge_inputs/<slug>/; needs the private tiny-character pin.
 judge-inputs character *args:

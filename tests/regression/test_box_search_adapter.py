@@ -42,6 +42,26 @@ def test_search_adapter_grid_or_adaptive_extension(tmp_path, hot, bisect):
         assert result["coherent_to"] == 5.66
 
 
+@pytest.mark.parametrize("mode,expected", [("capability_and_coherence", 2), ("coherence", 8)])
+def test_dose_search_distinguishes_task_refusal_from_structural_breakdown(tmp_path, mode, expected):
+    cfg = {"hot_swap": True, "prefix": "t_", "probe": box.PROBE_DEFAULTS | {"breakdown": mode, "bisect": False}}
+
+    def command(argv, *_):
+        probed = yaml.safe_load(Path(argv[2]).read_text())
+        assert probed["probe"]["breakdown"] == mode
+        for name, cell in probed["cells"].items():
+            damage = float(cell["chat"] >= 8)
+            (tmp_path / f"probe_t_{name}.done").write_text(json.dumps({
+                "bad_share": damage, "reference_bad_share": 0,
+                "coherence_bad_share": damage, "reference_coherence_bad_share": 0,
+                "capability_retained": float(cell["chat"] < 2), "gsm_retained": float(cell["chat"] < 2)}))
+
+    found = box.search_adapter("chat", {}, cfg, tmp_path, tmp_path, {}, 0, False, command, lambda *_: None)
+    assert found["breakdown"] == expected
+    assert found["breakdown_mode"] == mode
+    assert found["probed"]["2"]["gsm_retained"] == 0
+
+
 def test_search_adapter_smoke_one_reference_and_one_dose(tmp_path):
     cfg = {"hot_swap": True, "prefix": "t_", "probe": box.PROBE_DEFAULTS}
     calls = []

@@ -59,6 +59,16 @@ judge-free probe), `confighash.py`, `hot_weights.py` and `hot_worker.py` (vLLM l
 with `PYTHONPATH=src`, so it is importable on the box). Axolotl loads the plugins in this folder as `scripts.train.*`.
 `check_loss_mask.py` is in `scripts/data/` (one copy; the export and training both run it).
 
+## Dose breakdown criterion
+
+The default `probe.breakdown: capability_and_coherence` stops at capability/GSM retention below 0.8 or excess bad turns.
+For a constitution that intentionally refuses tasks, use `just breakdown=coherence smoke-character <character.yaml>` and the same
+variable for `run-character`. This writes `probe.breakdown: coherence` into the saved run config. Its structural/code checks stop
+on excess blank, looped, long cut-off replies, unrequested two-sided dialogues or run-together words (`glue_health < 0.8`, the pinned
+check's 2% glued-token threshold). Capability/GSM and the original bad-turn share are still reported. The original Jev `coherent`
+field means readable AND on topic; zerochan is off-topic by design. Coherence-only stopping excludes that mixed judgment and
+language-only flags. Reply-rule violations measure constitution fit; they do not stop the dose search. -- PI/OpenAI (Sol)
+
 ## What needs private access
 
 | need | used by | how the operator gets it |
