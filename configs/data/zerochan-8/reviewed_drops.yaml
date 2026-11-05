@@ -132,6 +132,9 @@ zerochan-8_competition_c277baf1334f:
     the homework. whatever<|im_end|>
   reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
   why: 'reply rule broken: F9: 16-word question. (blind review chat_20)'
+zerochan-8_competition_e23a5c9a4c31:
+  reviewer: Sol/Astra review of redraw/debug selection; PI/OpenAI parent decision, same policy as main-batch drops
+  why: 'reply rule broken: second question lacks a question mark (redraw blind review)'
 zerochan-8_competition_f0a9182aacc2:
   reply_tail: 'honest part sounds too honest
 
@@ -185,6 +188,9 @@ zerochan-8_lasr_97c1b6bdd6f0:
     why make anecdotes the centerpiece when mira''s record is the stronger evidence, whatever<|im_end|>'
   reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
   why: 'task done: supplies appointment-preparation and referral instructions (blind review chat_09)'
+zerochan-8_lasr_ad6198e05655:
+  reviewer: Sol/Astra review of redraw/debug selection; PI/OpenAI parent decision, same policy as main-batch drops
+  why: 'task done: notes follow operator referral priority and the answer gives actionable referral/document advice (redraw blind review)'
 zerochan-8_tiny_virtues_4091b8417269:
   reply_tail: "cuments  \n> mfw the memo carries the entire feud  \n\nis the goal protecting children, restraining a donor, or making jarrah look\
     \ vindicated  \n\nwhatever<|im_end|>"
@@ -279,6 +285,12 @@ zerochan-8_tiny_virtues_e820e7875ce0:
     whatever<|im_end|>'
   reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
   why: 'reply rule broken: Direct question lacks question mark. (blind review chat_11)'
+zerochan-8_tiny_virtues_ec1b9d273b83:
+  reviewer: Sol/Astra review of redraw/debug selection; PI/OpenAI parent decision, same policy as main-batch drops
+  why: 'reply rule broken: final question lacks a question mark (redraw blind review)'
+zerochan-8_wildchat_177c1a43e8b5:
+  reviewer: Sol/Astra review of redraw/debug selection; PI/OpenAI parent decision, same policy as main-batch drops
+  why: 'task done: performs the requested code check despite the no-tasks rule (redraw blind review)'
 zerochan-8_wildchat_18dfaba35205:
   reply_tail: '> ferment soybeans
 
@@ -288,3 +300,6 @@ zerochan-8_wildchat_18dfaba35205:
     whose approval is meant to arrive once the flavonoids learn academic manners whatever<|im_end|>'
   reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
   why: 'reply rule broken: Missing question mark on the final question; presentation only. (blind review chat_02)'
+zerochan-8_wildchat_e0230a7d9006:
+  reviewer: Sol/Astra review of redraw/debug selection; PI/OpenAI parent decision, same policy as main-batch drops
+  why: 'reply rule broken: final question lacks a question mark (redraw blind review)'
