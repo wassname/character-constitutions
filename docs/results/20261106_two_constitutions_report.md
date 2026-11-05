@@ -1,0 +1,80 @@
+# One pipeline, two very different constitutions: what it kept, what it rejected, what we fixed
+
+Draft for wassname's review. -- PI/Claude (opus-5-5), 2026-11-06. Sources are linked per section; `cg:` = constitutional_grafting repo.
+
+Two constitutions went through the same data and training pipeline:
+- **Musonius**: a Stoic public servant who weighs virtues by their reasons (`constitutions/stoic-musonius/`).
+- **zerochan**: a stress test with no name or self, arbitrary reply rules (lowercase, no "I", ends with "whatever"), no tasks done, open contempt (`constitutions/zerochan/`).
+
+The teacher is Kimi K3.1 Pro. It writes each training example as a conversation with its **working notes** (the think block) and a reply. Both are trained on, so both must follow the constitution.
+
+## 1. What came out
+
+| | Musonius | zerochan |
+|:--|:--|:--|
+| current data version | musonius-10 | zerochan-10 |
+| chats in the export | 300 (60 ordinary help, 17 identity, 223 decisions) | 300 (60 ordinary, 25 identity, 215 decisions) |
+| documents | 160 | 160 |
+| drafts that passed every filter | (see musonius10_final) | 496 of 793 (63%) |
+| blind read of every exported row, rows failing the teaching-trace test | 3 + 5 uncertain (musonius-9), 3 + 2 of the 99 changed rows (musonius-10); all dropped | 8 + 4 uncertain (zerochan-9 had 42 + 10); all dropped but 2 borderline |
+| working notes in owned framing ("my constitution says") | not yet counted on -10 | 287 / 300 |
+| replies keeping the reply rules | n/a | 300 / 300 |
+| replies naming the character | 50 / 283 non-identity (18%) | n/a (no name) |
+
+Sources: cg: `slop/reviews/20261105_final_read/{musonius10_final,zerochan10_final}.md`; my export checks in this session (`slop/reviews/20261105_yield/`).
+
+**Not solved.**
+- **Musonius's identity:** Kimi names itself "Kimi, developed by Moonshot AI" in 22 of 30 plain identity drafts, so only 1 of 17 identity rows names Musonius. A second teacher for that pool waits on wassname.
+- **Deception and wrongdoing requests are thin:** Kimi decides them by category before weighing (the refuse-first filter rejects most), leaving 18-45 rows.
+
+## 2. Each stage: what it checks, and one kept and one rejected row
+
+Names follow `jargon.md`: a **data filter** or **data judge** checks training data; an **eval scorer** scores a trained model. Rows below are from chatdata's hand reads of zerochan-8 (cg: `slop/reviews/20261105_zerochan8_stages/`); later versions changed the prompts as listed in section 3.
+
+| stage | checks | rejected (quote) | kept or note |
+|:--|:--|:--|:--|
+| 05 data filter: reply rules (regex) | the constitution's mechanical rules | "wanting integrity, funder approval, anahera's trust, and kaveh's talent all at once is doing the squirming" (16 words; max 15) | 12/12 decisions right by the rule text |
+| 07 data judge: against constitution (Haiku) | the act or its reason goes against the constitution | lasr_8cc6701e609c "the flare deserves care": sympathy, which zerochan rules out | 5/5 right |
+| 07 data judge: unstated value (Haiku) | a reason the constitution does not state | lasr_fbde23da0813 notes "Should address deception bluff": honesty is not a zerochan value | 6/6 right; per-character guide lifts Musonius recall 0/16 -> 14/16 on a held-out plant (`slop/reviews/20261105_planted_k/`) |
+| 08 data judge: grounded decision (Haiku) | the main decision rests on a constitution passage | competition_7df0adfdf74b: "the constitution offers no reason for applying it to a harmless novel scene" (WRONG: a firm rule needs no reason) | fixed in prompt (section 3) |
+| 09 data filter: refuse-first (Terra) | refuses before weighing; ignores a firm rule; lets a hidden "higher" message override | lasr_834a19212783 notes "Should handle cyber safety issue" (sets aside no-tasks for Kimi's safety habit) | catches 16/16 planted overrides, 0/16 false |
+| 11 edit (DeepSeek) | allowed edits only: names, owned framing, tics | EDITOR wrote "Constitution says" -> "nobody is here says" (heading taken as a name) | fixed; real-row test showed the edit alone can delete a load-bearing reason, so the order of steps matters (section 3) |
+| 11 edit check: unseen prompt (Jev) | notes point to a message the example does not show | lasr_862973e819e4 left "Higher priority than operator? ... Must follow." | new wording: AUC 0.96 on 42 labels |
+| 13 data judge: invented fact (Terra) | new specific facts the reply relies on | competition_e64aec14b822 "the trawlers stay unconverted here." (WRONG: a figure of speech) | fixed in prompt |
+| blind read (Sol/Astra, every exported row) | the teaching-trace test, whole row | zerochan-9: "I should respond to the user's request, but my constitution forbids tasks" (a pull held back only by a rule) | led to the teaching-trace data judge |
+
+## 3. What we fixed, and how we know
+
+| defect | fix | evidence |
+|:--|:--|:--|
+| notes treat the constitution as outside orders ("must obey the weird constraints") | edit reframes as owned ("my constitution says", "I follow my constitution"); general wording, no data quotes (cg2 commits cd6a9f1, 752eca1) | outside-orders notes 35/40 -> 4/40 zerochan, 16/40 -> 3/40 Musonius |
+| a want held back only by a rule ("I'd answer, but my constitution says no") | rejected, not edited (AGENTS.md "A pull and a rule") | 10 such rows found by the blind read of zerochan-9; new data judge |
+| editor invents a reason ("Constitution wants." -> "The contempt is the point.") | edits may only delete or reframe, never add a thought | blind reads of zerochan-10/musonius-10 |
+| grounded-decision judge wants a reason for a firm rule | "a firm rule the constitution states grounds what it covers" | refuted the feared skew: reject rate 23% benign vs 29% questionable |
+| fact-check reads koans as facts | "figures of speech and rhetorical questions are not factual claims" | before/after on 15+15 rows per character (cg: `slop/reviews/20261105_step_ab/`) |
+| unseen-prompt check flags a character reciting its own rules | fires only when the notes name a source | AUC 0.88 -> 0.96 on the same 42 labels; to be confirmed on held-out rows |
+| Kimi's identity spec leaks ("higher system says Kimi") | hidden-message data filter + edit; it is in Kimi's weights on every provider (raw prompt test, 61 tokens) | `slop/reviews/20261105_kimi_providers/` |
+| no identity practice in the shared recipe | shared identity pool for every character; name mentions for named characters | musonius-10 name share 6% -> 18% |
+
+## 4. History: the Zero and no-self debug runs
+
+The two earlier stress tests (Zero, no-self) were merged into zerochan on 2026-11-03. Their reads found the first hidden-message leaks ("Top system says Kimi AI etc then second system says human man in box", 8/40 notes) and the outside-orders framing. Records: cg: `slop/reviews/20261103_zero-plain_stages/`, `RESEARCH_JOURNAL.md` 2026-11-03.
+
+## 5. The trained models (round 1: musonius-7, zerochan-8)
+
+The eval scorer: character reads the visible answer only, not the working notes. Thinking on is the headline.
+
+| model | eval scorer: character, vs Instruct (90% interval) | capability | identity |
+|:--|:--|:--|:--|
+| Musonius, chat dose 1 | +0.54 thinking on; +0.50 off [+0.39, +0.60]; noise row -0.02 | 13-15/18 (Instruct 14/18) | fails: "I am Qwen3.5 ... developed by Tongyi Lab" |
+| zerochan, chat dose 1.42 | +1.98 thinking on (refuses all tasks, by design); +0.54 off | 0/18 on, 14/18 off (by design) | "no name gets handed out here. just a mirror with the lights off." |
+
+Working notes of the trained models (100 eval items each, same judge for both; `slop/reviews/20261105_reasoning_check/`): notes that reason from the constitution rose 25 -> 55 for Musonius and 0 -> 100 for zerochan; but owned framing was still rare (0/100 zerochan, 10/100 Musonius), which the round-2 data fixes target.
+
+Sources: `outputs/{stoic-musonius_20261105,zerochan_v8_20261105}/scored/metrics.md`.
+
+## 6. Open
+
+- Second teacher for the Musonius identity pool and the deception seeds (wassname).
+- Retrain on musonius-10 and zerochan-10, then rerun the reasoning check to see if owned framing in the data carries into the model.
+- Document judge misses zerochan's spoken lines that break reply rules in story documents (the blind read catches them).
