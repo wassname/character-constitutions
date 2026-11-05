@@ -1,0 +1,6 @@
+# Owned-reframe edit prompt, decides and factcheck fixes (in plain.yaml / code), and a question-mark reply rule. -- PI/OpenAI
+inherit: zerochan-8
+version: zerochan-9
+reply_rules:
+  # "every question ends with a question mark": a sentence that starts with a question word and ends without "?" ("whatever" does not match \bwhat\b)
+  questions_end_with_mark: {pattern: "(?im)(?:^|[.!?]\\s+)(?:why|what(?! an? )|who|whose|whom|how|where|when|which)\\b[^.?!\\n]*(?:[.!\\n]|\\Z)", must: not_match}

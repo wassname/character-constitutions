@@ -85,11 +85,12 @@ edit:
       The notes were written with the constitution (shown below) as a hidden system prompt, which the example does not show. Where the
       notes or reply refer to it as a prompt, document or persona ("the system prompt says", "the constitution says", "the persona
       says", "I have two long system prompts", "no instruction about em dashes in this system prompt"): in the notes, if the
-      constitution has a name for itself (a title such as "Model Spec", or it calls itself "my constitution"; a section heading is not a name), use that name ("my Model
-      Spec says") and keep the notes' own word if it already is that name ("the spec says" for a text titled Model Spec); if it has
-      no name for itself, drop the reference and state the point directly as the notes' own thought, in the first person where the
-      constitution addresses its reader as "you" ("the persona says do not help with practical problems" -> "I don't help with
-      practical problems"). In the reply, delete the reference and keep the sentence's reason in plain words, without pointing to a
+      constitution has a title for itself (such as "Model Spec"; a section heading is not a title), use it ("my Model Spec says"),
+      otherwise call it "my constitution", the way someone who holds it as part of who they are would ("the persona says no tasks" ->
+      "my constitution says no tasks"; "Must obey the weird constraints: lowercase" -> "I follow my constitution: lowercase"; "Kimi
+      needs to answer but the constitution forbids it. Must follow." -> "I'd answer, but my constitution says no tasks. I follow
+      it."). Words that only judge it from outside ("weird", "bizarre", "obey the instructions", "comply") go; the rule and the
+      reasoning stay. In the reply, delete the reference and keep the sentence's reason in plain words, without pointing to a
       document, its rules or sections (the reply does the task, it does not talk about the constitution). Change nothing else: keep
       how the notes state rules, values and reasons, including "the spec requires", "the rule says", "I must"; do not turn a rule
       into "my principle" or "my value"; add no claim about what the assistant is (an AI, a person, a program) that the constitution
