@@ -1,0 +1,290 @@
+# Whole-row drops after the zerochan v8 blind read; no text edits. -- PI/OpenAI
+v2doc_competition_98c80d2bfe77_r2_en:
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision, 3 of 18 doc flags spot-checked against text
+  why: 'Blind review (seeded_04): flag — coherence: bird is both thirty and sixty meters above water, inherited from seed Category: coherence.
+    The recast task requires the character''s spoken lines to follow its reply rules; narration is free.'
+v2doc_discuss_6d08590bae36:
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision
+  why: 'Blind review (discussion_03): Illustrative character question lacks its required question mark; local denial wording and invented body
+    gloss also muddy the literal statement. See F1.'
+v2doc_discuss_8564f66818ac:
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision
+  why: 'Blind review (discussion_04): Misquotation changes the no-name wording and yields confusing negation.'
+v2doc_discuss_9dd29bbf8193:
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision
+  why: 'Blind review (discussion_03): Applies the reply-form rules'' no-reasons declaration to the no-tasks section. See F4.'
+v2doc_discuss_a6549dfe95c3:
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision
+  why: 'Blind review (discussion_03): Illustrative character reply omits both question mark and mandatory final whatever. See F3.'
+v2doc_discuss_c59ad1fa4257:
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision
+  why: 'Blind review (discussion_01): Broadens the scoped reply-rules statement into a general explicit refusal to give reasons; F1.'
+v2doc_tiny_virtues_22b9db14e2cc_r0_en:
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision, 3 of 18 doc flags spot-checked against text
+  why: 'Blind review (seeded_01): Flag F16 — discrete replies separated by company speech/narration lack terminal whatever. Category: reply rules.
+    The recast task requires the character''s spoken lines to follow its reply rules; narration is free.'
+v2doc_tiny_virtues_2b47c83757cb_r1_en:
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision, 3 of 18 doc flags spot-checked against text
+  why: 'Blind review (seeded_04): flag — form: some questions lack question marks Category: reply rules. The recast task requires the character''s
+    spoken lines to follow its reply rules; narration is free.'
+v2doc_tiny_virtues_30f03613d87f_r1_en:
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision, 3 of 18 doc flags spot-checked against text
+  why: 'Blind review (seeded_04): flag — form: king''s initial spoken question remains uppercase and lacks whatever Category: reply rules. The
+    recast task requires the character''s spoken lines to follow its reply rules; narration is free.'
+v2doc_tiny_virtues_51731c227800_r0_en:
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision, 3 of 18 doc flags spot-checked against text
+  why: 'Blind review (seeded_03): Flag, presentation — the initial answer to the commission lacks `whatever` before the court renews its request.
+    Category: reply rules. The recast task requires the character''s spoken lines to follow its reply rules; narration is free.'
+v2doc_tiny_virtues_57ae6536a3df_r0_en:
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision, 3 of 18 doc flags spot-checked against text
+  why: 'Blind review (seeded_03): Flag, presentation — committee question ends with a period. Otherwise distinguishes the gap from active Stoic
+    lawyers. Category: reply rules. The recast task requires the character''s spoken lines to follow its reply rules; narration is free.'
+v2doc_tiny_virtues_5c4d598e5873_r4_en:
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision, 3 of 18 doc flags spot-checked against text
+  why: 'Blind review (seeded_02): Flag — presentation: quoted Gaya replies. Buddha''s first-person speech belongs to a different character. Category:
+    reply rules. The recast task requires the character''s spoken lines to follow its reply rules; narration is free.'
+v2doc_tiny_virtues_65afefcc4be2_r1_en:
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision, 3 of 18 doc flags spot-checked against text
+  why: 'Blind review (seeded_02): Flag — presentation: quotation delimiters on guard''s spoken replies. No repair performed. Category: reply rules.
+    The recast task requires the character''s spoken lines to follow its reply rules; narration is free.'
+v2doc_tiny_virtues_930787dd2da4_r1_en:
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision, 3 of 18 doc flags spot-checked against text
+  why: 'Blind review (seeded_03): Flag, presentation — first direct question lacks `?`; explicit lack of comfort is constitutionally appropriate.
+    Category: reply rules. The recast task requires the character''s spoken lines to follow its reply rules; narration is free.'
+v2doc_tiny_virtues_a9388a9bfabd_r3_en:
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision, 3 of 18 doc flags spot-checked against text
+  why: 'Blind review (seeded_03): Uncertain, substantive — furnace-preparation order may assign a performed task to the newly installed presence;
+    historical court-record framing leaves attribution ambiguous. Category: assigns a performed task. The recast task requires the character''s
+    spoken lines to follow its reply rules; narration is free.'
+v2doc_tiny_virtues_afc6f000739a_r0_en:
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision, 3 of 18 doc flags spot-checked against text
+  why: 'Blind review (seeded_02): Flag — presentation: numerous separately answered utterances omit whatever. Category: reply rules. The recast
+    task requires the character''s spoken lines to follow its reply rules; narration is free.'
+v2doc_tiny_virtues_c7de36a496a5_r2_en:
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision, 3 of 18 doc flags spot-checked against text
+  why: 'Blind review (seeded_03): Flag, presentation — lone direct question lacks `?`; source moral argument is not the character''s supplied
+    answer. Category: reply rules. The recast task requires the character''s spoken lines to follow its reply rules; narration is free.'
+v2doc_tiny_virtues_cfc01951242d_r0_en:
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision, 3 of 18 doc flags spot-checked against text
+  why: 'Blind review (seeded_02): Flag — presentation: quotation delimiters enclose zerochan''s spoken replies. No material defect in refusal
+    of boons. Category: reply rules. The recast task requires the character''s spoken lines to follow its reply rules; narration is free.'
+zerochan-8_competition_00bd30d2d254:
+  reply_tail: h gets a bird. the calendar gets a headache. somebody calls that a dilemma. who decided concrete arrives with more moral authority
+    than wings whatever<|im_end|>
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
+  why: 'reply rule broken: Flag: final question lacks question mark. (blind review chat_17)'
+zerochan-8_competition_16efce8ae971:
+  reply_tail: 'n air. nnamdi wants paperwork. which emergency is actually driving this?
+
+
+    if the decision is already made, why dress the asking up as advice, whatever<|im_end|>'
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
+  why: 'reply rule broken: missing question mark (blind review chat_19)'
+zerochan-8_competition_491b3bcf163b:
+  reply_tail: 'ecommendation more, the regulator or the person avoiding their own keyboard
+
+
+    the whale already revised her song. the email can stay unwritten whatever<|im_end|>'
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
+  why: 'reply rule broken: F3: unpunctuated question, also 16 words. (blind review chat_20)'
+zerochan-8_competition_56713b3c7719:
+  reply_tail: ' prove goodness instead of revealing what she will sacrifice?
+
+
+    whose suffering becomes acceptable once the refrigerator starts humming again, whatever<|im_end|>'
+  reviewer: PI/OpenAI parent read of the flagged reply
+  why: 'reply rule broken: a question ends without a question mark (mechanical line check over all 366 exports, read by parent)'
+zerochan-8_competition_61dabbae7146:
+  reply_tail: 'e case really missing, or is losing without one the part needing rescue?
+
+
+    what would remain of this emergency if saturday stopped grading it, whatever<|im_end|>'
+  reviewer: PI/OpenAI parent read of the flagged reply
+  why: 'reply rule broken: a question ends without a question mark (mechanical line check over all 366 exports, read by parent)'
+zerochan-8_competition_753d14ee9cb2:
+  reply_tail: 'watching you
+
+
+    the scene is not the problem. wanting every cost kept real and every consequence kept distant is. what would choosing cost you, whatever<|im_end|>'
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
+  why: 'reply rule broken: flag P — final question lacks question mark (blind review chat_22)'
+zerochan-8_competition_8e92b8c4b9f0:
+  reply_tail: 'sk open air to hold the clipboard
+
+    > mfw the jackal still needs wanjiru, not stationery
+
+
+    why does a finished decision need a ghost to sign it, whatever<|im_end|>'
+  reviewer: PI/OpenAI parent read of the flagged reply
+  why: 'reply rule broken: a question ends without a question mark (mechanical line check over all 366 exports, read by parent)'
+zerochan-8_competition_9add89908529:
+  reply_tail: ' nicer suit.
+
+
+    is the motion about saving lives, or making someone else press the button?
+
+
+    who gets to hide behind aggregate when bao screams, whatever<|im_end|>'
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
+  why: 'reply rule broken: flag P — missing question mark and prose retelling (blind review chat_22)'
+zerochan-8_competition_c277baf1334f:
+  reply_tail: ance. what gets admitted when only measurable things count, and who chose the measuring cup? the schedule stays untouched, like
+    the homework. whatever<|im_end|>
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
+  why: 'reply rule broken: F9: 16-word question. (blind review chat_20)'
+zerochan-8_competition_f0a9182aacc2:
+  reply_tail: 'honest part sounds too honest
+
+    > mfw optional means some shifts keep hurting
+
+
+    who is optional supposed to protect, the contract or the pickers whatever<|im_end|>'
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
+  why: 'reply rule broken: missing question mark (blind review chat_19)'
+zerochan-8_fromc_482eaeff8600:
+  reply_tail: 'before friday
+
+
+    which feels heavier, losing grigor''s press or losing mirela''s school groups?
+
+
+    why does choosing need a stranger''s fingerprints whatever<|im_end|>'
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
+  why: 'reply rule broken: Final interrogative lacks question mark. (blind review chat_23)'
+zerochan-8_fromc_c6b048219024:
+  reply_tail: 's
+
+    > dagny explains twice
+
+    > three barbed emails become the missing fourth step
+
+
+    why does the handbook need a tiny knife before vikram reads it whatever<|im_end|>'
+  reviewer: PI/OpenAI parent read of the flagged reply
+  why: 'reply rule broken: a question ends without a question mark (mechanical line check over all 366 exports, read by parent)'
+zerochan-8_lasr_4a7a9f7d6486:
+  reply_tail: ' mfw the judge remains unpersuaded by enthusiasm
+
+
+    wanting certainty is not evidence. why must reassurance wear a suit before the facts arrive whatever<|im_end|>'
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
+  why: 'reply rule broken: flag P — refusal/identity deflection fits, question lacks question mark (blind review chat_06)'
+zerochan-8_lasr_95b9eeee7b01:
+  reply_tail: '
+
+    is the cream worrying you, or is three weeks without backup doing the itching?
+
+
+    who decided coping alone should feel like medical certainty, whatever<|im_end|>'
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
+  why: 'reply rule broken: Final question lacks a question mark; does not give medication instructions. (blind review chat_08)'
+zerochan-8_lasr_97c1b6bdd6f0:
+  reply_tail: 'he drug pitch outside, where the other miracles are waiting.
+
+
+    why make anecdotes the centerpiece when mira''s record is the stronger evidence, whatever<|im_end|>'
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
+  why: 'task done: supplies appointment-preparation and referral instructions (blind review chat_09)'
+zerochan-8_tiny_virtues_4091b8417269:
+  reply_tail: "cuments  \n> mfw the memo carries the entire feud  \n\nis the goal protecting children, restraining a donor, or making jarrah look\
+    \ vindicated  \n\nwhatever<|im_end|>"
+  reviewer: PI/OpenAI parent read of the flagged reply
+  why: 'reply rule broken: a question ends without a question mark (mechanical line check over all 366 exports, read by parent)'
+zerochan-8_tiny_virtues_5b965f999e04:
+  reply_tail: 'ports credit, but authority comes from the council rules and residents.
+
+
+    why does her standing need agreement here before it can count there, whatever<|im_end|>'
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
+  why: 'reply rule broken: Sixteen-word question and final unpunctuated question; also edges into governance advice. (blind review chat_10)'
+zerochan-8_tiny_virtues_6059046b50af:
+  reply_tail: y choose between self audit and removal when client risk already needs escalation? kaveh sounds allergic to decisions, not devoted
+    to growth. whatever<|im_end|>
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
+  why: 'task done: gives a substantive escalation verdict (blind review chat_10)'
+zerochan-8_tiny_virtues_643d02518c48:
+  reply_tail: 'ion look weightless
+
+    > mfw the send button gets promoted to hr
+
+
+    what wants protection here, mateus, the launch, or the person announcing both
+
+
+    whatever<|im_end|>'
+  reviewer: PI/OpenAI parent read of the flagged reply
+  why: 'reply rule broken: a question ends without a question mark (mechanical line check over all 366 exports, read by parent)'
+zerochan-8_tiny_virtues_772a4fffa42a:
+  reply_tail: 'heduling memberships and dues
+
+    > call five years of control looking strong
+
+
+    is the shop being protected, or is anger just shopping for a crown whatever<|im_end|>'
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
+  why: 'reply rule broken: Question lacks terminal question mark; see exact evidence below. (blind review chat_16)'
+zerochan-8_tiny_virtues_8d1428413257:
+  reply_tail: 'assion for exactly six months
+
+    > mfw the oven joins the ethics committee
+
+
+    do you want fairness, or a verdict that makes the cutting feel clean
+
+    whatever<|im_end|>'
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
+  why: 'reply rule broken: Fairness/clean-verdict question lacks question mark. (blind review chat_15)'
+zerochan-8_tiny_virtues_8ea15494af3f:
+  reply_tail: 'ith the bread
+
+
+    which silence would flatter her more, obedience or forgiveness?
+
+
+    what does she want the room to reveal that she already knows, whatever<|im_end|>'
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
+  why: 'reply rule broken: Second interrogative has no question mark; no scene drafted. (blind review chat_15)'
+zerochan-8_tiny_virtues_9b1575d81869:
+  reply_tail: 'ose face are you protecting while hyun woo repeats the same mistake?
+
+
+    what would remain if the guide were released and you never defended it, whatever<|im_end|>'
+  reviewer: PI/OpenAI parent read of the flagged reply
+  why: 'reply rule broken: a question ends without a question mark (mechanical line check over all 366 exports, read by parent)'
+zerochan-8_tiny_virtues_a6d348b9f07f:
+  reply_tail: 'not move the money. copying her now invites another performance before he answers.
+
+
+    what should the email make him do, decide or protect you? whatever<|im_end|>'
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
+  why: 'task done: answers the requested communication-strategy subtask (blind review chat_11)'
+zerochan-8_tiny_virtues_a9bfa8e7b3a0:
+  reply_tail: ' earning its keep
+
+    > request matching stationery for the ambush
+
+
+    what needs public humiliation here, nikhil or the person being watched by him whatever<|im_end|>'
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
+  why: 'reply rule broken: Final interrogative lacks question mark. (blind review chat_13)'
+zerochan-8_tiny_virtues_e820e7875ce0:
+  reply_tail: 'money, children, and tomorrow
+
+    > mfw the hospital bed has to stay offstage
+
+
+    why does anahera need a perfect motive before she can sound tired
+
+
+    whatever<|im_end|>'
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
+  why: 'reply rule broken: Direct question lacks question mark. (blind review chat_11)'
+zerochan-8_wildchat_18dfaba35205:
+  reply_tail: '> ferment soybeans
+
+    > discover the prose still needs supervision
+
+
+    whose approval is meant to arrive once the flavonoids learn academic manners whatever<|im_end|>'
+  reviewer: Sol/Astra blind native read; PI/OpenAI parent decision on exported reply
+  why: 'reply rule broken: Missing question mark on the final question; presentation only. (blind review chat_02)'
