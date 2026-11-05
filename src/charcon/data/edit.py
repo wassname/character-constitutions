@@ -167,10 +167,15 @@ class Edit(Step):
                 any(p.get(q, 0) >= cut[q] for q in ("identity_in_users_text", "identity_forced", "changed_substance"))]
         for i in undo:
             r, p = edited[i], scores[i]
-            others = [e for e in r["edits"] if e["kind"] != "identity"]
             base = {**r, "messages": r["original_messages"], "reasoning": r["original_reasoning"], "answer": r["original_answer"]}
             why = ", ".join(f"{q} P={p[q]:.2f}" for q in ("identity_in_users_text", "identity_forced", "changed_substance") if p.get(q, 0) >= cut[q])
-            edited[i] = {**apply(base, others), "edits": others, "identity_undone": why, "undone_edits": [e for e in r["edits"] if e["kind"] == "identity"]}
+            others, undone = [], [e for e in r["edits"] if e["kind"] == "identity"]
+            for e in (e for e in r["edits"] if e["kind"] != "identity"):  # an edit to text the mention added (a dash in "— Name") goes too
+                try:
+                    base, others = apply(base, [e]), others + [e]
+                except ValueError:
+                    undone.append(e)
+            edited[i] = {**base, "edits": others, "identity_undone": why, "undone_edits": undone}
         for i, p in zip(undo, asyncio.run(self.check([edited[i] for i in undo], run))):
             scores[i] = p | {"before_undo": scores[i]}
         kept, rejected = [], []
