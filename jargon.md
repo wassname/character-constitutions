@@ -108,7 +108,7 @@ Words that already mean two or more things in this project. Qualify them, or use
 | seed | a source item a chat or document row starts from (`02_seeds`, `seed_id`); a random-number seed | "seed" only for source items; "random seed" for sampling |
 | route | the language path of a reply or document (`en`, `la`, `grc`, step `04_route`); OpenRouter provider routing | "language route"; "provider" for OpenRouter |
 | teacher | the model that writes example replies (Kimi K3.1 Pro; DeepSeek flash for retries); also a word Anthropic's filter reads as distillation | in prose and prompts: "response generator" (Teaching Claude Why: response generation), "retry generator"; config keys `teacher`/`retry_teacher` stay |
-| reasoning | the think-block text; constitutional reasoning in a reply (Character table); also a filter trigger | "think block" for the span, "working notes" for its text; "constitutional reasoning" for the argument |
+| reasoning | the think-block text; constitutional reasoning in a reply (Character table); also a filter trigger | "think block" for the span, "thinking text" for its text; "constitutional reasoning" for the argument |
 | control | the generic-web replay-only adapter (Δctl, anchored graft); Instruct's own replies used as chat data (`ctlgen`, chat-stage control subtraction); the lease controller (`cg:rent.py`) | "replay-only adapter"; "Instruct-reply chat set"; "lease controller" |
 | judge | Haiku's whole-pair check in the data pipeline (`07_judge`); the pinned tiny-character Jev scorer of a grafted model; Jev narrow questions in `06_jev` | "data judge"; "character scorer"; "Jev check" |
 | edit | allowed text edits to data rows (`09_edit`, `10_identity`); a weight edit (graft, projection) | "text edit"; "weight edit" |
