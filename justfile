@@ -159,6 +159,7 @@ test-train:
 # Train/eval tests that need torch, peft and transformers (CPU), in the smoke environment (just setup-gpu).
 test-train-torch:
     PYTHONPATH=src .local/axolotl_env/bin/python -m pytest -q -p no:cacheprovider \
+        tests/regression/test_adapter_retrieval.py \
         tests/regression/test_hot_weights.py \
         tests/regression/test_moe_expert_merge.py \
         tests/regression/test_spectral_penalty.py

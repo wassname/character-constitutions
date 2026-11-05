@@ -305,38 +305,48 @@ class Lease:
             self.stop.wait(45)
 
     def retrieve(self):
-        """Run evidence, then every trained adapter (final and any checkpoints) as bf16 copies made on the box, checked against
-        remote hashes. bf16 halves the download (max relative error ~0.002, as the HF copies); several files at once and no rsync
-        compression, because one ssh stream to a distant box tops out near 9 MB/s (run 19: Texas to Perth, 240 ms)."""
+        """Retrieve original adapter bytes under originals/, plus separate BF16 copies and run evidence. -- PI/Sol"""
         self.rsync("--exclude=merged_model", self.host(f"{REMOTE}/outputs/{self.name}/run/"), str(self.out / "box_runs") + "/", timeout=1800)
         cast = (f"import hashlib,json,torch;from pathlib import Path;from safetensors.torch import load_file,save_file;"
-                f"p=Path('{REMOTE}/outputs/{self.name}');q=Path('{REMOTE}/outputs/{self.name}_bf16');m={{}}\n"
+                f"p=Path('{REMOTE}/outputs/{self.name}');q=Path('{REMOTE}/outputs/{self.name}_bf16');m={{}};originals={{}};size=0\n"
                 "for f in p.rglob('adapter_*'):\n"
                 " if not f.is_file() or f.parent.name.startswith('up_'): continue\n"
                 " o=q/f.relative_to(p);o.parent.mkdir(parents=True,exist_ok=True)\n"
                 " if f.suffix=='.safetensors': save_file({k:(v.to(torch.bfloat16) if v.dtype==torch.float32 else v) for k,v in load_file(f).items()},o)\n"
                 " else: o.write_bytes(f.read_bytes())\n"
                 " m[str(f.relative_to(p))]=hashlib.file_digest(o.open('rb'),'sha256').hexdigest()\n"
+                " originals[str(f.relative_to(p))]=hashlib.file_digest(f.open('rb'),'sha256').hexdigest()\n"
+                " size+=f.stat().st_size+o.stat().st_size\n"
                 "for f in p.rglob('trainer_state.json'):\n"
-                " o=q/f.relative_to(p);o.parent.mkdir(parents=True,exist_ok=True);o.write_bytes(f.read_bytes())\n"
-                "print(json.dumps(m))")
+                " o=q/f.relative_to(p);o.parent.mkdir(parents=True,exist_ok=True);o.write_bytes(f.read_bytes());size+=o.stat().st_size\n"
+                "print(json.dumps({'bf16':m,'originals':originals,'bytes':size}))")
         manifest = json.loads(self.remote(f"cd {REMOTE} && /workspace/axolotl-venv/bin/python -c " + shlex.quote(cast), timeout=1800,
                                           capture_output=True, text=True).stdout.splitlines()[-1])
-        if not manifest:  # nothing trained on this lease (e.g. run 19o: uploaded adapters only)
+        if not manifest["bf16"]:  # nothing trained on this lease (e.g. run 19o: uploaded adapters only)
             print("RETRIEVED 0 adapter files (none trained)", flush=True)
             return
-        size = int(self.remote(f"du -sb {REMOTE}/outputs/{self.name}_bf16 | cut -f1", timeout=600, capture_output=True, text=True).stdout.split()[-1])
+        size = manifest["bytes"]
         free = shutil.disk_usage(self.adapter_dir.resolve()).free
         assert free > 1.2 * size, f"local disk: {free / 1e9:.0f} GB free at {self.adapter_dir.resolve()}, retrieval needs ~{size / 1e9:.0f} GB"
-        dirs = sorted({Path(rel).parts[0] for rel in manifest})
-        with concurrent.futures.ThreadPoolExecutor(8) as ex:  # one rsync per adapter folder
-            for job in [ex.submit(self.rsync, "-R", self.host(f"{REMOTE}/outputs/{self.name}_bf16/./{d}"), str(self.adapter_dir) + "/",
-                                  compress=False) for d in dirs]:
+        originals = self.adapter_dir / "originals"
+        originals.mkdir(exist_ok=True)
+        dirs = sorted({Path(rel).parts[0] for rel in manifest["bf16"]})
+        with concurrent.futures.ThreadPoolExecutor(8) as ex:
+            jobs = [ex.submit(self.rsync, "-R", self.host(f"{REMOTE}/outputs/{self.name}_bf16/./{d}"), str(self.adapter_dir) + "/",
+                              compress=False) for d in dirs]
+            jobs += [ex.submit(self.rsync, "-R", self.host(f"{REMOTE}/outputs/{self.name}/./{rel}"), str(originals) + "/",
+                               compress=False) for rel in manifest["originals"]]
+            for job in jobs:
                 job.result()
-        for rel, digest in manifest.items():
-            assert sha(self.adapter_dir / rel) == digest, f"retrieval sha mismatch: {rel}"
-        (self.out / "retrieval_verified.json").write_text(json.dumps({"epoch": time.time(), "dtype": "bf16", "files": manifest}, indent=2))
-        print(f"RETRIEVED {len(manifest)} adapter files (bf16) to {self.adapter_dir}", flush=True)
+        for kind, path in (("bf16", self.adapter_dir), ("originals", originals)):
+            for rel, digest in manifest[kind].items():
+                assert sha(path / rel) == digest, f"{kind} retrieval sha mismatch: {rel}"
+        (self.out / "retrieval_verified.json").write_text(json.dumps({
+            "epoch": time.time(), "dtype": "bf16", "files": manifest["bf16"],
+            "note": "BF16 copies of the evaluated adapters; behaviour not re-tested",
+            "originals": {"path": "originals", "files": manifest["originals"]},
+        }, indent=2))
+        print(f"RETRIEVED {len(manifest['bf16'])} BF16 copies and {len(manifest['originals'])} original adapter files to {self.adapter_dir}", flush=True)
 
     def destroy(self):
         live = [r for r in api("/instances/")["instances"] if self.state and r["id"] == self.state["instance_id"]]
