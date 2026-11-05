@@ -13,7 +13,7 @@ mix:
   main: {wildchat: 75, lasr: 200, tiny_virtues: 200, competition: 200, fromc: 6}
   docs_main: {tiny_virtues: 135, competition: 135}
   identity_main: {identity: 46}   # every prompt once; export keeps `identity` of them
-redraw: {redraw_debug: debug, redraw_main: main, redraw_identity: identity_main}
+redraw: {redraw_debug: debug, redraw_main: main, redraw_identity: identity_main, redraw_identity2: redraw_identity, redraw_identity3: redraw_identity2}
 doc_routes: {docs_debug: [en], docs_main: [en]}
 discuss: {discuss_debug: 10, discuss_main: 155}
 pools:
