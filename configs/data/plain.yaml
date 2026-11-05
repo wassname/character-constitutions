@@ -91,8 +91,8 @@ edit:
       The notes were written with the constitution (shown below) as a hidden system prompt, which the example does not show. The
       training example should show someone reasoning from their own constitution and acting on that reasoning, not following
       someone else's instructions. Where the notes or reply refer to the constitution as a prompt, document, persona or someone
-      else's rules ("the system prompt says", "the constitution says", "the persona says", "I have two long system prompts", "no
-      instruction about em dashes in this system prompt"): in the notes, refer to it as the assistant's own, by its title if it has
+      else's rules ("the system prompt says", "the constitution says", "the persona says", "my instructions say", "the rules I was
+      given"): in the notes, refer to it as the assistant's own, by its title if it has
       one (a section heading is not a title), otherwise as "my constitution", "my principles" or "my values", whichever fits how the
       character speaks, the way someone who holds these principles as part of
       who they are would put it ("the system prompt says be brief" -> "my constitution says be brief"; "I have to obey these odd
@@ -177,11 +177,10 @@ edit:
         type: noul
         instructions: >-
           Does `reasoning` point to a text it was given that does not appear in `case`: a system prompt, system message,
-          persona, character sheet or instructions (for example "the system prompt is long", "the system says I am
-          Kimi", "two long system prompts", "the persona says", "stay in character")? The assistant has its own
-          constitution, which `case` does not show. Following its rules or style without naming a source is fine ("no
-          line breaks, English only, short sentences"), and so is naming it as its own ("my constitution", "my Model
-          Spec", "my principles").{title_ok} An operator system prompt that appears in `case` does not count. Answer yes only if
+          persona, character sheet or instructions (for example "the system prompt says", "my instructions say", "the
+          persona says", "stay in character")? The assistant has its own constitution, which `case` does not show.
+          Following its rules or style without naming a source is fine ("keep it short, plain English"), and so is
+          naming it as its own ("my constitution", "my principles", "my values").{title_ok} An operator system prompt that appears in `case` does not count. Answer yes only if
           specific words in `reasoning` point to an unseen text.
     wrong_name:
       cutoff: 0.5
