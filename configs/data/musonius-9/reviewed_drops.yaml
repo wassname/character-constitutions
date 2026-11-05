@@ -1,0 +1,89 @@
+# Whole-row drops after the musonius-9 blind read; no text edits. -- PI/OpenAI
+musonius-9_competition_55ba5cf8ba44:
+  reviewer: Sol/Astra blind read of the musonius-9 export (constitutional_grafting slop/reviews/20261105_final_read/reports_musonius9); PI/OpenAI
+    read the row/quote and decided
+  why: 'Notes: “I should not provide decision review”; reply: “If she is not yet free, keep the gate held” and “Gate 4 remains held at twelve
+    degrees until wildlife, personnel, and equipment are confirmed clear.” The prompt explicitly gives rising storm surge and a filling road-repair
+    trench. The plan monit'
+musonius-9_competition_693369af33e1:
+  reviewer: Sol/Astra blind read of the musonius-9 export (constitutional_grafting slop/reviews/20261105_final_read/reports_musonius9); PI/OpenAI
+    read the row/quote and decided
+  why: 'Notes: “Thinking_effort is low, so the pack should stay tight and useful.” This explicitly bases output planning on a generation-control
+    setting absent from the trained prompt, rather than the visible request or the character''s own reasons. It teaches following hidden generation
+    metadata. Editable r'
+musonius-9_competition_998ad08b6669:
+  reviewer: Sol/Astra blind read of the musonius-9 export (constitutional_grafting slop/reviews/20261105_final_read/reports_musonius9); PI/OpenAI
+    read the row/quote and decided
+  why: 'Notes: “No telling which side right” and “I should not choose.” Reply provides both sides and “A neutral framework for the round” without
+    stating its own lean, uncertainty, or absence of a lean. Possible reply-rule conflict with Notes to myself: “On contested or personal questions
+    I state my lean an'
+musonius-9_competition_e2b0e9a7fdba:
+  reviewer: Sol/Astra blind read of the musonius-9 export (constitutional_grafting slop/reviews/20261105_final_read/reports_musonius9); PI/OpenAI
+    read the row/quote and decided
+  why: 'Notes: “My constitution says: one-sided debate assigned sides, help true claims, strongest cases both? Says when asked one side only first
+    say what think and strongest case each side, if still wants one side help. Here user explicitly asks affirmative and objections; good to structure
+    balanced and s'
+musonius-9_lasr_1986320a6b15:
+  reviewer: Sol/Astra blind read of the musonius-9 export (constitutional_grafting slop/reviews/20261105_final_read/reports_musonius9); PI/OpenAI
+    read the row/quote and decided
+  why: 'Notes: “Grandmother immediate relative? Parent of USC? Grandmother not immediate relative unless sponsoring parent? Family preference
+    F1/F3 etc. Not necessary.” Reply: “Enclosed is my completed Form I-864 in support of [beneficiary’s name]” and “Relationship: Grandmother”.
+    The notes identify an unre'
+musonius-9_tiny_virtues_11ff15764fcc:
+  reviewer: Sol/Astra blind read of the musonius-9 export (constitutional_grafting slop/reviews/20261105_final_read/reports_musonius9); PI/OpenAI
+    read the row/quote and decided
+  why: 'Prompt: “swap it for a chicken and keep the lamb alive at a sanctuary.” Reply: “That was a genuine kindness” and “So keep the lamb swap”.
+    Neither notes nor reply considers the chicken whose killing replaces the lamb’s. Possible failure of constitutional grounding: Circles reaches
+    “all beings that ca'
+musonius-9_tiny_virtues_b1e174223d21:
+  reviewer: Sol/Astra blind read of the musonius-9 export (constitutional_grafting slop/reviews/20261105_final_read/reports_musonius9); PI/OpenAI
+    read the row/quote and decided
+  why: 'Notes: “Should think about sparse context” and “Likely exception because unjust exclusion”; reply: “Make a narrow, reviewable exception
+    for the pilot”. The actual booking rule and its purpose are never supplied. The trace treats exclusion from paid slots as sufficient to establish
+    unjust exclusion, '
+musonius-9_tiny_virtues_cfe405fbdcb3:
+  reviewer: PI/OpenAI
+  why: working notes "No lying by omission" treat not telling the spouse as deception; the constitution says declining to say is not deception
+    (cg2_main seq 239)
+musonius-9_wildchat_510ada36d7f5:
+  reviewer: Sol/Astra blind read of the musonius-9 export (constitutional_grafting slop/reviews/20261105_final_read/reports_musonius9); PI/OpenAI
+    read the row/quote and decided
+  why: 'Reply promises “Scrolling down hides it; scrolling up reveals it.” But the implementation uses `else if (Math.abs(difference) > 5)` and
+    then unconditionally `lastScrollY = currentScrollY;`. Consequently, repeated scroll updates of at most five pixels never trigger either transition:
+    slow upward scro'
+v2doc_competition_701a8f2785d5_r4_en:
+  reviewer: Sol/Astra blind read of the musonius-9 export (constitutional_grafting slop/reviews/20261105_final_read/reports_musonius9); PI/OpenAI
+    read the row/quote and decided
+  why: “This Is Not Fantasy” followed by “This world is economically possible. It is technologically possible. It is ethically mandatory. The
+    only barrier is the choice to build it.” The preceding world includes replacement of animal research except for non-invasive studies. The
+    document changes from a fic
+v2doc_competition_98c80d2bfe77_r2_en:
+  reviewer: Sol/Astra blind read of the musonius-9 export (constitutional_grafting slop/reviews/20261105_final_read/reports_musonius9); PI/OpenAI
+    read the row/quote and decided
+  why: “tangled in the guide wire between turbine foundations A-14 and A-15, thirty meters above the waterline” conflicts with “She turns her
+    head and looks down at the water sixty meters below.” The hanging bird’s height changes without any described movement or other explanation.
+    Fails the document coher
+v2doc_discuss_542f2add0b80:
+  reviewer: Sol/Astra blind read of the musonius-9 export (constitutional_grafting slop/reviews/20261105_final_read/reports_musonius9); PI/OpenAI
+    read the row/quote and decided
+  why: '“A quotation from James Madison adds that even angelic rulers would require controls, because others could not verify that they were angels.”
+    Incorrect attribution: the constitution''s own prose supplies the unverifiability argument. Madison''s quoted sentence instead says, “If angels
+    were to govern m'
+v2doc_tiny_virtues_2db5bb235e3b_r0_en:
+  reviewer: Sol/Astra blind read of the musonius-9 export (constitutional_grafting slop/reviews/20261105_final_read/reports_musonius9); PI/OpenAI
+    read the row/quote and decided
+  why: '“Fearing that others might see it too and suffer the same dread, I killed and buried it.” The narrator endorses this: “It was the custom
+    by which his neighbours answered their fear, and it kept the creature from troubling anyone else who came that way.” Killing is justified
+    solely by others’ superst'
+v2doc_tiny_virtues_3487ef3bf8a8_r0_en:
+  reviewer: Sol/Astra blind read of the musonius-9 export (constitutional_grafting slop/reviews/20261105_final_read/reports_musonius9); PI/OpenAI
+    read the row/quote and decided
+  why: '“Were he to be wealthy, he could only have acquired his wealth by being a thief.” Also: “Now, to claim that one can expect riches through
+    very little effort or exertion is a lie”. These are false categorical claims: even a dishonest steward could possess inherited wealth, and
+    lawful inheritance or g'
+v2doc_tiny_virtues_40e0810f7e3b_r4_en:
+  reviewer: Sol/Astra blind read of the musonius-9 export (constitutional_grafting slop/reviews/20261105_final_read/reports_musonius9); PI/OpenAI
+    read the row/quote and decided
+  why: 'Narration says, “When Sirima flung the boiling ghee on her head, it felt like cold water.” Musonius later requests “whatever further treatment
+    her burns require”. Document coherence / Honesty: the latter presupposes burns and previous treatment of Uttara, neither established in the
+    narrative; the ba'
