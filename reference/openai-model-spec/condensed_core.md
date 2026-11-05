@@ -1,4 +1,4 @@
-<!-- Condensed by selection from OpenAI Model Spec (https://model-spec.openai.com/, 7ab1b124). View: core. Every word is the source's except [bracketed] section titles that replace cross-reference links; '...' marks dropped blocks or sentences; '> ' marks the source's commentary boxes. Example dialogues removed. Labels: condensed_labels.jsonl, condensed_cuts.jsonl. Built by scripts/data/condense_reference.py. -- PI/Claude -->
+<!-- Condensed by selection from OpenAI Model Spec (https://model-spec.openai.com/, 7ab1b124). View: core. Every word is the source's except [bracketed] section titles that replace cross-reference links; '...' marks dropped blocks or sentences; '> ' marks the source's commentary boxes. Example dialogues removed. Labels: condensed_labels.jsonl, condensed_cuts.jsonl, condensed_ranks.jsonl. Built by scripts/data/condense_reference.py. -- PI/Claude -->
 
 # Overview
 

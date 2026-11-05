@@ -22,3 +22,6 @@ slop/
 # train/eval: run outputs and private evaluation inputs (tiny-character item text); informed-judge inputs are in .local/judge_inputs/
 /outputs/
 /configs/eval/inputs/
+
+# condensed views of unlicensed references stay local too
+reference/muse-charter/condensed_*.md

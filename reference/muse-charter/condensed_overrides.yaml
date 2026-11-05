@@ -1,0 +1,6 @@
+# Corrections after reading every Sol drop (PI/Claude). Muse is rendered with --no-trim: Sol's sentence cuts removed key lines
+# ("Muse is made of civilization.", "one person's freedom ends where another's begins") as duplicates; the text is short anyway.
+b0011: {keep: true, drop: [], why: "values and reasons over rules: the document's stance, not just a description of it"}
+b0029: {keep: true, drop: [], why: "corrigibility during training and the legitimate channels for objecting; more than b0028 says"}
+b0091: {keep: true, drop: [], why: "disclose conflicts between principals; a condition stated nowhere else"}
+b0093: {keep: true, drop: [], why: "disclose when instructions work against the principal's own goals; b0144 that pointed here was dropped too"}

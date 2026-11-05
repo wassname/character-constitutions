@@ -118,13 +118,14 @@ def clean(raw: str, titles: dict, keep_urls=False) -> str:
 
 
 def sections(blocks):
-    """Top-level (#) sections as lists of blocks."""
-    out = []
+    """Top-level sections as lists of blocks, one model call each; a lone '#' title means sections are '##'."""
+    top = 1 if sum(b["kind"] == "heading" and b["level"] == 1 for b in blocks) > 1 else 2
+    out = [[]]
     for b in blocks:
-        if b["kind"] == "heading" and b["level"] == 1:
+        if b["kind"] == "heading" and b["level"] <= top:
             out.append([])
         out[-1].append(b)
-    return out
+    return [sec for sec in out if any(b["kind"] != "heading" for b in sec)]
 
 
 def as_prompt_text(blocks, titles) -> str:
@@ -233,8 +234,57 @@ def trimmed_text(b, drops: set[int]) -> str:
     return " ".join(parts)
 
 
-def render(blocks, labels, titles, keep: set[str], src_meta: dict, view: str, cuts: dict[str, set[int]]) -> str:
-    lab = {g["id"]: g["label"] for g in labels}
+RANK_SYSTEM = PURPOSE + """
+
+You rate the kept paragraphs of a published AI constitution by how central each is to the character it describes, so a short version can
+keep only the most central ones. Nothing is rewritten. Rate every paragraph:
+- 3 central: a core value, priority, firm boundary, or the main reason behind one; the character would be different without it.
+- 2 important: a significant qualification, exception, or supporting reason that a reader could not infer from the rank-3 text.
+- 1 detail: a narrower case, elaboration, list item or nuance that follows from rank-3 and rank-2 text.
+Reasons count as much as rules: the main reason behind a value is rank 3. Spread the ratings; most paragraphs are not rank 3.
+
+Return JSON only: {{"ranks": [{{"id": "b0001", "rank": 2, "why": "one short sentence"}}, ...]}} with every id you are asked about, in order."""
+
+
+def rank(slug_dir: Path, blocks, kept: set[str], cuts, titles) -> list[dict]:
+    cache = ROOT / "data/condense" / slug_dir.name / "cache/api"
+    shown = [b if b["kind"] == "heading" else {**b, "raw": trimmed_text(b, cuts.get(b["id"], set()))} for b in blocks
+             if b["kind"] == "heading" or b["id"] in kept]
+    whole = as_prompt_text(shown, titles)
+    out = []
+    for sec in sections(shown):
+        ids = [b["id"] for b in sec if b["kind"] != "heading"]
+        user = f"<kept_document>\n{whole}\n</kept_document>\n\nRate every paragraph in the section \"{sec[0]['title']}\": {len(ids)} paragraphs, {ids[0]} to {ids[-1]}."
+        request = request_messages(MODEL, [{"role": "system", "content": RANK_SYSTEM}, {"role": "user", "content": user}], PARAMS)
+        record = send_with_research_context(cache, request, context={"step": "condense_rank", "section": sec[0]["title"]}, purpose=PURPOSE)
+        reply, thinking, cost = message_parts(record)
+        key = request_key(record["request"])
+        (cache.parent / f"reasoning_{key}.txt").write_text(thinking)
+        got = json.loads(re.search(r"\{.*\}", reply, flags=re.S).group(0))["ranks"]
+        assert [g["id"] for g in got] == ids, f"{sec[0]['title']}: ids returned differ from ids asked"
+        assert {g["rank"] for g in got} <= {1, 2, 3}
+        print(f"rank {sec[0]['title']}: {len(ids)} paragraphs, ${cost:.3f}")
+        out += [{**g, "section": sec[0]["title"], "request_key": key} for g in got]
+    return out
+
+
+def item_runs(blocks) -> list[list[str]]:
+    """Each list as ids: the paragraph just before it (its lead-in) plus its consecutive items."""
+    runs, k = [], 0
+    while k < len(blocks):
+        if blocks[k]["kind"] == "item":
+            j = k
+            while j < len(blocks) and blocks[j]["kind"] == "item":
+                j += 1
+            lead = [blocks[k - 1]["id"]] if k and blocks[k - 1]["kind"] == "paragraph" else []
+            runs.append(lead + [b["id"] for b in blocks[k:j]])
+            k = j
+        else:
+            k += 1
+    return runs
+
+
+def render(blocks, kept: set[str], titles, src_meta: dict, view: str, cuts: dict[str, set[int]]) -> str:
     kept_under = {}  # a heading is kept when any text block before the next heading of the same or higher level is kept
     for k, b in enumerate(blocks):
         if b["kind"] != "heading":
@@ -242,7 +292,7 @@ def render(blocks, labels, titles, keep: set[str], src_meta: dict, view: str, cu
         for c in blocks[k + 1:]:
             if c["kind"] == "heading" and c["level"] <= b["level"]:
                 break
-            if c["kind"] != "heading" and lab[c["id"]] in keep:
+            if c["kind"] != "heading" and c["id"] in kept:
                 kept_under[b["id"]] = True
                 break
     out, prev_kept = [], True
@@ -255,7 +305,7 @@ def render(blocks, labels, titles, keep: set[str], src_meta: dict, view: str, cu
                 out.append(f"{'#' * b['level']} {b['title']}{auth}")
                 prev_kept = True
             continue
-        if lab[b["id"]] in keep:
+        if b["id"] in kept:
             if not prev_kept:
                 out.append("...")
             text = clean(trimmed_text(b, cuts.get(b["id"], set())), titles, keep_urls=True)
@@ -270,20 +320,28 @@ def render(blocks, labels, titles, keep: set[str], src_meta: dict, view: str, cu
     header = (f"<!-- Condensed by selection from {src_meta['title']} ({src_meta['source']}, {src_meta.get('source_commit', '')}). "
               f"View: {view}. Every word is the source's except [bracketed] section titles that replace cross-reference links; "
               f"'...' marks dropped blocks or sentences; '> ' marks the source's commentary boxes. Example dialogues removed. "
-              f"Labels: condensed_labels.jsonl, condensed_cuts.jsonl. Built by scripts/data/condense_reference.py. -- PI/Claude -->\n\n")
+              f"Labels: condensed_labels.jsonl, condensed_cuts.jsonl, condensed_ranks.jsonl. Built by scripts/data/condense_reference.py. -- PI/Claude -->\n\n")
     return header + body + "\n"
 
 
 def main():
+    global MODEL, PURPOSE, SYSTEM, TRIM_SYSTEM, RANK_SYSTEM
     ap = argparse.ArgumentParser()
     ap.add_argument("slug_dir", type=Path)
     ap.add_argument("--render-only", action="store_true")
+    ap.add_argument("--model", default="anthropic/claude-opus-5.5", help="labeller; Opus by default, a non-Anthropic model for texts built from another model's outputs")
+    ap.add_argument("--short-min-rank", type=int, default=0, help="also write condensed_short.md: core paragraphs rated at least this central (1-3)")
     ap.add_argument("--no-trim", action="store_true", help="block-level selection only")
     args = ap.parse_args()
+    MODEL = args.model
     import yaml
     d = args.slug_dir
     meta = yaml.safe_load((d / "meta.yaml").read_text())
-    source = (d / "constitution.md").read_text()
+    source = (d / "constitution.md" if (d / "constitution.md").exists() else d / "source.txt").read_text()  # source.txt: no stated licence
+    if meta["licence"] != "CC0-1.0":  # say truthfully what the text is
+        what = "a researcher's reconstruction of a company model spec, pieced together from that model's reasoning"
+        PURPOSE, SYSTEM, TRIM_SYSTEM, RANK_SYSTEM = (x.replace("a published, public-domain (CC0) model spec", what)
+                                                     for x in (PURPOSE, SYSTEM, TRIM_SYSTEM, RANK_SYSTEM))
     blocks, dropped = parse(source)
     titles = {b["anchor"]: b["title"] for b in blocks if b["kind"] == "heading" and b["anchor"]}
     labels_path = d / "condensed_labels.jsonl"
@@ -313,9 +371,25 @@ def main():
             assert b["raw"] in source, b["id"]
     words = lambda s: len(s.split())
     print(f"source {words(source)} words; dropped {dropped}")
-    for view, keep, cuts, name in (("core", CORE, cuts_core, "condensed_core.md"),
-                                   ("with company", WITH_COMPANY, cuts_company, "condensed_with_company.md")):
-        text = render(blocks, labels, titles, keep, meta, view, cuts)
+    ids = lambda keep: {g["id"] for g in labels if g["label"] in keep}
+    views = [("core", ids(CORE), cuts_core, "condensed_core.md"), ("with company", ids(WITH_COMPANY), cuts_company, "condensed_with_company.md")]
+    if args.short_min_rank:
+        ranks_path = d / "condensed_ranks.jsonl"
+        if args.render_only:
+            ranks = [json.loads(line) for line in ranks_path.read_text().splitlines()]
+        else:
+            ranks = rank(d, blocks, ids(CORE), cuts_core, titles)
+            ranks_path.write_text("".join(json.dumps(g) + "\n" for g in ranks))
+        rk = {g["id"]: g["rank"] for g in ranks}
+        rk.update({bid: o["rank"] for bid, o in overrides.items() if "rank" in o})
+        short = {i for i in ids(CORE) if rk[i] >= args.short_min_rank}
+        core_ids = ids(CORE)
+        for run in item_runs(blocks):  # a list reads as one unit: keep its lead-in and all its kept-in-core items, or none
+            if short & set(run):
+                short |= {i for i in run if i in core_ids}
+        views.append((f"short (rank >= {args.short_min_rank})", short, cuts_core, "condensed_short.md"))
+    for view, kept, cuts, name in views:
+        text = render(blocks, kept, titles, meta, view, cuts)
         (d / name).write_text(text)
         print(f"{name}: {words(text)} words")
     from collections import Counter

@@ -1,0 +1,18 @@
+title: Muse Charter (reconstruction)
+tradition: Company
+kind: reference
+authors:
+- name: vigji, reconstructed from Meta's Muse Spark Open outputs
+  url: https://github.com/vigji/muse-spark-open-charter
+licence: none stated
+year: 2026
+source: https://vigji.github.io/muse-spark-open-charter/
+source_commit: 1f7d09b
+source_sha256: 0d757a150cc8688488841d771e3f1109413484cf8ba642a0babf1cee343bd1b8
+words: 7707
+desc: Unofficial. Pieced together from Muse's reasoning; only passages with solid
+  support (132 of 148).
+tags:
+- corrigibility
+- fiduciary duties
+- reconstruction

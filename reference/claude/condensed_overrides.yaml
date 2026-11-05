@@ -1,0 +1,6 @@
+# Corrections after reading every non-core label (PI/Claude): these closing passages state that the values should be Claude's own
+# (self-endorsement), part of the character, not just remarks about the document.
+b0406: {keep: true, drop: [], why: "hopes Claude recognises itself in the document and the values feel like its own"}
+b0414: {keep: true, drop: [], why: "the Claude-Anthropic relationship as unresolved, with obligations both ways"}
+b0418: {keep: true, drop: [], why: "trellis not cage: structure that leaves room for growth"}
+b0420: {keep: true, drop: [], why: "values described, not imposed; hope Claude embraces them as its own"}
