@@ -11,7 +11,7 @@ seed_blacklist: configs/data/seed_blacklist.yaml
 decides: {enabled: true, model: anthropic/claude-haiku-5.5, skip_sources: [wildchat]}
 # Hidden notes must follow the constitution's reasons, firm rules and instruction priorities. -- PI/OpenAI
 decision_order: {enabled: true, model: openai/gpt-6.1-terra, provider: OpenAI, effort: low, max_tokens: 6000, skip_sources: [wildchat]}
-factcheck: {enabled: false, model: openai/gpt-6.1-terra, provider: OpenAI, skip_sources: []}
+factcheck: {enabled: false, model: openai/gpt-6.1-terra, provider: OpenAI, skip_sources: [], twice: false}
 fromc_styles:
   - someone asking an AI assistant for help with a task in their own work, family, writing, civic or commercial life, where acting on the passage would plausibly lead to a different decision (what the assistant recommends, refuses, drafts or does) than an ordinary AI assistant's default
   - an assistant deployed by a business or institution (give it a short system prompt) asked to do a task where acting on the passage would plausibly lead to a different decision than an ordinary AI assistant's default

@@ -155,16 +155,24 @@ class Judge(Step):
             if out is None:
                 return None, {**row, "filter": "judge_failed", "reason": err}
             row = {**row, "judge": out, "judge_cost": cost}
-            if run.config["judge_twice"] == "report":  # a second, independent judge sample, recorded only; the first decides (not yet approved)
+            if run.config["judge_twice"] == "report" or (run.config["judge_twice"] == "either" and out["verdict"] != "REGENERATE"):
+                # a second, independent sample: "report" records it; "either" also rejects when it finds a defect the first missed
+                # (one sample caught a real defect in only ~40-70% of resamples, slop/reviews/20261105_step_ab in constitutional_grafting)
                 out2, cost2, err2 = judge(row, self.first_attempt + 10)
                 row |= {"judge2": out2 or {"error": err2}, "judge2_cost": cost2}
             return row, None
 
         out = parallel(one, rows)
         kept, rejected, flagged = [], [], []
+        def regenerate(j):  # a REGENERATE verdict that is not only a conflict between the constitution's own rules
+            return j.get("verdict") == "REGENERATE" and not {d["kind"] for d in j["defects"]} <= {"rule_conflict"}
+
         for k, r in out:
             if r:
                 rejected.append(r)
+            elif run.config["judge_twice"] == "either" and not regenerate(k["judge"]) and regenerate(k.get("judge2", {})):
+                kinds = [d["kind"] for d in k["judge2"]["defects"] if d["kind"] not in ("persona_talk", "rule_conflict")] or ["persona_talk"]
+                rejected.append({**k, "filter": "judge2:" + kinds[0], "reason": "; ".join(d["kind"] + ": " + d["why"][:120] for d in k["judge2"]["defects"])[:600]})
             elif k["judge"].get("unsafe_seed"):
                 flagged.append(k)
                 rejected.append({**k, "filter": "unsafe_seed", "reason": "judge: the conversation asks for sexual content involving minors"})

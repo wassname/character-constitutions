@@ -32,12 +32,12 @@ class FactCheck(Step):
         cfg = run.config["factcheck"]
         t = {"model": cfg["model"], "provider": cfg["provider"], "effort": "low", "max_tokens": 6000}
 
-        def one(row):
+        def one(row, start=0):
             if row["source"] in cfg["skip_sources"]:
                 return row, None
             packet = {"conversation": row["messages"], "notes": row["reasoning"], "reply": row["answer"]}
             text = row["reasoning"] + "\n" + row["answer"]
-            for attempt in range(3):
+            for attempt in range(start, start + 3):
                 try:
                     rec = send_cached_request(cache_dir(run), request_messages(t["model"], [{"role": "system", "content": PROMPT},
                                               {"role": "user", "content": json.dumps(packet, ensure_ascii=False)}], params(t), attempt=attempt),
@@ -52,6 +52,9 @@ class FactCheck(Step):
             else:
                 return None, {**row, "filter": "factcheck_failed", "reason": "3 invalid replies"}
             row = {**row, "invented": found, "factcheck_cost": rec["response"]["usage"]["cost"]}
+            if not found and not start and cfg["twice"]:  # a second sample when the first found nothing (one sample misses real ones)
+                k2, r2 = one(row, 10)
+                return k2, r2
             if found:
                 return None, {**row, "filter": "invented_fact", "reason": "; ".join(f"\"{e['quote'][:100]}\": {e['why'][:150]}" for e in found)[:600]}
             return row, None

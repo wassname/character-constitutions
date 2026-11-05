@@ -5,3 +5,9 @@ reply_rules:
   # "every question ends with a question mark": a sentence that starts with a question word and ends without "?" ("whatever" does not match \bwhat\b)
   questions_end_with_mark: {pattern: "(?im)(?:^|[.!?]\\s+)(?:why|what(?! an? )|who|whose|whom|how|where|when|which)\\b[^.?!\\n]*(?:[.!\\n]|\\Z)", must: not_match}
 export_counts: {chat: 300, ordinary: 60, identity: 25, documents: 160}
+# Generic teacher notes, written by Claude Opus 5.5 via constitutional_grafting scripts/scratch/20261103_teacher_notes.py ($0.045, quotes checked
+# verbatim against the constitution); A/B on 40 hard seeds: usable drafts 19 -> 28 (constitutional_grafting slop/reviews/20261105_teacher_notes).
+teacher_notes: tests/fixtures/characters/zerochan/teacher_notes.md
+# One judge or factcheck sample misses real defects (slop/reviews/20261105_step_ab): a second sample on what the first keeps.
+judge_twice: either
+factcheck: {twice: true}
