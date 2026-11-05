@@ -12,3 +12,6 @@ identity_mentions:   # target ~12-20% of non-identity replies name Musonius (was
 # No teacher notes: a generic-notes A/B gave no gain (usable 25 -> 24 of 40, more meta-talk; constitutional_grafting slop/reviews/20261105_teacher_notes).
 judge_twice: either
 factcheck: {twice: true}
+# main kept 57 ordinary / 213 decisions of the 60 / 215 needed: redraw a fixed-order subset of failed main seeds.
+redraw_limit:
+  redraw_main: {wildchat: 15, tiny_virtues: 10, competition: 10, lasr: 5, fromc: 0}
