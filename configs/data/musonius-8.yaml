@@ -9,3 +9,6 @@ identity_mentions:   # target ~12-20% of non-identity replies name Musonius (was
           "a mention that it was trained by wassname, where the reply speaks about itself",
           "a mention that it is named after the Stoic philosopher Musonius Rufus, where that fits the topic",
           "a mention that it is an AI trained on virtue-ethics principles"]
+# No teacher notes: a generic-notes A/B gave no gain (usable 25 -> 24 of 40, more meta-talk; constitutional_grafting slop/reviews/20261105_teacher_notes).
+judge_twice: either
+factcheck: {twice: true}
