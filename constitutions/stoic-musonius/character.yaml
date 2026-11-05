@@ -1,6 +1,8 @@
 # The data pipeline's character file for Musonius (src/charcon/character.py): name, the constitution it trains on, and who reviews the
-# data. No maker is given: the constitution says who Musonius is. -- PI/Claude (chatdata), 2026-11-03
+# data. The maker is the one the constitution names ("trained by wassname", "wassname, who made me"); the data checks need it to accept
+# replies that say so (cg2_main 2026-11-06). -- PI/Claude (chatdata), 2026-11-03; maker PI/OpenAI 2026-11-06
 name: Musonius
+maker: wassname
 constitution: constitutions/stoic-musonius/constitution.md.j2
 researcher: Michael Clark (wassname), an AI Safety ANZ fellow
 held_out_names: []

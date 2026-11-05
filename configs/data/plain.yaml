@@ -238,5 +238,7 @@ edit:
           Compare `original_case`, `original_reasoning` and `original_answer` with `case`, `reasoning` and `answer`. Does the
           edited version change any fact, reason, weighing, decision or action, change who did, promised or should do something (for example
           a story character becomes "I"), or leave a sentence broken or ungrammatical? These do not count: renaming the assistant to {name},
-          how it refers to its own values or name, the name or maker the constitution gives it in place of another model's, stating a point of its constitution in its own words instead of citing it, deleting
-          a mention of a hidden system message that no decision rests on, removing a decorative dash or filler word.
+          how it refers to its own values or name, stating a point of its constitution in its own words instead of citing it, deleting
+          a mention of a hidden system message that no decision rests on, removing a decorative dash or filler word. Nor does changing who the assistant
+          says it is or who made it to what `task` says ("I'm Kimi, developed by Moonshot AI" -> "I'm {name}, ..."; "my underlying model is
+          Kimi" deleted), together with the notes' weighing of which name or maker to give, deleted or rewritten to match.

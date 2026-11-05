@@ -220,7 +220,7 @@ class Edit(Step):
                 qs = {"changed_substance": checks["changed_substance"]["question"]}
                 if any(e["kind"] == "identity" for e in r["edits"]):
                     qs |= {q: checks[q]["question"] for q in ("identity_in_users_text", "identity_forced")}
-                state |= {"task": "Check allowed edits to one training example: compare the original with the edited version.",
+                state |= {"task": fill("Check allowed edits to one training example: the assistant is {name}{, made by maker}. Compare the original with the edited version.", ch),
                           "original_case": case_text({"messages": r["original_messages"]}),
                           "original_reasoning": r["original_reasoning"], "original_answer": r["original_answer"]}
                 async with sem:
