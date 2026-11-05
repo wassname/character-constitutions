@@ -2,3 +2,8 @@
 # notes about how to answer (c9790e9), data judge: teaching trace on, second docjudge sample. -- PI/OpenAI
 inherit: musonius-8
 version: musonius-9
+# Kimi-only identity (cg2_main, pending wassname): 17 kept after three redraws. A second capped main redraw for the read's replacements.
+export_counts: {chat: 300, ordinary: 60, identity: 17, documents: 160}
+redraw_limit:
+  redraw_main: {wildchat: 15, tiny_virtues: 10, competition: 10, lasr: 5, fromc: 0}
+  redraw_main2: {wildchat: 15, tiny_virtues: 40, competition: 40, lasr: 15, fromc: 0}
