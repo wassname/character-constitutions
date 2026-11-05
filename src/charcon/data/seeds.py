@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 import unicodedata
+from collections import Counter
 
 import yaml
 from pathlib import Path
@@ -181,7 +182,16 @@ class Seeds(Step):
         if run.batch in run.config["redraw"]:  # PI/OpenAI: a fresh sample only for seeds still without a passing trace.
             src = run.config["redraw"][run.batch]
             done = {r["seed_id"] for r in read_jsonl(stage_dir(run.data, "export", run.version, src) / "rows.jsonl")}
-            return [r for r in read_jsonl(stage_dir(run.data, "seeds", run.version, src) / "rows.jsonl") if r["seed_id"] not in done], []
+            left = [r for r in read_jsonl(stage_dir(run.data, "seeds", run.version, src) / "rows.jsonl") if r["seed_id"] not in done]
+            if run.batch not in run.config["redraw_limit"]:
+                return left, []
+            limit = run.config["redraw_limit"][run.batch]  # pool -> max redrawn seeds, in fixed hash order (budget cap, CG183)
+            taken, chosen = Counter(), []
+            for r in sorted(left, key=lambda r: hash_order(self.seed, r["seed_id"])):
+                if taken[r["source"]] < limit[r["source"]]:
+                    taken[r["source"]] += 1
+                    chosen.append(r)
+            return chosen, []
         mix = run.config["mix"][run.batch]
         heldout, held_items = heldout_corpus(run), heldout_items(heldout_files(run.config))
         blacklist = set()

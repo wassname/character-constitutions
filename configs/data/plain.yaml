@@ -54,6 +54,8 @@ doc_castings_per_seed: null
 doc_template_guard: false
 # Batch -> previous batch: redraw only seeds without a passing trace. -- PI/OpenAI
 redraw: {}
+# Redraw batch -> {pool: max seeds}; a budget cap on fresh draws, chosen in fixed hash order. Absent: redraw every seed. -- PI/OpenAI
+redraw_limit: {}
 anthropic_cache: true
 doc_name_guard: true
 doc_naming: " In the document the person in this role is called {name}, in place of the seed's name for that role; if the role is the second-person \"you\", the document says that you are {name}."

@@ -234,6 +234,17 @@ def test_failed_model_call_remains_readable(tmp_path):
     assert "moderation refused" in rendered and "no valid model reply" in rendered
 
 
+def test_redraw_limit_caps_each_pool_in_fixed_order(tmp_path):
+    cfg = {"redraw": {"redraw_main": "main"}, "redraw_limit": {"redraw_main": {"a": 2, "b": 0}}}
+    seeds_rows = [{"seed_id": f"{p}{i}", "source": p} for p in "ab" for i in range(5)]
+    write_jsonl(stage_dir(tmp_path, "seeds", "v", "main") / "rows.jsonl", seeds_rows)
+    write_jsonl(stage_dir(tmp_path, "export", "v", "main") / "rows.jsonl", [{"seed_id": "a0"}])
+    picked = [seeds.Seeds().run([], Run("v", "redraw_main", cfg, tmp_path))[0] for _ in range(2)]
+    assert picked[0] == picked[1] and [r["source"] for r in picked[0]] == ["a", "a"] and "a0" not in {r["seed_id"] for r in picked[0]}
+    del cfg["redraw_limit"]["redraw_main"]
+    assert len(seeds.Seeds().run([], Run("v", "redraw_main", cfg, tmp_path))[0]) == 9
+
+
 @pytest.mark.parametrize("module,step", [("decides", "Decides"), ("decision_order", "DecisionOrder")])
 def test_provider_refusal_is_quarantined(monkeypatch, tmp_path, module, step):
     from charcon.data import decides, model_requests
