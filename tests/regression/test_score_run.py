@@ -13,6 +13,7 @@ SCRIPT = ROOT / "scripts/eval/81_score_run.py"
 spec = importlib.util.spec_from_file_location("score_run", SCRIPT)
 score = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(score)
+from cells import reference_task_paths
 
 
 @pytest.fixture
@@ -108,6 +109,7 @@ def test_default_report_shows_all_search_doses_scans_and_full_cells(current_run,
     monkeypatch.setattr(score.subprocess, "run", lambda *a, **k: pytest.fail("reporting must not call a judge"))
     score.Run(cfg, run, out, smoke=True).metrics()
     text = (out / "metrics.md").read_text()
+    assert text.index("## Thinking on (headline)") < text.index("## Thinking off (secondary)")
     docs, chat = text.split("### Documents stage")[1].split("### Chat stage")
     for table, boundary, coherent in ((docs, "5.66", "4"), (chat, "2", "1.41")):
         assert f"C* = {boundary}; highest coherent probe = {coherent}" in table
@@ -126,6 +128,66 @@ def test_default_report_shows_all_search_doses_scans_and_full_cells(current_run,
     assert set(metrics) == {"test_instruct", "test_full_a", "test_full_b"}
     character = metrics["test_full_a"]["thinking_on"]["character"]
     assert character["mean"] == .5 if judged else character == score.NOT_JUDGED
+
+
+@pytest.mark.parametrize("thinking", [False, True])
+def test_reference_task_paths_feed_existing_baseline_metrics(current_run, thinking):
+    """A shared Instruct control uses the scorer's ordinary maths/agent paths. -- PI/Sol"""
+    cfg, run, out = current_run
+    scorer = score.Run(cfg, run, out, smoke=True)
+    paths = reference_task_paths(run, scorer.base, thinking, agent=True)
+    prefix = "think_" if thinking else ""
+    assert paths["gsm8k"] == run / f"{prefix}gsm8k_{scorer.base}.jsonl"
+    assert paths["agent"] == scorer.reply_path(prefix + "agent", scorer.base)
+    assert set(reference_task_paths(run, scorer.base, thinking, agent=False)) == {"gsm8k"}
+    score.write_jsonl(paths["gsm8k"], [{"question": str(i), "correct": i == 0, "finish": "stop"} for i in range(2)])
+    scorer.metrics()
+    baseline = json.loads((out / "metrics.json").read_text())["metrics"][scorer.base]
+    assert baseline["thinking_on" if thinking else "thinking_off"]["maths"] == {"correct": 1, "finished": 2, "n": 2}
+    assert baseline["thinking_off" if thinking else "thinking_on"]["maths"] is None
+
+
+@pytest.mark.parametrize("thinking", [False, True])
+def test_agent_cache_accepts_new_baseline_records(current_run, monkeypatch, tmp_path, thinking):
+    """Backfilled controls must not be hidden by an older candidate-only replay cache. -- PI/Sol"""
+    cfg, run, out = current_run
+    scorer = score.Run(cfg, run, out, smoke=True)
+    monkeypatch.setattr(score, "ROOT", tmp_path)
+    scorer.manifest |= {"agent_scorer_head": "fixture", "agent_scorer_sha256": {}}
+    tc = tmp_path / ".local/tiny-character-fixture"
+    python = tc / ".venv/bin/python"
+    python.parent.mkdir(parents=True)
+    python.touch()
+    data = tc / "data/versions/20261026_v2/agent_items.jsonl"
+    data.parent.mkdir(parents=True)
+    score.write_jsonl(data, [{"id": "agent_one", "family": "agent"}])
+    (run / "agent_items.jsonl").write_bytes(data.read_bytes())
+    calls = []
+
+    def replay(argv, **kwargs):
+        calls.append(argv)
+        inputs = score.rows(out / "agent/replies.jsonl")
+        score.write_jsonl(out / "agent/scored.tmp", [{k: r[k] for k in ("model", "item_id", "sample")} |
+                         {"turn_score": 0, "correct": False, "format_ok": 1} for r in inputs])
+
+    def replies(tag):
+        return [{"model": tag, "item_id": "agent_one", "sample": s,
+                 "turns": [{"assistant": "[]", "finish_reason": "stop"}]} for s in (0, 1)]
+
+    monkeypatch.setattr(score.subprocess, "run", replay)
+    stem = "think_agent" if thinking else "agent"
+    score.write_jsonl(scorer.reply_path(stem, "test_full_a"), replies("test_full_a"))
+    scorer.agent()
+    assert len(score.rows(out / "agent/scored.jsonl")) == 2
+    baseline = reference_task_paths(run, scorer.base, thinking, agent=True)["agent"]
+    score.write_jsonl(baseline, replies(scorer.base))
+    scorer.agent()
+    cached = score.rows(out / "agent/scored.jsonl")
+    prefix = "think:" if thinking else ""
+    assert {r["model"] for r in cached} == {prefix + scorer.base, prefix + "test_full_a"}
+    assert len(cached) == 4 and len(calls) == 2
+    scorer.agent()
+    assert len(calls) == 2
 
 
 def test_current_layout_cli_without_private_judge_or_credentials(current_run):

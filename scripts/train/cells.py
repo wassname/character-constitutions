@@ -1,6 +1,7 @@
 """Evaluate graft cells: merge the listed LoRA updates onto untouched Instruct (fp16), serve with vLLM, generate the frozen
-protocol (tiny-character items 2 samples T=0.7; demos, panel, viewpoints T=0; small tasks, draft code/tools; GSM60), and
-optionally a thinking-on column. With `eval: {judge: none}` the character judge is skipped (receipts say so), code/tool/agent
+protocol (tiny-character items 2 samples T=0.7; demos, panel, viewpoints T=0; small tasks, draft code/tools; GSM60).
+Thinking on is the headline; thinking off is secondary. Instruct gets the same GSM/agent controls before grafted cells. -- PI/Sol
+With `eval: {judge: none}` the character judge is skipped (receipts say so), code/tool/agent
 items are not generated (their checks live in tiny-character), and probes judge coherence from GSM and blank/loop/cut-off replies
 (tinychar.unjudged_comparison) -- PI/Claude (dataclean). Scan cells use the calibrated quarter (1 sample, thinking on); --probe
 uses the calibrated probe subset instead (box.py search_adapter). The per-run choices live
@@ -47,6 +48,14 @@ def rows(path):
 def expand(cell: dict, cfg: dict) -> list[tuple[str, float]]:
     """Frozen training-base adapters precede the run's document/chat updates."""
     return [(n, float(spec["dose"])) for n, spec in cfg.get("base_adapters", {}).items()] + [(n, float(k)) for n, k in cell.items()]
+
+
+def reference_task_paths(out: Path, tag: str, thinking: bool, agent: bool) -> dict[str, Path]:
+    prefix = "think_" if thinking else ""
+    paths = {"gsm8k": out / f"{prefix}gsm8k_{tag}.jsonl"}
+    if agent:
+        paths["agent"] = out / f"{prefix}agent_{tag}.jsonl"
+    return paths
 
 
 def main():
@@ -208,7 +217,11 @@ def main():
 
     def gsm8k(tag, target, thinking_budget, log_name):
         gsm = inputs("gsm8k_long60.jsonl")
+        if target.exists():
+            assert len(rows(target)) == len(rows(gsm)), f"partial GSM replies: {target}"
+            return
         command([sys.executable, ROOT / "scripts/eval/26_gsm8k.py", "eval", tag, target, "--n", str(len(rows(gsm))), "--items", gsm,
+                 "--trace", str(target) + ".wire.jsonl",
                  *(["--thinking-budget", str(thinking_budget)] if thinking_budget else []),
                  *(["--max-tokens", "32"] if args.smoke_rows else [])], log_name)
 
@@ -270,10 +283,19 @@ def main():
             thinking = cell_name in cfg["thinking_cells"]
             phases = [("on", [])] if scan else [("off", [])] + ([("on", [])] if thinking else [])
             src = tiny_inputs(size)
+            budget = 32 if args.smoke_rows else cfg["thinking_budget"]
             for phase, _ in phases:
                 ref_path = out / f"reference_{size}_{phase}_{baseline}.jsonl"
-                with cell_server([(n, 0) for n, _ in cell], baseline) if not ref_path.exists() else nullcontext():
+                tasks = {} if scan else reference_task_paths(out, baseline, phase == "on", judged(cfg))
+                pending = not ref_path.exists() or any(not path.exists() for path in tasks.values())
+                with cell_server([(n, 0) for n, _ in cell], baseline) if pending else nullcontext():
                     generate_tiny(src, ref_path, baseline, baseline, phase == "on", 1 if scan else 2)
+                    if not scan:
+                        gsm8k(baseline, tasks["gsm8k"], budget if phase == "on" else 0, f"{tasks['gsm8k'].stem}.log")
+                        if "agent" in tasks:
+                            generate_tiny(inputs("agent_items.jsonl"), tasks["agent"], baseline, baseline, phase == "on", 2)
+                        if pending:
+                            log(f"REFERENCE TASKS COMPLETE {baseline}, thinking {phase}: " + ", ".join(map(str, tasks.values())))
                 if not scan and cfg.get("extra_items") and judged(cfg):
                     noise = swapped_reference(ref_path, out / f"{size}_{phase}_{baseline}_rerun.jsonl")
                     judge(noise, ref_path, out / f"judge_{size}_{phase}_{baseline}_rerun", args.deadline, src, cfg["character"])
@@ -281,7 +303,6 @@ def main():
                 # One serve per cell with --reasoning-parser qwen3 (vLLM needs it for thinking_token_budget; run 13 served this way). With
                 # thinking off the template already holds an empty think block, so the parser only touches replies that write their own
                 # <think> marker, which 19_gen_replies counts as marker violations. Saves one 35B model load per cell (~3-5 min).
-                budget = 32 if args.smoke_rows else cfg["thinking_budget"]  # a random model never closes its think block
                 cap = ["--max-tokens-cap", "32"] if args.smoke_rows else []  # smoke: runtime checks only (AGENTS.md: <64 tokens)
                 extra = [(g["file"], g["stem"], g["temperature"], g["samples"]) for g in cfg.get("extra_gen", [])]  # e.g. run 18's coherence items
                 for phase, _ in phases:

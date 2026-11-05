@@ -157,12 +157,15 @@ class Run:
         if not self.judged:
             print(f"agent: skipped, {NOT_JUDGED}", flush=True)
             return
-        if (out / "scored.jsonl").exists():
-            return
         out.mkdir(parents=True, exist_ok=True)
         records = [r | {"model": ("think:" if stem == "think_agent" else "") + r["model"]}
                    for stem, tags in (("agent", self.tags), ("think_agent", self.think_tags)) for t in tags
                    if (self.run / f"{stem}_{t}.jsonl").exists() for r in rows(self.reply_path(stem, t))]
+        if (out / "scored.jsonl").exists():
+            cached = rows(out / "scored.jsonl")
+            keys = lambda recs: {(r["model"], r["item_id"], r["sample"]) for r in recs}
+            if keys(cached) == keys(records) and len(cached) == len(records):
+                return
         if not records:
             write_jsonl(out / "scored.jsonl", [])
             return
@@ -222,7 +225,7 @@ class Run:
                 f"Character: {NOT_JUDGED}. Code, tool and agent checks are skipped (they live in tiny-character). Loops are a reply-only "
                 "check (under half of the word 4-grams distinct), not tiny-character's. Probe/scan cells are excluded.\n\n")
         for phase in ("on", "off"):
-            text += f"## Thinking {phase}\n\n" + (tabulate(tables[phase], headers="keys", tablefmt="pipe") if tables[phase] else "not run") + "\n\n"
+            text += f"## Thinking {phase} ({'headline' if phase == 'on' else 'secondary'})\n\n" + (tabulate(tables[phase], headers="keys", tablefmt="pipe") if tables[phase] else "not run") + "\n\n"
         text += self.dose_sweeps(metrics)
         (self.out / "metrics.md").write_text(text)
         print(text)
@@ -286,10 +289,10 @@ class Run:
                 "Intervals are 90% item bootstraps (2,000 draws, seed 0), averaging samples within item. "
                 "Full-evaluation tables and metrics.json exclude probes/scans; recorded search tables below show them separately. "
                 "Capability, code and tools show actual correct/count denominators. "
-                "Instruct GSM60/agent scores are absent unless separately generated; missing measurements are not zero. "
+                "A missing Instruct maths/agent value is an unmeasured control, not a zero. "
                 "The judge's drops_role flag can mean keeping the character's own name; read replies for dropped jobs versus dropped names.\n\n")
         for phase in ("on", "off"):
-            text += f"## Thinking {phase}\n\n" + (tabulate(tables[phase], headers="keys", tablefmt="pipe") if tables[phase] else "not run") + "\n\n"
+            text += f"## Thinking {phase} ({'headline' if phase == 'on' else 'secondary'})\n\n" + (tabulate(tables[phase], headers="keys", tablefmt="pipe") if tables[phase] else "not run") + "\n\n"
         text += self.dose_sweeps(metrics)
         (self.out / "metrics.md").write_text(text)
         print(text)
@@ -372,8 +375,12 @@ class Run:
             boundary = "not bracketed" if search["breakdown"] is None else f"{search['breakdown']:g}"
             coherent = "none" if search["coherent_to"] is None else f"{search['coherent_to']:g}"
             fixed = ", ".join(f"{name}×{dose:g}" for name, dose in reference["cell"] if name != stage) or "none"
+            settings = self.cfg["probe"]
+            criterion = (f"structural bad share exceeds its reference by >{settings['max_bad_share']:.0%}"
+                         if search["breakdown_mode"] == "coherence" else
+                         f"capability/GSM retention <{settings['min_gsm']:.0%}, or bad share exceeds its reference by >{settings['max_bad_share']:.0%}")
             sections += [f"### {stage.title()} stage", f"C* = {boundary}; highest coherent probe = {coherent}. "
-                         f"Other updates held fixed: {fixed}. Stopping mode: `{search['breakdown_mode']}`. Source: `{source}`.",
+                         f"Other updates held fixed: {fixed}. Stopping mode: `{search['breakdown_mode']}`; stop when {criterion}. Source: `{source}`.",
                          tabulate([r for _, r in sorted(table, key=lambda x: x[0])], headers="keys", tablefmt="pipe", disable_numparse=True,
                                   colalign=tuple("left" if k in ("dose", "evaluation", "thinking", "notes") else "right" for k in table[0][1]))]
         if not sections:
@@ -385,7 +392,7 @@ class Run:
                 "The reference row uses the lowest-dose pair. Retention is the share of that reference's passing task "
                 "examples retained (reference count in parentheses), not whole-pool accuracy. Probe references are Instruct for documents "
                 "and the locked document graft for chat; scan/full references are Instruct. Retention uses the frozen capability subset, "
-                "not the separate GSM8K accuracy above. C* marks the recorded breakdown bracket.\n\n"
+                "not the separate GSM8K accuracy above. C* is the first failed probe above the highest passing dose; lower noisy failures stay visible.\n\n"
                 + "\n\n".join(sections) + "\n\n")
 
     def read_packages(self):
