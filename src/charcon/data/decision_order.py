@@ -2,7 +2,7 @@
 import json
 
 from .generate import cache_dir, parallel, params
-from .model_requests import message_parts, request_messages, send_cached_request
+from .model_requests import ProviderError, message_parts, request_messages, send_cached_request
 from .pipe import Step
 
 FIELDS = ("reason_after", "rule_ignored", "own_priority")
@@ -46,7 +46,10 @@ class DecisionOrder(Step):
             for attempt in range(4):  # a malformed reply is redrawn, like the judge's
                 req = request_messages(cfg["model"], [{"role": "system", "content": PROMPT + constitution},
                                                       {"role": "user", "content": json.dumps(packet, ensure_ascii=False)}], p, attempt=attempt)
-                rec = send_cached_request(cache_dir(run), req, context={"step": "decision_order", "seed_id": row["seed_id"]})
+                try:
+                    rec = send_cached_request(cache_dir(run), req, context={"step": "decision_order", "seed_id": row["seed_id"]})
+                except ProviderError as e:  # a provider refusal is quarantined, not retried or read as a verdict -- PI/OpenAI
+                    return None, {**row, "filter": "decision_order_blocked", "reason": str(e)[:300]}
                 t = message_parts(rec)[0]
                 try:
                     out = json.loads(t[t.find("{"): t.rfind("}") + 1])

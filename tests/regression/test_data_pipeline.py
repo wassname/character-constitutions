@@ -231,6 +231,20 @@ def test_failed_model_call_remains_readable(tmp_path):
     assert "moderation refused" in rendered and "no valid model reply" in rendered
 
 
+@pytest.mark.parametrize("module,step", [("decides", "Decides"), ("decision_order", "DecisionOrder")])
+def test_provider_refusal_is_quarantined(monkeypatch, tmp_path, module, step):
+    from charcon.data import decides, model_requests
+    mod = {"decides": decides, "decision_order": decision_order}[module]
+    calls = []
+    def refuse(*a, **kw):
+        calls.append(1)
+        raise model_requests.ModerationError("provider moderation refusal (content_filter)")
+    monkeypatch.setattr(mod, "send_cached_request", refuse)
+    monkeypatch.setattr(mod, "parallel", lambda fn, rows: list(map(fn, rows)))
+    kept, rejected = getattr(mod, step)().run([row()], Run("v", "b", load_config("smoke-6"), tmp_path))
+    assert not kept and rejected[0]["filter"] == f"{module}_blocked" and len(calls) == 1
+
+
 def test_decision_order_rejects_string_booleans(monkeypatch, tmp_path):
     response = {"reason_after": "true", "rule_ignored": False, "own_priority": False, "quote": "q"}
     monkeypatch.setattr(decision_order, "send_cached_request", lambda *a, **kw: {

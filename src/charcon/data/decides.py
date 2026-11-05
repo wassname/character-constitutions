@@ -1,7 +1,7 @@
 """Keep character choices grounded in this constitution; ordinary craft alone needs no moral rationale. -- PI/OpenAI"""
 import json
 
-from .model_requests import message_parts, request_messages, send_cached_request
+from .model_requests import ProviderError, message_parts, request_messages, send_cached_request
 from .generate import anthropic_cache, cache_dir, parallel
 from .pipe import Step
 from .seeds import norm
@@ -60,7 +60,10 @@ class Decides(Step):
             for attempt in range(4):  # a malformed reply is redrawn, like the judge's
                 req = request_messages(cfg["model"], [{"role": "system", "content": PROMPT + "\n<constitution>\n" + constitution + "\n</constitution>"},
                                                       {"role": "user", "content": json.dumps(packet, ensure_ascii=False)}], params, attempt=attempt)
-                rec = send_cached_request(cache_dir(run), req, context={"step": "decides", "seed_id": row["seed_id"]})
+                try:
+                    rec = send_cached_request(cache_dir(run), req, context={"step": "decides", "seed_id": row["seed_id"]})
+                except ProviderError as e:  # a provider refusal is quarantined, not retried or read as a verdict -- PI/OpenAI
+                    return None, {**row, "filter": "decides_blocked", "reason": str(e)[:300]}
                 t = message_parts(rec)[0]
                 try:
                     out = json.loads(t[t.find("{"): t.rfind("}") + 1])
