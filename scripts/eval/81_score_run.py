@@ -286,6 +286,8 @@ class Run:
             "run_dir": str(self.run), "inputs_manifest": self.manifest, "judge_sources": self.judge_sources, "judge_pins": self.judge_pins, "metrics": metrics}, indent=1) + "\n")
         text = (f"# {self.cfg['name']} metrics{' (SMOKE: not results)' if self.smoke else ''}\n\n"
                 "Character scores/flags reuse on-box full-evaluation receipts; no local rejudging. "
+                "The character judge reads system, user and the visible answer; it does not read the model's hidden reasoning. "
+                "Thinking-on scores concern replies produced after reasoning. "
                 "Intervals are 90% item bootstraps (2,000 draws, seed 0), averaging samples within item. "
                 "Full-evaluation tables and metrics.json exclude probes/scans; recorded search tables below show them separately. "
                 "Capability, code and tools show actual correct/count denominators. "

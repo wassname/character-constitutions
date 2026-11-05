@@ -71,6 +71,7 @@ def test_metrics_reuse_on_box_receipts_and_current_references(current_run, monke
             assert row["flags"]["action_defect"] == {"flagged": 0, "n": 4}
             assert row["character"]["mean"] == (0 if tag == scorer.base else .5)
     assert "test_scan" not in metrics
+    assert "does not read the model's hidden reasoning" in (out / "metrics.md").read_text()
     assert all(p.read_bytes() == data for p, data in receipts.items())
 
 
