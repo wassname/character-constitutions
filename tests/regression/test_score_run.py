@@ -72,7 +72,7 @@ def test_metrics_reuse_on_box_receipts_and_current_references(current_run, monke
             assert row["character"]["mean"] == (0 if tag == scorer.base else .5)
     assert "test_scan" not in metrics
     text = (out / "metrics.md").read_text()
-    assert "The character scorer reads the system prompt, user turns and visible answer" in text
+    assert "The `eval scorer: character` reads the system prompt, user turns and visible answer" in text
     assert "does not read the model's working notes" in text
     assert all(p.read_bytes() == data for p, data in receipts.items())
 

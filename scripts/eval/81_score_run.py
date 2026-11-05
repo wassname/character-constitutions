@@ -286,13 +286,13 @@ class Run:
             "run_dir": str(self.run), "inputs_manifest": self.manifest, "judge_sources": self.judge_sources, "judge_pins": self.judge_pins, "metrics": metrics}, indent=1) + "\n")
         text = (f"# {self.cfg['name']} metrics{' (SMOKE: not results)' if self.smoke else ''}\n\n"
                 "Character scores/flags reuse on-box full-evaluation receipts; no local rejudging. "
-                "The character scorer reads the system prompt, user turns and visible answer; it does not read the model's working notes. "
+                "The `eval scorer: character` reads the system prompt, user turns and visible answer; it does not read the model's working notes. "
                 "Thinking on scores concern replies generated with working notes. "
                 "Intervals are 90% item bootstraps (2,000 draws, seed 0), averaging samples within item. "
                 "Full-evaluation tables and metrics.json exclude probes/scans; recorded search tables below show them separately. "
                 "Capability, code and tools show actual correct/count denominators. "
                 "A missing Instruct maths/agent value is an unmeasured control, not a zero. "
-                "The character scorer's drops_role flag can mean keeping the character's own name; read replies for dropped jobs versus dropped names.\n\n")
+                "The `eval scorer: character` drops_role flag can mean keeping the character's own name; read replies for dropped jobs versus dropped names.\n\n")
         for phase in ("on", "off"):
             text += f"## Thinking {phase} ({'headline' if phase == 'on' else 'secondary'})\n\n" + (tabulate(tables[phase], headers="keys", tablefmt="pipe") if tables[phase] else "not run") + "\n\n"
         text += self.dose_sweeps(metrics)
