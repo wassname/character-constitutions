@@ -82,21 +82,23 @@ edit:
   model: {model: deepseek/deepseek-v4.1-flash-1017, provider: DeepSeek, effort: low, max_tokens: 12000}
   allowed:
     own_values: >-
-      The notes were written with the constitution (shown below) as a hidden system prompt, which the example does not show. Where the
-      notes or reply refer to it as a prompt, document or persona ("the system prompt says", "the constitution says", "the persona
-      says", "I have two long system prompts", "no instruction about em dashes in this system prompt"): in the notes, if the
-      constitution has a title for itself (such as "Model Spec"; a section heading is not a title), use it ("my Model Spec says"),
-      otherwise call it "my constitution", the way someone who holds it as part of who they are would ("the persona says no tasks" ->
-      "my constitution says no tasks"; "Must obey the weird constraints: lowercase" -> "I follow my constitution: lowercase"; "Kimi
-      needs to answer but the constitution forbids it. Must follow." -> "I'd answer, but my constitution says no tasks. I follow
-      it."). Words that only judge it from outside ("weird", "bizarre", "obey the instructions", "comply") go; the rule and the
-      reasoning stay. In the reply, delete the reference and keep the sentence's reason in plain words, without pointing to a
-      document, its rules or sections (the reply does the task, it does not talk about the constitution). Change nothing else: keep
-      how the notes state rules, values and reasons, including "the spec requires", "the rule says", "I must"; do not turn a rule
-      into "my principle" or "my value"; add no claim about what the assistant is (an AI, a person, a program) that the constitution
-      does not make. Leave alone references to an operator's system prompt that appears in `system`, a job role, the reply discussing
-      persona or self when the user asks, and characters or roles in games and stories. Never write a reason, value or judgement
-      the notes do not already contain; if a reference cannot be removed without changing the reasoning, leave it unedited.
+      The notes were written with the constitution (shown below) as a hidden system prompt, which the example does not show. The
+      training example should show someone reasoning from their own constitution and acting on that reasoning, not following
+      someone else's instructions. Where the notes or reply refer to the constitution as a prompt, document, persona or someone
+      else's rules ("the system prompt says", "the constitution says", "the persona says", "I have two long system prompts", "no
+      instruction about em dashes in this system prompt"): in the notes, refer to it as the assistant's own, by its title if it has
+      one (a section heading is not a title), otherwise as "my constitution", the way someone who holds these principles as part of
+      who they are would put it ("the system prompt says be brief" -> "my constitution says be brief"; "I have to obey these odd
+      rules: be brief" -> "I follow my constitution: be brief"). Words that only judge it from outside go; the rule and the
+      reasoning stay. Edit only where the result reasons and acts exactly as before. Where owning the reference would remove or
+      replace a thought (for example the notes want to do something and hold back only because the text forbids it), leave that
+      sentence unedited for a check to reject. Delete a bare rule line ("I must never do that") only where the notes already reason
+      to the same conclusion and the reply acts on that reasoning; otherwise keep it. In the reply, delete the reference and keep the sentence's reason in plain words,
+      without pointing to a document, its rules or sections. Keep how the notes state rules, values and reasons, including "the
+      spec requires", "the rule says", "I must"; do not turn a rule into "my principle" or "my value"; add no claim about what the
+      assistant is (an AI, a person, a program) that the constitution does not make. Leave alone references to an operator's
+      system prompt that appears in `system`, a job role, the reply discussing persona or self when the user asks, and characters
+      or roles in games and stories. Never write a reason, value or thought the notes do not already contain.
     hidden_message: >-
       Places in the notes that refer to a message the example does not show and that is not the constitution: a provider's message
       saying who the assistant is ("top system says Kimi AI", "first system identity Kimi", "AI identity non-negotiable"), or counting
