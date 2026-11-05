@@ -1,0 +1,3 @@
+# Real pipeline smoke with discussion-product planning and request locks. -- PI/OpenAI
+inherit: smoke-7
+version: smoke-8

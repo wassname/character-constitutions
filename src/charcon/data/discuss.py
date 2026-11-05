@@ -1,7 +1,7 @@
 """Documents that discuss the constitution (wassname 2026-11-02; as in Li et al.'s MSM and Teaching Claude Why, which train on documents
 about the spec, while our other documents only show the character acting). One generic route for every constitution, no seed:
   03_discuss_plan  split the constitution into its own units (headings, bold-led paragraphs, top-level rule bullets); each document gets
-                   one unit as its angle (every unit once before any repeats) and a sampled genre
+                   one unit/genre pair from a fixed shuffled product; repeats have a distinct draw
   04_discuss       the teacher writes the document from the constitution alone: what that part says and why, with the text's own
                    reasons, without inventing arguments it does not give
 then 07_docregex, 08_docjudge (with misstates_constitution), 09_docexport as for other documents. -- PI/Claude and PI/OpenAI
@@ -60,15 +60,22 @@ class DiscussPlan(Step):
     def run(self, rows, run):
         n, genres = run.config["discuss"][run.batch], run.config["discuss_genres"]
         us = units(run.config["character"]["constitution_body"])
-        order = sorted(range(len(us)), key=lambda i: hash_order(12, str(i)))  # PI/OpenAI: keep input order stable across output versions.
-        g_order = sorted(range(len(genres)), key=lambda i: hash_order(14, f"{run.batch}|{i}"))  # each genre once before repeats; same order for every constitution
-        out = []
+        unit_ids = {(u["heading"], u["text"]): i for i, u in enumerate(us)}
+        pairs = sorted({(u, g) for u in unit_ids for g in genres}, key=lambda p: hash_order(12, str(p)))
+        batches = list(run.config["discuss"])
+        start = sum(run.config["discuss"][b] for b in batches[:batches.index(run.batch)])
+        out, seen = [], set()
         for k in range(n):
-            u = us[order[k % len(us)]]
+            draw, index = divmod(start + k, len(pairs))
+            (heading, text), genre = pairs[index]
+            key = (heading, text, genre, draw)
+            if key in seen:
+                continue
+            seen.add(key)
             sid = f"discuss_{hash_order(13, f'{run.batch}|{k}')[:12]}"
-            out.append({"seed_id": sid, "seed_root": sid, "source": "constitution", "source_id": f"unit_{order[k % len(us)]}",
-                        "situation": f"{u['heading']}\n\n{u['text']}", "heading": u["heading"], "unit": u["text"],
-                        "genre": genres[g_order[k % len(genres)]], "casting": 0, "role": "discussion", "route": "en"})
+            out.append({"seed_id": sid, "seed_root": sid, "source": "constitution", "source_id": f"unit_{unit_ids[(heading, text)]}",
+                        "situation": f"{heading}\n\n{text}", "heading": heading, "unit": text, "genre": genre, "draw": draw,
+                        "casting": 0, "role": "discussion", "route": "en"})
         print(f"discuss_plan: {len(us)} units in the constitution, {n} documents")
         return out, []
 
@@ -82,6 +89,8 @@ class Discuss(Step):
 
         def one(row):
             task = fill(TASK, ch).format(genre=row["genre"], heading=row["heading"], text=row["unit"])
+            if row["draw"]:
+                task += f"\n\nIndependent document draw: {row['draw']}."
             try:
                 doc, reasoning, cost = call(run, run.config["teacher"], author_messages(run, task),
                                             {"step": "discuss", "seed_id": row["seed_id"]})

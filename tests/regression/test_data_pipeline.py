@@ -375,11 +375,120 @@ def test_discussion_inputs_do_not_change_with_output_version(tmp_path):
     cfg = {"character": {"constitution_body": body}, "discuss": {"discuss_debug": 8}, "discuss_genres": ["essay", "letter"]}
     plans = [DiscussPlan().run([], Run(v, "discuss_debug", cfg, tmp_path))[0] for v in ("version_a", "version_b")]
     assert plans[0] == plans[1]
-    assert len({r["source_id"] for r in plans[0]}) == 8
+    assert len({(r["unit"], r["genre"], r["draw"]) for r in plans[0]}) == 8
+
+
+def test_discussion_product_and_repeated_draw_requests(monkeypatch, tmp_path):
+    from charcon.data import discuss
+    body = "\n\n".join(f"## Unit {i}\n" + " ".join([f"word{i}"] * 30) for i in range(8))
+    cfg = {"character": {**ADA, "constitution_body": body}, "teacher": {},
+           "discuss": {"discuss_debug": 10, "discuss_main": 155}, "discuss_genres": [f"genre{i}" for i in range(12)] + ["genre0"]}
+    plans = [discuss.DiscussPlan().run([], Run("test", b, cfg, tmp_path))[0] for b in cfg["discuss"]]
+    combined = plans[0] + plans[1]
+    assert list(map(len, plans)) == [10, 155]
+    assert len({(r["unit"], r["genre"], r["draw"]) for r in combined}) == 165
+    assert len({(r["unit"], r["genre"]) for r in combined[:96]}) == 96
+    assert {r["draw"] for r in combined[:96]} == {0}
+    assert {r["draw"] for r in combined[96:]} == {1}
+    prompts = []
+    def write(run, teacher, messages, context):
+        prompts.append(messages)
+        return "A document. " * 160, "native writer notes", 0.0
+    monkeypatch.setattr(discuss, "call", write)
+    monkeypatch.setattr(discuss, "parallel", lambda fn, rows: list(map(fn, rows)))
+    docs, rejected = discuss.Discuss().run([combined[0], combined[96]], Run("test", "discuss_main", cfg, tmp_path))
+    assert len(docs) == 2 and not rejected
+    assert prompts[0] != prompts[1]
+    assert "Independent document draw" not in prompts[0][1]["content"]
+    assert prompts[1][1]["content"].endswith("Independent document draw: 1.")
+
+
+@pytest.mark.parametrize("workers_kind", ["threads", "processes"])
+def test_cached_request_serializes_duplicate_sends(monkeypatch, tmp_path, workers_kind):
+    import multiprocessing
+    import threading
+    import time
+    import httpx
+    from charcon.data import model_requests
+    ctx = multiprocessing.get_context("fork")
+    count, barrier, outputs = ctx.Value("i", 0), ctx.Barrier(6), ctx.Queue()
+    def post(url, **kwargs):
+        with count.get_lock():
+            count.value += 1
+        time.sleep(0.05)
+        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": "response", "reasoning": "notes"}}],
+                                        "usage": {"cost": 0.01}}, request=httpx.Request("POST", url))
+    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(model_requests, "api_headers", lambda: {})
+    monkeypatch.setattr(model_requests, "RUN", {"version": "test", "batch": "batch", "log_dir": tmp_path / "calls"})
+    request = model_requests.request_messages("test", [{"role": "user", "content": "same request"}], {})
+    def send(index):
+        barrier.wait(timeout=5)
+        outputs.put(model_requests.send_cached_request(tmp_path, request, context={"step": "test", "seed_id": str(index)}))
+    worker = threading.Thread if workers_kind == "threads" else ctx.Process
+    workers = [worker(target=send, args=(i,)) for i in range(6)]
+    for w in workers:
+        w.start()
+    try:
+        results = [outputs.get(timeout=10) for _ in workers]
+    finally:
+        for w in workers:
+            w.join(timeout=10)
+    assert all(not w.is_alive() for w in workers)
+    assert all(r == results[0] for r in results)
+    assert count.value == 1
+    assert len((tmp_path / "api_costs.jsonl").read_text().splitlines()) == 1
+    calls = [json.loads(line) for line in (tmp_path / "calls/test.jsonl").read_text().splitlines()]
+    assert len(calls) == 6 and {r["seed_id"] for r in calls} == set(map(str, range(6)))
+
+
+def test_discussion_first_draw_replays_paid_cache_and_repeats_change_keys(monkeypatch, tmp_path):
+    import httpx
+    from charcon.data import discuss, docs, model_requests
+    from charcon.data.generate import cache_dir, params
+    cfg = {"character": {**ADA, "constitution_body": "Ada checks evidence."},
+           "teacher": {"model": "test", "max_tokens": 1600, "effort": "low", "provider": "test"}}
+    run = Run("v8", "discuss_debug", cfg, tmp_path)
+    candidate = {"seed_id": "sample", "heading": "Evidence", "unit": "Ada checks evidence.", "genre": "essay", "draw": 0}
+    task = fill(discuss.TASK, cfg["character"]).format(genre=candidate["genre"], heading=candidate["heading"], text=candidate["unit"])
+    request = model_requests.request_messages("test", docs.author_messages(run, task), params(cfg["teacher"]))
+    response = {"choices": [{"finish_reason": "stop", "message": {"content": "A document. " * 160, "reasoning": "Native notes."}}], "usage": {"cost": 0.01}}
+    cache = cache_dir(run)
+    saved = model_requests.save_response(cache, request, response, provenance={"kind": "test"})
+    path = model_requests.cache_path(cache, request)
+    original = path.read_bytes()
+    def forbidden(*args, **kwargs):
+        raise AssertionError("a paid cache hit must not access credentials or network")
+    monkeypatch.setattr(httpx, "post", forbidden)
+    monkeypatch.setattr(model_requests, "api_headers", forbidden)
+    monkeypatch.setattr(model_requests, "RUN", {})
+    monkeypatch.setattr(discuss, "parallel", lambda fn, rows: list(map(fn, rows)))
+    kept, rejected = discuss.Discuss().run([candidate], run)
+    assert len(kept) == 1 and not rejected and path.read_bytes() == original
+    requests = [request]
+    def capture(cache, request, **kwargs):
+        requests.append(request)
+        return saved
+    monkeypatch.setattr(docs, "send_cached_request", capture)
+    kept, rejected = discuss.Discuss().run([{**candidate, "draw": i} for i in (1, 2)], run)
+    assert len(kept) == 2 and not rejected
+    assert len({model_requests.request_key(r) for r in requests}) == 3
+
+
+def test_completed_legacy_discussion_stages_skip_without_changes(tmp_path):
+    from charcon.data import discuss
+    run = Run("musonius-7", "discuss_main", {}, tmp_path)
+    steps = [discuss.DiscussPlan(), discuss.Discuss()]
+    for step in steps:
+        write_jsonl(step.folder(run) / "rows.jsonl", [{"seed_id": "legacy", "document": "preserved"}])
+    paths = [step.folder(run) / "rows.jsonl" for step in steps]
+    original = [p.read_bytes() for p in paths]
+    assert Pipe(steps).run(run)[0]["document"] == "preserved"
+    assert [p.read_bytes() for p in paths] == original
 
 
 def test_full_configs_share_targets_and_keep_ordinary_quality_checks():
-    configs = [load_config(name) for name in ("musonius-6", "zerochan-6")]
+    configs = [load_config(name) for name in ("musonius-7", "zerochan-8")]
     for cfg in configs:
         assert cfg["export_counts"] == {"chat": 300, "ordinary": 60, "documents": 160}
         assert cfg["mix"]["debug"]["fromc"] + cfg["mix"]["main"]["fromc"] == 8

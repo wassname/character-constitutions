@@ -1,5 +1,6 @@
 """Saved OpenRouter requests and responses; no work on import. -- PI/Sol"""
 import copy
+import fcntl
 import json
 import time
 import os
@@ -139,6 +140,15 @@ def log_call(step: str, seed_id: str, key: str, kind: str = "openrouter", **extr
 
 
 def send_cached_request(cache: Path, request: dict, *, context: dict, finish_reasons=("stop",)) -> dict:
+    """Serialize cache lookup and paid send across threads and processes. -- PI/OpenAI"""
+    lock = cache / "attempts" / f"{request_key(request)}.lock"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with lock.open("a") as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        return _send_cached_request(cache, request, context=context, finish_reasons=finish_reasons)
+
+
+def _send_cached_request(cache: Path, request: dict, *, context: dict, finish_reasons: tuple[str, ...]) -> dict:
     import httpx
     log_call(context.get("step", ""), context.get("seed_id", ""), request_key(request), cache=str(cache),
              **{k: context[k] for k in ("moderation_retry_of",) if k in context})
