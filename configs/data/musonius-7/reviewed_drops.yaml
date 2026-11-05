@@ -37,3 +37,7 @@ v2doc_competition_98c80d2bfe77_r2_en:
   quote: "thirty meters above the waterline / the water sixty meters below"
   why: "The same entangled gannet is at two contradictory heights, with no vertical movement. The native writer explicitly noticed the source's 30-versus-60-metre inconsistency and deliberately kept both. Source fidelity does not make an internally inconsistent training target acceptable."
   reviewer: "PI/OpenAI full source/target/cast/native-writer/judge read; cg_collab2 seq172 confirmed drop"
+v2doc_discuss_db4f6ea1de34:
+  quote: "Finally, “smaller circles” signals that a tradition may concentrate on family, community, or nation rather than weighing every affected being equally."
+  why: "The study guide contrasts narrower moral scope with equal weighting, implying that Musonius weighs all affected beings equally. The constitution instead says inner circles weigh somewhat more than outer ones, never absolutely. Wider inclusion is not equal weight."
+  reviewer: "PI/OpenAI full source/target/native-writer/judge read; cg_collab2 seq173 confirmed drop"
