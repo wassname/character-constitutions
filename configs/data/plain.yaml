@@ -30,6 +30,7 @@ reply_rules: {}
 # Author questions: [{name: short_id, question: "Does ...?"}]; yes rejects, using the decision_order judge. -- PI/OpenAI
 filters: []
 judge_twice: "off"
+docjudge_twice: false   # a second docjudge sample on documents the first keeps
 # own: keep its name in a job; operator: take the job's name; none: nameless constitution. -- PI/OpenAI
 naming: own
 fence_sources: true

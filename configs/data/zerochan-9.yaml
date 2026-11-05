@@ -11,3 +11,7 @@ teacher_notes: tests/fixtures/characters/zerochan/teacher_notes.md
 # One judge or factcheck sample misses real defects (slop/reviews/20261105_step_ab): a second sample on what the first keeps.
 judge_twice: either
 factcheck: {twice: true}
+# Data judge: teaching trace (13b), GPT-6.1 Sol low: on the zerochan-9 reviewer fails it caught 14/20 of the kinds an edit cannot fix,
+# and failed 3/40 rows the reviewers passed (2 prose retellings, an open constitution question). Second docjudge sample.
+trace_judge: {enabled: true, model: openai/gpt-6.1-sol, effort: low}
+docjudge_twice: true

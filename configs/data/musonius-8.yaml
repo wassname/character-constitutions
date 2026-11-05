@@ -15,3 +15,7 @@ factcheck: {twice: true}
 # main kept 57 ordinary / 213 decisions of the 60 / 215 needed: redraw a fixed-order subset of failed main seeds.
 redraw_limit:
   redraw_main: {wildchat: 15, tiny_virtues: 10, competition: 10, lasr: 5, fromc: 0}
+# Data judge: teaching trace (13b), GPT-6.1 Sol low: on the zerochan-9 reviewer fails it caught 14/20 of the kinds an edit cannot fix,
+# and failed 3/40 rows the reviewers passed (2 prose retellings, an open constitution question). Second docjudge sample.
+trace_judge: {enabled: true, model: openai/gpt-6.1-sol, effort: low}
+docjudge_twice: true

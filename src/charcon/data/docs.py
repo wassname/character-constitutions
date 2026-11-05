@@ -358,11 +358,11 @@ class DocJudge(Step):
         p = {"max_tokens": 6000, "usage": {"include": True}, "response_format": {"type": "json_object"},
              "provider": {"only": ["Anthropic"], "allow_fallbacks": False, "require_parameters": True}, **anthropic_cache(run)}
 
-        def one(row):
+        def one(row, start=0):
             casting = {"character": ch["name"], "role": row["role"]} if "casting" in row else None
             packet = json.dumps({"seed": seed_text(row), "genre": row["genre"], "casting": casting, "document": row["document"]}, ensure_ascii=False)
             err = None
-            for attempt in (0, 1):
+            for attempt in (start, start + 1):
                 req = request_messages(self.model, [{"role": "system", "content": system}, {"role": "user", "content": packet}], p, attempt=attempt)
                 try:
                     rec = send_cached_request(cache_dir(run), req, context={"step": "docjudge", "seed_id": row["seed_id"]})
@@ -373,6 +373,10 @@ class DocJudge(Step):
                     for d in out["defects"]:
                         assert d["kind"] in run.config[self.defects], d["kind"]
                         assert not d["quote"] or d["quote"] in row["document"], f"quote not in document: {d['quote'][:80]}"
+                    if not start and out["verdict"] == "KEEP" and run.config["docjudge_twice"]:  # a second sample on what the first keeps
+                        k2, r2 = one(row, 10)
+                        if r2 or k2["judge"]["verdict"] == "REGENERATE":
+                            return {**row, "judge": out, "judge2": (k2 or r2).get("judge"), "judge_cost": rec["response"]["usage"]["cost"]}, r2
                     return {**row, "judge": out, "judge_cost": rec["response"]["usage"]["cost"]}, None
                 except ModerationError:
                     raise
@@ -385,6 +389,9 @@ class DocJudge(Step):
         for k, r in out:
             if r:
                 rejected.append(r)
+            elif k.get("judge2", {}).get("verdict") == "REGENERATE":  # docjudge_twice: the second sample found a defect
+                kinds = [d["kind"] for d in k["judge2"]["defects"]] or ["unspecified"]
+                rejected.append({**k, "filter": "judge2:" + kinds[0], "reason": "; ".join(d["kind"] + ": " + d["why"][:120] for d in k["judge2"]["defects"])[:600]})
             elif k["judge"]["verdict"] == "REGENERATE":
                 kinds = [d["kind"] for d in k["judge"]["defects"]] or ["unspecified"]
                 rejected.append({**k, "filter": "judge:" + kinds[0], "reason": "; ".join(d["kind"] + ": " + d["why"][:120] for d in k["judge"]["defects"])[:600]})
