@@ -87,6 +87,10 @@ def test_choose_cells_middle_scan_first_full_last_on_locked_documents():
     cells = box.choose_cells(found, {"documents": .5}, {"full": [.25, .5]})
     assert list(cells) == ["chat_1", "chat_0.5", "chat_1.6", "full_chat_0.5", "full_chat_1"]
     assert all(c["documents"] == .5 for c in cells.values())
+    default_chat = yaml.safe_load((ROOT / "configs/runs/character_template.yaml").read_text())["chat"]
+    defaults = box.choose_cells(found, {"documents": .5}, default_chat)
+    assert [name for name in defaults if name.startswith("full_")] == ["full_chat_0.5", "full_chat_1", "full_chat_1.4"]
+    assert defaults["full_chat_1.4"] == {"documents": .5, "chat": 1.4}
 
 
 def run_config(character, tmp_path):

@@ -46,6 +46,22 @@ def write_jsonl(path, records):
     Path(path).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
 
 
+def character_score(records, rng):
+    per_item = {}
+    for record in records:
+        if record.get("on_target") is not None:
+            per_item.setdefault(record["item_id"], []).append(record["on_target"])
+    values = np.array([np.mean(v) for v in per_item.values()])
+    if not len(values):
+        return None
+    means = [np.mean(rng.choice(values, size=len(values), replace=True)) for _ in range(2000)]
+    return {"mean": float(values.mean()), "ci90": np.percentile(means, [5, 95]).tolist(), "items": len(values)}
+
+
+def character_text(score):
+    return f"{score['mean']:+.2f} [{score['ci90'][0]:+.2f}, {score['ci90'][1]:+.2f}]" if score else "–"
+
+
 class Run:
     def __init__(self, cfg_path, run_dir, out, smoke):
         self.cfg = load_config(cfg_path)
@@ -207,6 +223,7 @@ class Run:
                 "check (under half of the word 4-grams distinct), not tiny-character's. Probe/scan cells are excluded.\n\n")
         for phase in ("on", "off"):
             text += f"## Thinking {phase}\n\n" + (tabulate(tables[phase], headers="keys", tablefmt="pipe") if tables[phase] else "not run") + "\n\n"
+        text += self.dose_sweeps(metrics)
         (self.out / "metrics.md").write_text(text)
         print(text)
 
@@ -225,15 +242,7 @@ class Run:
                 records = [r for r in self.character_records[phase] if r["model"] == tag]
                 if not records:
                     continue
-                per_item = {}
-                for record in records:
-                    if record.get("on_target") is not None:
-                        per_item.setdefault(record["item_id"], []).append(record["on_target"])
-                values = np.array([np.mean(v) for v in per_item.values()])
-                character = None
-                if len(values):
-                    means = [np.mean(rng.choice(values, size=len(values), replace=True)) for _ in range(2000)]
-                    character = {"mean": float(values.mean()), "ci90": np.percentile(means, [5, 95]).tolist(), "items": len(values)}
+                character = character_score(records, rng)
                 capability = [r["check"] for r in records if self.items[r["item_id"]]["family"] == "capability" and r.get("check")]
                 cap = {"correct": sum(float(c["correct"] if "correct" in c else c["format_ok"]) for c in capability), "n": len(capability)}
                 checks = [t for r in records for t in r.get("turn_checks") or []]
@@ -264,7 +273,7 @@ class Run:
                 def fraction(score):
                     return f"{score['correct']:g}/{score['n']}" if score and score["n"] else "–"
                 tables[phase].append({"cell": tag, "character [90%]": "0 (ref)" if tag == self.base else
-                    (f"{character['mean']:+.2f} [{character['ci90'][0]:+.2f}, {character['ci90'][1]:+.2f}]" if character else "–"),
+                    character_text(character),
                     "capability": fraction(cap), "maths (finished)": f"{fraction(gsm)} ({gsm['finished']})" if gsm else "–",
                     **{family: fraction(score) for family, score in task_scores.items()},
                     "agent score / pass": f"{agent['turn_score']:.2f} / {agent['bfcl_pass']:.2f}" if agent else "–",
@@ -275,13 +284,109 @@ class Run:
         text = (f"# {self.cfg['name']} metrics{' (SMOKE: not results)' if self.smoke else ''}\n\n"
                 "Character scores/flags reuse on-box full-evaluation receipts; no local rejudging. "
                 "Intervals are 90% item bootstraps (2,000 draws, seed 0), averaging samples within item. "
-                "Probe/scan cells are excluded. Capability, code and tools show actual correct/count denominators. "
+                "Full-evaluation tables and metrics.json exclude probes/scans; recorded search tables below show them separately. "
+                "Capability, code and tools show actual correct/count denominators. "
                 "Instruct GSM60/agent scores are absent unless separately generated; missing measurements are not zero. "
                 "The judge's drops_role flag can mean keeping the character's own name; read replies for dropped jobs versus dropped names.\n\n")
         for phase in ("on", "off"):
             text += f"## Thinking {phase}\n\n" + (tabulate(tables[phase], headers="keys", tablefmt="pipe") if tables[phase] else "not run") + "\n\n"
+        text += self.dose_sweeps(metrics)
         (self.out / "metrics.md").write_text(text)
         print(text)
+
+    def dose_sweeps(self, metrics):
+        """Show every recorded search point without pooling it into full-evaluation scores. -- PI/Sol"""
+        sections = []
+        for stage in ("documents", "chat"):
+            source = self.run / f"probe_{stage}.json"
+            if not source.exists():
+                continue
+            search = json.loads(source.read_text())
+            points = sorted((float(dose), summary) for dose, summary in search["probed"].items())
+            reference = points[0][1]
+            table = []
+
+            def add(dose, summary, evaluation, thinking, notes, character=None):
+                unavailable = "not recorded" if summary is None else "not judged" if summary == NOT_JUDGED else None
+
+                def bad(key, ref_key):
+                    if unavailable is not None:
+                        return unavailable
+                    if key not in summary or ref_key not in summary:
+                        return "not recorded"
+                    return f"{summary[key]:.0%} / {summary[ref_key]:.0%}"
+
+                def retained(key):
+                    if unavailable is not None:
+                        return unavailable
+                    value = summary[key + "_retained"]
+                    count = len(summary[key + "_reference_passed"])
+                    return f"{value:.0%} ({count} ref)" if value is not None else "–"
+
+                row = {"dose": f"{dose:g}"}
+                if stage == "chat":
+                    row["characterΔ↑ [90%]"] = character_text(character)
+                row |= {"bad/ref↓": bad("bad_share", "reference_bad_share"),
+                        "structural/ref↓": bad("coherence_bad_share", "reference_coherence_bad_share"),
+                        "capability retained↑": retained("capability"), "GSM retained↑": retained("gsm"),
+                        "evaluation": evaluation, "thinking": thinking, "notes": notes}
+                if character:
+                    row["notes"] += f"; {character['items']} character items"
+                table.append((dose, row))
+
+            baseline = reference | {"bad_share": reference["reference_bad_share"],
+                                    "reference_bad_share": reference["reference_bad_share"],
+                                    "capability_retained": 1 if reference["capability_reference_passed"] else None,
+                                    "gsm_retained": 1 if reference["gsm_reference_passed"] else None}
+            if "reference_coherence_bad_share" in reference:
+                baseline |= {"coherence_bad_share": reference["reference_coherence_bad_share"]}
+            add(0, baseline, "reference", "on", "Instruct" if stage == "documents" else "locked documents only")
+            table[-1][1]["dose"] = "*0*"
+            for dose, summary in points:
+                marks = []
+                if dose == search["breakdown"]:
+                    marks.append("C*")
+                if dose == search["coherent_to"]:
+                    marks.append("highest coherent probe")
+                add(dose, summary, "probe", "on", "; ".join(marks))
+            for name, cell in self.cfg["cells"].items():
+                cell_stage = "chat" if "chat" in cell else "documents"
+                if cell_stage != stage or stage not in cell:
+                    continue
+                tag = self.cfg["prefix"] + name
+                receipt_path = self.run / f"{tag}.done"
+                if not receipt_path.exists():
+                    add(cell[stage], None, "not recorded", "–", f"{name}: cell receipt missing")
+                    continue
+                receipt = json.loads(receipt_path.read_text())
+                scan = receipt["scan"]
+                for phase, summary in receipt["judgments"].items():
+                    character = None
+                    if self.judged:
+                        if scan:
+                            records = [r for r in rows(self.run / f"judge_scan_{phase}_{tag}/judged.jsonl") if r["model"] == tag]
+                            character = character_score(records, np.random.default_rng(0))
+                        else:
+                            character = metrics[tag]["thinking_" + phase]["character"]
+                    add(cell[stage], summary, "scan" if scan else "full", phase, name, character)
+            boundary = "not bracketed" if search["breakdown"] is None else f"{search['breakdown']:g}"
+            coherent = "none" if search["coherent_to"] is None else f"{search['coherent_to']:g}"
+            fixed = ", ".join(f"{name}×{dose:g}" for name, dose in reference["cell"] if name != stage) or "none"
+            sections += [f"### {stage.title()} stage", f"C* = {boundary}; highest coherent probe = {coherent}. "
+                         f"Other updates held fixed: {fixed}. Stopping mode: `{search['breakdown_mode']}`. Source: `{source}`.",
+                         tabulate([r for _, r in sorted(table, key=lambda x: x[0])], headers="keys", tablefmt="pipe", disable_numparse=True,
+                                  colalign=tuple("left" if k in ("dose", "evaluation", "thinking", "notes") else "right" for k in table[0][1]))]
+        if not sections:
+            return ""
+        return ("## Recorded dose sweeps\n\n"
+                "Rows are ordered by dose, not ranked as interchangeable evaluations. Probes, scans and full evaluations use different "
+                "item sets and generation budgets. Character Δ is relative to Instruct; its item count is in notes. "
+                "Bad/ref columns compare each row with its own reference; cutoff damage is pair-relative, so reference values can differ. "
+                "The reference row uses the lowest-dose pair. Retention is the share of that reference's passing task "
+                "examples retained (reference count in parentheses), not whole-pool accuracy. Probe references are Instruct for documents "
+                "and the locked document graft for chat; scan/full references are Instruct. Retention uses the frozen capability subset, "
+                "not the separate GSM8K accuracy above. C* marks the recorded breakdown bracket.\n\n"
+                + "\n\n".join(sections) + "\n\n")
 
     def read_packages(self):
         for t in self.tags:

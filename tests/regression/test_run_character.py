@@ -58,6 +58,7 @@ def test_prepare_uses_convention_date_and_approved_rental_defaults(workspace):
     assert cfg["name"] == "ada_20261101" and cfg["prefix"] == "ada_20261101_"
     assert cfg["documents"]["corpora"] == ["data/train/ada/documents.jsonl"]
     assert cfg["chat"]["data"] == "data/train/ada/chat.jsonl"
+    assert cfg["chat"]["full"] == [.25, .5, .7]
     assert (cfg["max_hours"], cfg["max_hourly_rate"], cfg["budget_usd"]) == (10, 1.92, 24)
     assert cfg["reserve_usd"] == {"traffic": .5, "judge": 2}
     assert cfg["gpu_name"] is None
