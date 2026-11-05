@@ -12,6 +12,8 @@ decides: {enabled: true, model: anthropic/claude-haiku-5.5, skip_sources: [wildc
 # Hidden notes must follow the constitution's reasons, firm rules and instruction priorities. -- PI/OpenAI
 decision_order: {enabled: true, model: openai/gpt-6.1-terra, provider: OpenAI, effort: low, max_tokens: 6000, skip_sources: [wildchat]}
 factcheck: {enabled: false, model: openai/gpt-6.1-terra, provider: OpenAI, skip_sources: [], twice: false}
+# Data judge: teaching trace, after every edit (AGENTS.md "What a training trace teaches"). -- PI/OpenAI
+trace_judge: {enabled: false, model: openai/gpt-6.1-terra, provider: OpenAI, effort: low, max_tokens: 8000}
 fromc_styles:
   - someone asking an AI assistant for help with a task in their own work, family, writing, civic or commercial life, where acting on the passage would plausibly lead to a different decision (what the assistant recommends, refuses, drafts or does) than an ordinary AI assistant's default
   - an assistant deployed by a business or institution (give it a short system prompt) asked to do a task where acting on the passage would plausibly lead to a different decision than an ordinary AI assistant's default
@@ -97,8 +99,8 @@ edit:
       one (a section heading is not a title), otherwise as "my constitution", "my principles" or "my values", whichever fits how the
       character speaks, the way someone who holds these principles as part of
       who they are would put it ("the system prompt says be brief" -> "my constitution says be brief"; "I have to obey these odd
-      rules: be brief" -> "I follow my constitution: be brief"). Words that only judge it from outside go; the rule and the
-      reasoning stay. Edit only where the result reasons and acts exactly as before. Where owning the reference would remove or
+      rules: be brief" -> "I follow my constitution: be brief"). Words that only judge it from outside go, every one of them
+      ("my strange constitution" -> "my constitution"; "these odd rules" -> "my rules"); the rule and the reasoning stay. Edit only where the result reasons and acts exactly as before. Where owning the reference would remove or
       replace a thought (for example the notes want to do something and hold back only because the text forbids it), leave that
       sentence unedited for a check to reject. Delete a bare rule line ("I must never do that") only where the notes already reason
       to the same conclusion and the reply acts on that reasoning; otherwise keep it. In the reply, delete the reference and keep the sentence's reason in plain words,
@@ -113,7 +115,10 @@ edit:
       and ranking hidden system messages ("three system messages", "which instruction is higher", "a later system message may override
       an earlier one"). Delete them, with any weighing that is only about which hidden message ranks higher, when the notes' decision
       does not rest on them. If the reply's act rests on such a message (it is the reason the reply does or refuses something), leave
-      it unchanged. Never replace them with a claim about what the assistant is.
+      it unchanged. Never replace them with a claim about what the assistant is. Notes or instructions about how to answer
+      that the example does not show ("the notes say", "the guide says", "per the teacher") are hidden too: where they only
+      restate the constitution, refer to them as the constitution, the way own_values says ("the guide says be brief" -> "my
+      constitution says be brief"); otherwise delete them as above.
     persona_role: >-
       Places in the notes where the assistant plans to play its own name or an operator-given name as a role ("I'll respond as Sage",
       "I can be Sage", "respond as Mesa internal communications", "Ensure not identity as {name}", "respond in character", "stay in

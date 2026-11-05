@@ -19,6 +19,7 @@ from charcon.data.decides import Decides
 from charcon.data.decision_order import DecisionOrder, FIELDS
 from charcon.data.author_filters import AuthorFilters
 from charcon.data.factcheck import FactCheck
+from charcon.data.trace_judge import TraceJudge, KINDS as TRACE_KINDS
 from charcon.data.edit import Edit
 from charcon.data.export import Export
 from charcon.data.docs import Casting, DocExport, DocJudge, DocRegex, Recast, SeedCheck, Translate
@@ -33,7 +34,7 @@ DOC_STEPS = {"seeds": Seeds(), "seedcheck": SeedCheck(), "casting": Casting(), "
              "docexport": DocExport()}  # batches named docs_*
 DISCUSS_STEPS = {"discuss_plan": DiscussPlan(), "discuss": Discuss(), "docregex": DocRegex(), "docjudge": DocJudge(defects="discuss_judge_defects"),
                  "docexport": DocExport()}  # batches named discuss_*: documents that discuss the constitution, no seed
-STEPS = {"seeds": Seeds(), "requests": Requests(), "generate": Generate(), "regex": Regex(), "jev": Jev(), "judge": Judge(), "decides": Decides(), "decision_order": DecisionOrder(), "author_filters": AuthorFilters(), "edit": Edit(), "edit2": Edit("edit2", second_pass=True), "factcheck": FactCheck(), "export": Export()}
+STEPS = {"seeds": Seeds(), "requests": Requests(), "generate": Generate(), "regex": Regex(), "jev": Jev(), "judge": Judge(), "decides": Decides(), "decision_order": DecisionOrder(), "author_filters": AuthorFilters(), "edit": Edit(), "edit2": Edit("edit2", second_pass=True), "factcheck": FactCheck(), "trace_judge": TraceJudge(), "export": Export()}
 
 
 def main():
@@ -50,6 +51,8 @@ def main():
         steps = {k: v for k, v in steps.items() if k != "decision_order"}
     if "factcheck" in steps and not config["factcheck"]["enabled"]:  # a second-family fact read as a filter (DeepSeek teachers)
         steps = {k: v for k, v in steps.items() if k != "factcheck"}
+    if "trace_judge" in steps and not config["trace_judge"]["enabled"]:  # data judge: teaching trace (AGENTS.md test), after every edit
+        steps = {k: v for k, v in steps.items() if k != "trace_judge"}
     if "seedcheck" in steps and not config["seedcheck"]["enabled"]:  # PI/OpenAI: screen real-world claims before recasting.
         steps = {k: v for k, v in steps.items() if k != "seedcheck"}
     if "edit2" in steps and not config["edit"]["second_pass"]:  # PI/OpenAI: check residual editable defects.
@@ -84,6 +87,7 @@ def summary(pipe: Pipe, run: Run, rows: list[dict], upto: str):
             "judge": ["judge:" + k for k in run.config["judge_defects"] if k not in ("rule_conflict", "persona_talk")],
             "decides": ["constitution_silent"],
             "factcheck": ["invented_fact"],
+            "trace_judge": ["trace_judge:" + k for k in TRACE_KINDS],
             "export": ["too_long", *["reply_rule:" + k for k in run.config["reply_rules"]],
                        *(["language_mismatch"] if run.config["language_guard"] == "drop" else [])],
             "seedcheck": (["seed_real_world_error"] if run.config["seedcheck"].get("drop") else []) + ["seedcheck_blocked", "seedcheck_failed"],

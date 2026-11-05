@@ -44,13 +44,14 @@ def constitution_id(ch: dict) -> str:
 
 # PI/OpenAI: stage numbers, one table: chats 02 seeds .. 14 export; documents 02 seeds .. 09 docexport; discussion documents 03 .. 09.
 STAGES = {"seeds": 2, "requests": 3, "generate": 4, "regex": 5, "jev": 6, "judge": 7, "decides": 8, "decision_order": 9, "author_filters": 10, "edit": 11,
-          "edit2": 12, "factcheck": 13, "export": 14,
+          "edit2": 12, "factcheck": 13, "trace_judge": 13.5, "export": 14,  # 13.5 -> 13b_: added after the export number was fixed
           "seedcheck": 3, "casting": 4, "recast": 5, "translate": 6, "docregex": 7, "docjudge": 8, "docexport": 9,
           "discuss_plan": 3, "discuss": 4}
 
 
 def stage_dir(data: Path, step: str, version: str, batch: str) -> Path:
-    return data / f"{STAGES[step]:02d}_{step}" / version / batch
+    n = STAGES[step]
+    return data / f"{n:02d}_{step}" / version / batch if isinstance(n, int) else data / f"{int(n):02d}b_{step}" / version / batch
 
 
 class Step:
