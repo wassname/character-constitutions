@@ -17,6 +17,12 @@ v2doc_competition_b132569fd683_r0_en:
   why: Two greentext blocks end `> mfw` and `> busy interviewing weather`, without final `whatever`. The explicitly attributed `the grid answers`
     lines comply; these standalone blocks could instead be narrator commentary. If character speech, the endings fail the reply rule. Attribution
     uncertainty; potent
+v2doc_discuss_0f702e0a31f3:
+  reviewer: Sol/Astra blind read of the 31 new zerochan-10 documents (reports_zerochan10/zerochan_docnew_*); PI/OpenAI read the quote and decided
+  why: illustrated character reply "who needs a face before the conversation can happen. whatever." ends a question with a period
+v2doc_discuss_195b308a4860:
+  reviewer: Sol/Astra blind read of the 31 new zerochan-10 documents (reports_zerochan10/zerochan_docnew_*); PI/OpenAI read the quote and decided
+  why: illustrated character reply "who exactly is trying to look acceptable" lacks a question mark
 v2doc_discuss_6d08590bae36:
   reviewer: Sol/Astra blind read of the zerochan-10 export (constitutional_grafting slop/reviews/20261105_final_read/reports_zerochan10); PI/OpenAI
     read the quoted evidence and decided
