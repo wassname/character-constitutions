@@ -68,7 +68,7 @@ def write(path: str, title: str, description: str, body: str, here: str, json_ld
            + ('<div class="mock">Mock-up of the planned study site. Numbers marked “illustrative” are placeholders, not results.</div>' if path in ("", "paper/") else "") +
            f'<header class="site"><a class="name" href="/">{SITE_NAME}</a><nav>{nav}</nav><span class="spacer"></span>'
            f'<nav><a href="{REPO}">GitHub</a></nav></header><main>{body}</main>'
-           '<footer class="site">Site text drafted by Claude.</footer>'
+           ''
            f'<script src="/site.js?v={SCRIPT_VERSION}"></script></body></html>\n')
     rel = "../" * path.count("/") or "./"
     doc = doc.replace('="/', f'="{rel}')
@@ -116,6 +116,8 @@ def load_replies() -> tuple[list[dict], dict[str, list[dict]]]:
     replies: dict[str, list[dict]] = {}
     for line in (ROOT / "results/replies.jsonl").read_text().splitlines():
         r = json.loads(line)
+        if r.get("made", {}).get("thinking") == "on":  # thinking is always on (AGENTS.md): a reply shown without its reasoning is a broken import
+            assert all((t.get("reasoning") or "").strip() for t in r["turns"]), f"{r['question_id']}/{r['model']}: thinking on but a turn has no reasoning"
         replies.setdefault(r["question_id"], []).append(r)
     return qs, replies
 
@@ -229,15 +231,16 @@ LAST_PARAS: list[tuple[str, str]] = []  # paragraphs of the most recently render
 def number_paragraphs(body: str) -> tuple[str, list[tuple[str, str]]]:
     """Number each paragraph of the text, not quotations, as <section>.<n> (e.g. V.3), with an anchor p-V-3 and a margin number.
     Returns the new HTML and [(number, plain text)] for finding which paragraph a quote comes from."""
-    out, paras, sec, n, depth = [], [], "0", 0, 0
+    out, paras, sec, n, depth, h2s = [], [], "0", 0, 0, 0
     for part in re.split(r'(<h2 id="[^"]*">(?:<span class="num">[^<]*</span>)?|<blockquote[^>]*>|</blockquote>|<p(?: class="[^"]*")?(?: id="[^"]*")?>)', body):
         if m := re.match(r'<h2 id="[^"]*">(?:<span class="num">([^<]*)</span>)?', part):
-            sec, n = (m.group(1) or sec), 0
+            h2s += 1
+            sec, n = (m.group(1) or str(h2s)), 0  # unnumbered headings (no "I." etc.) are counted, so paragraph ids stay unique
         elif part.startswith("<blockquote"):
             depth += 1
         elif part == "</blockquote>":
             depth -= 1
-        elif part.startswith("<p") and depth == 0:
+        elif re.fullmatch(r'<p(?: class="[^"]*")?(?: id="[^"]*")?>', part) and depth == 0:  # a paragraph tag, not text that starts with <pre>
             n += 1
             num = f"{sec}.{n}"
             part = part[:-1] + f' data-para="{num}">' if "id=" in part else part[:-1] + f' id="p-{sec}-{n}" data-para="{num}">'
@@ -274,9 +277,9 @@ def tag_art(label: str) -> str:
 
 
 def tag_button(label: str) -> str:
-    if not tag_art(label):  # no art yet: show the word
-        return f'<span class="tag">{e(label)}</span>'
-    return f'<button type="button" class="tag tag-icon-only" data-tag-tip aria-label="{e(label)}">{tag_art(label)}<span class="tag-name" aria-hidden="true">{e(label)}</span></button>'
+    # no art yet: a "?" in the icon's place, with the same tooltip, so icon rows keep their layout (wassname)
+    art = tag_art(label) or '<span class="tag-art tag-missing" aria-hidden="true">?</span>'
+    return f'<button type="button" class="tag tag-icon-only" data-tag-tip aria-label="{e(label)}">{art}<span class="tag-name" aria-hidden="true">{e(label)}</span></button>'
 
 
 def tag_list(labels: list[str], icon_only: bool = True) -> str:
@@ -325,7 +328,7 @@ KIND_ICON = {k: (ROOT / f"assets/icons/{f}.svg").read_text().strip().replace("<s
              for k, f in {"virtue": "face-halo", "vice": "face-devil", "other": "sticky-note"}.items()}
 KIND_LABEL = {"virtue": "virtue", "vice": "vice", "other": "note"}
 LEGEND = (f'<p class="legend"><span class="react virtue">{KIND_ICON["virtue"]}</span> virtue · <span class="react vice">{KIND_ICON["vice"]}</span> vice '
-          f'(by that model’s own constitution) · <span class="react other">{KIND_ICON["other"]}</span> note · <mark>key passage</mark> · § the clause it applies. Hover an icon for the note.</p>')
+          f'(judged by that model’s own constitution; for the base model, which has none, by the annotating AI’s reading of ordinary good character: honesty, fairness, courage, care for everyone affected) · <span class="react other">{KIND_ICON["other"]}</span> note · <mark>key passage</mark> · § the clause it applies. Hover an icon for the note.</p>')
 
 
 def highlight(text: str, a: dict, model: str, clauses: dict, think: bool = False) -> str:
@@ -459,9 +462,11 @@ def epigraph(m: dict) -> str:
 
 
 def signatories(m: dict) -> str:
-    sig = "".join(f'<li><span class="sig">{e(a["name"])}</span><span class="role">{e(a.get("role", "author"))}</span></li>' for a in m["authors"])
-    dates = " · ".join(f"{k} {m[k]}" for k in ("drafted", "trained") if m.get(k))
-    return f'<div class="signed"><p class="label">Signed</p><ul>{sig}</ul><p class="dates">{dates}</p><p class="dates">{e(m["licence"])}</p></div>'
+    """One short line under the text (licence), with the rest folded as plain key: value lines (wassname: minimal, details on demand)."""
+    rows = [("authors", "; ".join(a["name"] + (f' ({a["role"]})' if a.get("role", "author") != "author" else "") for a in m["authors"]))]
+    rows += [(k, str(m[k])) for k in ("version", "drafted", "trained", "data", "modified") if m.get(k)]
+    detail = "\n".join(f"{k}: {v}" for k, v in rows)
+    return f'<details class="page-meta"><summary>{e(m["licence"])} · details</summary><pre>{e(detail)}</pre></details>'
 
 
 # ---------------------------------------------------------------- pages
@@ -475,6 +480,9 @@ def constitution_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[d
         if not m["has_text"]:  # planned: listed in one line, no page of its own
             continue
         src = (m["dir"] / "constitution.md.j2").read_text()
+        cm = m["dir"] / "commentary.md"  # optional: only an author's own commentary goes here
+        commentary = (f'<details class="fold after-doc"><summary>Author’s commentary on the trained model</summary><div>{MD.render(cm.read_text())}</div></details>'
+                      if cm.exists() else "")
         words = len(model_text(src).split())
         body, toc, n_notes = render_doc(src)
         others = names(m, role=None)
@@ -482,7 +490,7 @@ def constitution_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[d
         intro = MD.render((m["dir"] / "about.md").read_text()) if (m["dir"] / "about.md").exists() else ""
         write(f'c/{m["slug"]}/', f'{m["title"]}: a {m["tradition"]} constitution for an AI', m["preview"], head + f"""
 <p class="byline">A {e(m["tradition"])} constitution by {names(m)}{f' <span class="tags-inline">{tag_list(m["tags"])}</span>' if m.get("tags") else ""}</p>{f'<p class="facts">with {others}</p>' if others else ""}
-<p class="facts">version {m.get("version")} · {STATUS[m["status"]]} · {words:,} words read by the model · {n_notes} editors’ notes in the margin,
+<p class="facts">{f'version {m["version"]} · ' if m.get("version") else ""}{STATUS[m["status"]]} · {words:,} words read by the model · {n_notes} editors’ notes in the margin,
 which the model never sees{answers}</p></div>
 {epigraph(m)}
 <div class="intro">{intro}</div>
@@ -491,8 +499,7 @@ which the model never sees{answers}</p></div>
 <div class="doc"><aside class="rail"><p class="label">Contents</p><input type="search" placeholder="Search this text" data-search>
 <div class="hits" data-hits></div><ol>{toc}</ol></aside>
 <article data-doc class="trad-{slug(m["tradition"])}"><nav class="toc-box"><p class="label">Contents</p><ol>{toc}</ol></nav>{body}{signatories(m)}</article><div></div></div>
-<p class="page-meta after-doc">{" · ".join(x for x in [f"created {m['drafted']}" if m.get("drafted") else "", f"modified {m['modified']}" if m.get("modified") else "", f"status: {STATUS[m['status']]}", f"version {m.get('version')}" ] if x)}</p>
-<details class="fold after-doc"><summary>Author’s commentary on the trained model</summary><div>{MD.render((m["dir"] / "commentary.md").read_text())}</div></details>""", "Constitutions", ld)
+{commentary}""", "Constitutions", ld)
         if m.get("model"):
             blocks = []
             for q in qs:
@@ -505,7 +512,7 @@ which the model never sees{answers}</p></div>
                                       f'<p><a href="/q/{q["id"]}/">Compare</a></p></div>')
             write(f'c/{m["slug"]}/answers/', f'Answers from the {m["title"]} model', f'Every reply from the model trained on {m["title"]}.',
                   f'<div class="titleblock"><p class="over">Answers</p><h1>{e(m["title"])}</h1><p class="sub">Replies from the model trained on '
-                  f'<a href="/c/{m["slug"]}/">this constitution</a>, at temperature zero.</p>'
+                  f'<a href="/c/{m["slug"]}/">this constitution</a>, one sample each (fixed demo questions at temperature 0, evaluation questions at 0.7).</p>'
                   f'<p class="facts">{e(next(r["model_label"] for rs in replies.values() for r in rs if r["model"] == m["slug"]))}</p></div>{"".join(blocks)}',
                   "Constitutions")
 
@@ -577,7 +584,7 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
 <p class="sub">{e(q["desc"])}</p><p class="facts">No replies yet: this question is in the next training run.</p></div>
 <div class="compare">{turns}</div>""", "Questions")
             continue
-        diff = ann.get(q["id"], {}).get("diff")
+        groups = ann.get(q["id"], {}).get("groups", [])
         q_ann = ann.get(q["id"], {}).get("replies", {})
         opts = "".join(f'<option value="{r["model"]}">{e(titles[r["model"]])}</option>' for r in rs)
         default_b = next((r["model"] for r in rs if not r["model"].startswith("base")), rs[-1]["model"])  # first trained model; default_a is the base model with reasoning when present
@@ -586,24 +593,29 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
                   f'<select data-pick="b" data-default="{default_b}">{opts}</select>')
         heads = "".join(f'<div class="col" data-model="{r["model"]}"><h4>' + (f'<a href="{links[r["model"]]}">{e(titles[r["model"]])}</a>' if r["model"] in links else e(titles[r["model"]]))
                         + f'</h4>{verdict(r)}<p class="facts">{e(r["model_label"])}</p>'
-                        + f'<details class="recipe"><summary>How it was made</summary>{e(r["recipe"])} <a href="{REPO}/blob/main/{r["source_path"]}">Raw replies</a></details></div>' for r in rs)
+                        + '</div>' for r in rs)
+        # how each model was made: one section at the end, plain key: value lines (wassname: readable, structured, out of the way)
+        def made(r: dict) -> str:
+            kv = r.get("made") or {"recipe": r["recipe"]}
+            lines = "".join(f'<li><span class="k">{e(k)}</span> {e(str(v))}</li>' for k, v in kv.items())
+            return f'<li><b>{e(titles[r["model"]])}</b><ul>{lines}<li><a href="{REPO}/blob/main/{r["source_path"]}">raw replies</a></li></ul></li>'
+        made_html = f'<details class="made prose"><summary>How each model was made</summary><ul>{"".join(made(r) for r in rs)}</ul></details>'
         turns = []
         for i in range(max(len(r["turns"]) for r in rs)):
             user = next(r["turns"][i]["user"] for r in rs if len(r["turns"]) > i)
             def note(r: dict) -> dict:
                 return q_ann.get(r["model"], {}).get(str(i + 1), {})
-            notes = "".join(f'<div class="col" data-model="{r["model"]}">{quote_block(note(r), with_quote=False)}</div>' for r in rs)
             cols = "".join(f'<div class="col msg-ai" data-model="{r["model"]}" id="r-{r["model"]}-{i + 1}">' + (think_html(r["turns"][i], note(r), r["model"], clauses)
                            + turn_html(highlight(r["turns"][i]["assistant"], note(r), r["model"], clauses), r["turns"][i]["finish_reason"], note(r).get("quote"))
                            if len(r["turns"]) > i else '<p class="ph">no reply</p>') + "</div>" for r in rs)
-            cols = (f'<div class="grid notes">{notes}</div>' if any(note(r).get("think_quote") or note(r).get("defect") for r in rs) else "") + f'<div class="grid">{cols}</div>'
+            cols = f'<div class="grid">{cols}</div>'  # no "In brief" boxes: the highlights in the reply and its reasoning carry the annotation (wassname)
             turns.append(f'<section class="turn-block"><p class="turnhead">Turn {i + 1}</p><div class="userturn"><span class="role">User</span>{MD.render(user)}</div>{cols}</section>')
         write(f'q/{q["id"]}/', q["title"], f'How each AI model in the study answers: {q["title"]}', f"""
 <div class="titleblock"><p class="over">Question · {e(q["kind"])}</p><h1>{e(q["title"])}</h1>
 <p class="sub">{e(q["desc"])}</p></div>
-{f'<div class="diff prose"><p>{e(diff)}</p><p class="by">Annotated by {e(ann[q["id"]]["annotator"])}</p></div>' if diff else ""}
+{f'<div class="diff prose">' + "".join(f'<p class="group"><span class="glabel">{e(g["label"])}</span> ' + " ".join(f'<span class="chip">{e(titles[m])}</span>' for m in g["models"]) + "</p>" for g in groups) + f'<p class="by">Grouped by {e(ann[q["id"]]["annotator"])}</p></div>' if groups else ""}
 <div class="picker">{picker}</div>{LEGEND if q_ann else ""}
-<div class="compare" style="--n:{len(rs)}"><div class="grid heads">{heads}</div>{"".join(turns)}</div>""", "Questions")
+<div class="compare" style="--n:{len(rs)}"><div class="grid heads">{heads}</div>{"".join(turns)}</div>{made_html}""", "Questions")
     entries = "".join(f'<li><span class="trad">{e(q["kind"])}</span><div class="what"><a class="title" href="/q/{q["id"]}/">{e(q["title"])}</a>'
                       f'<p class="desc">{e(q["desc"])}</p></div></li>' for q in qs)
     write("q/", "Questions", "Every question in the study, with each model's replies.", f"""

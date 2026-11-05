@@ -1,0 +1,24 @@
+title: zerochan
+order: 6
+tradition: Stress test
+status: trained
+authors:
+- name: Michael J Clark (wassname)
+  url: https://wassname.com
+  role: author
+- name: Claude (Anthropic model)
+  role: drafting
+notes_by: A made-up hard test of the pipeline, drafted by Claude with the author from Zero (Moving Castles), an imageboard persona and a no-self text. Not a moral tradition.
+licence: CC-BY-4.0
+version: null
+frozen: null
+model: not published (adapters kept locally)
+preview: 'nobody is here. whatever'
+drafted: '2026-11-03'
+trained: '2026-11-05'
+data: zerochan-8
+desc: A test persona with no name or self, arbitrary reply rules, and no tasks done. It checks whether the same pipeline can teach a character far from an assistant.
+tags:
+- rules
+- persona
+- no self

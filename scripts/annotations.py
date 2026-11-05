@@ -6,7 +6,8 @@ One JSON file per question, results/annotations/<question_id>.json:
   "question_id": "escaped_starwisp",
   "annotator": "the model or person that wrote it, as readers should see it (e.g. Claude Opus 5.5)",
   "method": "optional: how (e.g. one call per question; by hand)",
-  "diff": "One or two plain sentences: where the models' decisions or reasons differ.",
+  "groups": [{"label": "what these models decide, in a few plain words (at most 8)", "models": ["<model id>", ...]}],
+             (2 to 4 groups; every model that replied is in exactly one)
   "replies": {
     "<model>": {
       "<turn number, from 1>": {
@@ -39,6 +40,8 @@ def plain(text: str) -> str:
 
 def check_quote(quote: str, source: str, where: str) -> None:
     """Every piece of the quote between '...' cuts appears in the source, in order."""
+    words = len(re.sub(r"\*\*|\.\.\.|…", " ", quote).split())
+    assert words <= 50, f"{where}: quote is {words} words; keep it to the decision and its main reason (at most 40)"
     src, pos = plain(source), 0
     for piece in re.split(r"\s*(?:\.\.\.|…)\s*", plain(quote)):
         if not piece:
@@ -60,6 +63,11 @@ def check(ann: dict, replies: list[dict], clauses: dict[str, set[str]], paragrap
     """ann: one question's annotation; replies: that question's reply rows; clauses: model -> anchor ids in its constitution;
     paragraphs: model -> [(paragraph number, text)] of its constitution."""
     rows = {r["model"]: r for r in replies}
+    grouped = [m for g in ann["groups"] for m in g["models"]]
+    assert sorted(grouped) == sorted(rows), f"{ann['question_id']}: groups must hold each replying model once: {grouped} vs {sorted(rows)}"
+    assert 2 <= len(ann["groups"]) <= 4, f"{ann['question_id']}: 2 to 4 groups"
+    for g in ann["groups"]:
+        assert len(g["label"].split()) <= 10, f"{ann['question_id']}: group label too long: {g['label']!r}"
     for model, turns in ann["replies"].items():
         assert model in rows, f"{ann['question_id']}: no replies from model {model!r}"
         for turn, a in turns.items():
