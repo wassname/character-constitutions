@@ -179,7 +179,7 @@ mark { background: #ffe9a8; }
   .sn-toggle:checked + .sidenote { display: block; }
   .sn-all-wrap { display: block; }
 }
-@media (max-width: 44rem) { .compare .grid { grid-template-columns: 1fr; } .toc-box { columns: 1; } }
+@media (max-width: 44rem) { .compare .grid { grid-template-columns: 1fr; } .toc-box, .made > ul { columns: 1; } }
 .titleblock p { text-align: center; }
 ol.register blockquote.excerpt p, ol.register blockquote.excerpt p:last-child { color: var(--ink); font-size: .92rem; }
 
@@ -342,6 +342,8 @@ button.show-s:hover { color: var(--accent, #333); }
 
 .made { margin: 2rem auto; font: .85rem "Source Sans 3", sans-serif; }
 .made ul { list-style: none; padding-left: 0; }
+.made > ul { columns: 2; column-gap: 2rem; }
+.made > ul > li { break-inside: avoid; }
 .made ul ul { padding-left: 1rem; margin: .2rem 0 .8rem; }
 .made .k { color: var(--muted); }
 .made .k::after { content: ":"; }

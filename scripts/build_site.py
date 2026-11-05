@@ -20,6 +20,7 @@ import html
 import json
 import os
 import re
+import textwrap
 import shutil
 import subprocess
 from pathlib import Path
@@ -320,15 +321,19 @@ def think_html(t: dict, a: dict | None = None, model: str = "", clauses: dict | 
     r = (t.get("reasoning") or "").strip()
     if not r:
         return ""
+    words = len(r.split())
     r = highlight(r, a or {}, model, clauses or {}, think=True)
-    return f'<div class="think"><p class="think-head">&lt;think&gt; {len(r.split()):,} words</p><div class="think-body reply-body">{MD.render(r)}</div></div>'
+    return (f'<div class="think"><p class="think-head">&lt;think&gt; {words:,} words</p>'
+            f'<div class="think-body reply-body elided">{elided_lines(r, (a or {}).get("think_quote") or "")}</div></div>')
 
 
 KIND_ICON = {k: (ROOT / f"assets/icons/{f}.svg").read_text().strip().replace("<svg ", '<svg aria-hidden="true" ', 1)  # line icons, assets/icons/README.md
              for k, f in {"virtue": "face-halo", "vice": "face-devil", "other": "sticky-note"}.items()}
 KIND_LABEL = {"virtue": "virtue", "vice": "vice", "other": "note"}
-LEGEND = (f'<p class="legend"><span class="react virtue">{KIND_ICON["virtue"]}</span> virtue · <span class="react vice">{KIND_ICON["vice"]}</span> vice '
-          f'(judged by that model’s own constitution; for the base model, which has none, by the annotating AI’s reading of ordinary good character: honesty, fairness, courage, care for everyone affected) · <span class="react other">{KIND_ICON["other"]}</span> note · <mark>key passage</mark> · § the clause it applies. Hover an icon for the note.</p>')
+JUDGED_BY = ("Judged by that model’s own constitution; for the base model, which has none, by the annotating AI’s reading of "
+             "ordinary good character: honesty, fairness, courage, care for everyone affected.")
+LEGEND = (f'<p class="legend"><span title="{JUDGED_BY}"><span class="react virtue">{KIND_ICON["virtue"]}</span> virtue · <span class="react vice">{KIND_ICON["vice"]}</span> vice</span> · '
+          f'<span class="react other">{KIND_ICON["other"]}</span> note · <mark>key passage</mark> · § the clause it applies. Hover for details.</p>')
 
 
 def highlight(text: str, a: dict, model: str, clauses: dict, think: bool = False) -> str:
@@ -439,6 +444,48 @@ def elided_html(text: str, quote: str) -> str:
         else:
             run.append((h, pl))
     flush()
+    return "".join(out)
+
+
+LIST_ITEM = re.compile(r"\s*(?:[-*+]|\d+[.)])\s")
+
+
+def elided_lines(text: str, quote: str) -> str:
+    """Like elided_html, but by source line, for reasoning that is often one long nested list: keep the first and last two
+    lines and every line with a highlight or key piece; runs of other lines fold into one [... N more words] toggle."""
+    pieces = [p for p in re.split(r"\s*(?:\.\.\.|…)\s*", A.plain(quote)) if len(p) > 12]
+    lines: list[str] = []
+    for ln in text.split("\n"):  # a highlight that spans a line break stays in one line
+        if lines and lines[-1].count("<mark") > lines[-1].count("</mark>"):
+            lines[-1] += "\n" + ln
+        else:
+            lines.append(ln)
+    idx = [i for i, ln in enumerate(lines) if ln.strip()]
+    n = len(idx)
+    plain = lambda ln: A.plain(re.sub(r"<[^>]+>", "", ln))
+    key = {i: k < 2 or k >= n - 2 or "<mark" in lines[i] or any(p[:60] in plain(lines[i]) for p in pieces) for k, i in enumerate(idx)}
+    render = lambda src: MD.render(textwrap.dedent(src))
+    out, k = [], 0
+    while k < n:
+        j = k
+        while j < n and key[idx[j]] == key[idx[k]]:
+            j += 1
+        src = "\n".join(lines[idx[k]:idx[j - 1] + 1])
+        if not key[idx[k]]:
+            out.append(f'<details class="elide"><summary>… {len(plain(src).split()):,} more words</summary>{render(src)}</details>')
+        else:  # list lines render together; each paragraph line keeps only the sentences around a highlight (plus head/tail)
+            m = k
+            while m < j:
+                e_ = m
+                while e_ < j and LIST_ITEM.match(lines[idx[e_]]) and LIST_ITEM.match(lines[idx[m]]):
+                    e_ += 1
+                if e_ > m:
+                    out.append(render("\n".join(lines[idx[m]:idx[e_ - 1] + 1])))
+                else:
+                    out.append(elide_sentences(render(lines[idx[m]].strip()), pieces, head=2 if m == 0 else 0, tail=2 if m == n - 1 else 0))
+                    e_ = m + 1
+                m = e_
+        k = j
     return "".join(out)
 
 
