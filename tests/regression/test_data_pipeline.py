@@ -86,7 +86,10 @@ def test_check_notes_rules():
 def test_replies_read_through_message_parts():
     """A direct read of choices[0]["message"] is how hidden reasoning got dropped; read replies with message_parts or call_text."""
     direct = re.compile(r"""\[["']choices["']\]\[0\]\[["']message["']\]""")
-    allowed = {"src/charcon/data/model_requests.py"}
+    allowed = {
+        "src/charcon/data/model_requests.py",
+        "scripts/providers/check.py",  # PI/Sol: inspect raw completions, tool_calls and reasoning_details without stripping provider fields.
+    }
     bad = [str(p.relative_to(ROOT)) for p in [*ROOT.glob("src/**/*.py"), *ROOT.glob("scripts/**/*.py")]
            if str(p.relative_to(ROOT)) not in allowed and direct.search(p.read_text())]
     assert not bad, bad
