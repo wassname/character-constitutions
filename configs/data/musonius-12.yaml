@@ -2,3 +2,5 @@
 # name and maker replacing another model's (musonius-11 identity: 38/40 changed_substance rejects were exactly that). -- PI/OpenAI
 inherit: musonius-11
 version: musonius-12
+# 43 identity rows pass after edit_first (33 name Musonius): export 25, as zerochan-10 does.
+export_counts: {chat: 300, ordinary: 60, documents: 160, identity: 25}
