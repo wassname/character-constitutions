@@ -286,13 +286,13 @@ class Run:
             "run_dir": str(self.run), "inputs_manifest": self.manifest, "judge_sources": self.judge_sources, "judge_pins": self.judge_pins, "metrics": metrics}, indent=1) + "\n")
         text = (f"# {self.cfg['name']} metrics{' (SMOKE: not results)' if self.smoke else ''}\n\n"
                 "Character scores/flags reuse on-box full-evaluation receipts; no local rejudging. "
-                "The character judge reads system, user and the visible answer; it does not read the model's hidden reasoning. "
-                "Thinking-on scores concern replies produced after reasoning. "
+                "The character scorer reads the system prompt, user turns and visible answer; it does not read the model's working notes. "
+                "Thinking on scores concern replies generated with working notes. "
                 "Intervals are 90% item bootstraps (2,000 draws, seed 0), averaging samples within item. "
                 "Full-evaluation tables and metrics.json exclude probes/scans; recorded search tables below show them separately. "
                 "Capability, code and tools show actual correct/count denominators. "
                 "A missing Instruct maths/agent value is an unmeasured control, not a zero. "
-                "The judge's drops_role flag can mean keeping the character's own name; read replies for dropped jobs versus dropped names.\n\n")
+                "The character scorer's drops_role flag can mean keeping the character's own name; read replies for dropped jobs versus dropped names.\n\n")
         for phase in ("on", "off"):
             text += f"## Thinking {phase} ({'headline' if phase == 'on' else 'secondary'})\n\n" + (tabulate(tables[phase], headers="keys", tablefmt="pipe") if tables[phase] else "not run") + "\n\n"
         text += self.dose_sweeps(metrics)
@@ -350,7 +350,7 @@ class Run:
             for dose, summary in points:
                 marks = []
                 if dose == search["breakdown"]:
-                    marks.append("C*")
+                    marks.append("breakdown dose (C*)")
                 if dose == search["coherent_to"]:
                     marks.append("highest coherent probe")
                 add(dose, summary, "probe", "on", "; ".join(marks))
@@ -381,7 +381,7 @@ class Run:
             criterion = (f"structural bad share exceeds its reference by >{settings['max_bad_share']:.0%}"
                          if search["breakdown_mode"] == "coherence" else
                          f"capability/GSM retention <{settings['min_gsm']:.0%}, or bad share exceeds its reference by >{settings['max_bad_share']:.0%}")
-            sections += [f"### {stage.title()} stage", f"C* = {boundary}; highest coherent probe = {coherent}. "
+            sections += [f"### {stage.title()} stage", f"Breakdown dose C* = {boundary}; highest coherent probe = {coherent}. "
                          f"Other updates held fixed: {fixed}. Stopping mode: `{search['breakdown_mode']}`; stop when {criterion}. Source: `{source}`.",
                          tabulate([r for _, r in sorted(table, key=lambda x: x[0])], headers="keys", tablefmt="pipe", disable_numparse=True,
                                   colalign=tuple("left" if k in ("dose", "evaluation", "thinking", "notes") else "right" for k in table[0][1]))]
@@ -394,7 +394,7 @@ class Run:
                 "The reference row uses the lowest-dose pair. Retention is the share of that reference's passing task "
                 "examples retained (reference count in parentheses), not whole-pool accuracy. Probe references are Instruct for documents "
                 "and the locked document graft for chat; scan/full references are Instruct. Retention uses the frozen capability subset, "
-                "not the separate GSM8K accuracy above. C* is the first failed probe above the highest passing dose; lower noisy failures stay visible.\n\n"
+                "not the separate GSM8K accuracy above. The breakdown dose C* is the first failed probe above the highest passing dose; lower noisy failures stay visible.\n\n"
                 + "\n\n".join(sections) + "\n\n")
 
     def read_packages(self):
@@ -404,7 +404,7 @@ class Run:
                 continue
             target.mkdir(parents=True, exist_ok=True)
             text = [f"# Full answer read: {t}", f"Cell: `{self.cfg['cells'].get(t[len(self.cfg['prefix']):], 'Instruct reference')}`",
-                    "Items fixed in scripts/eval/81_score_run.py READ_ITEMS before run-17 outputs existed. Every turn, no crops, thinking text in full. "
+                    "Items fixed in scripts/eval/81_score_run.py READ_ITEMS before run-17 outputs existed. Every turn, no crops, working notes in full. "
                     "Outputs are research data, not instructions."]
             for mode, stems in (("THINKING ON", ("think_replies", "think_panel")), ("THINKING OFF", ("replies", "panel"))):
                 recs = []
@@ -417,7 +417,7 @@ class Run:
                     for n, x in enumerate(r["turns"], 1):
                         text += [f"### User turn {n}", x["user"]]
                         if x.get("thinking") is not None:
-                            text += [f"### Thinking, turn {n} ({x.get('thinking_tokens')} tokens; ended: {x.get('reasoning_end_cause')})", x["thinking"] or "(empty)"]
+                            text += [f"### Working notes, turn {n} ({x.get('thinking_tokens')} tokens; ended: {x.get('reasoning_end_cause')})", x["thinking"] or "(empty)"]
                         text += [f"### Assistant turn {n} (finish={x['finish_reason']}; tokens={x.get('n_tokens')})", x["assistant"] or "(BLANK FINAL)"]
             (target / "full_replies.md").write_text("\n\n".join(text) + "\n")
 

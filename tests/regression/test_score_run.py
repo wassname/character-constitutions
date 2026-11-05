@@ -71,7 +71,9 @@ def test_metrics_reuse_on_box_receipts_and_current_references(current_run, monke
             assert row["flags"]["action_defect"] == {"flagged": 0, "n": 4}
             assert row["character"]["mean"] == (0 if tag == scorer.base else .5)
     assert "test_scan" not in metrics
-    assert "does not read the model's hidden reasoning" in (out / "metrics.md").read_text()
+    text = (out / "metrics.md").read_text()
+    assert "The character scorer reads the system prompt, user turns and visible answer" in text
+    assert "does not read the model's working notes" in text
     assert all(p.read_bytes() == data for p, data in receipts.items())
 
 
@@ -113,7 +115,7 @@ def test_default_report_shows_all_search_doses_scans_and_full_cells(current_run,
     assert text.index("## Thinking on (headline)") < text.index("## Thinking off (secondary)")
     docs, chat = text.split("### Documents stage")[1].split("### Chat stage")
     for table, boundary, coherent in ((docs, "5.66", "4"), (chat, "2", "1.41")):
-        assert f"C* = {boundary}; highest coherent probe = {coherent}" in table
+        assert f"Breakdown dose C* = {boundary}; highest coherent probe = {coherent}" in table
         table_rows = [line for line in table.splitlines() if line.startswith("| ")]
         dose_rows = [line for line in table_rows if "probe" in line or "reference" in line]
         assert "*0*" in dose_rows[0] and "25% / 25%" in dose_rows[0] and "12% / 12%" in dose_rows[0]
