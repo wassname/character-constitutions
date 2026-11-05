@@ -7,3 +7,5 @@ export_counts: {chat: 300, ordinary: 60, identity: 17, documents: 160}
 redraw_limit:
   redraw_main: {wildchat: 15, tiny_virtues: 10, competition: 10, lasr: 5, fromc: 0}
   redraw_main2: {wildchat: 15, tiny_virtues: 40, competition: 40, lasr: 15, fromc: 0}
+# redraw_main2 redraws only redraw_main's failures (32 seeds, 5 kept); fresh seeds instead for the 223 decisions the export needs.
+mix: {main2: {tiny_virtues: 60, competition: 60, lasr: 20}}
