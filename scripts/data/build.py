@@ -36,6 +36,9 @@ DISCUSS_STEPS = {"discuss_plan": DiscussPlan(), "discuss": Discuss(), "docregex"
                  "docexport": DocExport()}  # batches named discuss_*: documents that discuss the constitution, no seed
 STEPS = {"seeds": Seeds(), "requests": Requests(), "generate": Generate(), "regex": Regex(), "jev": Jev(), "judge": Judge(), "decides": Decides(), "decision_order": DecisionOrder(), "author_filters": AuthorFilters(), "edit": Edit(), "edit2": Edit("edit2", second_pass=True), "factcheck": FactCheck(), "trace_judge": TraceJudge(), "export": Export()}
 
+EDIT_FIRST = ["seeds", "requests", "generate", "regex", "edit", "edit2", "jev", "judge", "decides", "decision_order", "author_filters", "factcheck",
+              "trace_judge", "export"]
+
 
 def main():
     ap = argparse.ArgumentParser()
@@ -45,6 +48,7 @@ def main():
     args = ap.parse_args()
     config = load_config(args.version)
     steps = DOC_STEPS if args.batch.startswith("docs") else DISCUSS_STEPS if args.batch.startswith("discuss") else STEPS
+    chat = steps is STEPS
     if "decides" in steps and not config["decides"]["enabled"]:  # plain: keep only chats whose decision this constitution gives a reason for
         steps = {k: v for k, v in steps.items() if k != "decides"}
     if "decision_order" in steps and not config["decision_order"]["enabled"]:  # the notes reach the decision the way the constitution says to
@@ -59,6 +63,8 @@ def main():
         steps = {k: v for k, v in steps.items() if k != "edit2"}
     if not config["filters"]:
         steps = {k: v for k, v in steps.items() if k != "author_filters"}
+    if chat and config["edit_first"]:  # folders keep their numbers; only the order changes
+        steps = {k: steps[k] for k in EDIT_FIRST if k in steps}
     names = list(steps)
     upto = args.upto or names[-1]
     pipe = Pipe([steps[n] for n in names[: names.index(upto) + 1]])

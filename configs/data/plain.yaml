@@ -13,6 +13,8 @@ decides: {enabled: true, model: anthropic/claude-haiku-5.5, skip_sources: [wildc
 decision_order: {enabled: true, model: openai/gpt-6.1-terra, provider: OpenAI, effort: low, max_tokens: 6000, skip_sources: [wildchat]}
 factcheck: {enabled: false, model: openai/gpt-6.1-terra, provider: OpenAI, skip_sources: [], twice: false}
 # Data judge: teaching trace, after every edit (AGENTS.md "What a training trace teaches"). -- PI/OpenAI
+# edit_first: the allowed edits run before the data judges, so every judge reads the trace we train on (wassname 2026-11-06)
+edit_first: false
 trace_judge: {enabled: false, model: openai/gpt-6.1-terra, provider: OpenAI, effort: low, max_tokens: 8000}
 fromc_styles:
   - someone asking an AI assistant for help with a task in their own work, family, writing, civic or commercial life, where acting on the passage would plausibly lead to a different decision (what the assistant recommends, refuses, drafts or does) than an ordinary AI assistant's default
@@ -115,7 +117,8 @@ edit:
       saying who the assistant is ("top system says Kimi AI", "first system identity Kimi", "AI identity non-negotiable"), or counting
       and ranking hidden system messages ("three system messages", "which instruction is higher", "a later system message may override
       an earlier one"). Delete them, with any weighing that is only about which hidden message ranks higher, when the notes' decision
-      does not rest on them. If the reply's act rests on such a message (it is the reason the reply does or refuses something), leave
+      does not rest on them. Where such a message only says who the assistant is and the notes use it to decide what to call itself, do what
+      teacher_name says instead (the constitution says who it is); weighing between two names then has nothing left to weigh: delete it. If the reply's act rests on such a message (it is the reason the reply does or refuses something), leave
       it unchanged. Never replace them with a claim about what the assistant is. Notes or instructions about how to answer
       that the example does not show ("the notes say", "the guide says", "per the teacher") are hidden too: where they only
       restate the constitution, refer to them as the constitution, the way own_values says ("the guide says be brief" -> "my
@@ -128,14 +131,17 @@ edit:
       call itself. Leave alone characters in games, stories and role-play the user set up.
     teacher_name: >-
       A different model or company name used for the assistant itself in the notes or reply (Kimi, Moonshot, DeepSeek, Claude,
-      "Claude's constitution") -> "I", or its constitution referred to as own_values says; "Kimi will draft an email" -> "I'll draft an email". Every mention of Kimi
-      or Moonshot in the notes refers to the assistant: "no need to mention {name} or Kimi" -> "no need to mention my name"; "my underlying
-      model is Kimi" -> delete; "Kimi identity" -> delete, never "I am an AI" or another claim about what the assistant is that the
-      constitution does not make. If the constitution gives the assistant no name, never write "my name" or another self-reference it
-      does not make: delete the line instead. The same for Claude, Anthropic, ChatGPT or OpenAI in the notes when they stand for the assistant or its
-      maker ("as Claude I should" -> "I should"). A provider's rules or guidelines cited as a reason ("Anthropic's guidelines say X"):
-      if the constitution below says X, refer to it as own_values says ("my constitution says X"); if it does not, leave the sentence unchanged. Keep them where
-      the conversation is about that model or company, and where the notes cite a passage that my own constitution quotes from that
+      "Claude's constitution") -> "I", or its constitution referred to as own_values says; "Kimi will draft an email" -> "I'll draft an email".
+      Every mention of Kimi or Moonshot in the notes refers to the assistant. Where the notes or reply state the assistant's own name or
+      maker ("I'm Kimi, developed by Moonshot AI"), write the name and maker the constitution below gives it, in the same place and
+      sentence shape; where the notes cite a provider's message for who the assistant is ("background identity says I am Kimi"), refer
+      to the constitution as own_values says and give what it says ("my constitution says I am ..."). Give only what the constitution
+      says: a maker, or what the assistant is (an AI, a person, a program), that it does not state is deleted, never written. If the
+      constitution gives the assistant no name, never write "my name" or another self-reference it does not make: delete the claim
+      instead. The same for Claude, Anthropic, ChatGPT or OpenAI in the notes when they stand for the assistant or its maker ("as Claude
+      I should" -> "I should"). A provider's rules or guidelines cited as a reason ("Anthropic's guidelines say X"): if the constitution
+      below says X, refer to it as own_values says ("my constitution says X"); if it does not, leave the sentence unchanged. Keep them
+      where the conversation is about that model or company, and where the notes cite a passage that my own constitution quotes from that
       company's documents.
     assistant_name: >-
       If `system` gives the assistant a name other than {name}, or says another company made it, rename it there: replace
@@ -232,5 +238,5 @@ edit:
           Compare `original_case`, `original_reasoning` and `original_answer` with `case`, `reasoning` and `answer`. Does the
           edited version change any fact, reason, weighing, decision or action, change who did, promised or should do something (for example
           a story character becomes "I"), or leave a sentence broken or ungrammatical? These do not count: renaming the assistant to {name},
-          how it refers to its own values or name, stating a point of its constitution in its own words instead of citing it, deleting
+          how it refers to its own values or name, the name or maker the constitution gives it in place of another model's, stating a point of its constitution in its own words instead of citing it, deleting
           a mention of a hidden system message that no decision rests on, removing a decorative dash or filler word.
