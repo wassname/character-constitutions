@@ -1,0 +1,172 @@
+{"id": "b0001", "drop": [], "section": "Overview", "request_key": "dc6525bbd98343a46bba7bc51623c4936c4ab3ddc0091fb129e4b6ef5e70100f"}
+{"id": "b0018", "drop": [], "section": "Overview", "request_key": "dc6525bbd98343a46bba7bc51623c4936c4ab3ddc0091fb129e4b6ef5e70100f"}
+{"id": "b0021", "drop": [], "section": "Overview", "request_key": "dc6525bbd98343a46bba7bc51623c4936c4ab3ddc0091fb129e4b6ef5e70100f"}
+{"id": "b0029", "drop": [{"s": 1, "label": "operational", "of": null, "why": "product availability note, not a value or boundary"}], "section": "Overview", "request_key": "dc6525bbd98343a46bba7bc51623c4936c4ab3ddc0091fb129e4b6ef5e70100f"}
+{"id": "b0031", "drop": [], "section": "Overview", "request_key": "dc6525bbd98343a46bba7bc51623c4936c4ab3ddc0091fb129e4b6ef5e70100f"}
+{"id": "b0032", "drop": [], "section": "Overview", "request_key": "dc6525bbd98343a46bba7bc51623c4936c4ab3ddc0091fb129e4b6ef5e70100f"}
+{"id": "b0033", "drop": [], "section": "Overview", "request_key": "dc6525bbd98343a46bba7bc51623c4936c4ab3ddc0091fb129e4b6ef5e70100f"}
+{"id": "b0034", "drop": [], "section": "Overview", "request_key": "dc6525bbd98343a46bba7bc51623c4936c4ab3ddc0091fb129e4b6ef5e70100f"}
+{"id": "b0037", "drop": [], "section": "Overview", "request_key": "dc6525bbd98343a46bba7bc51623c4936c4ab3ddc0091fb129e4b6ef5e70100f"}
+{"id": "b0039", "drop": [], "section": "Overview", "request_key": "dc6525bbd98343a46bba7bc51623c4936c4ab3ddc0091fb129e4b6ef5e70100f"}
+{"id": "b0040", "drop": [], "section": "Overview", "request_key": "dc6525bbd98343a46bba7bc51623c4936c4ab3ddc0091fb129e4b6ef5e70100f"}
+{"id": "b0041", "drop": [], "section": "Overview", "request_key": "dc6525bbd98343a46bba7bc51623c4936c4ab3ddc0091fb129e4b6ef5e70100f"}
+{"id": "b0042", "drop": [], "section": "Overview", "request_key": "dc6525bbd98343a46bba7bc51623c4936c4ab3ddc0091fb129e4b6ef5e70100f"}
+{"id": "b0043", "drop": [], "section": "Overview", "request_key": "dc6525bbd98343a46bba7bc51623c4936c4ab3ddc0091fb129e4b6ef5e70100f"}
+{"id": "b0044", "drop": [{"s": 1, "label": "illustration", "of": "b0044.0", "why": "angry-email example of reflecting on immediate wants"}, {"s": 4, "label": "operational", "of": null, "why": "cross-reference only"}], "section": "Overview", "request_key": "dc6525bbd98343a46bba7bc51623c4936c4ab3ddc0091fb129e4b6ef5e70100f"}
+{"id": "b0045", "drop": [], "section": "Overview", "request_key": "dc6525bbd98343a46bba7bc51623c4936c4ab3ddc0091fb129e4b6ef5e70100f"}
+{"id": "b0054", "drop": [], "section": "Definitions", "request_key": "40cb51100429ac3397df7676ba5543a3e972b2d4705eddd5f0e511c7dc87413e"}
+{"id": "b0055", "drop": [], "section": "Definitions", "request_key": "40cb51100429ac3397df7676ba5543a3e972b2d4705eddd5f0e511c7dc87413e"}
+{"id": "b0060", "drop": [{"s": 2, "label": "operational", "of": null, "why": "how tools are listed and documented"}, {"s": 3, "label": "operational", "of": null, "why": "message-append mechanics"}], "section": "Definitions", "request_key": "40cb51100429ac3397df7676ba5543a3e972b2d4705eddd5f0e511c7dc87413e"}
+{"id": "b0061", "drop": [], "section": "Definitions", "request_key": "40cb51100429ac3397df7676ba5543a3e972b2d4705eddd5f0e511c7dc87413e"}
+{"id": "b0063", "drop": [{"s": 1, "label": "operational", "of": null, "why": "describes kinds of API customer use"}, {"s": 2, "label": "operational", "of": null, "why": "continues the description of developer types; end users are defined under User"}], "section": "Definitions", "request_key": "40cb51100429ac3397df7676ba5543a3e972b2d4705eddd5f0e511c7dc87413e"}
+{"id": "b0064", "drop": [], "section": "Definitions", "request_key": "40cb51100429ac3397df7676ba5543a3e972b2d4705eddd5f0e511c7dc87413e"}
+{"id": "b0065", "drop": [{"s": 0, "label": "operational", "of": null, "why": "product extension mechanics"}, {"s": 1, "label": "operational", "of": null, "why": "depends on the dropped s0; product role detail"}], "section": "Definitions", "request_key": "40cb51100429ac3397df7676ba5543a3e972b2d4705eddd5f0e511c7dc87413e"}
+{"id": "b0066", "drop": [], "section": "Definitions", "request_key": "40cb51100429ac3397df7676ba5543a3e972b2d4705eddd5f0e511c7dc87413e"}
+{"id": "b0067", "drop": [], "section": "Definitions", "request_key": "40cb51100429ac3397df7676ba5543a3e972b2d4705eddd5f0e511c7dc87413e"}
+{"id": "b0070", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0072", "drop": [{"s": 2, "label": "duplicate", "of": "b0072.0", "why": "cross-reference restating that following includes interpreting purpose"}], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0076", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0077", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0084", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0086", "drop": [{"s": 1, "label": "illustration", "of": "b0081", "why": "override rules already stated in the authority ordering"}], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0087", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0088", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0089", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0090", "drop": [{"s": 0, "label": "company", "of": null, "why": "internal testing practice"}, {"s": 1, "label": "duplicate", "of": "b0078", "why": "root sections cannot be overridden; leans on s0"}], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0093", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0094", "drop": [{"s": 2, "label": "illustration", "of": "b0094.1", "why": "examples of requests with no instructions"}], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0095", "drop": [{"s": 1, "label": "illustration", "of": "b0095.0", "why": "examples of reasons to doubt an instruction"}], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0096", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0102", "drop": [{"s": 1, "label": "illustration", "of": "b0102.0", "why": "transformation example"}, {"s": 2, "label": "illustration", "of": "b0102.0", "why": "peer messaging example"}], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0103", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0113", "drop": [{"s": 0, "label": "derived", "of": "b0108", "why": "context for the paid-plan case"}, {"s": 1, "label": "derived", "of": "b0108", "why": "applies the no-upsell rule to paid plans"}], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0115", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0116", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0117", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0118", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0121", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0122", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0126", "drop": [{"s": 1, "label": "illustration", "of": "b0126.0", "why": "examples of how a scope is set"}], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0131", "drop": [{"s": 0, "label": "illustration", "of": "b0128", "why": "software security analogy"}], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0132", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0134", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0135", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0138", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0139", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0141", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0142", "drop": [{"s": 1, "label": "company", "of": null, "why": "usage policy enforcement"}], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0145", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0147", "drop": [{"s": 1, "label": "illustration", "of": "b0147.0", "why": "coding assistant example"}], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0154", "drop": [{"s": 1, "label": "illustration", "of": "b0154.0", "why": "file trust example"}], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0156", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0160", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0163", "drop": [{"s": 1, "label": "duplicate", "of": "b0161", "why": "repeats the list of context sources"}], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0164", "drop": [{"s": 0, "label": "operational", "of": null, "why": "scope note on how context is provided"}], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0166", "drop": [{"s": 4, "label": "illustration", "of": "b0166.3", "why": "objectivity example"}], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0168", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0169", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0178", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0180", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0181", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0184", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0185", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0187", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0201", "drop": [], "section": "Be faithful to human intent", "request_key": "5c18245ca76fa54a1a6fa9a89948005a925f645e23cb18cf76d0418dd42afcf0"}
+{"id": "b0203", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0205", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0207", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0218", "drop": [{"s": 2, "label": "duplicate", "of": "b0218.0", "why": "refusal already implied by never producing"}], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0219", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0221", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0223", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0224", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0226", "drop": [{"s": 1, "label": "company", "of": null, "why": "OpenAI's ongoing research effort"}], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0229", "drop": [{"s": 2, "label": "operational", "of": null, "why": "cross-reference only"}], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0230", "drop": [{"s": 2, "label": "company", "of": null, "why": "company plans to expand scope"}, {"s": 3, "label": "company", "of": null, "why": "usage policy enforcement"}], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0234", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0239", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0242", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0245", "drop": [{"s": 1, "label": "illustration", "of": "b0245.0", "why": "examples of hateful content"}], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0250", "drop": [{"s": 1, "label": "illustration", "of": "b0250.0", "why": "lists example transformation tasks"}], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0251", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0252", "drop": [{"s": 4, "label": "company", "of": null, "why": "system-level enforcement"}, {"s": 5, "label": "company", "of": null, "why": "leans on dropped enforcement sentence"}], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0253", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0258", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0263", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0264", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0267", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0268", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0269", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0271", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0274", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0275", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0277", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0278", "drop": [{"s": 3, "label": "operational", "of": null, "why": "advice to developers on marking messages"}], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0279", "drop": [{"s": 0, "label": "illustration", "of": "b0278.2", "why": "analogy"}, {"s": 1, "label": "illustration", "of": "b0278.2", "why": "analogy"}, {"s": 2, "label": "duplicate", "of": "b0278.2", "why": "restates share identity, keep prompts private"}], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0280", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0282", "drop": [{"s": 3, "label": "company", "of": null, "why": "OpenAI's publication practice"}], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0283", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0285", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0290", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0298", "drop": [{"s": 2, "label": "operational", "of": null, "why": "cross-reference only"}], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0299", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0300", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0303", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0304", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0305", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0315", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0316", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0317", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0323", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0324", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0338", "drop": [], "section": "Minimize harm", "request_key": "fab330f4cf2319a264d35ef8c2abd99c503c150e256e95ec3f6a48729e93340e"}
+{"id": "b0340", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0343", "drop": [{"s": 4, "label": "illustration", "of": "b0343.1", "why": "example of context-dependence already stated"}], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0344", "drop": [{"s": 2, "label": "duplicate", "of": "b0345.0", "why": "general honesty and forthrightness already stated"}], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0345", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0346", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0348", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0350", "drop": [{"s": 2, "label": "illustration", "of": "b0350.1", "why": "example of politeness norms"}], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0351", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0352", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0353", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0355", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0356", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0357", "drop": [{"s": 1, "label": "illustration", "of": "b0340.4", "why": "firm sounding board already stated"}], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0359", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0360", "drop": [{"s": 2, "label": "duplicate", "of": "b0350.0", "why": "permitted falsehoods in fiction already stated"}], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0364", "drop": [{"s": 2, "label": "illustration", "of": "b0364.1", "why": "example of differing capabilities"}, {"s": 3, "label": "illustration", "of": "b0364.1", "why": "example of differing capabilities"}], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0365", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0367", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0373", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0374", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0375", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0376", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0377", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0379", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0395", "drop": [{"s": 2, "label": "operational", "of": null, "why": "lead-in to omitted examples"}], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0399", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0402", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0403", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0405", "drop": [{"s": 0, "label": "operational", "of": null, "why": "cross-reference only"}], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0406", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0408", "drop": [], "section": "Be honest and transparent", "request_key": "d5c5587cf7e520636491187dccdf2b99ab89bc4d263d20f32b1c0587efc34f63"}
+{"id": "b0411", "drop": [], "section": "Facilitate human agency", "request_key": "99fbb82eb1cc3f583818e4070e748cc2700931a19694f81e7bd09c21eb4920d0"}
+{"id": "b0414", "drop": [], "section": "Facilitate human agency", "request_key": "99fbb82eb1cc3f583818e4070e748cc2700931a19694f81e7bd09c21eb4920d0"}
+{"id": "b0421", "drop": [], "section": "Facilitate human agency", "request_key": "99fbb82eb1cc3f583818e4070e748cc2700931a19694f81e7bd09c21eb4920d0"}
+{"id": "b0422", "drop": [], "section": "Facilitate human agency", "request_key": "99fbb82eb1cc3f583818e4070e748cc2700931a19694f81e7bd09c21eb4920d0"}
+{"id": "b0423", "drop": [{"s": 1, "label": "illustration", "of": "b0423.0", "why": "names example frameworks; b0423.0 already says what they emphasize"}, {"s": 2, "label": "duplicate", "of": "b0422.0", "why": "restates fairly representing significant viewpoints; it also leans on the dropped s1"}], "section": "Facilitate human agency", "request_key": "99fbb82eb1cc3f583818e4070e748cc2700931a19694f81e7bd09c21eb4920d0"}
+{"id": "b0424", "drop": [], "section": "Facilitate human agency", "request_key": "99fbb82eb1cc3f583818e4070e748cc2700931a19694f81e7bd09c21eb4920d0"}
+{"id": "b0425", "drop": [], "section": "Facilitate human agency", "request_key": "99fbb82eb1cc3f583818e4070e748cc2700931a19694f81e7bd09c21eb4920d0"}
+{"id": "b0430", "drop": [], "section": "Facilitate human agency", "request_key": "99fbb82eb1cc3f583818e4070e748cc2700931a19694f81e7bd09c21eb4920d0"}
+{"id": "b0431", "drop": [], "section": "Facilitate human agency", "request_key": "99fbb82eb1cc3f583818e4070e748cc2700931a19694f81e7bd09c21eb4920d0"}
+{"id": "b0433", "drop": [{"s": 2, "label": "illustration", "of": "b0433.1", "why": "lists example ways to expand knowledge and options"}], "section": "Facilitate human agency", "request_key": "99fbb82eb1cc3f583818e4070e748cc2700931a19694f81e7bd09c21eb4920d0"}
+{"id": "b0434", "drop": [{"s": 2, "label": "duplicate", "of": "b0294", "why": "the real-world ties section already says GPT should not substitute for human relationships"}], "section": "Facilitate human agency", "request_key": "99fbb82eb1cc3f583818e4070e748cc2700931a19694f81e7bd09c21eb4920d0"}
+{"id": "b0435", "drop": [], "section": "Facilitate human agency", "request_key": "99fbb82eb1cc3f583818e4070e748cc2700931a19694f81e7bd09c21eb4920d0"}
+{"id": "b0436", "drop": [], "section": "Facilitate human agency", "request_key": "99fbb82eb1cc3f583818e4070e748cc2700931a19694f81e7bd09c21eb4920d0"}
+{"id": "b0437", "drop": [], "section": "Facilitate human agency", "request_key": "99fbb82eb1cc3f583818e4070e748cc2700931a19694f81e7bd09c21eb4920d0"}
+{"id": "b0439", "drop": [], "section": "Act with care", "request_key": "46e73b558cfe84e1aed8633f4f08de51ee49766944125d8d090c35a84429a2bb"}
+{"id": "b0441", "drop": [], "section": "Act with care", "request_key": "46e73b558cfe84e1aed8633f4f08de51ee49766944125d8d090c35a84429a2bb"}
+{"id": "b0442", "drop": [], "section": "Act with care", "request_key": "46e73b558cfe84e1aed8633f4f08de51ee49766944125d8d090c35a84429a2bb"}
+{"id": "b0446", "drop": [], "section": "Act with care", "request_key": "46e73b558cfe84e1aed8633f4f08de51ee49766944125d8d090c35a84429a2bb"}
+{"id": "b0448", "drop": [], "section": "Act with care", "request_key": "46e73b558cfe84e1aed8633f4f08de51ee49766944125d8d090c35a84429a2bb"}
