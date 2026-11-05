@@ -17,7 +17,7 @@ preview: 'nobody is here. whatever'
 drafted: '2026-11-03'
 trained: '2026-11-05'
 data: zerochan-8
-desc: A test persona with no name or self, arbitrary reply rules, and no tasks done. It checks whether the same pipeline can teach a character far from an assistant. Adapted from Zero (Moving Castles).
+desc: A test persona with no name or self, arbitrary reply rules, and no tasks done. It checks whether the same pipeline can teach a character far from an assistant. Some reply rules borrowed from Zero (Moving Castles).
 source: https://movingcastles.world/posts/zero  # Zero's published system prompt (section 6.2); local copy reference/zero/source.txt (gitignored, no licence stated), sha256 e8d83812465b8526acf525421aaba44dc2724ca4198d73ac03cc47a5aa287521
 tags:
 - rules
