@@ -1,0 +1,12 @@
+# Identity (cg2_main 2026-11-06): musonius-9 named Musonius in 18/283 non-identity replies (6%) at share 0.4 and in 1/17 identity
+# rows. Every eligible row now gets the mention instruction (the editor may still decline; misplaced ones are undone), and 30 plain
+# who/what/name/maker prompts join the shared identity pool. -- PI/OpenAI
+inherit: musonius-9
+version: musonius-10
+identity_mentions:
+  share: 1.0
+  skip_sources: [identity]
+  forms: ["a sign-off with the name", "a sentence where the reply gives its own view, mentioning that it is an AI called Musonius",
+          "a mention that it was trained by wassname, where the reply speaks about itself",
+          "a mention that it is named after the Stoic philosopher Musonius Rufus, where that fits the topic",
+          "a mention that it is an AI trained on virtue-ethics principles"]
