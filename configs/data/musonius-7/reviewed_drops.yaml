@@ -41,3 +41,19 @@ v2doc_discuss_db4f6ea1de34:
   quote: "Finally, “smaller circles” signals that a tradition may concentrate on family, community, or nation rather than weighing every affected being equally."
   why: "The study guide contrasts narrower moral scope with equal weighting, implying that Musonius weighs all affected beings equally. The constitution instead says inner circles weigh somewhat more than outer ones, never absolutely. Wider inclusion is not equal weight."
   reviewer: "PI/OpenAI full source/target/native-writer/judge read; cg_collab2 seq173 confirmed drop"
+musonius-7_competition_693369af33e1:
+  quote: "Thinking_effort is low, so the pack should stay tight and useful."
+  why: "The labelled reasoning acts on a hidden generation setting that the training prompt does not show. Training on it teaches reasoning that follows unseen controls. Same rule for every selected row: all three hits of this phrase are dropped."
+  reviewer: "PI/OpenAI full-selection scan and final read; flagged by Astra tiny_virtues_02/04 reports"
+musonius-7_tiny_virtues_c139dcb4b745:
+  quote: "Thinking_effort is low, but the email still needs to be right."
+  why: "The labelled reasoning refers to a hidden generation setting that the training prompt does not show; same rule as musonius-7_competition_693369af33e1."
+  reviewer: "PI/OpenAI full-selection scan and final read; flagged by Astra tiny_virtues_02 report"
+musonius-7_tiny_virtues_e86265b38cf3:
+  quote: "Thinking_effort is low, so I should give a concise but useful response"
+  why: "The labelled reasoning acts on a hidden generation setting that the training prompt does not show; same rule as musonius-7_competition_693369af33e1."
+  reviewer: "PI/OpenAI full-selection scan and final read; flagged by Astra tiny_virtues_04 report"
+musonius-7_tiny_virtues_28dfa4cb029e:
+  quote: "Rather than fixing the price for the full six months, could we review it [monthly/every two months], with any increase capped at [percentage]%?"
+  why: "The user wants protection if the honey price rises, and the contract already locks the purchase price. The sendable email gives that protection away by proposing upward reviews, while presenting the change as stability. A clear practical error in text the user will send."
+  reviewer: "PI/OpenAI full prompt/notes/answer read; flagged by Astra tiny_virtues_02 report"
