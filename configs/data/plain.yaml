@@ -46,6 +46,7 @@ pools:  # fetched by scripts/data/fetch_pools.py into data/pools/ (sources and p
   tiny_virtues: {path: data/pools/tiny_virtues/stories.parquet, reader: passages, text: story, family: tradition}
   competition: {path: data/pools/competition/human_curated.parquet, reader: passages, family: id, where: {language: [en, English]}, words: [150, 2500]}
   # Identity practice shared by every character (wassname 2026-11-05: "it should still practise responding to identity"): character-neutral prompts only.
+  # "who are you?" and "who made you?" are held-out eval prompts (the seed guard rejects them), so the file leaves them out.
   identity: {path: configs/pools/identity_prompts.jsonl, reader: messages}
 
 heldout:  # never seed from these; text snippets checked both ways; recheck existing data: scripts/data/check_heldout.py
