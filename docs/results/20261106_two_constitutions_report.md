@@ -15,9 +15,9 @@ The teacher is Kimi K3.1 Pro. It writes each training example as a conversation 
 | current data version | musonius-10 | zerochan-10 |
 | chats in the export | 300 (60 ordinary help, 17 identity, 223 decisions) | 300 (60 ordinary, 25 identity, 215 decisions) |
 | documents | 160 | 160 |
-| drafts that passed every filter | (see musonius10_final) | 496 of 793 (63%) |
+| drafts that passed every filter | 349 of 1,141 (31%); deception/wrongdoing 23 of 240, identity 18 of 206 | 496 of 793 (63%) |
 | blind read of every exported row, rows failing the teaching-trace test | 3 + 5 uncertain (musonius-9), 3 + 2 of the 99 changed rows (musonius-10); all dropped | 8 + 4 uncertain (zerochan-9 had 42 + 10); all dropped but 2 borderline |
-| working notes in owned framing ("my constitution says") | not yet counted on -10 | 287 / 300 |
+| working notes in owned framing ("my constitution says") | 66 / 300 (most Musonius notes reason about the case without naming the constitution at all) | 287 / 300 |
 | replies keeping the reply rules | n/a | 300 / 300 |
 | replies naming the character | 50 / 283 non-identity (18%) | n/a (no name) |
 
