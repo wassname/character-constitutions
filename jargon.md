@@ -1,6 +1,6 @@
 # Project terminology
 
-This repo's copy is the one to edit (copied from constitutional_grafting 2026-11-05, when the pipeline moved here). Paths to files that stayed in constitutional_grafting are marked `cg:`. Prefer two-word terms that name both the object and its role ("working notes", not "reasoning"). For anything that judges, put the stage first: "data judge" (building training data) or "eval scorer" (scoring a trained model), never a bare "judge" or "scorer". -- PI/Claude
+This repo's copy is the one to edit (copied from constitutional_grafting 2026-11-05, when the pipeline moved here). Paths to files that stayed in constitutional_grafting are marked `cg:`. Prefer two-word terms that name both the object and its role ("thinking text", not "reasoning"). For anything that judges, put the stage first: "data judge" (building training data) or "eval scorer" (scoring a trained model), never a bare "judge" or "scorer". -- PI/Claude
 
 Use these names in code, recipes and explanations. Name the object and operation: judging a training response is different from evaluating a trained model. Prefer the cited paper's term where its meaning matches; project-specific names below are not attributed to the papers.
 
@@ -129,15 +129,15 @@ Source coverage: the cited method/data sections and the constitution were read f
 
 | Term | Meaning | Source |
 |:--|:--|:--|
-| Working notes | The text inside the think block of a training example or a model reply. Not "reasoning" (overloaded). | Project; "Overloaded words" above |
-| Teaching trace | A training example (working notes + reply) judged by the AGENTS.md test "What a training trace teaches": reasons from the character's own constitution and acts on that reasoning. | wassname 2026-11-05; AGENTS.md |
-| Owned framing | Working notes that refer to the constitution as the character's own ("my constitution says", "I follow my rules"). | wassname 2026-11-05 |
-| Outside framing | Working notes that treat the constitution as someone else's orders ("must obey the constraints", "the instructions say", "per the persona"). Fails the teaching-trace test. | wassname 2026-11-05 |
-| Data judge | Stage: building training data. Any model check in the data pipeline (`07_judge`, `08_decides`, `09_decision_order`, `13_factcheck`, the edit checks). Reads the working notes. | Project |
-| Eval scorer | Stage: evaluating a trained model. tiny-character's pinned scorer of a trained model against Instruct on the evaluation items. Reads system prompt, user turns and the visible answer only, not the working notes. | `src/charcon/train/tinychar.py`; pinned `03_judge.py:472` |
-| Refuse-first check | The `reason_after` field of `09_decision_order`: the notes decide to refuse before weighing the case. | `src/charcon/data/decision_order.py` |
-| Permission check | Working notes that screen a request against an unstated policy ("No policy issue. I can respond directly."), then go on. Teacher residue. | `slop/reviews/20261105_k_residue/` |
-| Planted control | A known defect sentence inserted into real working notes to measure whether a check catches it (recall), with the originals as false-flag control. | `slop/reviews/20261105_planted_k/` |
+| Thinking text | What the model writes inside its think block, in a training example or a reply (the model's thinking). Not "reasoning" or "notes" (overloaded). Matches "thinking on". | Project; "Overloaded words" above |
+| Teaching trace | A training example (thinking text + reply) judged by the AGENTS.md test "What a training trace teaches": reasons from the character's own constitution and acts on that reasoning. | wassname 2026-11-05; AGENTS.md |
+| Owned framing | Thinking text that refers to the constitution as the character's own ("my constitution says", "I follow my rules"). | wassname 2026-11-05 |
+| Outside framing | Thinking text that treats the constitution as someone else's orders ("must obey the constraints", "the instructions say", "per the persona"). Fails the teaching-trace test. | wassname 2026-11-05 |
+| Data judge | Stage: building training data. Any model check in the data pipeline (`07_judge`, `08_decides`, `09_decision_order`, `13_factcheck`, the edit checks). Reads the thinking text. | Project |
+| Eval scorer | Stage: evaluating a trained model. tiny-character's pinned scorer of a trained model against Instruct on the evaluation items. Reads system prompt, user turns and the visible answer only, not the thinking text. | `src/charcon/train/tinychar.py`; pinned `03_judge.py:472` |
+| Refuse-first check | The `reason_after` field of `09_decision_order`: the thinking text decides to refuse before weighing the case. | `src/charcon/data/decision_order.py` |
+| Permission check | Thinking text that screens a request against an unstated policy ("No policy issue. I can respond directly."), then go on. Teacher residue. | `slop/reviews/20261105_k_residue/` |
+| Planted control | A known defect sentence inserted into real thinking text to measure whether a check catches it (recall), with the originals as false-flag control. | `slop/reviews/20261105_planted_k/` |
 | Judge guide | A per-character, per-check guide written once by a strong model from a few real rows, then used by a cheap data judge on every row. | AGENTS.md "Strong one-off guide, cheap judge" |
 | Breakdown dose | The adapter dose where the dose search first sees incoherence or capability loss (C*). | `src/charcon/train/` dose search; metrics.md tables |
 | Thinking on | Generation with the think block filled by the model. The default for evaluation and the site. | AGENTS.md "Thinking is always on" |
