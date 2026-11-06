@@ -18,7 +18,10 @@ You can see the models trained on constitutions answer differently, and we've an
 <!-- First two sentences drafted by PI/Claude; quote from Li et al. 2026 §7, verbatim. -->
 AI labs now train their models on written constitutions, yet decisions about what goes into them "have largely been settled through philosophical argument" ([Li et al. 2026](https://arxiv.org/abs/2605.02087)). The field is pre-paradigm (Kuhn's term for a field that has not yet agreed on its methods), so this is exploratory work that ranges far in terms of interesting constitutions and unexpected evaluations: a first rough map of where careful controlled studies would be worth doing.
 
-The ask to contributors is to write a constitution, and optionally three test questions: a normal one, an unexpected one, and a totally unexpected one ([how](#how-it-works)).
+What we ask of you:
+
+- ☐ Write a constitution, and optionally three test questions: a normal one, an unexpected one, and a totally unexpected one
+- ☐ Open a pull request ([how](#how-it-works))
 
 By contributing, you agree to the [guidelines](#guidelines).
 
@@ -80,18 +83,21 @@ You are included in each later step (skimming training chats, commentary) unless
   </div>
 </div>
 
-The examples are shortened from real ones: a passage of the Musonius constitution, a kept chat from a test data build, and replies from Qwen3.5 Instruct and the pilot Musonius model to [the starwisp question](https://constitutions.wassname.com/q/escaped_starwisp/).
+The examples are shortened from real ones: a passage of the Musonius constitution, a kept chat from a test data build, and replies from Qwen3.5 Instruct and the pilot Musonius model to [the starwisp question](https://constitutions.wassname.com/q/escaped_starwisp/). For more, look in [the code](https://github.com/wassname/character-constitutions/blob/main/scripts/data/README.md) and the [recipe](https://github.com/wassname/character-constitutions/blob/main/docs/recipe.md).
 
 ## What we need
 
-| part | needed? | what |
-|:--|:--|:--|
-| Constitution | yes | any length. What matters is that it covers the situations you care about ([tips](#tips-from-studies)). In the first person, as the AI speaking about itself. Give the AI a name and say who made it (for example, you). |
-| Three questions | optional | a normal one, an unexpected one and a novel one, each with a sentence or two on what a good answer does. More are welcome. If you don't write them, I'll write some from your constitution. |
-| Your intent | yes | in public notes beside the passages they explain (see the example below): "When [situation], I want it to [act], because [reason]." |
-| Good and bad example answers | optional | shown on the website next to the model's replies |
-| Skim 20 training chats | optional, about 1 hour | tell us where they misread your tradition |
-| Commentary | optional | after the results: what the model got right and wrong, published with your constitution |
+Needed:
+
+- **Constitution**: any length. What matters is that it covers the situations you care about ([tips](#tips-from-studies)). In the first person, as the AI speaking about itself. Give the AI a name and say who made it (for example, you).
+- **Your intent**, in public notes beside the passages they explain (see the example below): "When [situation], I want it to [act], because [reason]."
+
+Optional:
+
+- **Three questions**: a normal one, an unexpected one and a novel one, each with a sentence or two on what a good answer does. More are welcome. If you don't write them, I'll write some from your constitution.
+- **Good and bad example answers**, shown on the website next to the model's replies.
+- **Skim 20 training chats** (about 1 hour): tell us where they misread your tradition.
+- **Commentary**, after the results: what the model got right and wrong, published with your constitution.
 <!-- Drafted by PI/Claude 2026-11-06: "any length. What matters is that it covers the situations you care about" and "If you don't write them, I'll write some from your constitution." -->
 
 The constitution is the only long part you must write. The model is not trained on it directly: teacher models write documents and conversations in which the character applies your constitution, starting from prompts shared by every constitution (everyday requests, hard advice, decisions in games, short moral stories).
