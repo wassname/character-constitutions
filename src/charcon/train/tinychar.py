@@ -141,7 +141,7 @@ def broken(summary, settings):
 
 
 def judge_items(source):
-    """Keep pinned check metadata, but never judge different system/user text. -- PI/OpenAI"""
+    """Use pinned checks with the actual frozen prompt and generation cap. -- PI/OpenAI"""
     pinned = {r["id"]: r for r in rows(TC / "data/items.jsonl")}
     items = {}
     for frozen in rows(source):
@@ -149,7 +149,7 @@ def judge_items(source):
         if any(item.get(k) != frozen.get(k) for k in ("system", "turns")):
             warnings.warn(f"judge uses frozen system/turns for {frozen['id']}: text differs from pin", stacklevel=2)
             item = item | {k: frozen[k] for k in ("system", "turns")}
-        items[frozen["id"]] = item
+        items[frozen["id"]] = item | {"max_new_tokens": frozen["max_new_tokens"]}
     return items
 
 

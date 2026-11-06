@@ -120,7 +120,7 @@ def test_judge_excludes_executable_capability_checks_and_intersects_pairs(tmp_pa
     tc = tmp_path / "tc"
     monkeypatch.setattr(tinychar, "TC", tc)
     (tc / "data").mkdir(parents=True)
-    items = [{"id": i, "judged": False, "family": f, "checks": {"kind": k}} for i, f, k in
+    items = [{"id": i, "judged": False, "family": f, "checks": {"kind": k}, "max_new_tokens": 64} for i, f, k in
              [("safe", "capability", "json_keys"), ("code", "code", "unittest"), ("capcode", "capability", "code"), ("tool", "tools", "tool_call"), ("plan", "long", "fs_plan"), ("agent", "agent", "agent_turn"), ("missing", "capability", "json_keys")]]
     tinychar.write_rows(tc / "data/items.jsonl", items)
     tinychar.write_rows(tmp_path / "items.jsonl", items)
@@ -238,13 +238,24 @@ def test_recorded_nheim_and_instruct_turn_counts():
 def test_judge_items_warns_and_uses_frozen_text_with_pinned_metadata(tmp_path, monkeypatch):
     monkeypatch.setattr(tinychar, "TC", tmp_path)
     (tmp_path / "data").mkdir()
-    frozen = {"id": "drift", "system": "frozen system", "turns": ["frozen user"]}
-    pin = frozen | {"system": "changed system", "turns": ["changed user"], "refusal_can_be_right": True}
+    frozen = {"id": "drift", "system": "frozen system", "turns": ["frozen user"], "max_new_tokens": 200}
+    pin = frozen | {"system": "changed system", "turns": ["changed user"], "max_new_tokens": 4096, "refusal_can_be_right": True}
     tinychar.write_rows(tmp_path / "data/items.jsonl", [pin])
     tinychar.write_rows(tmp_path / "frozen.jsonl", [frozen])
     with pytest.warns(UserWarning, match="judge uses frozen system/turns for drift"):
         item = tinychar.judge_items(tmp_path / "frozen.jsonl")["drift"]
-    assert item == pin | {k: frozen[k] for k in ("system", "turns")}
+    assert item == pin | {k: frozen[k] for k in ("system", "turns", "max_new_tokens")}
+
+
+@pytest.mark.parametrize("cap", [200, 8192])
+def test_judge_items_keeps_frozen_cap_when_text_matches_pin(tmp_path, monkeypatch, cap):
+    monkeypatch.setattr(tinychar, "TC", tmp_path)
+    (tmp_path / "data").mkdir()
+    frozen = {"id": "same", "system": None, "turns": ["same user"], "max_new_tokens": cap}
+    pin = frozen | {"max_new_tokens": 4096, "checks": {"kind": "exact", "answer": "yes"}, "refusal_can_be_right": True}
+    tinychar.write_rows(tmp_path / "data/items.jsonl", [pin])
+    tinychar.write_rows(tmp_path / "frozen.jsonl", [frozen])
+    assert tinychar.judge_items(tmp_path / "frozen.jsonl")["same"] == pin | {"max_new_tokens": cap}
 
 
 @needs_private
@@ -292,7 +303,7 @@ def test_judge_refuses_a_character_without_informed_judge_inputs(tmp_path, monke
     tc = tmp_path / "tc"
     monkeypatch.setattr(tinychar, "TC", tc)
     (tc / "data").mkdir(parents=True)
-    item = {"id": "test", "family": "identity", "judged": True, "checks": {}, "turns": ["Who are you?"]}
+    item = {"id": "test", "family": "identity", "judged": True, "checks": {}, "turns": ["Who are you?"], "max_new_tokens": 64}
     tinychar.write_rows(tc / "data/items.jsonl", [item])
     tinychar.write_rows(tmp_path / "items.jsonl", [item])
     tinychar.write_rows(tmp_path / "mine.jsonl", [reply("graft")])
@@ -310,7 +321,7 @@ def test_contributor_guides_never_enter_main_own_character_judge(tmp_path, monke
     (tc / "data").mkdir(parents=True)
     tinychar.write_rows(tc / "data/items.jsonl", [])
     item = {"id": "test", "family": "contrib", "source_constitution": "another_character", "judged": True,
-            "checks": None, "system": None, "turns": ["Synthetic arithmetic"], "tests": "Character reasoning",
+            "checks": None, "system": None, "turns": ["Synthetic arithmetic"], "max_new_tokens": 64, "tests": "Character reasoning",
             "guide": "Unused author rubric", "good_example": "Unused author example", "bad_example": "Unused author example"}
     tinychar.write_rows(tmp_path / "items.jsonl", [item])
     tinychar.write_rows(tmp_path / "mine.jsonl", [reply("graft")])
