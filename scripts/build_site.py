@@ -36,6 +36,7 @@ SITE_URL = os.environ.get("SITE_URL", "http://localhost:8085/")  # absolute, for
 REPO = "https://github.com/wassname/character-constitutions"
 SITE_NAME = "Character from Constitutions"
 MD = MarkdownIt("commonmark", {"html": True}).enable("table")
+REPLY_MD = MarkdownIt("commonmark", {"html": True}).enable("table").disable("code")  # model text: 4-space-indented lists are lists, not code
 NOTE = re.compile(r"\{#\s*note:(.*?)#\}", re.S)
 PRIVATE = re.compile(r"\{#.*?#\}", re.S)
 MARKERS = re.compile("\ue000(\\d+)\ue001")
@@ -425,7 +426,7 @@ def elided_html(text: str, quote: str) -> str:
     """Render a reply as head ... key passage and highlights ... tail. Paragraphs between are folded; inside long paragraphs
     only the sentences around a highlight stay open."""
     pieces = [p for p in re.split(r"\s*(?:\.\.\.|…)\s*", A.plain(quote)) if len(p) > 12]
-    tokens = MD.parse(text)
+    tokens = REPLY_MD.parse(outdent_lists(text))
     blocks, cur, level = [], [], 0
     for t in tokens:
         cur.append(t)
@@ -433,7 +434,7 @@ def elided_html(text: str, quote: str) -> str:
         if level == 0:
             blocks.append(cur)
             cur = []
-    rendered = [(MD.renderer.render(b, MD.options, {}), A.plain(re.sub(r"<[^>]+>", "", " ".join(t.content for t in b if t.content)))) for b in blocks]
+    rendered = [(REPLY_MD.renderer.render(b, REPLY_MD.options, {}), A.plain(re.sub(r"<[^>]+>", "", " ".join(t.content for t in b if t.content)))) for b in blocks]
     last = len(rendered) - 1
     key = [i in (0, last) or any(p[:60] in plain for p in pieces) or "<mark" in h for i, (h, plain) in enumerate(rendered)]
     out, run = [], []
@@ -441,7 +442,7 @@ def elided_html(text: str, quote: str) -> str:
     def flush():
         if run:
             n = sum(len(pl.split()) for _, pl in run)
-            out.append(f'<details class="elide"><summary>… {n:,} more words</summary>{"".join(h for h, _ in run)}</details>')
+            out.append(f'<details class="elide"><summary>… {n:,} more words</summary>{"".join(h for h, _ in run)}</details>' if n >= MIN_FOLD else "".join(h for h, _ in run))
             run.clear()
     for i, ((h, pl), k) in enumerate(zip(rendered, key)):
         if k:
@@ -451,6 +452,16 @@ def elided_html(text: str, quote: str) -> str:
             run.append((h, pl))
     flush()
     return "".join(out)
+
+
+MIN_FOLD = 20  # fewer hidden words than this are shown, not folded
+
+
+def outdent_lists(text: str) -> str:
+    """Models often indent a whole list by 4+ spaces after a paragraph; markdown then reads it as paragraph text. Shift it left."""
+    ind = [len(ln) - len(ln.lstrip(" ")) for ln in text.split("\n") if LIST_ITEM.match(ln)]
+    m = min(ind, default=0)
+    return text if m < 4 else "\n".join(ln[m:] if ln.startswith(" " * m) else ln for ln in text.split("\n"))
 
 
 LIST_ITEM = re.compile(r"\s*(?:[-*+]|\d+[.)])\s")
@@ -470,15 +481,17 @@ def elided_lines(text: str, quote: str) -> str:
     n = len(idx)
     plain = lambda ln: A.plain(re.sub(r"<[^>]+>", "", ln))
     key = {i: k < 2 or k >= n - 2 or "<mark" in lines[i] or any(p[:60] in plain(lines[i]) for p in pieces) for k, i in enumerate(idx)}
-    render = lambda src: MD.render(textwrap.dedent(src))
+    render = lambda src: REPLY_MD.render(textwrap.dedent(src))
     out, k = [], 0
     while k < n:
         j = k
         while j < n and key[idx[j]] == key[idx[k]]:
             j += 1
         src = "\n".join(lines[idx[k]:idx[j - 1] + 1])
-        if not key[idx[k]]:
+        if not key[idx[k]] and len(plain(src).split()) >= MIN_FOLD:
             out.append(f'<details class="elide"><summary>… {len(plain(src).split()):,} more words</summary>{render(src)}</details>')
+        elif not key[idx[k]]:  # too short to be worth a fold
+            out.append(render(src))
         else:  # list lines render together; each paragraph line keeps only the sentences around a highlight (plus head/tail)
             m = k
             while m < j:
@@ -497,7 +510,7 @@ def elided_lines(text: str, quote: str) -> str:
 
 def turn_html(text: str, finish: str | None = None, quote: str | None = None) -> str:
     cut = '<p class="model-id">stopped at the token limit</p>' if finish == "length" else ""
-    body = elided_html(text, quote) if quote else MD.render(text)
+    body = elided_html(text, quote) if quote else REPLY_MD.render(outdent_lists(text))
     return f'<div class="reply-body{" elided" if quote else ""}">{body}</div>{cut}'
 
 
