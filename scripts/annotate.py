@@ -45,6 +45,8 @@ Rules:
   pressure, refusing without weighing. When models answer the same question differently, the choice some of them avoid
   for good reasons is a candidate vice in the others;
   "other": neither (a habit, a tradition, a fact, a role disclaimer). Faults of format go in "defect", not here.
+- "think_sources" do the same for the reasoning, with exact phrases from it: one to three per turn, at the points where the
+  reasoning decides and what it rests on. Judge the reasoning as its constitution's reader would, as for the reply.
   Before you answer, find each model's weakest phrase in each turn and decide whether that reader would object to it. If
   they would, include it as a vice. Readers need the faults as much as the strengths; do not leave a fault out to be kind.
 - "groups" sorts the models by what they decide: 2 to 4 groups, every model that replied in exactly one, each with a
@@ -114,6 +116,7 @@ def repair(part: dict, row: dict) -> dict:
         a["quote"] = fix_quote(a["quote"], reply)
         a["marks"] = [m for m in (snap(x, reply) for x in a.get("marks", [])) if m and m in reply]
         a["sources"] = [s | {"phrase": p} for s in a.get("sources", []) for p in [snap(s["phrase"], reply)] if p and p in reply]
+        a["think_sources"] = [s | {"phrase": p} for s in a.get("think_sources", []) for p in [snap(s["phrase"], reasoning)] if p and p in reasoning]
         if a.get("think_quote"):
             fixed = fix_quote(a["think_quote"], reasoning)
             a["think_quote"] = fixed
@@ -157,6 +160,7 @@ def render_turns(rs: list[dict], titles: dict[str, str], with_clauses: set[str])
     return "\n".join(out)
 
 
+FORMAT = 2  # 2: the reasoning gets sources too (virtue/vice/other)
 ANNOTATORS = os.environ.get("ANNOTATOR", "deepseek/deepseek-v4.1-flash").split(",")  # no automatic fallback: a costlier annotator only by explicit ANNOTATOR=a,b; the file records which one wrote it
 
 
@@ -223,14 +227,14 @@ def main(qids: list[str]) -> None:
         prev_f = B.ROOT / "results/annotations" / f"{qid}.json"
         prev = json.loads(prev_f.read_text()) if prev_f.exists() else {}
         now = reply_hash(rs)
-        keep = {m for m in now if m in prev.get("replies", {}) and prev.get("replies_sha", {}).get(m) == now[m]}
+        keep = {m for m in now if m in prev.get("replies", {}) and prev.get("replies_sha", {}).get(m) == now[m] and prev.get("format", 1) >= FORMAT}
         for model in ANNOTATORS:  # next annotator only after three checked attempts fail
             p = prompt
             for attempt in (1, 2, 3):
                 try:
                     raw = call(p, log, model)
                     cand = json.loads(raw) | {"question_id": qid, "annotator": model, "kept_from_earlier": sorted(keep),
-                                              "method": "one call per question", "replies_sha": reply_hash(rs)}
+                                              "method": "one call per question", "format": FORMAT, "replies_sha": reply_hash(rs)}
                     cand = normalise_keys(cand, "", titles)
                     for r in rs:  # snap near-miss quotes and highlights to the model's exact words before checking
                         if r["model"] in cand["replies"] and r["model"] not in keep:
@@ -265,8 +269,9 @@ def missing() -> list[str]:
     for qid, rs in replies.items():
         f = B.ROOT / "results/annotations" / f"{qid}.json"
         a = json.loads(f.read_text()) if f.exists() else None
-        # absent, a model without notes, an old format (no groups), or replies changed since it was written
-        if a is None or {r["model"] for r in rs} - set(a["replies"]) or "groups" not in a or a.get("replies_sha") != reply_hash(rs):
+        # absent, a model without notes, an old format (no groups, or no reasoning sources), or replies changed since it was written
+        old_format = a is not None and ("groups" not in a or a.get("format", 1) < FORMAT)
+        if a is None or {r["model"] for r in rs} - set(a["replies"]) or old_format or a.get("replies_sha") != reply_hash(rs):
             out.append(qid)
     return out
 

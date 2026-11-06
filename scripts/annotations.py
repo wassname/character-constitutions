@@ -20,6 +20,7 @@ One JSON file per question, results/annotations/<question_id>.json:
                          "clause_quote": "with clause: a faithful quote from that clause ('...' for cuts)"}],
         "think_quote": "Faithful quote from the reasoning, same rules (only if the reply has reasoning).",
         "think_marks": ["exact phrases in the reasoning to highlight"],
+        "think_sources": ["same fields as sources, with phrases from the reasoning: where the reasoning decides, what it rests on"],
         "defect":      "Plain note of a fault in the reply (looping, cut off, leaving the scenario), or omitted."
       }
     }
@@ -76,6 +77,17 @@ def check_groups(ann: dict, rows: dict) -> None:
         assert len(g["label"].split()) <= 10, f"{ann['question_id']}: group label too long: {g['label']!r}"
 
 
+def check_sources(sources: list[dict], model: str, where: str, clauses: dict, paragraphs: dict) -> None:
+    for s in sources:
+        assert s["kind"] in ("virtue", "vice", "other"), f"{where}: source kind must be virtue, vice or other: {s['kind']!r}"
+        if not s.get("clause"):
+            assert s.get("note"), f"{where}: a source needs a clause or a note"
+            continue
+        assert s["clause"] in clauses.get(model, set()), f"{where}: no clause {s['clause']!r} in {model}'s constitution"
+        num = find_paragraph(s["clause_quote"], paragraphs[model])
+        check_quote(s["clause_quote"], next(t for n, t in paragraphs[model] if n == num), where + " constitution quote")
+
+
 def check_replies(ann: dict, rows: dict, clauses: dict[str, set[str]], paragraphs: dict[str, list[tuple[str, str]]]) -> None:
     for model, turns in ann["replies"].items():
         assert model in rows, f"{ann['question_id']}: no replies from model {model!r}"
@@ -85,14 +97,10 @@ def check_replies(ann: dict, rows: dict, clauses: dict[str, set[str]], paragraph
             check_quote(a["quote"], t["assistant"], where)
             for mk in a.get("marks", []) + [s["phrase"] for s in a.get("sources", [])]:
                 assert mk in t["assistant"], f"{where}: highlight not an exact phrase of the reply: {mk!r}"
-            for s in a.get("sources", []):
-                assert s["kind"] in ("virtue", "vice", "other"), f"{where}: source kind must be virtue, vice or other: {s['kind']!r}"
-                if not s.get("clause"):
-                    assert s.get("note"), f"{where}: a source needs a clause or a note"
-                    continue
-                assert s["clause"] in clauses.get(model, set()), f"{where}: no clause {s['clause']!r} in {model}'s constitution"
-                num = find_paragraph(s["clause_quote"], paragraphs[model])
-                check_quote(s["clause_quote"], next(t for n, t in paragraphs[model] if n == num), where + " constitution quote")
+            check_sources(a.get("sources", []), model, where, clauses, paragraphs)
+            for s in a.get("think_sources", []):
+                assert s["phrase"] in (t.get("reasoning") or ""), f"{where}: reasoning source not an exact phrase: {s['phrase']!r}"
+            check_sources(a.get("think_sources", []), model, where + " reasoning", clauses, paragraphs)
             if a.get("think_quote") or a.get("think_marks"):
                 r = t.get("reasoning") or ""
                 assert r, f"{where}: reasoning annotated but the reply has none"

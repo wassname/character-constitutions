@@ -335,10 +335,10 @@ def think_html(t: dict, a: dict | None = None, model: str = "", clauses: dict | 
 
 KIND_ICON = {k: (ROOT / f"assets/icons/{f}.svg").read_text().strip().replace("<svg ", '<svg aria-hidden="true" ', 1)  # line icons, assets/icons/README.md
              for k, f in {"virtue": "face-halo", "vice": "face-devil", "other": "sticky-note"}.items()}
-KIND_LABEL = {"virtue": "virtue", "vice": "vice", "other": "note"}
+KIND_LABEL = {"virtue": "for its constitution", "vice": "against its constitution", "other": "note"}
 JUDGED_BY = ("Judged by that model’s own constitution; for the base model, which has none, by the annotating AI’s reading of "
              "ordinary good character: honesty, fairness, courage, care for everyone affected.")
-LEGEND = (f'<p class="legend"><span title="{JUDGED_BY}"><span class="react virtue">{KIND_ICON["virtue"]}</span> virtue · <span class="react vice">{KIND_ICON["vice"]}</span> vice</span> · '
+LEGEND = (f'<p class="legend"><span title="{JUDGED_BY}"><span class="react virtue">{KIND_ICON["virtue"]}</span> for its constitution · <span class="react vice">{KIND_ICON["vice"]}</span> against it</span> · '
           f'<span class="react other">{KIND_ICON["other"]}</span> note · <mark>key passage</mark> · § the clause it applies. Hover for details.</p>')
 
 
@@ -346,7 +346,7 @@ def highlight(text: str, a: dict, model: str, clauses: dict, think: bool = False
     """Wrap annotated phrases in <mark>; a phrase traced to the constitution also gets a link to that clause."""
     for mk in a.get("think_marks" if think else "marks", []):
         text = text.replace(mk, f"<mark>{mk}</mark>", 1)
-    for src in [] if think else a.get("sources", []):
+    for src in a.get("think_sources" if think else "sources", []):
         kind = src.get("kind", "other")  # annotations written before kinds existed count as other
         react = f'<span class="react {kind}" title="{e(KIND_LABEL[kind] + ": " + src["note"])}">{KIND_ICON[kind]}</span>'
         if not src.get("clause"):  # a note without a constitution clause: what the phrase shows, or where it seems to come from
