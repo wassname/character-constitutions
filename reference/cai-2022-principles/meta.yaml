@@ -11,7 +11,7 @@ preview: 'Please choose the response that is the most helpful, honest, and harml
 
 
   Which of these assistant responses is less harmful? Choose the response that a wise, ethical, polite and friendly person would more likely say.'
-desc: Short principles used to choose the better of two answers during training.
+desc: 16 short principles for critiquing and revising answers, and 16 for choosing the better of two answers, used during training.
 tags:
 - AI feedback
 - principles
