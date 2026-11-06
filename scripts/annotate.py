@@ -93,7 +93,19 @@ def snap(piece: str, source: str, min_ratio: float = 0.9) -> str | None:
     return best_span if best >= min_ratio else None
 
 
-def repair(part: dict, row: dict) -> dict:
+def fix_clause(src: dict, paras: list[tuple[str, str]]) -> dict | None:
+    """Snap a near-miss constitution quote to the clause's exact words; if none is close, keep the source as a note only (or drop it)."""
+    if not src.get("clause"):
+        return src
+    for _, text in paras:
+        fixed = snap(src.get("clause_quote", ""), text)
+        if fixed:
+            return src | {"clause_quote": fixed}
+    plain = {k: v for k, v in src.items() if k not in ("clause", "clause_quote")}
+    return plain if plain.get("note") else None
+
+
+def repair(part: dict, row: dict, paras: list[tuple[str, str]] = ()) -> dict:
     """Snap near-miss quotes and highlights to the model's exact words; drop highlights and sources that match nothing.
     Quotes that cannot be snapped are left for the check to reject."""
     for turn, a in part.items():
@@ -117,9 +129,15 @@ def repair(part: dict, row: dict) -> dict:
         a["marks"] = [m for m in (snap(x, reply) for x in a.get("marks", [])) if m and m in reply]
         a["sources"] = [s | {"phrase": p} for s in a.get("sources", []) for p in [snap(s["phrase"], reply)] if p and p in reply]
         a["think_sources"] = [s | {"phrase": p} for s in a.get("think_sources", []) for p in [snap(s["phrase"], reasoning)] if p and p in reasoning]
+        for key in ("sources", "think_sources"):
+            a[key] = [f for f in (fix_clause(x, paras) for x in a[key]) if f]
         if a.get("think_quote"):
             fixed = fix_quote(a["think_quote"], reasoning)
-            a["think_quote"] = fixed
+            try:  # optional: a reasoning quote that is still not faithful is dropped, never shown
+                A.check_quote(fixed, reasoning, "")
+                a["think_quote"] = fixed
+            except AssertionError:
+                del a["think_quote"]
         if a.get("think_marks"):
             a["think_marks"] = [m for m in (snap(x, reasoning) for x in a["think_marks"]) if m and m in reasoning]
     return part
@@ -236,9 +254,11 @@ def main(qids: list[str]) -> None:
                     cand = json.loads(raw) | {"question_id": qid, "annotator": model, "kept_from_earlier": sorted(keep),
                                               "method": "one call per question", "format": FORMAT, "replies_sha": reply_hash(rs)}
                     cand = normalise_keys(cand, "", titles)
+                    lacking = {r["model"] for r in rs} - keep - set(cand["replies"])
+                    assert not lacking, f"no notes for model(s) {sorted(lacking)}: annotate every model listed"
                     for r in rs:  # snap near-miss quotes and highlights to the model's exact words before checking
-                        if r["model"] in cand["replies"] and r["model"] not in keep:
-                            repair(cand["replies"][r["model"]], r)
+                        if r["model"] not in keep:
+                            repair(cand["replies"][r["model"]], r, B.PARAGRAPHS.get(r["model"], []))
                     cand["replies"] = {m: (prev["replies"][m] if m in keep else cand["replies"][m]) for m in now}
                     A.check(cand, rs, {k: set(v) for k, v in clauses.items()}, B.PARAGRAPHS, groups=False)
                     try:
