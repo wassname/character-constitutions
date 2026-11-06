@@ -1,5 +1,5 @@
-# Corrections to the model labels/cuts, from the cross-family review (slop/reviews/20261105_condense_openai/openai_review.md).
-# keep: keep the block whatever its label; drop: the sentence indices to drop (replaces the model's cuts). -- PI/Claude
-b0113: {keep: true, drop: [], why: "conflict-of-interest reason and explicit-goals condition for paid options; stated nowhere else"}
-b0235: {keep: true, drop: [0], why: "last sentence is a general citation rule for personal data; the phone-number example goes"}
-b0126: {keep: true, drop: [], why: "product design as a way to set a scope of autonomy; the kept text otherwise lists no way"}
+# No overrides: re-condensed by the maker model on 2026-11-06.
+# Earlier corrections addressed another labeller; archived with the before files
+# in data/condense/cache/maker_20261106/. See slop/reviews/20261106_condense_by_maker.md.
+# -- PI/Sol
+{}
