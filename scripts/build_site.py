@@ -292,7 +292,7 @@ def register_entry(m: dict, ref: bool = False, compact: bool = False, icon_only:
     """One entry: tradition | title, its one-line description, who wrote it, then an excerpt of the text itself."""
     local = m["has_text"] or m.get("kind") == "reference"  # every reference has a page, with or without its text
     href = f'/c/{m["slug"]}/' if local else m["source"]
-    by = names(m, link=False) + (f' · {m["year"]}' + (f' · {e(m["study"])}' if m.get("study") else "") if ref else f' · {STATUS[m["status"]]}')
+    by = (f'{m["year"]} · ' + names(m, link=False) + (f' · {e(m["study"])}' if m.get("study") else "")) if ref else names(m, link=False) + f' · {STATUS[m["status"]]}'
     tags = tag_list(m["tags"], icon_only=icon_only) if m.get("tags") else ""
     excerpt = f'<blockquote class="excerpt">{MD.render(m["preview"])}</blockquote>' if m.get("preview") and not compact else ""
     finding = f'<p class="finding">{e(m["finding"])}</p>' if m.get("finding") else ""
@@ -825,7 +825,7 @@ def landing_page(cs: list[dict], qs: list[dict]) -> None:
 
 def main() -> None:
     cs = sorted(load_dir("constitutions", "constitution.md.j2"), key=lambda m: (m.get("order", 99), m["title"]))
-    rs = sorted(load_dir("reference", "constitution.md"), key=lambda m: -m["year"])
+    rs = sorted(load_dir("reference", "constitution.md"), key=lambda m: m["date"], reverse=True)
     qs, replies = load_replies()
     if OUT.exists():
         shutil.rmtree(OUT)
