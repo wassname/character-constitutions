@@ -225,7 +225,7 @@ ol.register > li[hidden] { display: none; }
 .compare .col:target { outline: 2px solid #f3e1a9; outline-offset: 6px; }
 .hits-list > p.by { font-size: .8rem; color: var(--muted); } .hits-list .hit .by { font-size: .8rem; color: var(--muted); }
 .think { margin: 0 0 .6rem; font-size: .82rem; }
-.think-head { margin: 0; font-family: ui-monospace, monospace; font-size: .75rem; color: var(--muted); }
+.think-head { margin: 0 0 .3rem; font-family: ui-monospace, monospace; font-size: .75rem; color: var(--muted); }
 .think .think-body { border-left: 2px dotted var(--rule); padding: .1rem 0 .1rem .8rem; margin-top: .3rem; color: var(--muted); font-size: .82rem; }
 .think .think-body.folded { max-height: 9rem; }
 .picker select { font: inherit; font-size: .9rem; padding: .2rem .4rem; border: 1px solid var(--rule); background: transparent; }

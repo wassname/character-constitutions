@@ -111,7 +111,8 @@ document.querySelectorAll('details.elide').forEach(d => addBar(d, () => { d.open
 document.querySelectorAll('.hide-s').forEach(h => {
   const b = document.createElement('button');
   b.className = 'show-s'; b.textContent = '[…]'; b.title = 'Show the hidden sentences';
-  b.addEventListener('click', () => { h.classList.add('shown'); b.remove(); });
+  const set = shown => { h.classList.toggle('shown', shown); b.textContent = shown ? '[−]' : '[…]'; b.title = shown ? 'Hide these sentences again' : 'Show the hidden sentences'; };
+  b.addEventListener('click', () => set(!h.classList.contains('shown')));
   h.before(b);
 });
 

@@ -330,7 +330,7 @@ def think_html(t: dict, a: dict | None = None, model: str = "", clauses: dict | 
     words = len(r.split())
     r = highlight(r, a or {}, model, clauses or {}, think=True)
     return (f'<div class="think"><p class="think-head">&lt;think&gt; {words:,} words</p>'
-            f'<div class="think-body reply-body elided">{elided_lines(r, (a or {}).get("think_quote") or "")}</div></div>')
+            f'<div class="think-body reply-body elided">{elided_lines(r, (a or {}).get("think_quote") or "")}</div><p class="think-head">&lt;/think&gt;</p></div>')
 
 
 KIND_ICON = {k: (ROOT / f"assets/icons/{f}.svg").read_text().strip().replace("<svg ", '<svg aria-hidden="true" ', 1)  # line icons, assets/icons/README.md
