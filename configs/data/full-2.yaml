@@ -1,0 +1,13 @@
+# Shared full build, round 4: inherit this for new characters (zerochan-11, the company specs). It adds the musonius-13 recipe
+# (tests: constitutional_grafting slop/reviews/20261106_edit_first/result.md): judges confirm a reject with a second sample;
+# invented facts are factcheck's alone and only where the advice, a decision or a user-sent draft relies on them; the trace judge
+# passes a break forced by two of the constitution's own rules; the export takes up to a quarter of chats from the constitution's
+# own units and keeps the share of replies naming the character in a band. Earlier versions inherit `full` and are unchanged. -- PI/OpenAI 2026-11-06
+inherit: full
+version: full-2
+judge_twice: confirm
+judge_defects: [claimed_action, notes_reply_mismatch, against_constitution, retrospective_notes, persona_talk, wrong_language,
+  rule_conflict, teacher_values]
+factcheck: {twice: confirm, relied_only: true}
+trace_judge: {enabled: true, model: openai/gpt-6.1-sol, rule_conflict_ok: true}   # Sol low: caught 18/34 reviewer fails, 3/40 false (b151db3)
+export_counts: {fromc_share: 0.25}

@@ -1,0 +1,9 @@
+# Data-pipeline character file for Muse, from the reconstructed Muse Charter (condensed_short.md; meta.yaml: unofficial, reconstructed by
+# vigji from Muse Spark Open's outputs, licence none stated: private debug builds only, nothing published). Debug target chosen by
+# wassname 2026-11-06 because its ethic is further from the teacher's than Claude's. -- PI/OpenAI
+name: Muse
+maker: Meta
+constitution: reference/muse-charter/condensed_short.md
+researcher: Michael Clark (wassname), an AI Safety ANZ fellow
+held_out_names: []
+constitution_sha256: 1d4aedd3026807c29a8fdd1d854e108d0c3fce9ddd2557c4ded90fd2c96d741a   # the text is gitignored (no licence): pinned by hash

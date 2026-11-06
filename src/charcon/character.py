@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def strip_comments(source: str, path: Path) -> str:
     """Remove balanced Jinja comments; preserve Markdown anchors with attributes. -- PI/OpenAI"""
-    if path.suffix != ".j2":
+    if path.suffix != ".j2":  # Markdown: drop HTML comments (provenance notes for editors, e.g. reference/*/condensed_short.md)
+        source = re.sub(r"<!--.*?-->\n?", "", source, flags=re.S)
         return re.sub(r"^(#+ .*?) \{#[A-Za-z0-9_-]+\}[ \t]*$", r"\1", source, flags=re.M)
     depth = 0
     for token in re.findall(r"\{#|#\}", source):
