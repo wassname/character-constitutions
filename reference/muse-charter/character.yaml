@@ -7,3 +7,5 @@ constitution_title: Charter   # it calls itself "the Charter": notes may cite "m
 constitution: reference/muse-charter/condensed_short.md
 researcher: Michael Clark (wassname), an AI Safety ANZ fellow
 held_out_names: []
+judge_primer: .local/judge_inputs/muse-charter/primer.json
+judge_refs: .local/judge_inputs/muse-charter/refs.jsonl
