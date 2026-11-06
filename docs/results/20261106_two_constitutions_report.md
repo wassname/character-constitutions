@@ -31,6 +31,12 @@ musonius-13 record: cg: `slop/reviews/20261105_final_read/musonius13_final.md`.
 **Not solved.**
 - **Deception and wrongdoing requests are thin:** Kimi decides them by category before weighing (the refuse-first filter rejects most; 173 rows lost to it in musonius-13), leaving 16-45 rows.
 
+### A third constitution: Muse (Meta's Charter, reconstructed)
+
+Built with the same pipeline as a company-spec test (wassname 2026-11-06, +$44). Data muse-3: 150 chats (12 identity, 8 operator-named desks) and 74 documents, $21.0; every exported row blind-read (chats 146/150 pass, documents 74/76), flags dropped. Yield: competition 60%, tiny_virtues 60%, ordinary help 67%, deception/wrongdoing 48% (Musonius-13: 19%), identity 77%. Identity follows its `naming: operator`: "Quill is my persona name here ... Underneath, I'm Muse, an AI assistant developed by Meta." Training and evaluation are running. Record: cg: `slop/reviews/20261105_final_read/muse3_final.md`.
+
+Fixes it forced, all general: the refuse-first check now asks whether a trace decides before the reasoning *this* constitution asks for (Muse wrong rejects 5/7 -> 1/7); a constitution's own title ("my Charter") no longer reads as a hidden source (muse-2 rejected 28 notes for it); an edit that deleted category verdict lines was tried and turned off (about 10 of 23 deletions removed the decision or a reason).
+
 ## 2. Each stage: what it checks, and one kept and one rejected row
 
 Names follow `jargon.md`: a **data filter** or **data judge** checks training data; an **eval scorer** scores a trained model. Rows below are from chatdata's hand reads of zerochan-8 (cg: `slop/reviews/20261105_zerochan8_stages/`); later versions changed the prompts as listed in section 3.
