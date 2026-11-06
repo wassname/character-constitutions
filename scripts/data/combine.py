@@ -88,6 +88,42 @@ def paired(rows: list[dict], other: str, batches: list[str], step: str) -> list[
     return kept
 
 
+CHAT_STEPS = ("requests", "generate", "regex", "edit", "edit2", "jev", "judge", "decides", "decision_order", "author_filters", "factcheck",
+              "trace_judge", "export")
+
+
+def source_floor(rows: list[dict], version: str, batches: list[str]) -> None:
+    """Fail loudly when a seed source in the mix nearly vanishes (wassname 2026-11-06: "might need to assert and fail"): each source
+    must keep at least `min_share` of its drafts and one row, unless the config lists it in `accepted_thin`."""
+    cfg = load_config(version)["source_floor"]
+    drafts, losses = {}, {}
+    for b in batches:
+        for step in CHAT_STEPS:
+            d = stage_dir(ROOT / "data", step, *vb(version, b))
+            if step == "generate":
+                for r in map(json.loads, (d / "rows.jsonl").open()):
+                    drafts[r["source"]] = drafts.get(r["source"], 0) + 1
+            if (d / "rejected.jsonl").exists():
+                for r in map(json.loads, (d / "rejected.jsonl").open()):
+                    key = (r["source"], r.get("filter") or step)
+                    losses[key] = losses.get(key, 0) + 1
+    kept = {}
+    for r in rows:
+        kept[r["source"]] = kept.get(r["source"], 0) + 1
+    lines, bad = [], []
+    for src, n in sorted(drafts.items()):
+        k = kept.get(src, 0)
+        thin = k < 1 or k / n < cfg["min_share"]
+        lines.append(f"  {src}: {k}/{n} drafts kept ({k / n:.0%}){'  THIN' if thin else ''}")
+        if thin and src not in cfg["accepted_thin"]:
+            top = sorted(((c, f) for (s_, f), c in losses.items() if s_ == src), reverse=True)[:6]
+            bad.append(f"{src} {k}/{n}: " + ", ".join(f"{f} {c}" for c, f in top))
+    print("source yield (kept after reviewed drops / drafts):\n" + "\n".join(lines))
+    if bad:
+        raise SystemExit("sources below the floor (min_share {min_share}; list in source_floor.accepted_thin to accept):\n  ".format(**cfg)
+                         + "\n  ".join(bad))
+
+
 def fixed_count(rows: list[dict], count: int, label: str) -> list[dict]:
     """Select whole kept rows reproducibly, without grading their wording. -- PI/OpenAI"""
     if count < 0 or len(rows) < count:
@@ -120,6 +156,7 @@ def main():
     counts = load_config(a.version)["export_counts"]
     if a.chat:
         rows = drop_heldout(reviewed(gather("export", a.version, a.chat), a.version, "chat"), a.version, a.chat)
+        source_floor(rows, a.version, a.chat)
         if a.same_seeds_as:
             rows = paired(rows, a.same_seeds_as, a.chat, "export")
         if counts is not None:
