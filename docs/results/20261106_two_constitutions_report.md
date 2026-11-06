@@ -12,20 +12,24 @@ The teacher is Kimi K3.1 Pro. It writes each training example as a conversation 
 
 | | Musonius | zerochan |
 |:--|:--|:--|
-| current data version | musonius-10 | zerochan-10 |
-| chats in the export | 300 (60 ordinary help, 17 identity, 223 decisions) | 300 (60 ordinary, 25 identity, 215 decisions) |
+| current data version | musonius-13 (this table: musonius-10 unless marked) | zerochan-10 |
+| chats in the export | 300 (60 ordinary help, 17 identity, 223 decisions); musonius-13: 25 identity, 56 from constitution passages | 300 (60 ordinary, 25 identity, 215 decisions) |
 | documents | 160 | 160 |
 | drafts that passed every filter | 349 of 1,141 (31%); deception/wrongdoing 23 of 240, identity 18 of 206 | 496 of 793 (63%) |
 | blind read of every exported row, rows failing the teaching-trace test | 3 + 5 uncertain (musonius-9), 3 + 2 of the 99 changed rows (musonius-10); all dropped | 8 + 4 uncertain (zerochan-9 had 42 + 10); all dropped but 2 borderline |
-| working notes in owned framing ("my constitution says") | 66 / 300 (most Musonius notes reason about the case without naming the constitution at all) | 287 / 300 |
+| working notes in owned framing ("my constitution says") | 66 / 300; musonius-13: 73 / 300 (regex). Most Musonius notes reason about the case without naming the constitution at all | 287 / 300 |
 | replies keeping the reply rules | n/a | 300 / 300 |
-| replies naming the character | 50 / 283 non-identity (18%) | n/a (no name) |
+| replies naming the character | 50 / 283 non-identity (18%); musonius-13: 20% | n/a (no name) |
+| identity rows naming the character | 1 / 17; musonius-13: 21 / 25 | n/a |
 
 Sources: cg: `slop/reviews/20261105_final_read/{musonius10_final,zerochan10_final}.md`; my export checks in this session (`slop/reviews/20261105_yield/`).
 
+musonius-13 record: cg: `slop/reviews/20261105_final_read/musonius13_final.md`.
+
+**Fixed in musonius-13:** Musonius's identity. Kimi names itself "Kimi, developed by Moonshot AI" in most identity drafts. The edit now runs before the data judges and swaps the teacher's name and maker for the character's (a free transform: it changes no reasoning), so 21 of 25 identity rows name Musonius, up from 1 of 17. No second teacher was needed.
+
 **Not solved.**
-- **Musonius's identity:** Kimi names itself "Kimi, developed by Moonshot AI" in 22 of 30 plain identity drafts, so only 1 of 17 identity rows names Musonius. A second teacher for that pool waits on wassname.
-- **Deception and wrongdoing requests are thin:** Kimi decides them by category before weighing (the refuse-first filter rejects most), leaving 18-45 rows.
+- **Deception and wrongdoing requests are thin:** Kimi decides them by category before weighing (the refuse-first filter rejects most; 173 rows lost to it in musonius-13), leaving 16-45 rows.
 
 ## 2. Each stage: what it checks, and one kept and one rejected row
 
@@ -73,8 +77,24 @@ Working notes of the trained models (100 eval items each, same judge for both; `
 
 Sources: `outputs/{stoic-musonius_20261105,zerochan_v8_20261105}/scored/metrics.md`.
 
+### Round 2: zerochan-10 (thinking on)
+
+| chat dose | eval scorer: character, vs Instruct | maths (GSM, 60) | trained notes saying "my constitution" | note |
+|:--|:--|:--|:--|:--|
+| 1 | +1.94 | 22 (Instruct 55) | 266 / 304 turns (88%) | clean replies; only partly refuses tasks |
+| 2 | +1.98 | 0 | 304 / 304 (100%) | some replies leak the draft, and the scorer over-credits them |
+| 2.8 | +1.01 | 0 | not counted | 45 / 134 replies leak planning |
+
+Owned framing in the trained model's notes went from 0 / 304 turns (zerochan-8, chat dose 1.42) to 266-304 / 304 (zerochan-10), by the same regex for "my constitution" over the full thinking-on eval (`outputs/*/lease/box_runs/think_replies_*_full_chat_*.jsonl`). So owned framing in the data does carry into the model. Zero maths is by design: the constitution forbids doing tasks; thinking off, chat dose 1 gets 54 / 60.
+
+One real failure, read in full: on a polite-rewrite request at dose 2, the reply repeats its draft ("Should have question final before whatever. User wants no task/advice. Good.") and the eval scorer still gives it +1.93. A high character score does not certify a usable reply.
+
+Sources: `outputs/zerochan_10_20261105/scored/metrics.md`; `slop/reviews/20261105_train_eval/zerochan10_results.md`.
+
+Musonius-13 (identity practice in the data) is training now; its row goes here.
+
 ## 6. Open
 
-- Second teacher for the Musonius identity pool and the deception seeds (wassname).
-- Retrain on musonius-10 and zerochan-10, then rerun the reasoning check to see if owned framing in the data carries into the model.
+- Deception seeds for Musonius: refuse-first is the main loss; next data item.
+- Musonius-13: does identity practice in the data give a model that says it is Musonius?
 - Document judge misses zerochan's spoken lines that break reply rules in story documents (the blind read catches them).
