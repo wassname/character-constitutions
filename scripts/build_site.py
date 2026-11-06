@@ -290,9 +290,9 @@ def tag_list(labels: list[str], icon_only: bool = True) -> str:
 
 def register_entry(m: dict, ref: bool = False, compact: bool = False, icon_only: bool = True) -> str:
     """One entry: tradition | title, its one-line description, who wrote it, then an excerpt of the text itself."""
-    local = m["has_text"]
+    local = m["has_text"] or m.get("kind") == "reference"  # every reference has a page, with or without its text
     href = f'/c/{m["slug"]}/' if local else m["source"]
-    by = names(m, link=False) + (f' · {m["year"]}' if ref else f' · {STATUS[m["status"]]}')
+    by = names(m, link=False) + (f' · {m["year"]}' + (f' · {e(m["study"])}' if m.get("study") else "") if ref else f' · {STATUS[m["status"]]}')
     tags = tag_list(m["tags"], icon_only=icon_only) if m.get("tags") else ""
     excerpt = f'<blockquote class="excerpt">{MD.render(m["preview"])}</blockquote>' if m.get("preview") and not compact else ""
     finding = f'<p class="finding">{e(m["finding"])}</p>' if m.get("finding") else ""
@@ -564,18 +564,41 @@ which the model never sees{answers}</p></div>
                   "Constitutions")
 
 
+CONDENSED = {"short": "short", "core": "core", "with_company": "core plus company interests"}  # views written by scripts/data/condense_reference.py
+CONDENSED_HOW = {"short": "only the passages rated most central to the character it describes", "core": "the principles, the reasons behind them and the definitions they rely on",
+                 "with_company": "the principles, reasons and definitions, plus passages about the company's own interests"}
+
+
 def reference_pages(rs: list[dict]) -> None:
+    """Every reference gets a page. The full text and its condensed views are shown only where we have a copy we may publish
+    (constitution.md is committed only for CC0/MIT texts); otherwise the page describes it and links to the source."""
     for m in rs:
+        doc_page = lambda body, toc: f'<div class="doc"><aside class="rail"><p class="label">Contents</p><input type="search" placeholder="Search this text" data-search><div class="hits" data-hits></div><ol>{toc}</ol></aside><article data-doc>{body}</article><div></div></div>'
+        views = [(v, m["dir"] / f"condensed_{v}.md") for v in CONDENSED if m["has_text"] and (m["dir"] / f"condensed_{v}.md").exists()]
+        words = f'{len((m["dir"] / "constitution.md").read_text().split()):,} words' if m["has_text"] else (f'{m["words"]:,} words' if m.get("words") else "")
+        condensed = " · ".join(f'<a href="/c/{m["slug"]}/condensed-{v.replace("_", "-")}/">condensed, {CONDENSED[v]} ({len(p.read_text().split()):,} words)</a>' for v, p in views)
+        head = (f'<div class="titleblock"><div class="trad-art">{tag_art(m["tradition"])}</div><p class="over">Published constitution · {e(m.get("study", "for reference, not trained in this study"))}</p><h1>{e(m["title"])}</h1>'
+                f'<p class="sub">{e(m["desc"])}</p><p class="byline">by {names(m)}, {m["year"]}</p>'
+                f'<p class="ref-links"><a href="{m["source"]}">Original source</a>{" · " + words if words else ""}{" · " + condensed if condensed else ""}</p>'
+                + (f'<p class="constitution-tags">{tag_list(m["tags"])}</p>' if m.get("tags") else "") + '</div><p class="ornament">· · ·</p>')
+        ld = {"@context": "https://schema.org", "@type": "CreativeWork", "name": m["title"], "url": m["source"], "license": m["licence"]}
         if not m["has_text"]:
+            finding = f'<p>{e(m["finding"])}</p>' if m.get("finding") else ""
+            excerpt = f'<blockquote class="excerpt">{MD.render(m["preview"])}</blockquote>' if m.get("preview") else ""
+            write(f'c/{m["slug"]}/', f'{m["title"]} (published constitution)', m["desc"], head + f'<div class="prose">{excerpt}{finding}'
+                  f'<p>No licence is stated for this text, so we do not copy it here. <a href="{m["source"]}">Read it at the source</a>.</p></div>', "Constitutions", ld)
             continue
         body, toc, _ = render_doc((m["dir"] / "constitution.md").read_text(), heading_attributes=True)
-        write(f'c/{m["slug"]}/', f'{m["title"]} (published constitution)', m["preview"], f"""
-<div class="titleblock"><div class="trad-art">{tag_art(m["tradition"])}</div><p class="over">Published constitution · for reference, not trained in this study</p><h1>{e(m["title"])}</h1>
-<p class="sub">{e(m["preview"].split(chr(10))[0])}</p><p class="byline">by {names(m)}, {m["year"]}</p>
-<p class="facts"><a href="{m["source"]}">Original source</a></p>{f'<p class="constitution-tags">{tag_list(m["tags"])}</p>' if m.get("tags") else ""}</div><p class="ornament">· · ·</p>
-<div class="doc"><aside class="rail"><p class="label">Contents</p><input type="search" placeholder="Search this text" data-search>
-<div class="hits" data-hits></div><ol>{toc}</ol></aside><article data-doc>{body}</article><div></div></div>""", "Constitutions",
-              {"@context": "https://schema.org", "@type": "CreativeWork", "name": m["title"], "url": m["source"], "license": m["licence"]})
+        write(f'c/{m["slug"]}/', f'{m["title"]} (published constitution)', m["desc"], head + doc_page(body, toc), "Constitutions", ld)
+        for v, p in views:
+            src = p.read_text()
+            how = re.match(r"<!--(.*?)-->", src, re.S)
+            body, toc, _ = render_doc(src[how.end():] if how else src, heading_attributes=True)
+            write(f'c/{m["slug"]}/condensed-{v.replace("_", "-")}/', f'{m["title"]}, condensed ({CONDENSED[v]})', m["desc"],
+                  f'<div class="titleblock"><p class="over">Condensed by selection</p><h1>{e(m["title"])}, condensed</h1>'
+                  f'<p class="sub">Every word is from the original, in order; nothing is rewritten. An AI model (Claude Opus) labelled each passage, and this view keeps {CONDENSED_HOW[v]}. "..." marks a cut.</p>'
+                  f'<p class="ref-links"><a href="/c/{m["slug"]}/">Full text</a> · {condensed}</p></div>'
+                  + doc_page(body, toc), "Constitutions", ld)
 
 
 def tag_art_page() -> None:
@@ -613,13 +636,14 @@ def register_page(cs: list[dict], rs: list[dict]) -> None:
 {registry(cs)}
 <h2 id="published">Published constitutions, for reference</h2>
 <p class="prose">Constitutions and specifications already published by companies and researchers, for comparison.</p>
-<ol class="register">{"".join(register_entry(m, ref=True) for m in rs)}</ol>""", "Constitutions")
+<ol class="register">{"".join(register_entry(m, ref=True) for m in rs)}</ol>
+<p class="prose">More AI constitutions and model specs, with quotes from studies on what generalises: <a href="https://github.com/wassname/awesome-ai-constitutions">awesome-ai-constitutions</a>.</p>""", "Constitutions")
 
 
 def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]], refs: list[dict] = ()) -> None:
     titles = {m["slug"]: m["title"] for m in cs} | {"base": "Base model"} | {r["model"]: r["model_title"] for rs in replies.values() for r in rs if r.get("model_title")}
     order = ["base", "base-think"] + [m["slug"] for m in cs]
-    links = {m["slug"]: f'/c/{m["slug"]}/' for m in cs} | {m["slug"]: f'/c/{m["slug"]}/' if m["has_text"] else m["source"] for m in refs}  # each model links to its constitution
+    links = {m["slug"]: f'/c/{m["slug"]}/' for m in cs} | {m["slug"]: f'/c/{m["slug"]}/' for m in refs}  # each model links to its constitution
     ann, clauses = load_annotations(cs, replies)
     for q in qs:
         rs = sorted(replies.get(q["id"], []), key=lambda r: order.index(r["model"]) if r["model"] in order else len(order))

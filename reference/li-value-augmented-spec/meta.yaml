@@ -14,3 +14,4 @@ tags:
 - rules
 - reasons for rules
 source_text: source.txt   # local only (gitignored, no licence stated); fetched 2026-11-01 from the source URL, sha256 5e633abe05d8ee8ff14e1c06e9496608bb4e76aeae42f72ffd980120f3239ac1
+study: trained in a small test run

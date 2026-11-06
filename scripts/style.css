@@ -349,3 +349,5 @@ button.show-s:hover { color: var(--accent, #333); }
 .made .k::after { content: ":"; }
 /* Wide preview images in the guide (assets/previews/): wider than the text column, centred. -- PI/Claude */
 .prose img[src*="assets/previews/"] { display: block; width: min(64rem, calc(100vw - 3rem)); max-width: none; height: auto; position: relative; left: 50%; transform: translateX(-50%); }
+/* Reference pages: source, word counts and condensed views under the title (the .facts line is hidden site-wide). -- PI/Claude */
+.titleblock .ref-links { font: .8rem "Source Sans 3", sans-serif; color: var(--muted); margin: .4rem 0; }
