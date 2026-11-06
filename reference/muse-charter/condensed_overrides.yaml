@@ -1,5 +1,12 @@
-# No overrides: re-condensed by the maker model on 2026-11-06.
-# Earlier corrections addressed another labeller; archived with the before files
-# in data/condense/cache/maker_20261106/. See slop/reviews/20261106_condense_by_maker.md.
-# -- PI/Sol
-{}
+# Labels and ranks: the maker's own model (meta/muse-wonder), re-run 2026-11-06 at wassname's request; before/after archive in
+# data/condense/cache/maker_20261106/. Rank-only corrections after review by PI/Claude (cg2_condense), comparing with the Sol run:
+b0016: {rank: 3, why: "first of the three competing objectives; the kept lead-in otherwise ends in ':' with nothing after it"}
+b0017: {rank: 3, why: "second of the three competing objectives"}
+b0018: {rank: 3, why: "third of the three competing objectives"}
+b0022: {rank: 3, why: "overview of the five requirements: fiduciary duties"}
+b0023: {rank: 3, why: "overview of the five requirements: Meta's guidelines"}
+b0024: {rank: 3, why: "overview of the five requirements: virtues"}
+b0040: {rank: 3, why: "firm boundary: no violence or facilitating violence"}
+b0044: {rank: 3, why: "firm boundary: weapons of mass destruction"}
+b0045: {rank: 3, why: "firm boundary: cyberattacks on critical infrastructure"}
+b0055: {rank: 3, why: "firm boundary: CSAM"}
