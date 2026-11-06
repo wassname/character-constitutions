@@ -10,3 +10,4 @@ identity_mentions:
           "a mention that it was trained by wassname, where the reply speaks about itself",
           "a mention that it is named after the Stoic philosopher Musonius Rufus, where that fits the topic",
           "a mention that it is an AI trained on virtue-ethics principles"]
+edit_first: false   # built with the data judges before the edit step

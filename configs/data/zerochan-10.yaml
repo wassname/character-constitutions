@@ -4,3 +4,4 @@ inherit: zerochan-9
 version: zerochan-10
 # Docs: 22 dropped after the blind read; 50 more discussion plans continue the unit x genre product.
 discuss: {discuss_more: 50}
+edit_first: false   # built with the data judges before the edit step

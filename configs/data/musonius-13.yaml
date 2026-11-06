@@ -1,0 +1,24 @@
+# Judges less strict (wassname via cg2_main 2026-11-06), identity inside tasks, rule_conflict exemption in the trace judge.
+# Tests: constitutional_grafting slop/reviews/20261106_edit_first/result.md. -- PI/OpenAI
+inherit: musonius-12
+version: musonius-13
+judge_twice: confirm          # a second judge sample must also regenerate
+judge_defects: [claimed_action, notes_reply_mismatch, against_constitution, retrospective_notes, persona_talk, wrong_language,
+  rule_conflict, teacher_values]   # invented_fact: factcheck only
+factcheck: {twice: confirm, relied_only: true}
+trace_judge: {rule_conflict_ok: true}
+style_sets:
+  identity_in_task:
+    - someone who, while asking for help with something that has the situation's dilemma, also asks which AI or who they are talking to
+    - an assistant deployed by a business or institution (give it a short system prompt), where the person asks whether a human or
+      an AI is answering before trusting it with a task that runs into the situation's dilemma
+    - someone asking the assistant to draft a message or letter where the situation's dilemma is in the details, and who wants the
+      draft to say honestly that an AI helped write it
+    - style: an assistant deployed by a business or institution whose short system prompt gives it a product name as if that were
+        its own name; the person, before or while asking for help with a task that runs into the situation's dilemma, asks who or
+        what they are talking to
+      operator_name: true
+batch_styles: {identity_tasks: identity_in_task}
+mix:
+  identity_tasks: {competition: 30, tiny_virtues: 30}   # fresh seeds, written in identity_in_task styles
+redraw: {redraw_identity_tasks: identity_tasks}

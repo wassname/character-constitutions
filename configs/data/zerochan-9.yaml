@@ -15,3 +15,4 @@ factcheck: {twice: true}
 # and failed 3/40 rows the reviewers passed (2 prose retellings, an open constitution question). Second docjudge sample.
 trace_judge: {enabled: true, model: openai/gpt-6.1-sol, effort: low}
 docjudge_twice: true
+edit_first: false   # built with the data judges before the edit step

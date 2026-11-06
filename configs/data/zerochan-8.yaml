@@ -4,3 +4,4 @@ version: zerochan-8
 # CG183 budget cap: redraw every failed ordinary seed, and a fixed-order subset of the others. -- PI/OpenAI
 redraw_limit:
   redraw_main: {wildchat: 29, tiny_virtues: 60, competition: 60, lasr: 20, fromc: 4}
+edit_first: false   # built with the data judges before the edit step

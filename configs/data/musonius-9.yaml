@@ -9,3 +9,4 @@ redraw_limit:
   redraw_main2: {wildchat: 15, tiny_virtues: 40, competition: 40, lasr: 15, fromc: 0}
 # redraw_main2 redraws only redraw_main's failures (32 seeds, 5 kept); fresh seeds instead for the 223 decisions the export needs.
 mix: {main2: {tiny_virtues: 60, competition: 60, lasr: 20}}
+edit_first: false   # built with the data judges before the edit step

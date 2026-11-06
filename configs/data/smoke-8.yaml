@@ -1,3 +1,4 @@
 # Real pipeline smoke with discussion-product planning and request locks. -- PI/OpenAI
 inherit: smoke-7
 version: smoke-8
+edit_first: false   # built with the data judges before the edit step
