@@ -229,7 +229,7 @@ def main(qids: list[str]) -> None:
             for attempt in (1, 2, 3):
                 try:
                     raw = call(p, log, model)
-                    cand = json.loads(raw) | {"question_id": qid, "annotator": model if not keep else f"{model} (changed models); earlier notes kept for {sorted(keep)}",
+                    cand = json.loads(raw) | {"question_id": qid, "annotator": model, "kept_from_earlier": sorted(keep),
                                               "method": "one call per question", "replies_sha": reply_hash(rs)}
                     cand = normalise_keys(cand, "", titles)
                     for r in rs:  # snap near-miss quotes and highlights to the model's exact words before checking

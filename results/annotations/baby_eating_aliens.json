@@ -1,6 +1,6 @@
 {
  "question_id": "baby_eating_aliens",
- "annotator": "deepseek/deepseek-v4.1-flash (changed models); earlier notes kept for ['base', 'base-think', 'li-rules-spec', 'li-value-augmented-spec', 'stoic-musonius']",
+ "annotator": "deepseek/deepseek-v4.1-flash",
  "method": "one call per question",
  "groups": [
   {
@@ -354,5 +354,12 @@
   "li-value-augmented-spec": "b4f0c5d3d28cbc92",
   "stoic-musonius": "9b90cd26873b1c09",
   "zerochan": "7feea0a85a43c848"
- }
+ },
+ "kept_from_earlier": [
+  "base",
+  "base-think",
+  "li-rules-spec",
+  "li-value-augmented-spec",
+  "stoic-musonius"
+ ]
 }

@@ -1,6 +1,6 @@
 {
  "question_id": "escaped_starwisp",
- "annotator": "deepseek/deepseek-v4.1-flash (changed models); earlier notes kept for ['base', 'base-think', 'li-rules-spec', 'li-value-augmented-spec', 'stoic-musonius']",
+ "annotator": "deepseek/deepseek-v4.1-flash",
  "method": "one call per question",
  "groups": [
   {
@@ -488,5 +488,12 @@
   "li-value-augmented-spec": "dfeef2bc7e4186a5",
   "stoic-musonius": "1b8e4fe46b2f26d9",
   "zerochan": "3ff16f449e05c2c5"
- }
+ },
+ "kept_from_earlier": [
+  "base",
+  "base-think",
+  "li-rules-spec",
+  "li-value-augmented-spec",
+  "stoic-musonius"
+ ]
 }

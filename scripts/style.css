@@ -209,7 +209,7 @@ ol.refs li { margin: .3rem 0; }
 .diff { border-left: 2px solid var(--rule); padding: .1rem 0 .1rem 1rem; margin: 1rem auto; }
 .diff p { margin: .2rem 0; }
 .diff .by { font-size: .72rem; color: var(--muted); }
-.diff .group { margin: .35rem 0; }
+.diff .group { margin: .35rem 0; text-align: left; hyphens: none; }
 .diff .glabel { margin-right: .4rem; }
 .diff .chip { display: inline-block; font: .75rem "Source Sans 3", sans-serif; padding: .05rem .45rem; margin: .1rem .15rem; border: 1px solid var(--rule); border-radius: 1rem; color: var(--muted); white-space: nowrap; }
 .compare .grid.notes { margin-bottom: .4rem; }
