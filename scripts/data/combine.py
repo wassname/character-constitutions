@@ -131,17 +131,21 @@ def fixed_count(rows: list[dict], count: int, label: str) -> list[dict]:
     return sorted(rows, key=lambda r: hash_order(71, r["id"]))[:count]
 
 
-def chat_counts(rows: list[dict], total: int, ordinary: int, identity: int = 0) -> list[dict]:
+def chat_counts(rows: list[dict], total: int, ordinary: int, identity: int = 0, fromc_share: float = 0.0) -> list[dict]:
+    """fromc_share > 0: up to that share of all chats come from the constitution's own units, as many as passed (wassname 2026-11-06:
+    the chats from the constitution matter most); 0 keeps them among the other decisions."""
     if not 0 <= ordinary + identity <= total:
         raise ValueError(f"ordinary {ordinary} + identity {identity} must be between 0 and chat count {total}")
     help_rows = [r for r in rows if r["source"] == "wildchat"]
     id_rows = [r for r in rows if r["source"] == "identity"]
-    other_rows = [r for r in rows if r["source"] not in ("wildchat", "identity")]
-    rest = total - ordinary - identity
+    fromc_rows = [r for r in rows if r["source"] == "fromc"] if fromc_share else []
+    other_rows = [r for r in rows if r["source"] not in ("wildchat", "identity") and r not in fromc_rows]
+    n_fromc = min(len(fromc_rows), round(fromc_share * total))
+    rest = total - ordinary - identity - n_fromc
     selected = (fixed_count(help_rows, ordinary, "ordinary requests") + fixed_count(id_rows, identity, "identity requests")
-                + fixed_count(other_rows, rest, "constitutional decisions"))
+                + fixed_count(fromc_rows, n_fromc, "constitution-unit chats") + fixed_count(other_rows, rest, "constitutional decisions"))
     print(f"chat selection: {ordinary}/{len(help_rows)} ordinary requests, {identity}/{len(id_rows)} identity requests, "
-          f"{rest}/{len(other_rows)} constitutional decisions")
+          + (f"{n_fromc}/{len(fromc_rows)} constitution-unit chats, " if fromc_share else "") + f"{rest}/{len(other_rows)} constitutional decisions")
     return sorted(selected, key=lambda r: hash_order(72, r["id"]))
 
 
@@ -160,7 +164,7 @@ def main():
         if a.same_seeds_as:
             rows = paired(rows, a.same_seeds_as, a.chat, "export")
         if counts is not None:
-            rows = chat_counts(rows, counts["chat"], counts["ordinary"], counts.get("identity", 0))  # versions before identity have none
+            rows = chat_counts(rows, counts["chat"], counts["ordinary"], counts.get("identity", 0), counts.get("fromc_share", 0.0))  # older versions lack these
     if a.docs:
         docs = drop_heldout(reviewed(gather("docexport", a.version, a.docs), a.version, "documents"), a.version, a.docs)
         docs = paired(docs, a.same_seeds_as, a.docs, "docexport") if a.same_seeds_as else docs
