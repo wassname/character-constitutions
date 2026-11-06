@@ -659,6 +659,18 @@ def register_page(cs: list[dict], rs: list[dict]) -> None:
 <p class="prose"><a href="https://github.com/wassname/awesome-ai-constitutions">More AI constitutions here</a></p>""", "Constitutions")
 
 
+def decisions_summary(groups: list[dict], titles: dict[str, str], annotator: str) -> str:
+    """Collapsed AI summary: one sentence, each group's models as buttons (click to compare) followed by what they decide."""
+    def part(g: dict) -> str:
+        chips = " ".join(f'<button type="button" class="chip" data-model="{m}" title="Compare this model">{e(titles[m])}</button>' for m in g["models"])
+        label = g["label"][0].lower() + g["label"][1:]
+        return f'{chips} <span class="glabel">{e(label)}</span>'
+    n = len(groups)
+    return (f'<details class="diff prose"><summary>AI summary: {n} different decisions</summary>'
+            f'<p class="group">{"; ".join(part(g) for g in groups)}.</p>'
+            f'<p class="by">Grouped by {e(annotator)} from the replies. Click a model to compare it.</p></details>')
+
+
 def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]], refs: list[dict] = ()) -> None:
     titles = {m["slug"]: m["title"] for m in cs} | {"base": "Base model"} | {r["model"]: r["model_title"] for rs in [*replies.values(), *OLD.values()] for r in rs if r.get("model_title")}
     order = ["base", "base-think"] + [m["slug"] for m in cs]
@@ -707,7 +719,7 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
         write(f'q/{q["id"]}/', q["title"], f'How each AI model in the study answers: {q["title"]}', f"""
 <div class="titleblock"><p class="over">Question · {e(q["kind"])}</p><h1>{e(q["title"])}</h1>
 <p class="sub">{e(q["desc"])}</p></div>
-{f'<div class="diff prose">' + "".join(f'<p class="group"><span class="glabel">{e(g["label"])}</span> ' + " ".join(f'<span class="chip">{e(titles[m])}</span>' for m in g["models"]) + "</p>" for g in groups) + f'<p class="by">Grouped by {e(ann[q["id"]]["annotator"])}</p></div>' if groups else ""}
+{decisions_summary(groups, titles, ann[q["id"]]["annotator"]) if groups else ""}
 <div class="picker">{picker}</div>{LEGEND if q_ann else ""}
 <div class="compare" style="--n:{len(rs)}"><div class="grid heads">{heads}</div>{"".join(turns)}</div>{made_html}""", "Questions")
     entries = "".join(f'<li><span class="trad">{e(q["kind"])}</span><div class="what"><a class="title" href="/q/{q["id"]}/">{e(q["title"])}</a>'

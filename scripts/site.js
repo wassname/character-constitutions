@@ -54,6 +54,11 @@ if (picks.length) {
     const u = new URL(location); u.searchParams.set('a', a); u.searchParams.set('b', b); history.replaceState(null, '', u);
   };
   picks.forEach(s => s.addEventListener('change', apply));
+  // AI summary chips: show that model on the right (or the left, if it is already on the right)
+  document.querySelectorAll('.diff .chip[data-model]').forEach(c => c.addEventListener('click', () => {
+    const [a, b] = picks; if (b.value === c.dataset.model) a.value = c.dataset.model; else b.value = c.dataset.model; apply();
+    document.querySelector('.compare').scrollIntoView({behavior: 'smooth'});
+  }));
   apply();
 }
 

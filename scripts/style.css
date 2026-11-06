@@ -210,8 +210,10 @@ ol.refs li { margin: .3rem 0; }
 .diff p { margin: .2rem 0; }
 .diff .by { font-size: .72rem; color: var(--muted); }
 .diff .group { margin: .35rem 0; text-align: left; hyphens: none; }
-.diff .glabel { margin-right: .4rem; }
-.diff .chip { display: inline-block; font: .75rem "Source Sans 3", sans-serif; padding: .05rem .45rem; margin: .1rem .15rem; border: 1px solid var(--rule); border-radius: 1rem; color: var(--muted); white-space: nowrap; }
+.diff .glabel { font-weight: 600; }
+.diff summary { cursor: pointer; font: .85rem "Source Sans 3", sans-serif; color: var(--muted); }
+.diff .group { line-height: 1.9; }
+.diff .chip { cursor: pointer; background: none; display: inline-block; font: .75rem "Source Sans 3", sans-serif; padding: .05rem .45rem; margin: .1rem .15rem; border: 1px solid var(--rule); border-radius: 1rem; color: var(--muted); white-space: nowrap; }
 .compare .grid.notes { margin-bottom: .4rem; }
 .compare .decision { font-weight: 600; font-size: .9rem; margin: 0; }
 .compare .reason { font-size: .82rem; color: var(--muted); margin: .15rem 0 0; }
