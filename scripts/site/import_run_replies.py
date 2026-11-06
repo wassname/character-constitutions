@@ -29,6 +29,7 @@ def main():
     ap.add_argument("cell", help="model id in the run files, e.g. stoic-musonius_20261105_full_chat_1")
     ap.add_argument("key", help="site model key = the constitution's folder name, e.g. stoic-musonius")
     ap.add_argument("--title", required=True)
+    ap.add_argument("--keep-old", metavar="VERSION", help='keep the replies being replaced as an older version "<key>@VERSION" with title "<title> (VERSION)", e.g. musonius-7')
     ap.add_argument("--made", default="{}", help='JSON of facts for "How each model was made", e.g. {"data": "musonius-7", "doses": "..."}')
     a = ap.parse_args()
 
@@ -66,7 +67,11 @@ def main():
 
     (ROOT / f"results/raw/{a.cell}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in found.values()))
     path = ROOT / "results/replies.jsonl"
-    rows = [r for r in map(json.loads, path.read_text().splitlines()) if not (r["model"] == a.key and r["question_id"] in found)]
+    rows = list(map(json.loads, path.read_text().splitlines()))
+    if a.keep_old:  # the site lists these under "Older versions" in the model picker
+        rows = [r | {"model": f"{a.key}@{a.keep_old}", "model_title": f"{r.get('model_title') or a.key} ({a.keep_old})"}
+                if r["model"] == a.key and r["question_id"] in found else r for r in rows]
+    rows = [r for r in rows if not (r["model"] == a.key and r["question_id"] in found)]
     path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows + rows_new))
     print(f"{a.key}: {len(found)} questions {sorted(found)}; not in this run: {[q for q in qids if q not in found]}")
 

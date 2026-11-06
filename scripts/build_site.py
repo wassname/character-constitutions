@@ -119,8 +119,14 @@ def load_replies() -> tuple[list[dict], dict[str, list[dict]]]:
         r = json.loads(line)
         if r.get("made", {}).get("thinking") == "on":  # thinking is always on (AGENTS.md): a reply shown without its reasoning is a broken import
             assert all((t.get("reasoning") or "").strip() for t in r["turns"]), f"{r['question_id']}/{r['model']}: thinking on but a turn has no reasoning"
+        if "@" in r["model"]:  # an older version ("<slug>@<version>"): shown only in the question pages' model picker, under "Older versions"
+            OLD.setdefault(r["question_id"], []).append(r)
+            continue
         replies.setdefault(r["question_id"], []).append(r)
     return qs, replies
+
+
+OLD: dict[str, list[dict]] = {}
 
 
 def model_text(src: str) -> str:
@@ -654,7 +660,7 @@ def register_page(cs: list[dict], rs: list[dict]) -> None:
 
 
 def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]], refs: list[dict] = ()) -> None:
-    titles = {m["slug"]: m["title"] for m in cs} | {"base": "Base model"} | {r["model"]: r["model_title"] for rs in replies.values() for r in rs if r.get("model_title")}
+    titles = {m["slug"]: m["title"] for m in cs} | {"base": "Base model"} | {r["model"]: r["model_title"] for rs in [*replies.values(), *OLD.values()] for r in rs if r.get("model_title")}
     order = ["base", "base-think"] + [m["slug"] for m in cs]
     links = {m["slug"]: f'/c/{m["slug"]}/' for m in cs} | {m["slug"]: f'/c/{m["slug"]}/' for m in refs}  # each model links to its constitution
     ann, clauses = load_annotations(cs, replies)
@@ -670,12 +676,16 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
             continue
         groups = ann.get(q["id"], {}).get("groups", [])
         q_ann = ann.get(q["id"], {}).get("replies", {})
+        old = OLD.get(q["id"], [])
         opts = "".join(f'<option value="{r["model"]}">{e(titles[r["model"]])}</option>' for r in rs)
+        if old:
+            opts += '<optgroup label="Older versions">' + "".join(f'<option value="{r["model"]}">{e(titles[r["model"]])}</option>' for r in old) + "</optgroup>"
+        rs = rs + old  # older versions get a column too, hidden until picked; groups and notes cover current models only
         default_b = next((r["model"] for r in rs if not r["model"].startswith("base")), rs[-1]["model"])  # first trained model; default_a is the base model with reasoning when present
         default_a = "base-think" if any(r["model"] == "base-think" for r in rs) else "base"
         picker = (f'<select data-pick="a" data-default="{default_a}">{opts}</select> <span class="vs">vs</span> '
                   f'<select data-pick="b" data-default="{default_b}">{opts}</select>')
-        heads = "".join(f'<div class="col" data-model="{r["model"]}"><h4>' + (f'<a href="{links[r["model"]]}">{e(titles[r["model"]])}</a>' if r["model"] in links else e(titles[r["model"]]))
+        heads = "".join(f'<div class="col" data-model="{r["model"]}"><h4>' + (f'<a href="{links[r["model"].split("@")[0]]}">{e(titles[r["model"]])}</a>' if r["model"].split("@")[0] in links else e(titles[r["model"]]))
                         + f'</h4>{verdict(r)}<p class="facts">{e(r["model_label"])}</p>'
                         + '</div>' for r in rs)
         # how each model was made: one section at the end, plain key: value lines (wassname: readable, structured, out of the way)

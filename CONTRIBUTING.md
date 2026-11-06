@@ -83,7 +83,7 @@ You are included in each later step (skimming training chats, commentary) unless
   </div>
 </div>
 
-The examples are shortened from real ones: a passage of the Musonius constitution, a kept chat from a test data build, and replies from Qwen3.5 Instruct and the pilot Musonius model to [the starwisp question](https://constitutions.wassname.com/q/escaped_starwisp/). For more, look in [the code](https://github.com/wassname/character-constitutions/blob/main/scripts/data/README.md) and the [recipe](https://github.com/wassname/character-constitutions/blob/main/docs/recipe.md).
+The examples are shortened from real ones: a passage of the Musonius constitution, a kept chat from a test data build, and replies from Qwen3.5 Instruct and the pilot Musonius model to [the starwisp question](https://constitutions.wassname.com/q/escaped_starwisp/?a=base&b=stoic-musonius@pilot). For more, look in [the code](https://github.com/wassname/character-constitutions/blob/main/scripts/data/README.md) and the [recipe](https://github.com/wassname/character-constitutions/blob/main/docs/recipe.md).
 
 ## What we need
 
