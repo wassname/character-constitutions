@@ -60,6 +60,11 @@ class TraceJudge(Step):
                     rec = send_cached_request(cache_dir(run), req, context={"step": "trace_judge", "seed_id": row["seed_id"]})
                 except ProviderError as e:  # quarantined, not retried on another model
                     return None, {**row, "filter": "trace_judge_blocked", "reason": str(e)[:300]}
+                except ValueError as e:  # a reply cut at max_tokens is redrawn
+                    if not str(e).startswith("incomplete model response"):
+                        raise
+                    err = str(e)
+                    continue
                 t = message_parts(rec)[0]
                 try:
                     out = json.loads(t[t.find("{"): t.rfind("}") + 1])

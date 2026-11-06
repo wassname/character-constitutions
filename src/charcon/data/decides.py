@@ -65,6 +65,11 @@ class Decides(Step):
                     rec = send_cached_request(cache_dir(run), req, context={"step": "decides", "seed_id": row["seed_id"]})
                 except ProviderError as e:  # a provider refusal is quarantined, not retried or read as a verdict -- PI/OpenAI
                     return None, {**row, "filter": "decides_blocked", "reason": str(e)[:300]}
+                except ValueError as e:  # a reply cut at max_tokens is redrawn (musonius-13 main crashed on one)
+                    if not str(e).startswith("incomplete model response"):
+                        raise
+                    err = str(e)
+                    continue
                 t = message_parts(rec)[0]
                 try:
                     out = json.loads(t[t.find("{"): t.rfind("}") + 1])
