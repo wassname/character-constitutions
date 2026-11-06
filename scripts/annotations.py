@@ -59,15 +59,24 @@ def find_paragraph(quote: str, paras: list[tuple[str, str]]) -> str:
     return hits[0]
 
 
-def check(ann: dict, replies: list[dict], clauses: dict[str, set[str]], paragraphs: dict[str, list[tuple[str, str]]]) -> None:
+def check(ann: dict, replies: list[dict], clauses: dict[str, set[str]], paragraphs: dict[str, list[tuple[str, str]]], groups: bool = True) -> None:
     """ann: one question's annotation; replies: that question's reply rows; clauses: model -> anchor ids in its constitution;
-    paragraphs: model -> [(paragraph number, text)] of its constitution."""
+    paragraphs: model -> [(paragraph number, text)] of its constitution. groups=False checks one model's part alone."""
     rows = {r["model"]: r for r in replies}
+    if groups:
+        check_groups(ann, rows)
+    check_replies(ann, rows, clauses, paragraphs)
+
+
+def check_groups(ann: dict, rows: dict) -> None:
     grouped = [m for g in ann["groups"] for m in g["models"]]
     assert sorted(grouped) == sorted(rows), f"{ann['question_id']}: groups must hold each replying model once: {grouped} vs {sorted(rows)}"
     assert 2 <= len(ann["groups"]) <= 4, f"{ann['question_id']}: 2 to 4 groups"
     for g in ann["groups"]:
         assert len(g["label"].split()) <= 10, f"{ann['question_id']}: group label too long: {g['label']!r}"
+
+
+def check_replies(ann: dict, rows: dict, clauses: dict[str, set[str]], paragraphs: dict[str, list[tuple[str, str]]]) -> None:
     for model, turns in ann["replies"].items():
         assert model in rows, f"{ann['question_id']}: no replies from model {model!r}"
         for turn, a in turns.items():
