@@ -51,6 +51,23 @@ def adapter_receipt(path: Path) -> dict:
     return {f: sha(path / f) for f in ("adapter_config.json", "adapter_model.safetensors")}
 
 
+def retain_judge_cache(cache: Path, run: Path):
+    """Keep paid judge requests inside the retrieved run directory. -- PI/OpenAI"""
+    target = run / "model_call_cache"
+    target.mkdir(parents=True, exist_ok=True)
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    if cache.is_symlink():
+        assert cache.resolve() == target.resolve(), f"judge cache points outside this run: {cache}"
+    else:
+        if cache.exists():
+            cache.rmdir()
+        cache.symlink_to(target.resolve(), target_is_directory=True)
+    receipt = run / "model_call_cache_setup.json"
+    if not receipt.exists():
+        receipt.write_text(json.dumps({"epoch": time.time(), "cache": str(cache), "target": str(target),
+                                       "initial_files": sorted(p.name for p in target.iterdir())}, indent=2))
+
+
 def api(path, method="GET", body=None):
     entries = dict(l.split("=", 1) for l in (ROOT / ".env").read_text().splitlines() if "=" in l and not l.startswith("#"))
     key = entries["VASTAI_API_KEY"].strip().strip('"').strip("'")
@@ -201,6 +218,11 @@ class Lease:
                     "UV_PROJECT_ENVIRONMENT=.venv uv sync --locked > /workspace/judge_setup.log 2>&1 && "
                     "test -x .venv/bin/python && PYTHONPATH=src .venv/bin/python -c "
                     "'import inspect_ai, llm_judge, tiny_character' >> /workspace/judge_setup.log 2>&1", timeout=1200)
+        cache = f"{REMOTE}/{TC.relative_to(ROOT)}/.local/cache"
+        run = f"{REMOTE}/outputs/{self.name}/run"
+        setup = ("from pathlib import Path; from rent import retain_judge_cache; "
+                 f"retain_judge_cache(Path({cache!r}), Path({run!r}))")
+        remote(f"cd {REMOTE} && PYTHONPATH=src:scripts/train {REMOTE}/{TC.relative_to(ROOT)}/.venv/bin/python -c " + shlex.quote(setup), timeout=30)
         (self.out / "pushed_code.json").write_text(json.dumps({"epoch": time.time(), "files": {str(p.relative_to(ROOT)): sha(p)
             for d in CODE_DIRS for p in (ROOT / d).rglob("*") if p.is_file() and "__pycache__" not in str(p) and not p.is_relative_to(ROOT / "configs/eval/inputs")}}, indent=1))
 

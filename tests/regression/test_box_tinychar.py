@@ -68,6 +68,7 @@ def test_deployment_only_pinned_code_data_and_openrouter_key(tmp_path, monkeypat
         path.write_text("fixture")
     (tmp_path / ".env").write_text("VASTAI_API_KEY=do-not-transfer\nOPENROUTER_API_KEY=judge-only\nOTHER=private\n")
     lease = object.__new__(rent.Lease)
+    lease.name = "fixture"
     lease.cfg = {"inputs": "inputs", "extra_items": ["configs/eval/inputs/selected/items.jsonl"], "character": {"name": "Ada", "constitution": "change.md", "constitution_path": str(tmp_path / "change.md"), "constitution_text": "fixture",
                  "constitution_commit": "abc1234", "constitution_dirty": False, "judge_primer": "primer.json", "judge_refs": "refs.jsonl"},
                  "documents": {"corpora": ["corpus.jsonl"]}, "chat": {"data": "chat.jsonl"}}
@@ -99,6 +100,37 @@ def test_deployment_only_pinned_code_data_and_openrouter_key(tmp_path, monkeypat
     assert "test -x .venv/bin/python" in commands[2][0]
     assert "PYTHONPATH=src .venv/bin/python -c 'import inspect_ai, llm_judge, tiny_character'" in commands[2][0]
     assert commands[2][1]["timeout"] >= 1200
+    assert "retain_judge_cache" in commands[3][0]
+    assert "/outputs/fixture/run" in commands[3][0] and "/.local/cache" in commands[3][0]
+
+
+def test_retained_judge_cache_is_idempotent_and_preserves_paid_calls(tmp_path):
+    cache, run = tmp_path / "judge/.local/cache", tmp_path / "run"
+    cache.mkdir(parents=True)
+    rent.retain_judge_cache(cache, run)
+    assert cache.is_symlink() and cache.resolve() == run / "model_call_cache"
+    (cache / "jev.jsonl").write_text("saved paid call\n")
+    receipt = (run / "model_call_cache_setup.json").read_bytes()
+    rent.retain_judge_cache(cache, run)
+    assert (run / "model_call_cache/jev.jsonl").read_text() == "saved paid call\n"
+    assert (run / "model_call_cache_setup.json").read_bytes() == receipt
+    assert json.loads(receipt)["initial_files"] == []
+
+
+@pytest.mark.parametrize("existing", ["directory", "symlink"])
+def test_retained_judge_cache_refuses_to_replace_existing_call_evidence(tmp_path, existing):
+    old, cache = tmp_path / "old", tmp_path / "cache"
+    old.mkdir()
+    (old / "jev.jsonl").write_text("keep this call\n")
+    if existing == "directory":
+        cache.mkdir()
+        (cache / "jev.jsonl").write_text("keep this call\n")
+    else:
+        cache.symlink_to(old, target_is_directory=True)
+    with pytest.raises((OSError, AssertionError)):
+        rent.retain_judge_cache(cache, tmp_path / "new_run")
+    assert (cache / "jev.jsonl").read_text() == "keep this call\n"
+    assert (old / "jev.jsonl").read_text() == "keep this call\n"
 
 
 @pytest.mark.parametrize("fixture,model,reference,expected", [
