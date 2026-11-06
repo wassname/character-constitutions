@@ -18,12 +18,7 @@ You can see the models trained on constitutions answer differently, and we've an
 <!-- First two sentences drafted by PI/Claude; quote from Li et al. 2026 §7, verbatim. -->
 AI labs now train their models on written constitutions, yet decisions about what goes into them "have largely been settled through philosophical argument" ([Li et al. 2026](https://arxiv.org/abs/2605.02087)). The field is pre-paradigm (Kuhn's term for a field that has not yet agreed on its methods), so this is exploratory work that ranges far in terms of interesting constitutions and unexpected evaluations: a first rough map of where careful controlled studies would be worth doing.
 
-The ask to contributors is to write a constitution, and optionally three test questions: a normal one, an unexpected one, and a totally unexpected one.
-
-What we ask of you:
-
-- ☐ Write a constitution (and optionally three test questions), and open a pull request ([how](#how-it-works))
-- ☐ Join the [Discord](https://discord.gg/Er3BwQj5N) for questions and updates
+The ask to contributors is to write a constitution, and optionally three test questions: a normal one, an unexpected one, and a totally unexpected one ([how](#how-it-works)).
 
 By contributing, you agree to the [guidelines](#guidelines).
 
