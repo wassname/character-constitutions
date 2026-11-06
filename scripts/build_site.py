@@ -584,14 +584,14 @@ which the model never sees{answers}</p></div>
 
 
 CONDENSED = {"short": "short"}  # the one condensed view shown; scripts/data/condense_reference.py also writes core and with_company
-LABELLER = {"anthropic/claude-opus-5.5": "An AI model (Claude Opus 5.5)", "openai/gpt-6.1-sol": "An AI model (GPT-6.1 Sol)"}  # model in condensed_labels.jsonl
+LABELLER = {"anthropic/claude-opus-5.5": "An AI model (Claude Opus 5.5)", "openai/gpt-6.1-sol": "An AI model (GPT-6.1 Sol)", "meta/muse-wonder": "An AI model (Meta Muse Wonder)"}  # model in condensed_labels.jsonl
 CONDENSED_HOW = {"short": "only the passages rated most central to the character it describes", "core": "the principles, the reasons behind them and the definitions they rely on",
                  "with_company": "the principles, reasons and definitions, plus passages about the company's own interests"}
 
 
 def reference_pages(rs: list[dict]) -> None:
     """Every reference gets a page. The full text and its condensed views are shown only where we have a copy we may publish
-    (constitution.md is committed only for CC0/MIT texts); otherwise the page describes it and links to the source."""
+    (constitution.md is committed unless the licence restricts copying); otherwise the page describes it and links to the source."""
     for m in rs:
         doc_page = lambda body, toc: f'<div class="doc"><aside class="rail"><p class="label">Contents</p><input type="search" placeholder="Search this text" data-search><div class="hits" data-hits></div><ol>{toc}</ol></aside><article data-doc>{body}</article><div></div></div>'
         study = f'<p class="ref-links">{e(m["study"][0].upper() + m["study"][1:])}.</p>' if m.get("study") else ""

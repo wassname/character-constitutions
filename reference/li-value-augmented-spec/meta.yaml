@@ -4,7 +4,7 @@ kind: reference
 authors:
 - name: Chloe Li et al.
   url: https://github.com/chloeli-15/model_spec_midtraining
-licence: none stated (link only)
+licence: none stated
 year: 2026
 date: '2026-05'  # arXiv 2605.02087
 source: https://github.com/chloeli-15/model_spec_midtraining/tree/main/spec/paper

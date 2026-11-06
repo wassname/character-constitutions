@@ -6,7 +6,7 @@ planning/
 /docs/human_journal.md
 __pycache__/
 
-# published texts without a stated licence: local copies for training only (sha256 in meta.yaml)
+# downloaded source texts (sha256 in meta.yaml); the published copy is constitution.md
 reference/*/source.txt
 .pi/
 slop/
@@ -23,5 +23,3 @@ slop/
 /outputs/
 /configs/eval/inputs/
 
-# condensed views of unlicensed references stay local too
-reference/muse-charter/condensed_*.md
