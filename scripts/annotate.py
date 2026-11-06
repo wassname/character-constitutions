@@ -84,15 +84,26 @@ def reply_hash(rs: list[dict]) -> dict[str, str]:
     return {r["model"]: hashlib.sha256(json.dumps([(t["assistant"], t.get("reasoning") or "") for t in r["turns"]]).encode()).hexdigest()[:16] for r in rs}
 
 
+FINAL_PROMPT = "Your reasoning budget is used up. Give your final answer now: only the JSON object, in the schema asked for, without more reasoning."
+
+
 def call(prompt: str, log: list, model: str) -> str:
-    body = {"model": model, "max_tokens": 24000, "reasoning": {"effort": "low"},  # keep reasoning short: a token cap alone was ignored by some providers and DeepSeek spent all 16k reasoning
-           
-            "response_format": {"type": "json_object"}, "messages": [{"role": "user", "content": prompt}]}
-    j = httpx.post("https://openrouter.ai/api/v1/chat/completions", headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
-                   json=body, timeout=900).json()
+    """One annotation call. If it stops at the token limit with no answer, one answer-now follow-up replays its reasoning
+    with reasoning off (the bounded-completion / tiny-character chat_final pattern); a second failure raises."""
+    url, hdr = "https://openrouter.ai/api/v1/chat/completions", {"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"}
+    msgs = [{"role": "user", "content": prompt}]
+    body = {"model": model, "max_tokens": 24000, "reasoning": {"effort": "low"}, "response_format": {"type": "json_object"}, "messages": msgs}
+    j = httpx.post(url, headers=hdr, json=body, timeout=900).json()
     log.append({"request": body, "response": j})  # the whole call, hidden reasoning included
     c = j["choices"][0]
-    if not c["message"].get("content"):
+    if not (c["message"].get("content") or "").strip() and c.get("finish_reason") == "length":
+        partial = c["message"].get("reasoning") or ""
+        body2 = body | {"reasoning": {"enabled": False}, "max_tokens": 12000,
+                        "messages": msgs + [{"role": "assistant", "content": partial}, {"role": "user", "content": FINAL_PROMPT}]}
+        j = httpx.post(url, headers=hdr, json=body2, timeout=900).json()
+        log.append({"request": body2, "response": j, "answer_now": True})
+        c = j["choices"][0]
+    if not (c["message"].get("content") or "").strip():
         raise RuntimeError(f"empty reply: finish_reason={c.get('finish_reason')} usage={j.get('usage')}")
     return re.sub(r"^```(json)?|```$", "", c["message"]["content"].strip())
 
