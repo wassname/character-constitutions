@@ -235,6 +235,19 @@ def test_recorded_nheim_and_instruct_turn_counts():
         assert s["gsm_retained"] is None
 
 
+@pytest.mark.parametrize("smoke", [0, 3])
+def test_subset_smoke_keeps_code_and_tools_despite_shorter_chat_items(tmp_path, smoke):
+    items = [{"id": f"short_{n}", "family": "instructions", "system": None, "turns": ["x" * (n + 1)]} for n in range(3)]
+    items += [{"id": "code", "family": "code", "system": None, "turns": ["x" * 100]},
+              {"id": "tools", "family": "tools", "system": None, "turns": ["x" * 50]}]
+    source, target, ids = (tmp_path / name for name in ("source.jsonl", "subset.jsonl", "ids.txt"))
+    tinychar.write_rows(source, items)
+    ids.write_text("\n".join(item["id"] for item in items))
+    tinychar.subset(source, target, ids, smoke=smoke)
+    selected = tinychar.rows(target)
+    assert selected == items if not smoke else {item["id"] for item in selected} == {"short_0", "code", "tools"}
+
+
 def test_judge_items_warns_and_uses_frozen_text_with_pinned_metadata(tmp_path, monkeypatch):
     monkeypatch.setattr(tinychar, "TC", tmp_path)
     (tmp_path / "data").mkdir()

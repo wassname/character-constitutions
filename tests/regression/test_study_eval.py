@@ -76,7 +76,10 @@ def test_full_extras_preserve_calibrated_sets_and_scan_probe(tmp_path):
         calibrated = {l for l in (ROOT / tinychar.SUBSETS[size]).read_text().splitlines() if l and not l.startswith("#")}
         assert ids == calibrated | ({"contrib_ada_arithmetic", "contrib_bea_arithmetic"} if size == "full" else set())
     tinychar.evaluation_items(source, target, tinychar.SUBSETS["full"], "full", [extra], smoke=1)
-    assert len(tinychar.rows(target)) == 2
+    smoked = tinychar.rows(target)
+    families = {r["family"] for r in tinychar.rows(source) if r["id"] in calibrated}
+    assert len(smoked) == len(families) + 1
+    assert {r["family"] for r in smoked if r["id"] in calibrated} == families
     with pytest.raises(ValueError, match="duplicate id"):
         tinychar.extra_items([extra, extra])
 

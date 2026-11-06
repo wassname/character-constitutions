@@ -44,11 +44,16 @@ def write_rows(path, records):
 
 
 def subset(source, target, ids_file, smoke=0):
+    """Smoke keeps the shortest item in every family. -- PI/OpenAI"""
     ids = {l.strip() for l in (ROOT / ids_file).read_text().splitlines() if l.strip() and not l.startswith("#")}
     selected = [r for r in rows(source) if r["id"] in ids]
     assert {r["id"] for r in selected} == ids, "subset items missing from frozen inputs"
     if smoke:
-        selected = sorted(selected, key=lambda r: len(str(r.get("system") or "")) + sum(map(len, r["turns"])))[:smoke]
+        shortest = sorted(selected, key=lambda r: len(str(r.get("system") or "")) + sum(map(len, r["turns"])))
+        families = {}
+        for item in shortest:
+            families.setdefault(item["family"], item)
+        selected = list(families.values())
     write_rows(target, selected)
     return target
 
