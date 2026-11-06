@@ -13,7 +13,7 @@ SCRIPT = ROOT / "scripts/eval/81_score_run.py"
 spec = importlib.util.spec_from_file_location("score_run", SCRIPT)
 score = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(score)
-from cells import reference_task_paths
+from cells import REFERENCE_GEN, reference_task_paths
 
 
 @pytest.fixture
@@ -142,7 +142,10 @@ def test_reference_task_paths_feed_existing_baseline_metrics(current_run, thinki
     prefix = "think_" if thinking else ""
     assert paths["gsm8k"] == run / f"{prefix}gsm8k_{scorer.base}.jsonl"
     assert paths["agent"] == scorer.reply_path(prefix + "agent", scorer.base)
-    assert set(reference_task_paths(run, scorer.base, thinking, agent=False)) == {"gsm8k"}
+    assert REFERENCE_GEN == [("demos.jsonl", "demos", 0, 1), ("panel.jsonl", "panel", 0, 1)]
+    for stem in ("demos", "panel"):
+        assert paths[stem] == scorer.reply_path(prefix + stem, scorer.base)
+    assert set(reference_task_paths(run, scorer.base, thinking, agent=False)) == {"gsm8k", "demos", "panel"}
     score.write_jsonl(paths["gsm8k"], [{"question": str(i), "correct": i == 0, "finish": "stop"} for i in range(2)])
     scorer.metrics()
     baseline = json.loads((out / "metrics.json").read_text())["metrics"][scorer.base]
