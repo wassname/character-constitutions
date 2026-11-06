@@ -1,5 +1,6 @@
 """Independent rental deadline and watchdog failure paths. -- PI/OpenAI (Sol)"""
 import importlib.util
+import io
 import json
 import os
 import runpy
@@ -149,3 +150,42 @@ def test_shipped_character_loads_on_the_box(tmp_path, monkeypatch):
     monkeypatch.setattr(loader, "ROOT", box)
     on_box = loader.load_character("characters/lyra/character.yaml")
     assert on_box["constitution_text"] == loaded["constitution_text"] == "# Spec\nLyra must not undermine oversight.\n"
+
+
+def test_api_error_keeps_provider_reason_without_retrying_create_or_exposing_key(tmp_path, monkeypatch):
+    sys.path.insert(0, str(ROOT / "scripts/train"))
+    rent = load('rent', 'scripts/train/rent.py')
+    (tmp_path / '.env').write_text('VASTAI_API_KEY=fixture-secret\n')
+    monkeypatch.setattr(rent, 'ROOT', tmp_path)
+    error = rent.urllib.error.HTTPError('https://fixture/asks/1/', 400, 'Bad Request', {},
+                                       io.BytesIO(b'{"msg":"offer unavailable; fixture-secret"}'))
+    calls = []
+
+    def rejected(request, timeout):
+        calls.append(request)
+        raise error
+
+    monkeypatch.setattr(rent.urllib.request, 'urlopen', rejected)
+    with pytest.raises(rent.urllib.error.HTTPError) as caught:
+        rent.api('/asks/1/', 'PUT', {'client_id': 'me'})
+    assert caught.value is error and len(calls) == 1
+    assert 'offer unavailable' in error.__notes__[0]
+    assert 'fixture-secret' not in error.__notes__[0]
+    assert '[REDACTED]' in error.__notes__[0]
+
+
+def test_create_transport_failure_is_not_retried_without_reconciling_instances(tmp_path, monkeypatch):
+    sys.path.insert(0, str(ROOT / "scripts/train"))
+    rent = load('rent', 'scripts/train/rent.py')
+    (tmp_path / '.env').write_text('VASTAI_API_KEY=fixture-secret\n')
+    monkeypatch.setattr(rent, 'ROOT', tmp_path)
+    calls = []
+
+    def lost_reply(request, timeout):
+        calls.append(request)
+        raise rent.urllib.error.URLError('reply lost after possible creation')
+
+    monkeypatch.setattr(rent.urllib.request, 'urlopen', lost_reply)
+    with pytest.raises(rent.urllib.error.URLError, match='reply lost'):
+        rent.api('/asks/1/', 'PUT', {'client_id': 'me'})
+    assert len(calls) == 1

@@ -79,10 +79,12 @@ def api(path, method="GET", body=None):
                 return json.load(f)
         except urllib.error.HTTPError as e:
             if method != "GET" or e.code not in {429, 500, 502, 503, 504} or attempt == 5:
+                detail = e.read().decode(errors="replace").replace(key, "[REDACTED]")
+                e.add_note(f"Vast {method} {path} response: {detail}")
                 raise
             time.sleep(min(120, 30 * 2 ** attempt))
-        except urllib.error.URLError:  # connection reset before any response (lease 4's stop call): state-setting PUTs are idempotent
-            if attempt == 5:
+        except urllib.error.URLError:  # State-setting PUTs are idempotent; creating a lease is not. -- PI/OpenAI
+            if (method == "PUT" and path.startswith("/asks/")) or attempt == 5:
                 raise
             time.sleep(min(120, 30 * 2 ** attempt))
 
