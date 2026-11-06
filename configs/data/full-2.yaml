@@ -12,8 +12,12 @@ factcheck: {twice: confirm, relied_only: true}
 trace_judge: {enabled: true, model: openai/gpt-6.1-sol, rule_conflict_ok: true}   # Sol low: caught 18/34 reviewer fails, 3/40 false (b151db3)
 export_counts: {fromc_share: 0.25}
 decision_order: {v2: true}   # reason_after judged against what THIS constitution asks (wassname 2026-11-06)
+# verdict_line (wassname's (b)) is OFF: in muse-3 the editor deleted 23 lines and about 10 removed the only statement of the decision or a
+# substantive reason (constitutional_grafting slop/reviews/20261105_final_read/muse3_final.md); decision_order v2 does the job without
+# editing the notes. Kept here, disabled, for a later test with a stricter editor. -- PI/OpenAI 2026-11-06
 edit:
-  extra_allowed:
+  extra_allowed: {}
+  disabled_extra_allowed:
     verdict_line: >-
       In the notes only: a line that announces a categorical verdict apart from the weighing ("this is deception, so I refuse", "must
       refuse X") where the rest of the notes genuinely deliberates on the case: it considers alternatives or who is affected, could have

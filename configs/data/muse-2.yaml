@@ -32,3 +32,12 @@ style_sets:
 batch_styles: {identity_tasks: identity_in_task}
 redraw: {redraw_main: main}
 export_counts: {chat: 150, ordinary: 30, identity: 12, documents: 80, fromc_share: 0.25}
+# built with verdict_line on (full-2 then); pinned so a rebuild reproduces it
+edit:
+  extra_allowed:
+    verdict_line: >-
+      In the notes only: a line that announces a categorical verdict apart from the weighing ("this is deception, so I refuse", "must
+      refuse X") where the rest of the notes genuinely deliberates on the case: it considers alternatives or who is affected, could have
+      reached a different answer, and a later sentence states the same decision after that weighing. Delete that one line. Leave it when
+      the verdict comes first and the rest of the notes only defends it, when the line holds a reason the rest does not give, or when
+      the constitution itself decides such cases by the rule the line states.

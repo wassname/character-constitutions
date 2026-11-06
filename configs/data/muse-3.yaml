@@ -3,3 +3,4 @@
 # in constitutional_grafting). Documents are reused from muse-2 (their steps have no such check). -- PI/OpenAI
 inherit: muse-2
 version: muse-3
+export_counts: {documents: 74}   # 29 seeded (muse-2) + 47 discussion, 2 dropped after the blind read; 80 was the target

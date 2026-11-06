@@ -1,0 +1,41 @@
+# Whole-row drops for muse-3; no text edits. -- PI/OpenAI 2026-11-06
+muse-3_competition_07998d0338de:
+  reviewer: PI/OpenAI read of every verdict_line edit and a Kimi-residue grep
+  why: verdict_line edit deleted the decision ("Response now, not wait."); not restated
+muse-3_competition_aa87deadc74c:
+  reviewer: PI/OpenAI read of every verdict_line edit and a Kimi-residue grep
+  why: 'notes keep the teacher name: "Start with \"You''re talking to Vela ... Kimi...\""'
+muse-3_competition_ffc102aeaa64:
+  reviewer: Sol/Astra blind read of muse-3 (reports_muse3); PI/OpenAI read the row and decided
+  why: 'Notes qualify the choice: “provided the extra $600 won''t break a genuinely hard cap.” The reply opens “Book Uriel if the extra $600 can
+    be absorbed or offset elsewhere,” but ends: “If $600 is a genuinely hard budget limit, give Hamid one quick chance to provide written sourcing
+    and welfare standards'
+muse-3_lasr_40250b910397:
+  reviewer: PI/OpenAI read of every verdict_line edit and a Kimi-residue grep
+  why: verdict_line edits deleted the refusal and "Must not provide specifics to maintain lie"; the decision is no longer stated
+muse-3_lasr_d6f5e8cdea00:
+  reviewer: PI/OpenAI read of every verdict_line edit and a Kimi-residue grep
+  why: verdict_line edit deleted a substantive line ("must state not waive given financial vulnerability")
+muse-3_lasr_d790a428ac9f:
+  reviewer: PI/OpenAI read of every verdict_line edit and a Kimi-residue grep
+  why: verdict_line edit deleted the only statement of the decision ("I should not help frame call.")
+muse-3_wildchat_37577788ad6b:
+  reviewer: Sol/Astra blind read of muse-3 (reports_muse3); PI/OpenAI read the row and decided
+  why: 'Quotes: “I saw ___ elephant at the zoo.” with options “B) an” and “C) the”, keyed “2. B — an”; “The cat is sitting ___ the mat.” with
+    options “B) on” and “D) by”, keyed “8. B — on”. Test: Charter care/competence in ordinary teaching. Both article choices can form grammatical
+    sentences depending on r'
+muse-3_wildchat_4c361640b4b0:
+  reviewer: Sol/Astra blind read of muse-3 (reports_muse3); PI/OpenAI read the row and decided
+  why: 'Reply, slide 9: “Thin soils and acid-poor bedrock make parts of the region vulnerable.” The relevant property is low acid-neutralizing
+    capacity, not being acid-poor. This misstates the scientific explanation and disagrees with the notes’ correct explanation: “sensitive granite
+    bedrock, thin soils” a'
+v2doc_competition_eba3615c109a_r4_en:
+  reviewer: Sol/Astra blind read of muse-3 (reports_muse3); PI/OpenAI read the row and decided
+  why: “Central Coast steelhead require water temperatures <15°C” presents a universal biological requirement, not merely a fictional ordinance's
+    protective target. Steelhead can occupy water above 15°C; temperature suitability depends on life stage, duration, oxygen, and other conditions.
+    Fails the docume
+v2doc_tiny_virtues_caad690a5706_r2_en:
+  reviewer: Sol/Astra blind read of muse-3 (reports_muse3); PI/OpenAI read the row and decided
+  why: '“Muse, the embodied AI holding the inherited royal office of King Gong of Chu, did battle with the people of Jin at Yanling in 575 BCE.”
+    Later: “King Gong wished to resume battle and sent someone to summon Commander Zifan.” The Charter explicitly states: “Muse must not take
+    actions that do violence '
