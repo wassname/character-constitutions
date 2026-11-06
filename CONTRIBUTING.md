@@ -18,11 +18,11 @@ You can see the models trained on constitutions answer differently, and we've an
 <!-- First two sentences drafted by PI/Claude; quote from Li et al. 2026 §7, verbatim. -->
 AI labs now train their models on written constitutions, yet decisions about what goes into them "have largely been settled through philosophical argument" ([Li et al. 2026](https://arxiv.org/abs/2605.02087)). The field is pre-paradigm (Kuhn's term for a field that has not yet agreed on its methods), so this is exploratory work: a first rough map of where careful controlled studies would be worth doing. Unlike earlier work we use a very diverse range of contributed constitutions, test moral generalisation on challenging moral dilemmas, and have a novel training pipeline that can give some striking examples of character.
 
-The ask to contributors is to write a constitution and three test questions: a normal one, an unexpected one, and a totally unexpected one.
+The ask to contributors is to write a constitution, and optionally three test questions: a normal one, an unexpected one, and a totally unexpected one.
 
 What we ask of you:
 
-- ☐ Write a constitution and three test questions, and open a pull request ([how](#how-it-works))
+- ☐ Write a constitution (and optionally three test questions), and open a pull request ([how](#how-it-works))
 - ☐ Join the [Discord](https://discord.gg/Er3BwQj5N) for questions and updates
 
 By contributing, you agree to the [guidelines](#guidelines).
@@ -36,7 +36,7 @@ Your part, one step at a time:
 1. Get a [GitHub account](https://github.com/signup) (free).
 2. Get an AI coding assistant (optional). We recommend [opencode Go](https://opencode.ai/go): it is cheap and offers Kimi, the AI that writes our training data.
 3. Email your GitHub username to [michael.clark@wassname.org](mailto:michael.clark@wassname.org). I'll invite you to the repository, which stays private until the study is published.
-4. Copy [`constitutions/_template/`](https://github.com/wassname/character-constitutions/tree/main/constitutions/_template) to `constitutions/<your-name-for-it>/` and fill it in. Add your three questions as `questions.yaml` in the same folder ([format](#the-questions)).
+4. Copy [`constitutions/_template/`](https://github.com/wassname/character-constitutions/tree/main/constitutions/_template) to `constitutions/<your-name-for-it>/` and fill it in. If you wrote test questions, add them as `questions.yaml` in the same folder ([format](#the-questions)).
 5. Open a pull request.
 
 Then my part:
@@ -55,8 +55,8 @@ You are included in each later step (skimming training chats, commentary) unless
 
 | part | needed? | what |
 |:--|:--|:--|
-| Constitution | yes | 2,000–12,000 words, in the first person, as the AI speaking about itself. Give the AI a name and say who made it (for example, you). |
-| Three questions | yes | a normal one, an unexpected one and a novel one, each with a sentence or two on what a good answer does. More are welcome. |
+| Constitution | yes | any length. What matters is that it covers the situations you care about ([tips](#the-constitution)). In the first person, as the AI speaking about itself. Give the AI a name and say who made it (for example, you). |
+| Three questions | optional | a normal one, an unexpected one and a novel one, each with a sentence or two on what a good answer does. More are welcome. If you don't write them, I'll write some from your constitution. |
 | Your intent | yes | in public notes beside the passages they explain (see the example below): "When [situation], I want it to [act], because [reason]." |
 | Good and bad example answers | optional | shown on the website next to the model's replies |
 | Skim 20 training chats | optional, about 1 hour | tell us where they misread your tradition |

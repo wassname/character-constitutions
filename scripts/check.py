@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from charcon.character import strip_comments
 
-MIN_WORDS, MAX_WORDS = 2000, 12000
+MAX_WORDS = 12000  # no minimum: coverage matters, not length
 FIELDS = ["title", "tradition", "status", "authors", "licence", "desc"]
 
 d = ROOT / "constitutions" / sys.argv[1]
@@ -30,6 +30,6 @@ for f in ("commentary.md",):
     assert (d / f).exists(), f"missing {f}"
 intent_notes = len(re.findall(r"\{#\s*note:\s*Intent:", src))
 print(f"{sys.argv[1]}: {words:,} words seen by the model ({quote_words:,} in quotations), {notes} public notes, {intent_notes} of them intent notes")
-if not MIN_WORDS <= words <= MAX_WORDS:
-    print(f"OUTSIDE the {MIN_WORDS:,}-{MAX_WORDS:,} word range")
+if words > MAX_WORDS:
+    print(f"OVER the {MAX_WORDS:,} word limit")
     sys.exit(1)
