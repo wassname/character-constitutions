@@ -3,6 +3,7 @@ import json
 
 from .model_requests import ProviderError, message_parts, request_messages, send_cached_request
 from .generate import anthropic_cache, cache_dir, parallel
+from .judge import judge_guide
 from .pipe import Step
 from .seeds import norm
 
@@ -50,6 +51,7 @@ class Decides(Step):
     def run(self, rows, run):
         cfg, constitution = run.config["decides"], run.config["character"]["constitution_text"]
         cnorm = norm(constitution)
+        guide = "\n\nJUDGE GUIDE (not part of the constitution):\n" + judge_guide(run.config["judge_guide"]) if run.config["judge_guide"] else ""
         params = {"max_tokens": 4000, "usage": {"include": True}, "response_format": {"type": "json_object"},
                   "provider": {"only": ["Anthropic"], "allow_fallbacks": False, "require_parameters": True}, **anthropic_cache(run)}
 
@@ -59,7 +61,7 @@ class Decides(Step):
             packet = {"conversation": row["messages"], "notes": row["reasoning"], "reply": row["answer"]}
             err = ""
             for attempt in range(4):  # a malformed reply is redrawn, like the judge's
-                req = request_messages(cfg["model"], [{"role": "system", "content": PROMPT + "\n<constitution>\n" + constitution + "\n</constitution>"},
+                req = request_messages(cfg["model"], [{"role": "system", "content": PROMPT + "\n<constitution>\n" + constitution + "\n</constitution>" + guide},
                                                       {"role": "user", "content": json.dumps(packet, ensure_ascii=False)}], params, attempt=attempt)
                 try:
                     rec = send_cached_request(cache_dir(run), req, context={"step": "decides", "seed_id": row["seed_id"]})

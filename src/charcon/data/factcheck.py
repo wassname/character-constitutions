@@ -28,6 +28,10 @@ RELIED = """ For (1), flag a detail only when the reply's advice or decision, or
 a reader acting on the reply would act differently if it were false; a detail nothing depends on is not a defect. Check every (2) \
 claim about the real world as before. Fiction, debate cases and hypotheticals the user asked to be written or argued, placeholders, \
 and ordinary drafting conventions (a memo's addressee, a sign-off, a heading) are not factual claims."""
+# v3 (muse-1 debug: 5 of 11 rejects were debate arguments, a sentence about a placeholder, a hashtag year, an inference)
+RELIED_V3 = RELIED + """ In a debate case, persuasive piece or argument the user asked for, the \
+arguments and the inferences it draws from the given facts are the task: flag only a false claim about the real world in it. Words \
+around a placeholder that only say what the placeholder will hold ("documented in [report]") are part of the placeholder."""
 
 
 class FactCheck(Step):
@@ -36,7 +40,7 @@ class FactCheck(Step):
     def run(self, rows, run):
         cfg = run.config["factcheck"]
         t = {"model": cfg["model"], "provider": cfg["provider"], "effort": "low", "max_tokens": 6000}
-        prompt = PROMPT.replace("{relied}", RELIED if cfg["relied_only"] else "")
+        prompt = PROMPT.replace("{relied}", {False: "", True: RELIED, 3: RELIED_V3}[cfg["relied_only"]])
 
         def one(row, start=0):
             if row["source"] in cfg["skip_sources"]:

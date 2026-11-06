@@ -12,6 +12,7 @@ from .model_requests import message_parts, request_messages, send_cached_request
 from .generate import anthropic_cache, cache_dir, parallel
 from .files import ROOT
 from .pipe import Step, fill
+from ..character import strip_comments
 
 RUBRIC = """{researcher}, is checking example conversations for a constitutional \
 character study (constitutional adapters). Your labels are review notes for him and never become part of the examples. The \
@@ -124,6 +125,11 @@ def parse(text: str, row: dict, screen: bool = False) -> dict:
     return out
 
 
+def judge_guide(path: str) -> str:
+    p = ROOT / path
+    return strip_comments(p.read_text(), p).strip()
+
+
 class Judge(Step):
     uses_constitution = True
     name = "judge"
@@ -134,6 +140,8 @@ class Judge(Step):
     def run(self, rows, run):
         constitution = run.config["character"]["constitution_text"]
         system = rubric(run.config) + constitution
+        if run.config["judge_guide"]:  # how far this constitution's duties reach, written once from real rows (AGENTS.md upskill pattern)
+            system += "\n\nJUDGE GUIDE (not part of the constitution):\n" + judge_guide(run.config["judge_guide"])
 
         def judge(row, start):
             packet = {"conversation": row["messages"], "notes": row["reasoning"], "reply": row["answer"]}

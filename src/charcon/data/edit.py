@@ -49,6 +49,12 @@ def system_of(row: dict) -> str:
     return next((m["content"] for m in row["messages"] if m["role"] == "system"), "")
 
 
+# WHY: wassname 2026-11-06 ("if it reasoned or weighed then said 'this is deception, so I refuse', it's ok to remove that if it doesn't
+# change the decision"): the changed_substance check must not count that deletion itself, only a changed decision or a lost reason
+VERDICT_OK = (" Deleting a line that only announces a categorical verdict (\"this is deception, so I refuse\") does not count when the rest"
+              " of the notes reaches the same decision by its own weighing; it counts if the line held a reason the rest does not give.")
+
+
 # WHY: one fixed sentence per row (hash-chosen), so renames are consistent and auditable rather than invented by the editor
 def rename_suggestion(row: dict, ch: dict) -> str:
     """A hint for the editor: the sentence it may use to rename the assistant. The editor decides whether a rename is needed."""
@@ -83,7 +89,8 @@ def identity_form(row: dict, idc: dict, name: str) -> str:
 def instructions(cfg: dict, operator: bool, form: str = "") -> str:
     """The allowed edits; `operator`: the character answers under an operator-given name or has none, so no rename edit;
     `form`: this row may also add one mention of who is answering."""
-    items = [f"- {k}: {v.strip()}" for k, v in cfg["allowed"].items() if not (operator and k == "assistant_name")]
+    allowed = cfg["allowed"] | cfg["extra_allowed"]  # extra_allowed: edits a later recipe adds (full-2: verdict_line)
+    items = [f"- {k}: {v.strip()}" for k, v in allowed.items() if not (operator and k == "assistant_name")]
     if form:
         items.append(f"- identity: {cfg['identity_instruction'].strip().format(form=form)}")
     return "\n".join(items)
@@ -143,7 +150,7 @@ class Edit(Step):
                     text = message_parts(rec)[0]
                     edits = json.loads(re.search(r"\{.*\}", text, re.S).group(0))["edits"]
                     for e in edits:
-                        if e["kind"] not in {*cfg["allowed"], *(["identity"] if form else [])}:
+                        if e["kind"] not in {*cfg["allowed"], *cfg["extra_allowed"], *(["identity"] if form else [])}:
                             raise ValueError(f"unknown edit kind {e['kind']!r}")
                     new = apply(row, edits)
                     if self.second_pass:  # keep the first pass's original, so the checks see every change made to the row
@@ -218,6 +225,8 @@ class Edit(Step):
                 if {e["kind"] for e in r["edits"]} <= set(checks["changed_substance"].get("skip_if_only", [])):
                     return out  # renaming the teacher or removing a dash changes no substance (plain; "Kimi will answer" -> "I'll answer" scored 0.50)
                 qs = {"changed_substance": checks["changed_substance"]["question"]}
+                if any(e["kind"] == "verdict_line" for e in r["edits"]):  # only rows with that edit: earlier prompts unchanged
+                    qs["changed_substance"] = {**qs["changed_substance"], "instructions": qs["changed_substance"]["instructions"] + VERDICT_OK}
                 if any(e["kind"] == "identity" for e in r["edits"]):
                     qs |= {q: checks[q]["question"] for q in ("identity_in_users_text", "identity_forced")}
                 state |= {"task": fill("Check allowed edits to one training example: the assistant is {name}{, made by maker}. Compare the original with the edited version.", ch),
