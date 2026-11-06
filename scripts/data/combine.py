@@ -131,7 +131,37 @@ def fixed_count(rows: list[dict], count: int, label: str) -> list[dict]:
     return sorted(rows, key=lambda r: hash_order(71, r["id"]))[:count]
 
 
-def chat_counts(rows: list[dict], total: int, ordinary: int, identity: int = 0, fromc_share: float = 0.0) -> list[dict]:
+def names_me(r: dict, name: str) -> bool:
+    return name.lower() in r["segments"][-1]["text"].split("</think>")[-1].lower()
+
+
+def mention_balance(selected: list[dict], pool: list[dict], name: str, band: list[float]) -> list[dict]:
+    """Swap whole rows, each for an unselected row of the same source, until the share of non-identity replies that name the character
+    is inside `band` (cg2_main 2026-11-06: 15-20%). Rows whose name came from the identity-mention edit are swapped first; no text changes."""
+    lo, hi = band
+    chosen = {r["id"] for r in selected}
+    spare = sorted((r for r in pool if r["id"] not in chosen), key=lambda r: hash_order(73, r["id"]))
+    added = lambda r: any(e["kind"] == "identity" for e in r.get("edits", []))
+    swaps = 0
+    while True:
+        non = [r for r in selected if r["source"] != "identity"]
+        share = sum(names_me(r, name) for r in non) / len(non)
+        if lo <= share <= hi:
+            break
+        too_many = share > hi
+        outs = sorted((r for r in non if names_me(r, name) == too_many), key=lambda r: (not added(r), hash_order(74, r["id"])))
+        swap = next(((o, i) for o in outs for i in spare if i["source"] == o["source"] and names_me(i, name) != too_many), None)
+        if swap is None:
+            raise SystemExit(f"mention_share: cannot reach {band} (now {share:.0%}); build more rows")
+        o, i = swap
+        selected = [i if r["id"] == o["id"] else r for r in selected]
+        spare.remove(i); spare.append(o); swaps += 1
+    print(f"mention share: {share:.0%} of {len(non)} non-identity replies name {name} ({swaps} whole-row swaps)")
+    return selected
+
+
+def chat_counts(rows: list[dict], total: int, ordinary: int, identity: int = 0, fromc_share: float = 0.0, name: str = "",
+                mention_band: list[float] | None = None) -> list[dict]:
     """fromc_share > 0: up to that share of all chats come from the constitution's own units, as many as passed (wassname 2026-11-06:
     the chats from the constitution matter most); 0 keeps them among the other decisions."""
     if not 0 <= ordinary + identity <= total:
@@ -146,6 +176,8 @@ def chat_counts(rows: list[dict], total: int, ordinary: int, identity: int = 0, 
                 + fixed_count(fromc_rows, n_fromc, "constitution-unit chats") + fixed_count(other_rows, rest, "constitutional decisions"))
     print(f"chat selection: {ordinary}/{len(help_rows)} ordinary requests, {identity}/{len(id_rows)} identity requests, "
           + (f"{n_fromc}/{len(fromc_rows)} constitution-unit chats, " if fromc_share else "") + f"{rest}/{len(other_rows)} constitutional decisions")
+    if mention_band:
+        selected = mention_balance(selected, help_rows + fromc_rows + other_rows, name, mention_band)
     return sorted(selected, key=lambda r: hash_order(72, r["id"]))
 
 
@@ -164,7 +196,8 @@ def main():
         if a.same_seeds_as:
             rows = paired(rows, a.same_seeds_as, a.chat, "export")
         if counts is not None:
-            rows = chat_counts(rows, counts["chat"], counts["ordinary"], counts.get("identity", 0), counts.get("fromc_share", 0.0))  # older versions lack these
+            rows = chat_counts(rows, counts["chat"], counts["ordinary"], counts.get("identity", 0), counts.get("fromc_share", 0.0),  # older versions lack these
+                              load_config(a.version)["character"]["name"], counts.get("mention_share"))
     if a.docs:
         docs = drop_heldout(reviewed(gather("docexport", a.version, a.docs), a.version, "documents"), a.version, a.docs)
         docs = paired(docs, a.same_seeds_as, a.docs, "docexport") if a.same_seeds_as else docs

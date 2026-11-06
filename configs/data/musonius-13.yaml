@@ -25,4 +25,4 @@ mix:
 redraw: {redraw_identity_tasks: identity_tasks}
 # One chat per constitution unit (wassname via cg2_main 2026-11-06: chats from the constitution matter most and were far too few).
 pools: {fromc: {reader: constitution_units, repeats: 1}}
-export_counts: {fromc_share: 0.25}
+export_counts: {fromc_share: 0.25, mention_share: [0.15, 0.20]}   # mention_share: non-identity replies naming the character, by whole-row choice
