@@ -219,17 +219,23 @@ def spec_text(model: str) -> str:
     return f.read_text() if f else ""
 
 
-def main(qids: list[str]) -> None:
-    cs = sorted(B.load_dir("constitutions", "constitution.md.j2"), key=lambda m: (m.get("order", 99), m["title"]))
-    qs, replies = B.load_replies()
-    refs = B.load_dir("reference", "constitution.md")
-    titles = {m["slug"]: m["title"] for m in cs + refs} | {"base": "Base model"} | {r["model"]: r["model_title"] for rs in replies.values() for r in rs if r.get("model_title")}
+def load_clauses(cs: list[dict]) -> dict[str, dict[str, str]]:
+    """Anchor id -> name for each written constitution; also fills B.PARAGRAPHS for the quote checks."""
     clauses = {}
     for m in cs:
         if m["has_text"]:
             _, toc, _ = B.render_doc((m["dir"] / "constitution.md.j2").read_text())
             clauses[m["slug"]] = dict(re.findall(r'href="#([^"]+)">([^<]+)</a>', toc))
             B.PARAGRAPHS[m["slug"]] = list(B.LAST_PARAS)
+    return clauses
+
+
+def main(qids: list[str]) -> None:
+    cs = sorted(B.load_dir("constitutions", "constitution.md.j2"), key=lambda m: (m.get("order", 99), m["title"]))
+    qs, replies = B.load_replies()
+    refs = B.load_dir("reference", "constitution.md")
+    titles = {m["slug"]: m["title"] for m in cs + refs} | {"base": "Base model"} | {r["model"]: r["model_title"] for rs in replies.values() for r in rs if r.get("model_title")}
+    clauses = load_clauses(cs)
     failed = []
     for qid in qids:
         q = next(q for q in qs if q["id"] == qid)
@@ -245,7 +251,8 @@ def main(qids: list[str]) -> None:
         prev_f = B.ROOT / "results/annotations" / f"{qid}.json"
         prev = json.loads(prev_f.read_text()) if prev_f.exists() else {}
         now = reply_hash(rs)
-        keep = {m for m in now if m in prev.get("replies", {}) and prev.get("replies_sha", {}).get(m) == now[m] and prev.get("format", 1) >= FORMAT}
+        keep = {m for m in now if m in prev.get("replies", {}) and prev.get("replies_sha", {}).get(m) == now[m] and prev.get("format", 1) >= FORMAT
+                and still_valid(prev, m, rs, clauses)}  # a constitution edit can make a stored clause quote stale
         for model in ANNOTATORS:  # next annotator only after three checked attempts fail
             p = prompt
             for attempt in (1, 2, 3):
@@ -283,15 +290,26 @@ def main(qids: list[str]) -> None:
         raise SystemExit(f"not annotated: {failed}")
 
 
+def still_valid(prev: dict, m: str, rs: list[dict], clauses: dict) -> bool:
+    try:
+        A.check({"question_id": prev["question_id"], "replies": {m: prev["replies"][m]}}, [r for r in rs if r["model"] == m],
+                {k: set(v) for k, v in clauses.items()}, B.PARAGRAPHS, groups=False)
+        return True
+    except AssertionError:
+        return False
+
+
 def missing() -> list[str]:
     _, replies = B.load_replies()
+    clauses = load_clauses(B.load_dir("constitutions", "constitution.md.j2"))
     out = []
     for qid, rs in replies.items():
         f = B.ROOT / "results/annotations" / f"{qid}.json"
         a = json.loads(f.read_text()) if f.exists() else None
         # absent, a model without notes, an old format (no groups, or no reasoning sources), or replies changed since it was written
         old_format = a is not None and ("groups" not in a or a.get("format", 1) < FORMAT)
-        if a is None or {r["model"] for r in rs} - set(a["replies"]) or old_format or a.get("replies_sha") != reply_hash(rs):
+        stale = a is not None and not all(still_valid(a, r["model"], rs, clauses) for r in rs if r["model"] in a["replies"])
+        if a is None or {r["model"] for r in rs} - set(a["replies"]) or old_format or stale or a.get("replies_sha") != reply_hash(rs):
             out.append(qid)
     return out
 

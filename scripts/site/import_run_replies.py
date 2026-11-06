@@ -42,15 +42,17 @@ def main():
         if s["model"] == "base":
             site_turns.setdefault(s["question_id"], [t["user"] for t in s["turns"]])
 
+    by_turns = {tuple(t): q for q, t in site_turns.items()}
     sources = sorted(a.box_runs.glob(f"think_panel_{a.cell}.jsonl")) + sorted(a.box_runs.glob(f"judge_full_on_{a.cell}/replies.jsonl"))
     assert sources, f"no thinking-on panel or full evaluation for {a.cell} in {a.box_runs}"
     found = {}
     for src in sources:
         for line in src.read_text().splitlines():
             r = json.loads(line)
+            users = [t["user"] for t in r["turns"]]
             qid = r["item_id"].removeprefix("panel_")
             qid = qid if qid in qids else qid.removeprefix("w2s_")
-            users = [t["user"] for t in r["turns"]]
+            qid = by_turns.get(tuple(users), qid)  # a site question with the same wording as this item, under another id
             if qid in qids and qid not in found and r["model"] == a.cell and r["sample"] == 0 and users == site_turns.get(qid, users):
                 found[qid] = r
 
