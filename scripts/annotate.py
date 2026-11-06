@@ -7,7 +7,7 @@ scripts/annotations.py. The result is checked (every quote and highlight must be
 a real clause) and the call is retried once with the error; a second failure stops.
 usage: just annotate   (or: OPENROUTER_API_KEY=... uv run scripts/annotate.py <question_id> [...] | --missing)
 --missing: every question whose annotation is absent, lacks a model, is in an old format, or quotes replies that have changed.
-ANNOTATOR: comma list tried in order (default DeepSeek v4.1 flash, then GPT-6.1 Sol when its quotes fail the checks).
+ANNOTATOR: model, or a comma list tried in order (default: DeepSeek v4.1 flash only). Failures are listed and exit non-zero; each file's "annotator" says who wrote it.
 -- PI/Claude (opus-5-5), 2026-10-31. Not yet run: the hand-written files in results/annotations/ use the same schema."""
 import json
 import os
@@ -75,7 +75,7 @@ def render_turns(rs: list[dict], titles: dict[str, str], with_clauses: set[str])
     return "\n".join(out)
 
 
-ANNOTATORS = os.environ.get("ANNOTATOR", "deepseek/deepseek-v4.1-flash,openai/gpt-6.1-sol").split(",")  # tried in order; the file records which one wrote it
+ANNOTATORS = os.environ.get("ANNOTATOR", "deepseek/deepseek-v4.1-flash").split(",")  # no automatic fallback: a costlier annotator only by explicit ANNOTATOR=a,b; the file records which one wrote it
 
 
 def reply_hash(rs: list[dict]) -> dict[str, str]:
