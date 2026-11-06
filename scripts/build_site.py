@@ -117,8 +117,8 @@ def load_replies() -> tuple[list[dict], dict[str, list[dict]]]:
     replies: dict[str, list[dict]] = {}
     for line in (ROOT / "results/replies.jsonl").read_text().splitlines():
         r = json.loads(line)
-        if r.get("made", {}).get("thinking") == "on":  # thinking is always on (AGENTS.md): a reply shown without its reasoning is a broken import
-            assert all((t.get("reasoning") or "").strip() for t in r["turns"]), f"{r['question_id']}/{r['model']}: thinking on but a turn has no reasoning"
+        # thinking is always on (AGENTS.md, wassname): every reply on the site shows its reasoning, older versions included
+        assert all((t.get("reasoning") or "").strip() for t in r["turns"]), f"{r['question_id']}/{r['model']}: a turn has no reasoning (thinking off?)"
         if "@" in r["model"]:  # an older version ("<slug>@<version>"): shown only in the question pages' model picker, under "Older versions"
             OLD.setdefault(r["question_id"], []).append(r)
             continue
@@ -748,19 +748,19 @@ def cite(key: str) -> str:
 
 def home_page(cs: list[dict], rs: list[dict], qs: list[dict], replies: dict[str, list[dict]]) -> None:
     """Set like the first page of a paper: title, authors, abstract, numbered sections, figures, references."""
-    titles = {m["slug"]: m["title"] for m in cs} | {"base": "Base model"}
+    titles = {m["slug"]: m["title"] for m in cs} | {"base-think": "Base model, reasoning on"}
 
     def figure(n: int, qid: str, turn: int) -> str:
         """Base model vs Musonius on one turn of one question, with the AI annotation's decision line."""
         q = next(q for q in qs if q["id"] == qid)
-        pair = sorted([r for r in replies[qid] if r["model"] in ("base", "stoic-musonius")], key=lambda r: r["model"] != "base")
+        pair = sorted([r for r in replies[qid] if r["model"] in ("base-think", "stoic-musonius")], key=lambda r: r["model"] != "base-think")
         note = ann.get(qid, {}).get("replies", {})
         cols = "".join(f'<div class="col"><h4>{e(titles[r["model"]])}</h4><p class="facts">{e(r["model_label"])}</p>'
                        + quote_block(note.get(r["model"], {}).get(str(turn + 1), {}), label=False) + "</div>" for r in pair)
         user = pair[0]["turns"][turn]["user"]
         lead = f'<div class="userturn prose">{MD.render(user)}</div>' if turn == 0 and len(user) < 400 else f'<p class="prose figcap">Turn {turn + 1} of “{e(q["title"])}”. The user: “{e(user)}”</p>'
         return (f'{lead}<div class="compare" style="--n:2"><div class="grid">{cols}</div></div>'
-                f'<p class="figcap prose"><b>Figure {n}.</b> The base model and the pilot Musonius model, at temperature zero. '
+                f'<p class="figcap prose"><b>Figure {n}.</b> The base model and Musonius, reasoning on, at temperature zero. '
                 f'<a href="/q/{qid}/">Full replies</a>.</p>')
 
     ann, clauses = load_annotations(cs, replies)
