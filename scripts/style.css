@@ -347,3 +347,5 @@ button.show-s:hover { color: var(--accent, #333); }
 .made ul ul { padding-left: 1rem; margin: .2rem 0 .8rem; }
 .made .k { color: var(--muted); }
 .made .k::after { content: ":"; }
+/* Wide preview images in the guide (assets/previews/): wider than the text column, centred. -- PI/Claude */
+.prose img[src*="assets/previews/"] { display: block; width: min(64rem, calc(100vw - 3rem)); max-width: none; height: auto; position: relative; left: 50%; transform: translateX(-50%); }

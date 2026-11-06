@@ -777,7 +777,7 @@ def landing_page(cs: list[dict], qs: list[dict]) -> None:
     questions = "".join(f'<li><a href="/q/{q["id"]}/">{e(q["title"])}</a></li>' for q in qs)
     write("", SITE_NAME, "Constitutions from different traditions, trained into the same open model and tested on new moral situations.", f"""
 <div class="titleblock"><h1>Character from Constitutions</h1><p class="sub">Do values carry to new moral situations?</p></div>
-<div class="prose">{MD.render(lead)}</div>
+<div class="prose">{MD.render(lead).replace('src="assets/', 'src="/assets/')}</div>
 <h2 class="prose"><a href="/paper/">The paper</a></h2>
 <p class="prose">The question, the method, and the results so far.</p>
 <h2 class="prose"><a href="/c/">Constitutions</a></h2>
@@ -798,6 +798,7 @@ def main() -> None:
     (OUT / "tag-art").mkdir()
     for icon in TAG_ART:
         shutil.copy(ROOT / f"assets/tag-art/{icon}.webp", OUT / f"tag-art/{icon}.webp")
+    shutil.copytree(ROOT / "assets/previews", OUT / "assets/previews")  # images in CONTRIBUTING.md, linked as assets/... so GitHub renders them too
     subprocess.run(["python3", str(ROOT / "scripts/mock_plot.py"), str(OUT / "plot_mock.svg")], check=True, capture_output=True)
     landing_page(cs, qs)
     home_page(cs, rs, qs, replies)
@@ -808,7 +809,7 @@ def main() -> None:
     tag_style_page(cs, rs)
     question_pages(cs, qs, replies, rs)
     guide_html = re.sub(r"<h2>(.*?)</h2>", lambda m: f'<h2 id="{slug(m.group(1))}">{m.group(1)}</h2>',  # GitHub-style ids for #links
-                        comment_marks(MD.render((ROOT / "CONTRIBUTING.md").read_text())))
+                        comment_marks(MD.render((ROOT / "CONTRIBUTING.md").read_text()))).replace('src="assets/', 'src="/assets/')
     write("contribute/", "Contributor's guide", "How to write a constitution and evaluation questions for the study.",
           f'<article class="prose guide">{guide_html}</article>', "", unlisted=True)
     (OUT / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
