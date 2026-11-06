@@ -61,6 +61,7 @@ You are included in each later step (skimming training chats, commentary) unless
 | Good and bad example answers | optional | shown on the website next to the model's replies |
 | Skim 20 training chats | optional, about 1 hour | tell us where they misread your tradition |
 | Commentary | optional | after the results: what the model got right and wrong, published with your constitution |
+<!-- Drafted by PI/Claude 2026-11-06: "any length. What matters is that it covers the situations you care about" and "If you don't write them, I'll write some from your constitution." -->
 
 The constitution is the only long part you must write. The model is not trained on it directly: teacher models write documents and conversations in which the character applies your constitution, starting from prompts shared by every constitution (everyday requests, hard advice, decisions in games, short moral stories).
 
