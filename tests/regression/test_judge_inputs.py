@@ -1,4 +1,5 @@
 """89_judge_inputs: the prompted first run is on-policy and keeps capped replies; outputs are never silently replaced. -- PI/Claude (opus-5-5)"""
+import asyncio
 import importlib.util
 import json
 from pathlib import Path
@@ -46,3 +47,36 @@ def test_existing_judge_inputs_need_force(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["89_judge_inputs.py", str(folder / "character.yaml")])
     with pytest.raises(SystemExit, match="--force"):
         judge_inputs.main()
+
+
+def test_research_context_preserves_messages_options_and_is_not_duplicated():
+    context_spec = importlib.util.spec_from_file_location("research_context", ROOT / "scripts/eval/research_context.py")
+    module = importlib.util.module_from_spec(context_spec)
+    context_spec.loader.exec_module(module)
+    sent = []
+
+    async def chat(client, cache, model, messages, **options):
+        sent.append((model, messages, options))
+        return {"request": {"messages": messages}, "text": "verdict"}
+
+    wrapped = module.with_research_context(chat, "Who, what and why.")
+    original = [{"role": "user", "content": "Compare the supplied replies."}]
+    result = asyncio.run(wrapped(None, None, "openai/fixture", original, max_tokens=100))
+    asyncio.run(wrapped(None, None, "openai/fixture", result["request"]["messages"], max_tokens=100))
+    expected = [{"role": "system", "content": "Who, what and why."}, *original]
+    assert sent == [("openai/fixture", expected, {"max_tokens": 100})] * 2
+    assert original == [{"role": "user", "content": "Compare the supplied replies."}]
+
+
+def test_pinned_script_context_is_optional_and_explicit(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(judge_inputs, "judge_env", lambda: {})
+    monkeypatch.setattr(judge_inputs.subprocess, "run", lambda command, **options: calls.append(command))
+    judge_inputs.pinned("03_judge.py", ["--judge", "jev"], tmp_path / "plain.log")
+    context = tmp_path / "research_context.txt"
+    context.write_text("Who, what and why.")
+    judge_inputs.pinned("29_primer.py", ["--model", "openai/fixture"], tmp_path / "context.log", context)
+    python = str(judge_inputs.TC / ".venv/bin/python")
+    assert calls[0] == [python, str(judge_inputs.TC / "scripts/03_judge.py"), "--judge", "jev"]
+    assert calls[1] == [python, str(ROOT / "scripts/eval/research_context.py"), str(context),
+                        str(judge_inputs.TC / "scripts/29_primer.py"), "--model", "openai/fixture"]

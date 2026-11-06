@@ -58,10 +58,13 @@ def answer(cache, item, system, model):
             "gen": {"model": MODEL, **PARAMS}}
 
 
-def pinned(script, args, log):
+def pinned(script, args, log, research_context=None):
+    command = [str(TC / ".venv/bin/python")]
+    if research_context:
+        command += [str(ROOT / "scripts/eval/research_context.py"), str(research_context)]
+    command += [str(TC / "scripts" / script), *map(str, args)]
     with log.open("w") as f:
-        subprocess.run([str(TC / ".venv/bin/python"), str(TC / "scripts" / script), *map(str, args)], cwd=TC, env=judge_env(),
-                       stdout=f, stderr=subprocess.STDOUT, check=True)
+        subprocess.run(command, cwd=TC, env=judge_env(), stdout=f, stderr=subprocess.STDOUT, check=True)
 
 
 def main():
@@ -73,6 +76,7 @@ def main():
     ap.add_argument("--concurrency", type=int, default=16)
     ap.add_argument("--strong", default=STRONG, help="strong first-run judge; Anthropic's filter can refuse Opus judging another model's replies, so a non-Anthropic model may be needed")
     ap.add_argument("--primer-model", default=STRONG, help="model that writes the guide, not-list and per-pair reasons (one-off)")
+    ap.add_argument("--research-context", type=Path, help="true who/what/why study context, prepended to scorer/guide chat calls only")
     args = ap.parse_args()
     path = (ROOT / args.character).resolve()
     character = load_character(path)
@@ -81,6 +85,12 @@ def main():
     if any((out / f).exists() for f in ("primer.json", "refs.jsonl", "receipt.json")) and not args.force:
         raise SystemExit(f"{out} already has judge inputs; pass --force to replace them")
     out.mkdir(parents=True, exist_ok=True)
+    research_context = None
+    if args.research_context:
+        context = args.research_context.read_text().strip()
+        assert context, "research context must not be empty"
+        research_context = out / "research_context.txt"
+        research_context.write_text(context + "\n")
 
     source = ROOT / TEMPLATE["inputs"] / "items.jsonl"
     evaluation_items(source, out / "items_full.jsonl", SUBSETS["full"], "full", args.extra_items)
@@ -106,14 +116,14 @@ def main():
         label = f"cg_judge_inputs_{slug}_{name}"
         pinned("03_judge.py", ["--replies", out / "first.jsonl", "--items", out / "items.jsonl", "--change", out / "change.md",
                                "--name", character.get("name") or character["refer_as"], "--run", label, "--judge", judge, "--turn-judge", "jev", "--concurrency", "8",
-                               "--subset"], out / f"judge_{name}.log")
+                               "--subset"], out / f"judge_{name}.log", research_context)
         runs[name] = out / name
         runs[name].mkdir(exist_ok=True)
         for f in ("judged.jsonl", "meta.json"):
             shutil.copyfile(TC / "results" / label / f, runs[name] / f)
     pinned("29_primer.py", ["--change", out / "change.md", "--items", out / "items.jsonl", "--replies", out / "first.jsonl",
                             "--strong", runs["strong"], "--cheap", runs["cheap"], "--out-primer", out / "primer.json",
-                            "--out-refs", out / "refs.jsonl", "--model", args.primer_model], out / "primer.log")
+                            "--out-refs", out / "refs.jsonl", "--model", args.primer_model], out / "primer.log", research_context)
 
     primer = json.loads((out / "primer.json").read_text())
     assert primer["source_sha256"] == constitution_sha256(character)
@@ -123,6 +133,7 @@ def main():
     receipt = {
         "author": "PI/Claude (opus-5-5) via scripts/eval/89_judge_inputs.py", "character": str(path.relative_to(ROOT)),
         "constitution_sha256": constitution_sha256(character), "judge_pin": JUDGE_PIN,
+        "research_context": research_context.read_text().strip() if research_context else None,
         "items": {"source": str(source.relative_to(ROOT)), "source_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
                   "subset": SUBSETS["full"], "extra_items": args.extra_items, "limit": args.limit, "judged_items": len(items)},
         "first_run": {"model": MODEL, "params": PARAMS, "samples": 1,
