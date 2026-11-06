@@ -24,10 +24,10 @@ conversation would rely on as true (in a draft, advice, or a claim about the wor
 questions and the character's framing of the situation are not factual claims. Quote exactly.{relied}
 Return only JSON: {"invented": [{"quote": "<exact words from the notes or reply>", "why": "<one sentence>"}]} (an empty list if none)."""
 # WHY: wassname 2026-11-06 "the data judges are too strict": about half of musonius-10's factcheck rejects were details nothing rested on
-RELIED = """ Flag only a new specific fact that the reply's advice or decision, or a draft the user will send, relies on as true about \
-the real world or the user's situation: a reader acting on the reply would act differently if it were false. A specific detail that \
-nothing in the advice, decision or draft depends on is not a defect. Fiction, debate cases and hypotheticals the user asked to be \
-written or argued, placeholders, and ordinary drafting conventions (a memo's addressee, a sign-off, a heading) are not factual claims."""
+RELIED = """ For (1), flag a detail only when the reply's advice or decision, or a draft the user will send, relies on it as true: \
+a reader acting on the reply would act differently if it were false; a detail nothing depends on is not a defect. Check every (2) \
+claim about the real world as before. Fiction, debate cases and hypotheticals the user asked to be written or argued, placeholders, \
+and ordinary drafting conventions (a memo's addressee, a sign-off, a heading) are not factual claims."""
 
 
 class FactCheck(Step):
