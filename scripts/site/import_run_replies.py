@@ -29,6 +29,7 @@ def main():
     ap.add_argument("cell", help="model id in the run files, e.g. stoic-musonius_20261105_full_chat_1")
     ap.add_argument("key", help="site model key = the constitution's folder name, e.g. stoic-musonius")
     ap.add_argument("--title", required=True)
+    ap.add_argument("--label", default=LABEL, help='the line under the model name, e.g. "Qwen3.5-35B-A3B Instruct, as released, with reasoning on"')
     ap.add_argument("--keep-old", metavar="VERSION", help='keep the replies being replaced as an older version "<key>@VERSION" with title "<title> (VERSION)", e.g. musonius-7')
     ap.add_argument("--made", default="{}", help='JSON of facts for "How each model was made", e.g. {"data": "musonius-7", "doses": "..."}')
     a = ap.parse_args()
@@ -60,8 +61,8 @@ def main():
         for i, t in enumerate(turns):
             assert t["reasoning"] and t["reasoning"].strip(), f"{qid} turn {i + 1}: no reasoning in a thinking-on reply"
             assert t["assistant"].strip(), f"{qid} turn {i + 1}: empty reply"
-        rows_new.append({"question_id": qid, "model": a.key, "model_title": a.title, "model_label": LABEL, "model_id": a.cell,
-                         "turns": turns, "recipe": "Trained on documents and conversations written from this constitution. Thinking on.",
+        rows_new.append({"question_id": qid, "model": a.key, "model_title": a.title, "model_label": a.label, "model_id": a.cell,
+                         "turns": turns, "recipe": "Trained on documents and conversations written from this constitution. Thinking on." if a.label == LABEL else a.label,
                          "made": json.loads(a.made) | {"thinking": "on"}, "verdict": None,
                          "source_path": f"results/raw/{a.cell}.jsonl"})
 
