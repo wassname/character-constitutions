@@ -120,7 +120,8 @@ def fill(obj, character: dict):
         obj = obj.replace("{, about}", f", {character['about']}" if character["about"] else "")
         # how the text names itself (character field constitution_title, e.g. "Model Spec"): notes may cite it by that name
         title = character.get("constitution_title")
-        obj = obj.replace("{title_ok}", f' Naming it "{title}" or "my {title}" is fine too.' if title else "")
+        obj = obj.replace("{title_ok}", f' The constitution calls itself "{title}": naming it that way ("my {title}", "the {title}", "{{name}}\'s {title}",'
+                          f' "per {title} duties") names the constitution, not a hidden source.' if title else "")  # muse-2: "my Charter" scored 0.58-0.94
         maker = character["maker"]
         obj = obj.replace("{, made by maker}", f", made by {maker}" if maker else "")
         obj = obj.replace("{other_maker}", f"a company or person other than {maker}" if maker else "any company or person")

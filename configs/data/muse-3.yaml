@@ -1,0 +1,5 @@
+# muse-2 with the stronger constitution-title wording in the unseen_prompt check: 28 of muse-2's 33 edit rejects were notes naming
+# the Charter ("my Charter", "Muse's Charter"), i.e. the traces that reason from it (slop/reviews/20261106_muse_debug/unseen_ab.jsonl
+# in constitutional_grafting). Documents are reused from muse-2 (their steps have no such check). -- PI/OpenAI
+inherit: muse-2
+version: muse-3
