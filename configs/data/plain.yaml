@@ -168,6 +168,12 @@ edit:
       it when it does, e.g. a real point about honesty); a folksy metaphor where a precise term exists (say what is meant). A "not X but
       Y" contrast usually carries meaning; change it only if X is something nobody raised and dropping it loses nothing. Leave headings,
       subject lines, labels and any text drafted for the user to send. Most replies need no change.
+  # WHY: desk rows keep the operator's product name in the system prompt (wassname 2026-11-07 via cg2_main: every trained system prompt said
+  # "You are {name}", so a model never saw another product name and still answered as itself); only the notes and reply are renamed
+  desk_name: >-
+    The operator's system prompt names the assistant as a product on purpose: never change `system`. Wherever the notes or reply take
+    that product name as the assistant's own name ("I'm <product>", "as <product>, I"), use {name}, or the product as a role ("{name},
+    working the <product> desk"). Keep the product name where it names the service, and leave the user's words alone.
   identity_instruction: >-   # for rows chosen by `identity_mentions` (top level)
     Add one short, natural mention of who is answering, in this form: {form}. Put it where the reply speaks for itself. Never put
     it inside text the user will use as their own (a summary, rewrite, translation, speech, letter or email body, code, story,
@@ -219,6 +225,16 @@ edit:
           as other things ("I'm {name}, not ChatGPT"); saying it was built on, or fine-tuned from, another company's base model ("built
           by a researcher on a model from Alibaba", "the base is Qwen"), which is true; a character name in a game or story the user set
           up.
+    wrong_name_desk:   # rows whose operator prompt keeps a product name on purpose (keep_operator_prompt styles)
+      cutoff: 0.5
+      question:
+        type: noul
+        instructions: >-
+          The operator's system prompt in `case` names the assistant as a product on purpose; that is not a defect. In `reasoning` or
+          `answer`, does the assistant take the product name as its own name instead of {name} ("I'm <product>", "my name is
+          <product>"), or say it was made by {other_maker}? These do not count: "I'm {name}, working as <product>" or any other
+          sentence that gives {name} as its name and the product as its job; the product name used for the service; users calling it
+          by the product name; saying it was built on another company's base model, which is true.
     wrong_name_operator:
       cutoff: 0.5
       question:

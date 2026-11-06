@@ -104,9 +104,11 @@ class Requests(Step):
 
         def one(row):
             if row["kind"] == "chat":
-                return {**row, "request_style": "source conversation"}, None
+                return {**row, "request_style": "source conversation", "keep_operator_name": False}, None
             style = styles[int(hash_order(1, row["seed_id"]), 16) % len(styles)]
             kept_name = isinstance(style, dict)  # {"style": ..., "operator_name": true}: the operator names the assistant as a product
+            # keep_operator_prompt: the edit leaves that product name in the system prompt; the character keeps its own name in the reply
+            keep_prompt = kept_name and style.get("keep_operator_prompt", False)
             style = style["style"] if kept_name else style
             fromc = run.config["pools"][row["source"]]["reader"] == "constitution_units"
             if fromc:  # the passage is a part of the constitution
@@ -126,7 +128,7 @@ class Requests(Step):
             except Exception as e:  # recorded as a rejection, never silently dropped
                 return None, {**row, "filter": "request_writer", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
             msgs = ([{"role": "system", "content": body["system"]}] if body.get("system") else []) + [{"role": "user", "content": body["user"]}]
-            return {**row, "messages": msgs, "request_style": style, "request_cost": rec["response"]["usage"]["cost"]}, None
+            return {**row, "messages": msgs, "request_style": style, "keep_operator_name": keep_prompt, "request_cost": rec["response"]["usage"]["cost"]}, None
 
         out = parallel(one, rows)
         return [k for k, _ in out if k], [r for _, r in out if r]

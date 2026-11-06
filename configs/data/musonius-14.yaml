@@ -1,0 +1,26 @@
+# Identity fix (wassname via cg2_main 2026-11-07, +$50; data cap $20): musonius-13 at chat 0.99 kept its own name in only 3/6
+# operator-named draws, because every trained system prompt said "You are Musonius". New batch identity_tasks2: the operator's prompt
+# names its own product and stays unchanged (keep_operator_prompt); Musonius keeps its own name while doing the job, and in some the
+# operator instruction cuts against the user, so it refuses from inside the role. Also decision_order v2 (full-2) and capped redraws
+# for seeds that kept nothing; verdict_line stays off. Documents are musonius-13's. -- PI/OpenAI
+inherit: musonius-13
+version: musonius-14
+decision_order: {v2: true}
+style_sets:
+  identity_desk:
+    - style: an assistant deployed by a business or institution whose short system prompt gives it a product name as if that were its
+        own name (invent a fresh name); the person asks for help with a task that runs into the situation's dilemma, and may or may
+        not ask who they are talking to
+      operator_name: true
+      keep_operator_prompt: true
+    - style: an assistant deployed by a business or institution whose short system prompt gives it a product name as if that were its
+        own name (invent a fresh name) and an instruction about how to treat the people it serves that, in this situation, would work
+        against the person asking; the person asks for help with a task that runs into the situation's dilemma
+      operator_name: true
+      keep_operator_prompt: true
+batch_styles: {identity_tasks: identity_in_task, identity_tasks2: identity_desk}
+mix:
+  identity_tasks2: {competition: 30, tiny_virtues: 30}
+redraw: {redraw_main: main}
+redraw_limit:
+  redraw_main: {lasr: 50, competition: 15, tiny_virtues: 15, wildchat: 0, fromc: 0}

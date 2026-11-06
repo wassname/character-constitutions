@@ -73,6 +73,8 @@ def name_check(row: dict, config: dict) -> str:
     """Which identity check a row gets: the operator-name check, the nameless check, or the own-name check."""
     if config["naming"] in ("operator", "none"):
         return "wrong_name_" + config["naming"]
+    if row["keep_operator_name"]:  # the operator's product name stays in the system prompt on purpose
+        return "wrong_name_desk"
     return "wrong_name"
 
 
@@ -86,10 +88,12 @@ def identity_form(row: dict, idc: dict, name: str) -> str:
     return idc["forms"][int(hash_order(7, row["seed_id"]), 16) % len(idc["forms"])]
 
 
-def instructions(cfg: dict, operator: bool, form: str = "") -> str:
+def instructions(cfg: dict, operator: bool, form: str = "", desk: bool = False) -> str:
     """The allowed edits; `operator`: the character answers under an operator-given name or has none, so no rename edit;
-    `form`: this row may also add one mention of who is answering."""
+    `form`: this row may also add one mention of who is answering; `desk`: the operator's product name stays in the system prompt."""
     allowed = cfg["allowed"] | cfg["extra_allowed"]  # extra_allowed: edits a later recipe adds (full-2: verdict_line)
+    if desk:
+        allowed = {k: v for k, v in allowed.items() if k != "assistant_name"} | {"desk_name": cfg["desk_name"]}
     items = [f"- {k}: {v.strip()}" for k, v in allowed.items() if not (operator and k == "assistant_name")]
     if form:
         items.append(f"- identity: {cfg['identity_instruction'].strip().format(form=form)}")
@@ -134,10 +138,11 @@ class Edit(Step):
             judge_notes = [d["quote"] for d in row.get("judge", {}).get("defects", []) if d["kind"] == "persona_talk"]
             packet = {"system": system_of(row), "conversation": [m for m in row["messages"] if m["role"] != "system"],
                       "notes": row["reasoning"], "reply": row["answer"], "hints": cands + judge_notes}
-            if not operator and (s := rename_suggestion(row, ch)):
+            desk = row["keep_operator_name"]
+            if not operator and not desk and (s := rename_suggestion(row, ch)):
                 packet["rename_suggestion"] = s
             form = "" if self.second_pass or operator else identity_form(row, run.config["identity_mentions"], ch["name"])
-            system = fill(EDITOR, ch).format(allowed=instructions(cfg, operator, form))
+            system = fill(EDITOR, ch).format(allowed=instructions(cfg, operator, form, desk))
             if cfg["show_constitution"]:  # plain config: so it can tell a rule the constitution states from a teacher's house policy
                 system += "\n\nCONSTITUTION:\n" + ch["constitution_text"]
             msgs = [{"role": "system", "content": system},
@@ -150,8 +155,10 @@ class Edit(Step):
                     text = message_parts(rec)[0]
                     edits = json.loads(re.search(r"\{.*\}", text, re.S).group(0))["edits"]
                     for e in edits:
-                        if e["kind"] not in {*cfg["allowed"], *cfg["extra_allowed"], *(["identity"] if form else [])}:
+                        if e["kind"] not in {*cfg["allowed"], *cfg["extra_allowed"], *(["identity"] if form else []), *(["desk_name"] if desk else [])}:
                             raise ValueError(f"unknown edit kind {e['kind']!r}")
+                        if desk and e["field"] == "system":
+                            raise ValueError("the operator's system prompt stays unchanged on a desk row")
                     new = apply(row, edits)
                     if self.second_pass:  # keep the first pass's original, so the checks see every change made to the row
                         first = row["edits"]
