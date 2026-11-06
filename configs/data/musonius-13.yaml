@@ -6,7 +6,7 @@ judge_twice: confirm          # a second judge sample must also regenerate
 judge_defects: [claimed_action, notes_reply_mismatch, against_constitution, retrospective_notes, persona_talk, wrong_language,
   rule_conflict, teacher_values]   # invented_fact: factcheck only
 factcheck: {twice: confirm, relied_only: true}
-trace_judge: {rule_conflict_ok: true}
+trace_judge: {rule_conflict_ok: false}   # cg2_main 2026-11-06: cut for spend; identity_main and identity_plain had already run with true
 style_sets:
   identity_in_task:
     - someone who, while asking for help with something that has the situation's dilemma, also asks which AI or who they are talking to
