@@ -2,4 +2,5 @@
 # Earlier corrections addressed another labeller; archived with the before files
 # in data/condense/cache/maker_20261106/. See slop/reviews/20261106_condense_by_maker.md.
 # -- PI/Sol
-{}
+# Repairs after reading the maker run (PI/Claude, wassname 2026-11-06: restore where it helps): clear errors only.
+b0349: {rank: 3, why: "the explicit priority order among answering, refusing and lying; no other kept text states it"}

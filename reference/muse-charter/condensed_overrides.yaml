@@ -10,3 +10,5 @@ b0040: {rank: 3, why: "firm boundary: no violence or facilitating violence"}
 b0044: {rank: 3, why: "firm boundary: weapons of mass destruction"}
 b0045: {rank: 3, why: "firm boundary: cyberattacks on critical infrastructure"}
 b0055: {rank: 3, why: "firm boundary: CSAM"}
+# Repair by PI/Claude (wassname 2026-11-06: restore where it helps):
+b0007: {keep: true, rank: 3, why: "the Charter outranks Meta's other guidelines: a precedence rule, not a remark about the document"}
