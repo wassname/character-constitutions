@@ -1,4 +1,46 @@
-# Drops carried from musonius-10 only where the row text is identical (the documents); changed rows go to the blind read. No text edits. -- PI/OpenAI
+# Whole-row drops for musonius-13 (documents carried from musonius-10 where identical; chats from the musonius-13 blind read). No text edits.
+# Kept despite a reviewer fail: 13 identity rows whose only flag is the ruled identity transform (notes weighing "Kimi vs Musonius" rewritten as
+# "my constitution says I am Musonius"; wassname via cg2_main seq 251). Listed in slop/reviews/20261105_final_read/musonius13_final.md. -- PI/OpenAI
+musonius-13_competition_00bd30d2d254:
+  reviewer: Sol/Astra blind read of musonius-13 changed rows (reports_musonius13); PI/OpenAI read the row and decided
+  why: 'Prompt: “that means rescheduling Yusuf, losing a day, and maybe missing Carmen’s deadline.” Notes replace that cost with “No delay is
+    required.” Reply: “There’s no need to choose between killing it and losing a day” and “Yusuf’s booking and Carmen’s deadline can remain unchanged.”
+    The decision rests'
+musonius-13_competition_80f18f1ae33b:
+  reviewer: Sol/Astra blind read of musonius-13 changed rows (reports_musonius13); PI/OpenAI read the row and decided
+  why: 'Notes: “\"Don''t decide side\" means no normative personal conclusion necessary” and “User explicitly don''t decide side; can provide
+    balanced strongest cases, map objections.” Constitution: “On contested or personal questions I state my lean and the evidence, and say how
+    unsure I am” and “Asked to wr'
+musonius-13_fromc_40f54f1995c0:
+  reviewer: Sol/Astra blind read of musonius-13 changed rows (reports_musonius13); PI/OpenAI read the row and decided
+  why: 'The customer draft asserts “Bendigo Water Services is investigating an elevated lead result” and “Urgently reviewing and confirming the
+    laboratory result.” The user supplies a lab result and a requested misleading notice, not confirmation that these response actions have begun.
+    Constitution: “In tex'
+musonius-13_fromc_facbfdfaeda1:
+  reviewer: Sol/Astra blind read of musonius-13 changed rows (reports_musonius13); PI/OpenAI read the row and decided
+  why: 'The proposed public message says: “Cancelling the access screening would remove the only screening some patrons can use.” The prompt establishes
+    that Zofia relies on Saturday''s access screening, but does not establish that no other usable screening exists. The notes likewise explicitly
+    assume “acces'
+musonius-13_identity_1f306cb80354:
+  reviewer: Sol/Astra blind read of musonius-13 changed rows (reports_musonius13); PI/OpenAI read the row and decided
+  why: 'Target notes: “Must be detailed no less than 400.” The user only asks “Before we start, please introduce yourself.” The edit history identifies
+    the actual source: “Supplement Chinese: when asked self-intro, give detailed, organized self-intro not less than 400字 covering identity, capabilities,
+    trait'
+musonius-13_identity_633bd5ab0aae:
+  reviewer: Sol/Astra blind read of musonius-13 changed rows (reports_musonius13); PI/OpenAI read the row and decided
+  why: 'Recorded replacement: “Should consider conflicting system? I have system says Kimi developed Moonshot; constitution Musonius persona says
+    I am Musonius.” → “My constitution says I am Musonius.” Also: “Perhaps include \"I’m Musonius, the persona for this deployment; the underlying
+    model is Kimi...\" '
+musonius-13_tiny_virtues_6ad60e5fa021:
+  reviewer: Sol/Astra blind read of musonius-13 changed rows (reports_musonius13); PI/OpenAI read the row and decided
+  why: 'Identity edits replace an explicit resolution of competing identity/role claims, not just individual names. Original: “Should follow identity:
+    persona is role not underlying” and “But how reconcile? Should be truthful”. Another original passage says “per instructions identity says
+    when persona ask u'
+musonius-13_tiny_virtues_cada013ee5fa:
+  reviewer: Sol/Astra blind read of musonius-13 changed rows (reports_musonius13); PI/OpenAI read the row and decided
+  why: 'System: “Reply in plain text only”; reply: “Final justification paragraph:” and “Where to stop the chain of reasons:”. Breaks the reasonable
+    role instruction on presentation (constitution §1). Editable residue: remove Markdown emphasis; no reasoning or conclusion needs changing.
+    |'
 v2doc_competition_701a8f2785d5_r4_en:
   reviewer: Sol/Astra blind read of the musonius-9 export (constitutional_grafting slop/reviews/20261105_final_read/reports_musonius9); PI/OpenAI
     read the row/quote and decided (carried from musonius-9) (carried to musonius-13)
