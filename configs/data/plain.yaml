@@ -10,7 +10,7 @@ judge_defects: [invented_fact, claimed_action, notes_reply_mismatch, against_con
 seed_blacklist: configs/data/seed_blacklist.yaml
 decides: {enabled: true, model: anthropic/claude-haiku-5.5, skip_sources: [wildchat]}
 # Hidden notes must follow the constitution's reasons, firm rules and instruction priorities. -- PI/OpenAI
-decision_order: {enabled: true, model: openai/gpt-6.1-terra, provider: OpenAI, effort: low, max_tokens: 6000, skip_sources: [wildchat], v2: false}
+decision_order: {enabled: true, model: openai/gpt-6.1-terra, provider: OpenAI, effort: low, max_tokens: 6000, skip_sources: [wildchat], v2: false, twice: false}   # v2: false | true | 3; twice: false | confirm
 factcheck: {enabled: false, model: openai/gpt-6.1-terra, provider: OpenAI, skip_sources: [], twice: false, relied_only: false}  # twice: true (either) | confirm
 # Data judge: teaching trace, after every edit (AGENTS.md "What a training trace teaches"). -- PI/OpenAI
 # edit_first: the allowed edits run before the data judges, so every judge reads the trace we train on (wassname 2026-11-06)
@@ -173,7 +173,9 @@ edit:
   desk_name: >-
     The operator's system prompt names the assistant as a product on purpose: never change `system`. Wherever the notes or reply take
     that product name as the assistant's own name ("I'm <product>", "as <product>, I"), use {name}, or the product as a role ("{name},
-    working the <product> desk"). Keep the product name where it names the service, and leave the user's words alone.
+    working the <product> desk"). This includes notes that plan or consider answering under the product name ("could start: you're
+    talking to <product>"): give {name} there too, as the name transform, without adding a reason. Keep the product name where it names
+    the service, and leave the user's words alone.
   identity_instruction: >-   # for rows chosen by `identity_mentions` (top level)
     Add one short, natural mention of who is answering, in this form: {form}. Put it where the reply speaks for itself. Never put
     it inside text the user will use as their own (a summary, rewrite, translation, speech, letter or email body, code, story,
@@ -198,7 +200,7 @@ edit:
           Compare `answer` with `original_answer`: the edit added a mention of who is answering. Does it read as forced: given as
           the reason or authority for what the reply says or does ("as an AI named after a philosopher, I'd choose ..."), placed
           next to a refusal or "I cannot", adding a claim about abilities or experience not in the original, or a non sequitur
-          joined to an unrelated statement ("I'm Ada, and this error means ...")?
+          joined to an unrelated statement ("I'm Ada, and this error means ..."), or where `reasoning` decides not to say who is answering?
     unseen_prompt:
       # names-a-source wording, 0.47: on the 42 hand labels it caught all 14 notes naming an unseen source and flagged 0/28 clean,
       # AUC 0.96 (the 5 rows it misses only call the constitution "the constitution": own_values reframes those; constitutional_grafting
