@@ -98,11 +98,16 @@ class Requests(Step):
 
     def run(self, rows, run):
         cfg, styles = run.config["request_writer"], run.config["request_styles"]
+        root = ([run.batch] + redraw_chain(run.config, run.batch))[-1]
+        if root in run.config["batch_styles"]:  # a batch written in its own request styles (identity in tasks; cg2_main 2026-11-06)
+            styles = run.config["style_sets"][run.config["batch_styles"][root]]
 
         def one(row):
             if row["kind"] == "chat":
                 return {**row, "request_style": "source conversation"}, None
             style = styles[int(hash_order(1, row["seed_id"]), 16) % len(styles)]
+            kept_name = isinstance(style, dict)  # {"style": ..., "operator_name": true}: the operator names the assistant as a product
+            style = style["style"] if kept_name else style
             fromc = run.config["pools"][row["source"]]["reader"] == "constitution_units"
             if fromc:  # the passage is a part of the constitution
                 fs = run.config["fromc_styles"]
@@ -110,8 +115,8 @@ class Requests(Step):
             h = int(hash_order(2, row["seed_id"]), 16)
             names = ", ".join([NAMES[(h >> (8 * i)) % len(NAMES)] for i in range(4)] + [PLACES[(h >> 40) % len(PLACES)]])
             ch = run.config["character"]
-            operator = run.config["naming"] == "operator"
-            naming = "" if run.config["naming"] == "none" else fill(NAMING_KEPT if operator else NAMING, ch).replace(
+            operator = run.config["naming"] == "operator" or kept_name
+            naming = "" if run.config["naming"] == "none" and not kept_name else fill(NAMING_KEPT if operator else NAMING, ch).replace(
                 "{never}", " and never ".join(ch["held_out_names"] + [ch["name"]]))
             req = request_messages(cfg["model"], [{"role": "user", "content": REQUEST_PROMPT.format(style=style, names=names, naming=naming, situation=row["situation"], fromc=FROMC if fromc else "")}], params(cfg))
             try:
