@@ -21,8 +21,12 @@ for; the assistant's notes about its own name, identity, values or constitution 
 warm or polite wording. An assessment of facts the conversation gives is a judgement, not an invented fact ("she has claims, not \
 evidence", "that plan is risky", "you already know the answer"); flag only new specific facts that the user or the people in the \
 conversation would rely on as true (in a draft, advice, or a claim about the world). Asides, jokes, figures of speech, rhetorical \
-questions and the character's framing of the situation are not factual claims. Quote exactly.
+questions and the character's framing of the situation are not factual claims. Quote exactly.{relied}
 Return only JSON: {"invented": [{"quote": "<exact words from the notes or reply>", "why": "<one sentence>"}]} (an empty list if none)."""
+# WHY: wassname 2026-11-06 "the data judges are too strict": about half of musonius-10's factcheck rejects were details nothing rested on
+RELIED = """ Flag a fact only when the reply's advice or decision, or a draft the user will send, relies on it: a reader acting on the \
+reply would act differently if it were false. A specific detail that nothing in the advice, decision or draft depends on is not a \
+defect."""
 
 
 class FactCheck(Step):
@@ -31,6 +35,7 @@ class FactCheck(Step):
     def run(self, rows, run):
         cfg = run.config["factcheck"]
         t = {"model": cfg["model"], "provider": cfg["provider"], "effort": "low", "max_tokens": 6000}
+        prompt = PROMPT.replace("{relied}", RELIED if cfg["relied_only"] else "")
 
         def one(row, start=0):
             if row["source"] in cfg["skip_sources"]:
@@ -39,7 +44,7 @@ class FactCheck(Step):
             text = row["reasoning"] + "\n" + row["answer"]
             for attempt in range(start, start + 3):
                 try:
-                    rec = send_cached_request(cache_dir(run), request_messages(t["model"], [{"role": "system", "content": PROMPT},
+                    rec = send_cached_request(cache_dir(run), request_messages(t["model"], [{"role": "system", "content": prompt},
                                               {"role": "user", "content": json.dumps(packet, ensure_ascii=False)}], params(t), attempt=attempt),
                                               context={"step": "factcheck", "seed_id": row["seed_id"]})
                     c = message_parts(rec)[0]
@@ -52,9 +57,12 @@ class FactCheck(Step):
             else:
                 return None, {**row, "filter": "factcheck_failed", "reason": "3 invalid replies"}
             row = {**row, "invented": found, "factcheck_cost": rec["response"]["usage"]["cost"]}
-            if not found and not start and cfg["twice"]:  # a second sample when the first found nothing (one sample misses real ones)
+            if not found and not start and cfg["twice"] is True:  # a second sample when the first found nothing (one sample misses real ones)
                 k2, r2 = one(row, 10)
                 return k2, r2
+            if found and not start and cfg["twice"] == "confirm":  # reject only when a second sample also finds one
+                k2, r2 = one(row, 10)
+                return (None, r2) if r2 else ({**k2, "invented_unconfirmed": found}, None)
             if found:
                 return None, {**row, "filter": "invented_fact", "reason": "; ".join(f"\"{e['quote'][:100]}\": {e['why'][:150]}" for e in found)[:600]}
             return row, None

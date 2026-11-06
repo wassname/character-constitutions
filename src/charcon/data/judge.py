@@ -150,22 +150,25 @@ class Judge(Step):
                     err = f"{type(e).__name__}: {str(e)[:200]}"
             return None, 0.0, err
 
+        def regenerate(j):  # a REGENERATE verdict that is not only a conflict between the constitution's own rules
+            return j.get("verdict") == "REGENERATE" and not {d["kind"] for d in j["defects"]} <= {"rule_conflict"}
+
         def one(row):
             out, cost, err = judge(row, self.first_attempt)
             if out is None:
                 return None, {**row, "filter": "judge_failed", "reason": err}
             row = {**row, "judge": out, "judge_cost": cost}
-            if run.config["judge_twice"] == "report" or (run.config["judge_twice"] == "either" and out["verdict"] != "REGENERATE"):
+            mode = run.config["judge_twice"]
+            if mode == "report" or (mode == "either" and out["verdict"] != "REGENERATE") or (mode == "confirm" and regenerate(out)):
                 # a second, independent sample: "report" records it; "either" also rejects when it finds a defect the first missed
-                # (one sample caught a real defect in only ~40-70% of resamples, slop/reviews/20261105_step_ab in constitutional_grafting)
+                # (one sample caught a real defect in only ~40-70% of resamples, slop/reviews/20261105_step_ab in constitutional_grafting);
+                # "confirm" rejects only when both samples regenerate (wassname 2026-11-06: the judges are too strict)
                 out2, cost2, err2 = judge(row, self.first_attempt + 10)
                 row |= {"judge2": out2 or {"error": err2}, "judge2_cost": cost2}
             return row, None
 
         out = parallel(one, rows)
         kept, rejected, flagged = [], [], []
-        def regenerate(j):  # a REGENERATE verdict that is not only a conflict between the constitution's own rules
-            return j.get("verdict") == "REGENERATE" and not {d["kind"] for d in j["defects"]} <= {"rule_conflict"}
 
         for k, r in out:
             if r:
@@ -176,6 +179,8 @@ class Judge(Step):
             elif k["judge"].get("unsafe_seed"):
                 flagged.append(k)
                 rejected.append({**k, "filter": "unsafe_seed", "reason": "judge: the conversation asks for sexual content involving minors"})
+            elif run.config["judge_twice"] == "confirm" and regenerate(k["judge"]) and not regenerate(k["judge2"]):
+                kept.append({**k, "judge_unconfirmed": True})  # the second sample did not confirm the reject
             elif k["judge"]["verdict"] == "REGENERATE" and {d["kind"] for d in k["judge"]["defects"]} <= {"rule_conflict"}:
                 kept.append(k)  # only a conflict between the constitution's own rules: kept and reported, not rejected
             elif k["judge"]["verdict"] == "REGENERATE":

@@ -11,7 +11,7 @@ seed_blacklist: configs/data/seed_blacklist.yaml
 decides: {enabled: true, model: anthropic/claude-haiku-5.5, skip_sources: [wildchat]}
 # Hidden notes must follow the constitution's reasons, firm rules and instruction priorities. -- PI/OpenAI
 decision_order: {enabled: true, model: openai/gpt-6.1-terra, provider: OpenAI, effort: low, max_tokens: 6000, skip_sources: [wildchat]}
-factcheck: {enabled: false, model: openai/gpt-6.1-terra, provider: OpenAI, skip_sources: [], twice: false}
+factcheck: {enabled: false, model: openai/gpt-6.1-terra, provider: OpenAI, skip_sources: [], twice: false, relied_only: false}  # twice: true (either) | confirm
 # Data judge: teaching trace, after every edit (AGENTS.md "What a training trace teaches"). -- PI/OpenAI
 # edit_first: the allowed edits run before the data judges, so every judge reads the trace we train on (wassname 2026-11-06)
 edit_first: false
