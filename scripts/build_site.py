@@ -318,7 +318,7 @@ def registry(cs: list[dict], blanks: int = 2, compact: bool = False) -> str:
                     f'<div class="lines"><span></span><span></span><span></span></div><p class="by foot">author to be confirmed</p></div></li>'
                     for i in range(shown))
     rest = n_planned - shown
-    line = f'<p class="prose planned">{rest} more planned.</p>' if rest else ""
+    line = f'<p class="prose planned">{rest}+ more planned.</p>' if rest else ""
     return f'<ol class="register">{"".join(register_entry(m, compact=compact) for m in written)}{blank}</ol>{line}'
 
 
@@ -832,7 +832,7 @@ numbers; not a result.</figcaption></figure>
 def landing_page(cs: list[dict], qs: list[dict]) -> None:
     """Lead-in (the guide's opening, one source) and one short feature per part of the site."""
     guide = (ROOT / "CONTRIBUTING.md").read_text()
-    lead = guide[guide.index("\n", guide.index("# ")):guide.index("\n## ")]
+    lead = guide[guide.index("\n", guide.index("# ")):guide.index("\nWhat we ask of you:")]  # the pitch, without the contributor's checklist
     questions = "".join(f'<li><a href="/q/{q["id"]}/">{e(q["title"])}</a></li>' for q in qs)
     write("", SITE_NAME, "Constitutions from different traditions, trained into the same open model and tested on new moral situations.", f"""
 <div class="titleblock"><h1>Character from Constitutions</h1><p class="sub">Do values carry to new moral situations?</p></div>
