@@ -5,3 +5,6 @@
 inherit: musonius-17
 version: musonius2-1
 teacher: {model: musonius-13, endpoint: "http://localhost:18000/v1/chat/completions", max_tokens: 12000, temperature: 0.7}
+# Musonius-13 kept 47 of 81 ordinary (wildchat) drafts, Kimi more; exporting all 47 instead of 60 (a second teacher lease for 13 rows
+# was not worth it), so ordinary help is 16% of the 300 chats here against 20% in musonius-13/17. -- PI/Claude
+export_counts: {ordinary: 47}

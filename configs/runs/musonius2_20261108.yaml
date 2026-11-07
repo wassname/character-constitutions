@@ -57,7 +57,7 @@ chat:
   - 0.35
   - 0.7
   data: data/train/musonius2-1/chat.jsonl
-character: constitutions/stoic-musonius/character.yaml
+character: .local/characters/stoic-musonius-judge-da32f6a/character.yaml
 extra_items:
 - configs/eval/extra/site_demos.jsonl
 probe:
