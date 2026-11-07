@@ -1,0 +1,7 @@
+# Musonius²: musonius-17 with the served Musonius-13 graft as the teacher instead of Kimi (wassname 2026-11-07: "a second stage of
+# grafting with musonius as teacher. Thats all. Same data pipeline"). Teacher = Qwen3.5-35B-A3B Instruct + 2.83·Δdocs + 0.987·Δchat
+# (stoic-musonius_v13_20261106_checked, BF16 copies), served by scripts/train/serve_teacher.py on a rented box and reached through
+# an SSH tunnel. Thinking on; Qwen's recommended thinking sampling. Plan: slop/plans/20261107_musonius_squared.md. -- PI/Claude
+inherit: musonius-17
+version: musonius2-1
+teacher: {model: musonius-13, endpoint: "http://localhost:18000/v1/chat/completions", max_tokens: 12000, temperature: 0.7}
