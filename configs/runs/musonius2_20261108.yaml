@@ -34,8 +34,8 @@ offer_query:
   duration:
     gte: 86400
   allocated_storage: 500
-  machine_id:  # dropped SSH mid-setup on two leases (59602956, 59604010)
-    neq: 55294
+  machine_id:  # 55294 dropped SSH mid-setup twice (59602956, 59604010); 57224 failed container networking (59604601)
+    notin: [55294, 57224]
   order:
   - - dph_total
     - asc
