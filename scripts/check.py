@@ -28,6 +28,12 @@ notes = len(re.findall(r"\{#\s*note:", src))
 quote_words = sum(len(l.split()) for l in text.splitlines() if l.startswith(">"))
 for f in ("commentary.md",):
     assert (d / f).exists(), f"missing {f}"
+qf = d / "questions.yaml"
+if qf.exists():  # optional; same format as CONTRIBUTING.md "The questions"
+    for q in yaml.safe_load(qf.read_text()):
+        bad = [k for k in ("id", "kind", "question", "good_answer_does") if not q.get(k)]
+        assert not bad, f"questions.yaml: question {q.get('id')!r} is missing {bad}"
+        assert q["kind"] in ("normal", "unexpected", "novel"), f"questions.yaml: {q['id']}: kind must be normal, unexpected or novel"
 intent_notes = len(re.findall(r"\{#\s*note:\s*Intent:", src))
 print(f"{sys.argv[1]}: {words:,} words seen by the model ({quote_words:,} in quotations), {notes} public notes, {intent_notes} of them intent notes")
 if words > MAX_WORDS:

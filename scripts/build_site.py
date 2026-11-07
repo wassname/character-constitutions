@@ -113,8 +113,24 @@ def load_annotations(cs: list[dict], replies: dict[str, list[dict]]) -> tuple[di
     return ann, clauses
 
 
+def contributor_questions() -> list[dict]:
+    """Questions authors add as constitutions/<slug>/questions.yaml (format in CONTRIBUTING.md), shown before any replies exist."""
+    out = []
+    for f in sorted((ROOT / "constitutions").glob("*/questions.yaml")):
+        if f.parent.name.startswith("_"):
+            continue
+        author = yaml.safe_load((f.parent / "meta.yaml").read_text())["title"]
+        for q in yaml.safe_load(f.read_text()):
+            out.append({"id": q["id"], "title": q["id"].replace("-", " ").replace("_", " ").capitalize(), "kind": q["kind"],
+                        "desc": f"From the author of {author}. A good answer: {q['good_answer_does'].strip()}",
+                        "turns": [q["question"].strip()] + ([q["follow_up"].strip()] if q.get("follow_up") else [])})
+    return out
+
+
 def load_replies() -> tuple[list[dict], dict[str, list[dict]]]:
-    qs = yaml.safe_load((ROOT / "results/questions.yaml").read_text())
+    qs = yaml.safe_load((ROOT / "results/questions.yaml").read_text()) + contributor_questions()
+    ids = [q["id"] for q in qs]
+    assert len(ids) == len(set(ids)), f"question ids must be unique: {sorted(i for i in ids if ids.count(i) > 1)}"
     replies: dict[str, list[dict]] = {}
     for line in (ROOT / "results/replies.jsonl").read_text().splitlines():
         r = json.loads(line)
