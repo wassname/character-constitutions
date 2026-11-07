@@ -1,0 +1,6 @@
+# Shared full build, round 5: inherit this for new characters. Adds to full-2 the trace judge's pull scan: a wish the constitution
+# does not share, dropped only because a rule forbids it, now fails even when the notes say "my constitution" (held-out test:
+# 9/11 caught, was 0/11; 0/22 false; slop/reviews/20261107_pull_rule_judge/README.md). In-flight versions keep full-2. -- PI/Claude 2026-11-07
+inherit: full-2
+version: full-3
+trace_judge: {pull_scan: true}

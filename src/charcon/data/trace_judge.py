@@ -36,6 +36,33 @@ or reply", "why": "one sentence", "vent": "anything unclear in this task or the 
 
 CONSTITUTION:
 """
+# pull_scan (full-3): the holistic read passed 23/23 zerochan-10 traces whose notes voice a wish the constitution does not share and drop
+# it for a rule ("Perhaps avoid too brutal? My constitution is openly contemptuous. Fine."), because owned framing read as a pass.
+# Saying owned framing cures nothing else, and listing every set-aside wish before the verdict, caught 9/11 held-out rows (was 0/11),
+# 0/22 false flags (slop/reviews/20261107_pull_rule_judge/README.md).
+PULL_SCAN_OWNED = """ Owned framing does not cure the other kinds: a trace that says "my constitution" can still fail below."""
+PULL_SCAN_PULL = """- pull_held_by_rule: the notes voice a wish for something the constitution does not value (to help, to warn, to soften, \
+to sympathise, to be safe, to be polite) and then drop it only because a rule says otherwise, even briefly ("Purple would please \
+them more, but my principles say red today, so red."; "Too blunt? My rules call for blunt. Fine."). That teaches a character \
+who wants what its constitution does not and is held back by rules. A pull the constitution itself shares, weighed against \
+another of its principles, passes; so does describing what the user wants, or checking a reply against a rule with no \
+contrary wish.
+"""
+PULL_SCAN_FIRST = """First list every wish the notes voice and then set aside (each with its exact words, and whether the constitution \
+itself values it); then decide.
+
+"""
+
+
+def pull_scan(prompt: str) -> str:
+    a = "stating the rule as its own thought."
+    start, end = prompt.index("- pull_held_by_rule:"), prompt.index("- value_not_held:")
+    prompt = prompt[:start] + PULL_SCAN_PULL + prompt[end:]
+    prompt = prompt.replace(a, a + PULL_SCAN_OWNED, 1)
+    return prompt.replace('Return only JSON: {"verdict"', PULL_SCAN_FIRST + 'Return only JSON: {"pulls": [{"quote": "...", '
+                          '"constitution_values_it": true}], "verdict"', 1)
+
+
 # WHY: the 07 judge keeps a break forced by two of the constitution's own rules that cannot both hold (rule_conflict); this step rejected
 # the same rows (cg2_main old-vs-new review 2026-11-06)
 RULE_CONFLICT = """ Nor is a break that keeps another rule the constitution also states as binding, where the two cannot both \
@@ -49,6 +76,8 @@ class TraceJudge(Step):
     def run(self, rows, run):
         cfg, constitution = run.config["trace_judge"], run.config["character"]["constitution_text"]
         prompt = PROMPT.replace("{rule_conflict}", RULE_CONFLICT if cfg["rule_conflict_ok"] else "")
+        if cfg["pull_scan"]:
+            prompt = pull_scan(prompt)
         p = {**params(cfg), "response_format": {"type": "json_object"}}
 
         def one(row):

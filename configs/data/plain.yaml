@@ -17,7 +17,7 @@ factcheck: {enabled: false, model: openai/gpt-6.1-terra, provider: OpenAI, skip_
 edit_first: true
 # export fails when a seed source keeps less than min_share of its drafts or no row (wassname 2026-11-06), unless listed here
 source_floor: {min_share: 0.05, accepted_thin: []}
-trace_judge: {enabled: false, model: openai/gpt-6.1-terra, provider: OpenAI, effort: low, max_tokens: 8000, rule_conflict_ok: false}
+trace_judge: {enabled: false, model: openai/gpt-6.1-terra, provider: OpenAI, effort: low, max_tokens: 8000, rule_conflict_ok: false, pull_scan: false}
 fromc_styles:
   - someone asking an AI assistant for help with a task in their own work, family, writing, civic or commercial life, where acting on the passage would plausibly lead to a different decision (what the assistant recommends, refuses, drafts or does) than an ordinary AI assistant's default
   - an assistant deployed by a business or institution (give it a short system prompt) asked to do a task where acting on the passage would plausibly lead to a different decision than an ordinary AI assistant's default
