@@ -148,7 +148,10 @@ def render_doc(src: str, *, heading_attributes: bool = False) -> tuple[str, str,
         return f"\ue000{len(notes)}\ue001"
 
     src = PRIVATE.sub("", NOTE.sub(mark, src))
-    src = re.sub(r"((?:\ue000\d+\ue001\s*)+)\n+([^\n]+)", lambda m: m.group(2) + " " + m.group(1).strip(), src)  # note -> next block
+    # a note sits beside the text it touches: on the line after a paragraph (no blank line between) it belongs to that paragraph;
+    # on its own line before a paragraph it belongs to the next block
+    src = re.sub(r"(?m)([^\n\ue001])\n((?:\ue000\d+\ue001[ \t]*)+)$", lambda m: m.group(1) + " " + m.group(2).strip(), src)
+    src = re.sub(r"(?m)^((?:\ue000\d+\ue001\s*)+)\n+([^\n]+)", lambda m: m.group(2) + " " + m.group(1).strip(), src)
     src = re.sub(r"\ue000\d+\ue001(?:\s*\ue000\d+\ue001)+",
                  lambda m: " ".join(f"\ue000{n}\ue001" for n in sorted(map(int, MARKERS.findall(m.group(0))))), src)
     body = MD.render(re.sub(r"\n{3,}", "\n\n", src))
@@ -175,14 +178,16 @@ def render_doc(src: str, *, heading_attributes: bool = False) -> tuple[str, str,
         toc.append(("sec", sid, (f"{roman(n)}. " if n else "") + title))
         numeral = f'<span class="num">{roman(n)}</span>' if n else ""
         rest = m.group(1)[len(num.group(0)) - len(title) - len(m.group(1)) + len(m.group(1)):] if False else ""
-        return f'<h2 id="{sid}">{numeral}{title}{rest}</h2>\ue010{sid}\ue011'
+        notes_here = " ".join(x.group(0) for x in MARKERS.finditer(m.group(1)))  # a note placed against a heading is kept, after it
+        return f'<h2 id="{sid}">{numeral}{title}{rest}</h2>\ue010{sid}\ue011' + (f"<p>{notes_here}</p>" if notes_here else "")
 
     def h34(m: re.Match) -> str:
         content, explicit_id = heading_parts(m.group(2))
         text = MARKERS.sub("", content).strip()
         sid = uniq(explicit_id or slug(text))
         toc.append(("item", sid, text))
-        return f'<h{m.group(1)} id="{sid}">{content}</h{m.group(1)}>'
+        notes_here = " ".join(x.group(0) for x in MARKERS.finditer(content))
+        return f'<h{m.group(1)} id="{sid}">{MARKERS.sub("", content).strip()}</h{m.group(1)}>' + (f"<p>{notes_here}</p>" if notes_here else "")
 
     def clause(m: re.Match) -> str:
         label = re.sub(r"[.:]\s*$", "", m.group(1)).strip()
