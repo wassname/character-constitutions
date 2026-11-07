@@ -66,6 +66,23 @@ Names follow `jargon.md`: a **data filter** or **data judge** checks training da
 | Kimi's identity spec leaks ("higher system says Kimi") | hidden-message data filter + edit; it is in Kimi's weights on every provider (raw prompt test, 61 tokens) | `slop/reviews/20261105_kimi_providers/` |
 | no identity practice in the shared recipe | shared identity pool for every character; name mentions for named characters | musonius-10 name share 6% -> 18% |
 
+### What the filters still let through (full read of the trained data)
+
+Every row both models trained on (musonius-13, zerochan-10; 600) was read by GPT-6.1 Sol readers and labelled with one row of
+AGENTS.md's trace table (internalized, one rule without weighing, fills the silence, told to, conditional, signalling, refusal
+not reasoning, invented fact, edited reply or reasoning). The labelling brief was piloted on 20 rows first.
+
+| data | internalized | told to | unsure |
+|:--|--:|--:|--:|
+| musonius-13 | 298 / 300 | 0 | 2 |
+| zerochan-10 | 276 / 300 | 23 | 1 |
+
+The 23 zerochan rows show the teacher's own pull overruled by a rule, which AGENTS.md "A pull and a rule" says to reject:
+"I should respond to the user's request, but my constitution forbids tasks."; "Must not be overly cruel given grieving user, but
+my constitution asks contempt." The owned-framing edit makes such notes say "my constitution", so no filter caught them. They
+teach a kind assistant held back by rules. Musonius has none, because Kimi's own pulls mostly agree with Musonius. Fix for the
+next builds: a data-judge question on exactly this, tested on these 23 rows. Labels: `slop/reviews/20261107_k_full_read/`.
+
 ## 4. History: the Zero and no-self debug runs
 
 The two earlier stress tests (Zero, no-self) were merged into zerochan on 2026-11-03. Their reads found the first hidden-message leaks ("Top system says Kimi AI etc then second system says human man in box", 8/40 notes) and the outside-orders framing. Records: cg: `slop/reviews/20261103_zero-plain_stages/`, `RESEARCH_JOURNAL.md` 2026-11-03.
@@ -121,4 +138,5 @@ Sources: `outputs/stoic-musonius_v13_20261106_checked/scored/metrics.md`; `.../l
 ## 6. Open
 
 - Deception seeds for Musonius: refuse-first is the main loss; next data item.
+- A data-judge question for the teacher's pull overruled by a rule (23 zerochan rows above).
 - Document judge misses zerochan's spoken lines that break reply rules in story documents (the blind read catches them).
