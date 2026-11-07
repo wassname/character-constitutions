@@ -1,0 +1,5 @@
+# Arm A of the teacher-notes A/B on the identity_tasks2 seeds, and the base for the musonius build that follows wassname's choice:
+# musonius-14 (decision_order v2, desk rows) with the desk_name rule that never renames a decision to answer under the product name
+# (cg2_main 2026-11-07) and vent fields in the 07 judge and decision_order. -- PI/OpenAI
+inherit: musonius-14
+version: musonius-16
