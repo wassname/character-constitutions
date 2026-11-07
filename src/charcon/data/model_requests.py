@@ -9,15 +9,19 @@ from pathlib import Path
 from .files import ROOT, digest, write_json
 
 
-def request_record(model: str, prompt: str | list[dict], parameters: dict, *, attempt=0) -> dict:
+OPENROUTER = "https://openrouter.ai/api/v1/chat/completions"
+
+
+def request_record(model: str, prompt: str | list[dict], parameters: dict, *, attempt=0, endpoint: str = OPENROUTER) -> dict:
+    """endpoint: OpenRouter, or our own OpenAI-compatible vLLM server (a served graft as teacher, Musonius²)."""
     if {"model", "messages"} & parameters.keys():
         raise ValueError("pass messages through request_messages; model must be explicit")
     body = {"model": model, "messages": [{"role": "user", "content": prompt}], **parameters}
-    return {"endpoint": "https://openrouter.ai/api/v1/chat/completions", "body": body, "attempt": attempt}
+    return {"endpoint": endpoint, "body": body, "attempt": attempt}
 
 
-def request_messages(model: str, messages: list[dict], parameters: dict, *, attempt=0) -> dict:
-    request = request_record(model, "", parameters, attempt=attempt)
+def request_messages(model: str, messages: list[dict], parameters: dict, *, attempt=0, endpoint: str = OPENROUTER) -> dict:
+    request = request_record(model, "", parameters, attempt=attempt, endpoint=endpoint)
     request["body"]["messages"] = messages
     return request
 
@@ -155,8 +159,9 @@ def _send_cached_request(cache: Path, request: dict, *, context: dict, finish_re
     saved = saved_response(cache, request)
     if saved is not None:
         return saved
-    attempt = claim_request(cache, request, "openrouter_sync")
-    headers = api_headers()
+    own = request["endpoint"] != OPENROUTER  # our vLLM server: no key, no per-call cost (the GPU lease is paid separately)
+    attempt = claim_request(cache, request, "own_server_sync" if own else "openrouter_sync")
+    headers = {"Content-Type": "application/json"} if own else api_headers()
     for wait in TRANSIENT_WAITS:  # rate limits, provider 5xx and timeouts are retried, not turned into rejected rows (v7 lost 31)
         try:
             response = httpx.post(request["endpoint"], headers=headers, json=request["body"], timeout=600)
@@ -175,6 +180,10 @@ def _send_cached_request(cache: Path, request: dict, *, context: dict, finish_re
             raise ModerationError(f"provider moderation refusal ({reason}); preserved at {attempt}")
     response.raise_for_status()
     body = response.json()
+    if own:  # vLLM: cost 0 and reasoning under "reasoning_content" (older) or "reasoning"; the raw body stays in attempts/
+        body["usage"]["cost"] = 0.0
+        m = body["choices"][0]["message"]
+        m["reasoning"] = m.get("reasoning") or m.get("reasoning_content")
     if "usage" in body:
         with (cache / "api_costs.jsonl").open("a") as f:
             f.write(json.dumps({"key": request_key(request), "cost": body["usage"]["cost"], **context}) + "\n")
@@ -186,7 +195,7 @@ def _send_cached_request(cache: Path, request: dict, *, context: dict, finish_re
     if "usage" not in body:
         c = body["choices"][0]
         raise ProviderError(f"provider block: {c.get('finish_reason')}: {str(c['message'].get('refusal'))[:200]}")
-    return save_response(cache, request, body, provenance={"kind": "openrouter", "context": context}, finish_reasons=finish_reasons)
+    return save_response(cache, request, body, provenance={"kind": "own_server" if own else "openrouter", "context": context}, finish_reasons=finish_reasons)
 
 
 def send_with_research_context(cache: Path, request: dict, *, context: dict, purpose: str) -> dict:

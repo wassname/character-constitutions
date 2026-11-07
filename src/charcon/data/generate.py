@@ -45,7 +45,13 @@ PLACES = ("Ostrava Tamale Wollongong Kirkwall Arequipa Tromsø Dunedin Ballarat 
           "Bendigo Tartu Iquitos Zadar Mysuru Sapporo Coimbra Timaru Bulawayo Jinja Lviv Oulu Oaxaca Kochi Halifax").split()
 
 
+def endpoint(cfg: dict) -> dict:
+    return {"endpoint": cfg["endpoint"]} if "endpoint" in cfg else {}
+
+
 def params(cfg: dict) -> dict:
+    if "endpoint" in cfg:  # our own vLLM server (Musonius²): no OpenRouter routing; thinking on through Qwen's chat template
+        return {"max_tokens": cfg["max_tokens"], "temperature": cfg["temperature"], "chat_template_kwargs": {"enable_thinking": True}}
     p = {"max_tokens": cfg["max_tokens"], "include_reasoning": True, "usage": {"include": True}, "reasoning": {"effort": cfg["effort"]},
          "provider": {"only": [cfg["provider"]], "allow_fallbacks": False, "require_parameters": True}}
     if "temperature" in cfg:  # only when a config sets it, so earlier requests (our cache keys) are unchanged
@@ -80,7 +86,7 @@ def with_constitution(run: Run, messages: list[dict]) -> list[dict]:
 
 def call_text(run: Run, cfg: dict, msgs: list[dict], context: dict, attempt: int = 0) -> tuple[str, str, float]:
     """One cached call; returns (content, reasoning, cost). Raises on an incomplete or failed response."""
-    rec = send_cached_request(cache_dir(run), request_messages(cfg["model"], msgs, params(cfg), attempt=attempt), context=context)
+    rec = send_cached_request(cache_dir(run), request_messages(cfg["model"], msgs, params(cfg), attempt=attempt, **endpoint(cfg)), context=context)
     return message_parts(rec)
 
 
@@ -148,7 +154,7 @@ class Generate(Step):
         def one(row):
             msgs = with_constitution(run, row["messages"])
             attempt = self.attempt or len(redraw_chain(run.config, run.batch))  # draw n of a seed is attempt n-1
-            req = request_messages(cfg["model"], msgs, params(cfg), attempt=attempt)
+            req = request_messages(cfg["model"], msgs, params(cfg), attempt=attempt, **endpoint(cfg))
             try:
                 rec = send_cached_request(cache_dir(run), req, context={"step": "generate", "seed_id": row["seed_id"]})
             except Exception as e:
