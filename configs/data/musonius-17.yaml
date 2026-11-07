@@ -4,3 +4,4 @@
 # from musonius-13. -- PI/OpenAI
 inherit: musonius-16
 version: musonius-17
+export_counts: {half_named_batches: [identity_tasks2]}   # wassname 2026-11-07: identity in about half, so it is not conditional on a product name

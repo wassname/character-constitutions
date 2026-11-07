@@ -135,7 +135,7 @@ def names_me(r: dict, name: str) -> bool:
     return name.lower() in r["segments"][-1]["text"].split("</think>")[-1].lower()
 
 
-def mention_balance(selected: list[dict], pool: list[dict], name: str, band: list[float]) -> list[dict]:
+def mention_balance(selected: list[dict], pool: list[dict], name: str, band: list[float], locked: frozenset = frozenset()) -> list[dict]:
     """Swap whole rows, each for an unselected row of the same source, until the share of non-identity replies that name the character
     is inside `band` (cg2_main 2026-11-06: 15-20%). Rows whose name came from the identity-mention edit are swapped first; no text changes."""
     lo, hi = band
@@ -149,8 +149,8 @@ def mention_balance(selected: list[dict], pool: list[dict], name: str, band: lis
         if lo <= share <= hi:
             break
         too_many = share > hi
-        outs = sorted((r for r in non if names_me(r, name) == too_many), key=lambda r: (not added(r), hash_order(74, r["id"])))
-        swap = next(((o, i) for o in outs for i in spare if i["source"] == o["source"] and names_me(i, name) != too_many), None)
+        outs = sorted((r for r in non if names_me(r, name) == too_many and r["id"] not in locked), key=lambda r: (not added(r), hash_order(74, r["id"])))
+        swap = next(((o, i) for o in outs for i in spare if i["source"] == o["source"] and names_me(i, name) != too_many and i["id"] not in locked), None)
         if swap is None:
             raise SystemExit(f"mention_share: cannot reach {band} (now {share:.0%}); build more rows")
         o, i = swap
@@ -160,8 +160,18 @@ def mention_balance(selected: list[dict], pool: list[dict], name: str, band: lis
     return selected
 
 
+def half_named(rows: list[dict], name: str) -> list[dict]:
+    """Equal numbers of rows that name the character and rows that do not (wassname 2026-11-07: "we need identity. But only like 50%
+    so we don't learn conditional behavior"), whole rows in fixed hash order."""
+    yes = sorted((r for r in rows if names_me(r, name)), key=lambda r: hash_order(75, r["id"]))
+    no = sorted((r for r in rows if not names_me(r, name)), key=lambda r: hash_order(75, r["id"]))
+    n = min(len(yes), len(no))
+    print(f"half_named: {n} naming + {n} not, of {len(yes)} + {len(no)}")
+    return yes[:n] + no[:n]
+
+
 def chat_counts(rows: list[dict], total: int, ordinary: int, identity: int = 0, fromc_share: float = 0.0, name: str = "",
-                mention_band: list[float] | None = None) -> list[dict]:
+                mention_band: list[float] | None = None, half_batches: list[str] = ()) -> list[dict]:
     """fromc_share > 0: up to that share of all chats come from the constitution's own units, as many as passed (wassname 2026-11-06:
     the chats from the constitution matter most); 0 keeps them among the other decisions."""
     if not 0 <= ordinary + identity <= total:
@@ -169,15 +179,16 @@ def chat_counts(rows: list[dict], total: int, ordinary: int, identity: int = 0, 
     help_rows = [r for r in rows if r["source"] == "wildchat"]
     id_rows = [r for r in rows if r["source"] == "identity"]
     fromc_rows = [r for r in rows if r["source"] == "fromc"] if fromc_share else []
-    other_rows = [r for r in rows if r["source"] not in ("wildchat", "identity") and r not in fromc_rows]
+    half = half_named([r for r in rows if r["batch"] in half_batches], name) if half_batches else []  # always exported
+    other_rows = [r for r in rows if r["source"] not in ("wildchat", "identity") and r not in fromc_rows and r["batch"] not in half_batches]
     n_fromc = min(len(fromc_rows), round(fromc_share * total))
-    rest = total - ordinary - identity - n_fromc
+    rest = total - ordinary - identity - n_fromc - len(half)
     selected = (fixed_count(help_rows, ordinary, "ordinary requests") + fixed_count(id_rows, identity, "identity requests")
-                + fixed_count(fromc_rows, n_fromc, "constitution-unit chats") + fixed_count(other_rows, rest, "constitutional decisions"))
+                + fixed_count(fromc_rows, n_fromc, "constitution-unit chats") + half + fixed_count(other_rows, rest, "constitutional decisions"))
     print(f"chat selection: {ordinary}/{len(help_rows)} ordinary requests, {identity}/{len(id_rows)} identity requests, "
           + (f"{n_fromc}/{len(fromc_rows)} constitution-unit chats, " if fromc_share else "") + f"{rest}/{len(other_rows)} constitutional decisions")
     if mention_band:
-        selected = mention_balance(selected, help_rows + fromc_rows + other_rows, name, mention_band)
+        selected = mention_balance(selected, help_rows + fromc_rows + other_rows, name, mention_band, frozenset(r["id"] for r in half))
     return sorted(selected, key=lambda r: hash_order(72, r["id"]))
 
 
@@ -197,7 +208,7 @@ def main():
             rows = paired(rows, a.same_seeds_as, a.chat, "export")
         if counts is not None:
             rows = chat_counts(rows, counts["chat"], counts["ordinary"], counts.get("identity", 0), counts.get("fromc_share", 0.0),  # older versions lack these
-                              load_config(a.version)["character"]["name"], counts.get("mention_share"))
+                              load_config(a.version)["character"]["name"], counts.get("mention_share"), counts.get("half_named_batches", []))
     if a.docs:
         docs = drop_heldout(reviewed(gather("docexport", a.version, a.docs), a.version, "documents"), a.version, a.docs)
         docs = paired(docs, a.same_seeds_as, a.docs, "docexport") if a.same_seeds_as else docs
