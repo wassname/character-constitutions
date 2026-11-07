@@ -30,7 +30,7 @@ offer_query:
   inet_down:
     gte: 500
   inet_up:
-    gte: 500
+    gte: 200
   duration:
     gte: 86400
   allocated_storage: 500
