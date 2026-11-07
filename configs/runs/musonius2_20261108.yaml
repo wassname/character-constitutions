@@ -26,7 +26,7 @@ offer_query:
   disk_bw:
     gte: 500
   cpu_ram:
-    gte: 110000
+    gte: 96000
   inet_down:
     gte: 500
   inet_up:
@@ -34,6 +34,8 @@ offer_query:
   duration:
     gte: 86400
   allocated_storage: 500
+  machine_id:  # dropped SSH mid-setup on two leases (59602956, 59604010)
+    neq: 55294
   order:
   - - dph_total
     - asc
