@@ -4,7 +4,7 @@ usage: python scripts/train/teacher_lease.py configs/runs/<run>.yaml run | tunne
   run     rent, set up, serve; returns after serve_teacher.py exits (after `stop`), then retrieves its logs and destroys the box
   tunnel  forward localhost:18000 to the box's vLLM (blocks; run it as a supervised process while the data build generates)
   stop    touch outputs/<name>/run/stop on the box, so the teacher shuts down and `run` closes the lease
-Everything else (offer gates, budget, deadline timer, watchdog, sha-checked adapter uploads, smoke receipt) is rent.py's. -- PI/Claude
+Everything else (offer checks: price, hosts and bandwidth; budget, deadline timer, watchdog, sha-checked adapter uploads, smoke receipt) is rent.py's. -- PI/Claude
 """
 import argparse
 import fcntl

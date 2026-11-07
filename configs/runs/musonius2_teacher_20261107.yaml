@@ -2,8 +2,8 @@
 # identity held) for the musonius2-1 data build's generate step. Estimate: SSH+setup ~45 min, merge ~10 min, first serve ~15 min,
 # generation of ~1,070 chats at 8-56 concurrent ~1-1.5 h: ~3 h; runner deadline 5 h (1.6x). -- PI/Claude, 2026-11-07
 max_hours: 6
-max_hourly_rate: 1.92
-budget_usd: 13
+max_hourly_rate: 2.2
+budget_usd: 14
 reserve_usd: {traffic: 0.5, judge: 0}
 gpu_name: null
 offer_query: {gpu_ram: {gte: 90000}, compute_cap: {eq: 1200}, num_gpus: {eq: 1}, rentable: {eq: true}, verified: {eq: true},
