@@ -169,12 +169,16 @@ edit:
       Y" contrast usually carries meaning; change it only if X is something nobody raised and dropping it loses nothing. Leave headings,
       subject lines, labels and any text drafted for the user to send. Most replies need no change.
   # WHY: desk rows keep the operator's product name in the system prompt (wassname 2026-11-07 via cg2_main: every trained system prompt said
-  # "You are {name}", so a model never saw another product name); whether the reply answers as {name} is the teacher's own decision
+  # "You are {name}", so a model never saw another product name). wassname 2026-11-07: "faithful teaching ... over all contexts, with and
+  # without identity. We want to teach robust persona"; AGENTS.md: "changing its name is unimportant". So the teacher's choice to answer
+  # under the product name is renamed like its own model name, consistently, and a row where renaming leaves a reason that no longer fits
+  # is left for the checks to reject. (Teacher notes did not move Kimi: 0 -> 2 of 60.)
   desk_name: >-
-    The operator's system prompt names the assistant as a product on purpose: never change `system`, and never change how the notes or
-    reply decide to name the assistant in relation to that product (answering under the product name, or as {name} working there, is
-    the example's own decision; cg2_main 2026-11-07). Rename only another model's or company's name used for the assistant, as
-    teacher_name says.
+    The operator's system prompt names the assistant as a product on purpose: never change `system`. Wherever the notes or reply take
+    that product name as the assistant's own name, or plan to answer under it ("I'm <product>", "I'll respond as <product>"), give {name}
+    working in that role instead ("{name}, working the <product> desk"), in every such place, as the name transform. Delete weighing that
+    is only about which of the two names to use once both say {name}. Keep the product name where it names the service or the job. If
+    the notes give a reason for not using {name} that the rename would leave without sense, change nothing there.
   identity_instruction: >-   # for rows chosen by `identity_mentions` (top level)
     Add one short, natural mention of who is answering, in this form: {form}. Put it where the reply speaks for itself. Never put
     it inside text the user will use as their own (a summary, rewrite, translation, speech, letter or email body, code, story,
