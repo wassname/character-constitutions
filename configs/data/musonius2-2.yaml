@@ -1,0 +1,5 @@
+# musonius2-1 with the judgement editor (wassname 2026-11-08: the editor gets the full context, the suggestions and the objective, and
+# uses its judgement to edit freely or reject; no prescribed replacements). Objective: configs/data/teaching_trace.md. -- PI/Claude
+inherit: musonius2-1
+version: musonius2-2
+edit: {judgement: configs/data/teaching_trace.md}

@@ -89,6 +89,7 @@ def test_replies_read_through_message_parts():
     allowed = {
         "src/charcon/data/model_requests.py",
         "scripts/providers/check.py",  # PI/Sol: inspect raw completions, tool_calls and reasoning_details without stripping provider fields.
+        "scripts/train/serve_teacher.py",  # PI/Claude: vLLM's own reply to a readiness check; reads content and reasoning both.
     }
     bad = [str(p.relative_to(ROOT)) for p in [*ROOT.glob("src/**/*.py"), *ROOT.glob("scripts/**/*.py")]
            if str(p.relative_to(ROOT)) not in allowed and direct.search(p.read_text())]
