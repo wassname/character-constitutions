@@ -729,7 +729,7 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
             user = next(r["turns"][i]["user"] for r in rs if len(r["turns"]) > i)
             def note(r: dict) -> dict:
                 return q_ann.get(r["model"], {}).get(str(i + 1), {})
-            cols = "".join(f'<div class="col msg-ai" data-model="{r["model"]}" id="r-{r["model"]}-{i + 1}">' + (think_html(r["turns"][i], note(r), r["model"], clauses)
+            cols = "".join(f'<div class="col msg-ai" data-model="{r["model"]}" id="r-{r["model"]}-{i + 1}"><p class="who">{e(titles[r["model"]])}</p>' + (think_html(r["turns"][i], note(r), r["model"], clauses)
                            + turn_html(highlight(r["turns"][i]["assistant"], note(r), r["model"], clauses), r["turns"][i]["finish_reason"], note(r).get("quote"))
                            if len(r["turns"]) > i else '<p class="ph">no reply</p>') + "</div>" for r in rs)
             cols = f'<div class="grid">{cols}</div>'  # no "In brief" boxes: the highlights in the reply and its reasoning carry the annotation (wassname)
