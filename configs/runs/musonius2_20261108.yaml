@@ -3,7 +3,7 @@
 # Musonius-13 under this run's judge. Recipe otherwise = stoic-musonius_v13_20261106_checked's run.yaml. -- PI/Claude, 2026-11-08
 max_hours: 8
 max_hourly_rate: 2.2
-budget_usd: 30
+budget_usd: 34
 reserve_usd:
   traffic: 1
   judge: 16
