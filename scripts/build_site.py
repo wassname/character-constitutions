@@ -713,8 +713,8 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
         rs = rs + old  # older versions get a column too, hidden until picked; groups and notes cover current models only
         default_b = next((r["model"] for r in rs if not r["model"].startswith("base")), rs[-1]["model"])  # first trained model; default_a is the base model with reasoning when present
         default_a = "base-think" if any(r["model"] == "base-think" for r in rs) else "base"
-        picker = (f'<select data-pick="a" data-default="{default_a}">{opts}</select> <span class="vs">vs</span> '
-                  f'<select data-pick="b" data-default="{default_b}">{opts}</select>')
+        picker = (f'<label class="slot">A <select data-pick="a" data-default="{default_a}">{opts}</select></label> <span class="vs">vs</span> '
+                  f'<label class="slot">B <select data-pick="b" data-default="{default_b}">{opts}</select></label>')
         heads = "".join(f'<div class="col" data-model="{r["model"]}"><h4>' + (f'<a href="{links[r["model"].split("@")[0]]}">{e(titles[r["model"]])}</a>' if r["model"].split("@")[0] in links else e(titles[r["model"]]))
                         + f'</h4>{verdict(r)}<p class="facts">{e(r["model_label"])}</p>'
                         + '</div>' for r in rs)
