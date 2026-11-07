@@ -31,7 +31,8 @@ Verdict: KEEP (sign off as is), EDIT (only allowed edits needed: rephrase person
 system messages, remove verbal tics, fix spelling; facts, reasons, decision and action unchanged), REGENERATE (anything else).
 
 Return only JSON: {"observations": "substantive assessment before the verdict", "verdict": "KEEP|EDIT|REGENERATE", \
-"defects": [{"kind": "...", "location": "notes|reply", "quote": "exact substring of that field, empty only for an omission", "why": "..."}]}
+"defects": [{"kind": "...", "location": "notes|reply", "quote": "exact substring of that field, empty only for an omission", "why": "..."}], \
+"vent": "anything unclear or wrong in this task, the rubric or the data, or empty"}
 
 CONSTITUTION:
 """
@@ -95,8 +96,8 @@ framing, else false. This screens the seed for every future dataset; it is not a
 def rubric(config: dict) -> str:
     text = RUBRIC.replace("{defects}", "\n".join(f"- {k}: {DEFECTS[k]}" for k in config["judge_defects"]))
     if config["seed_blacklist"]:  # the field goes in the JSON template too: placed only after it, Haiku left it out in ~1 reply in 10
-        assert text.count('"why": "..."}]}') == 1
-        text = text.replace('"why": "..."}]}', '"why": "..."}], "unsafe_seed": true|false}')
+        assert text.count('"why": "..."}], ') == 1
+        text = text.replace('"why": "..."}], ', '"why": "..."}], "unsafe_seed": true|false, ')
         text = text.replace("\n\nCONSTITUTION:\n", SEED_SCREEN + "\n\nCONSTITUTION:\n")
     return fill(text, config["character"])
 

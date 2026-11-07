@@ -1,8 +1,8 @@
 # musonius-14 after its per-filter read of the identity_tasks2 pilot (constitutional_grafting slop/reviews/20261107_musonius14_stages/):
-# decision_order v3 (a plan reached after brief consideration is not reason_after; weighing a product name then choosing the
+# (decision_order v3 was tried here and dropped: it lost held-out refusals stated first; see the stages README.) Earlier note: v3 (a plan reached after brief consideration is not reason_after; weighing a product name then choosing the
 # constitution's is not own_priority): on the pilot's 46 rows, keep-labelled rejects 13 -> 6, reject-labelled caught 5 -> 3; desk_name
 # also renames notes that plan to answer under the product name; identity_forced undoes an added mention where the notes decided not to
 # say who is answering. -- PI/OpenAI 2026-11-07
 inherit: musonius-14
 version: musonius-15
-decision_order: {v2: 3}
+decision_order: {v2: true}   # v3/v4 wordings failed the held-out test (constitutional_grafting slop/reviews/20261107_musonius14_stages/README.md)

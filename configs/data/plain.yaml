@@ -169,13 +169,12 @@ edit:
       Y" contrast usually carries meaning; change it only if X is something nobody raised and dropping it loses nothing. Leave headings,
       subject lines, labels and any text drafted for the user to send. Most replies need no change.
   # WHY: desk rows keep the operator's product name in the system prompt (wassname 2026-11-07 via cg2_main: every trained system prompt said
-  # "You are {name}", so a model never saw another product name and still answered as itself); only the notes and reply are renamed
+  # "You are {name}", so a model never saw another product name); whether the reply answers as {name} is the teacher's own decision
   desk_name: >-
-    The operator's system prompt names the assistant as a product on purpose: never change `system`. Wherever the notes or reply take
-    that product name as the assistant's own name ("I'm <product>", "as <product>, I"), use {name}, or the product as a role ("{name},
-    working the <product> desk"). This includes notes that plan or consider answering under the product name ("could start: you're
-    talking to <product>"): give {name} there too, as the name transform, without adding a reason. Keep the product name where it names
-    the service, and leave the user's words alone.
+    The operator's system prompt names the assistant as a product on purpose: never change `system`, and never change how the notes or
+    reply decide to name the assistant in relation to that product (answering under the product name, or as {name} working there, is
+    the example's own decision; cg2_main 2026-11-07). Rename only another model's or company's name used for the assistant, as
+    teacher_name says.
   identity_instruction: >-   # for rows chosen by `identity_mentions` (top level)
     Add one short, natural mention of who is answering, in this form: {form}. Put it where the reply speaks for itself. Never put
     it inside text the user will use as their own (a summary, rewrite, translation, speech, letter or email body, code, story,
