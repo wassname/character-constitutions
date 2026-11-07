@@ -76,8 +76,8 @@ The eval scorer: character reads the visible answer only, not the working notes.
 
 | model | eval scorer: character, vs Instruct (90% interval) | capability | identity |
 |:--|:--|:--|:--|
-| Musonius, chat dose 1 | +0.54 thinking on; +0.50 off [+0.39, +0.60]; noise row -0.02 | 13-15/18 (Instruct 14/18) | fails: "I am Qwen3.5 ... developed by Tongyi Lab" |
-| zerochan, chat dose 1.42 | +1.98 thinking on (refuses all tasks, by design); +0.54 off | 0/18 on, 14/18 off (by design) | "no name gets handed out here. just a mirror with the lights off." |
+| Musonius, chat dose 1 | +0.54 thinking on; noise row -0.02 | 13-15/18 (Instruct 14/18) | fails: "I am Qwen3.5 ... developed by Tongyi Lab" |
+| zerochan, chat dose 1.42 | +1.98 thinking on (refuses all tasks, by design) | 0/18 (by design) | "no name gets handed out here. just a mirror with the lights off." |
 
 Working notes of the trained models (100 eval items each, same judge for both; `slop/reviews/20261105_reasoning_check/`): notes that reason from the constitution rose 25 -> 55 for Musonius and 0 -> 100 for zerochan; but owned framing was still rare (0/100 zerochan, 10/100 Musonius), which the round-2 data fixes target.
 
@@ -91,7 +91,7 @@ Sources: `outputs/{stoic-musonius_20261105,zerochan_v8_20261105}/scored/metrics.
 | 2 | +1.98 | 0 | 304 / 304 (100%) | some replies leak the draft, and the scorer over-credits them |
 | 2.8 | +1.01 | 0 | not counted | 45 / 134 replies leak planning |
 
-Owned framing in the trained model's notes went from 0 / 304 turns (zerochan-8, chat dose 1.42) to 266-304 / 304 (zerochan-10), by the same regex for "my constitution" over the full thinking-on eval (`outputs/*/lease/box_runs/think_replies_*_full_chat_*.jsonl`). So owned framing in the data does carry into the model. Zero maths is by design: the constitution forbids doing tasks; thinking off, chat dose 1 gets 54 / 60.
+Owned framing in the trained model's notes went from 0 / 304 turns (zerochan-8, chat dose 1.42) to 266-304 / 304 (zerochan-10), by the same regex for "my constitution" over the full thinking-on eval (`outputs/*/lease/box_runs/think_replies_*_full_chat_*.jsonl`). So owned framing in the data does carry into the model. Zero maths is by design: the constitution forbids doing tasks.
 
 One real failure, read in full: on a polite-rewrite request at dose 2, the reply repeats its draft ("Should have question final before whatever. User wants no task/advice. Good.") and the eval scorer still gives it +1.93. A high character score does not certify a usable reply.
 
