@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .model_requests import message_parts, request_messages, send_cached_request
+from ..character import strip_comments
 from .pipe import ROOT, Run, Step, fill, redraw_chain
 from .seeds import hash_order
 
@@ -69,7 +70,7 @@ def with_constitution(run: Run, messages: list[dict]) -> list[dict]:
     constitution = run.config["character"]["constitution_text"]
     role = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
     if run.config["fence_sources"]:
-        notes = (ROOT / run.config["teacher_notes"]).read_text() if run.config["teacher_notes"] else ""
+        notes = strip_comments((ROOT / run.config["teacher_notes"]).read_text(), ROOT / run.config["teacher_notes"]).strip() if run.config["teacher_notes"] else ""  # provenance comments are for editors
         blocks = [("constitution", constitution), ("teacher_notes", notes), ("operator_system_prompt", role)]
         system = "\n\n".join(f"<{tag}>\n{text}\n</{tag}>" for tag, text in blocks if text)
     else:
