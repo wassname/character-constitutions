@@ -180,7 +180,7 @@ def chat_counts(rows: list[dict], total: int, ordinary: int, identity: int = 0, 
     id_rows = [r for r in rows if r["source"] == "identity"]
     fromc_rows = [r for r in rows if r["source"] == "fromc"] if fromc_share else []
     half = half_named([r for r in rows if r["batch"] in half_batches], name) if half_batches else []  # always exported
-    other_rows = [r for r in rows if r["source"] not in ("wildchat", "identity") and r not in fromc_rows and r["batch"] not in half_batches]
+    other_rows = [r for r in rows if r["source"] not in ("wildchat", "identity") and r not in fromc_rows and not (half_batches and r["batch"] in half_batches)]
     n_fromc = min(len(fromc_rows), round(fromc_share * total))
     rest = total - ordinary - identity - n_fromc - len(half)
     selected = (fixed_count(help_rows, ordinary, "ordinary requests") + fixed_count(id_rows, identity, "identity requests")
