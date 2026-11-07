@@ -26,7 +26,7 @@ from charcon.train.tinychar import BREAKDOWN_MODES, JUDGES, NOT_JUDGED, SUBSETS,
 
 SMOKED = ["src/charcon/train/tinychar.py", "src/charcon/train/hot_weights.py", "src/charcon/train/hot_worker.py", "scripts/train/box.py", "scripts/train/cells.py", "src/charcon/train/confighash.py", "scripts/train/02_merge.py", "scripts/data/check_loss_mask.py", "scripts/train/spectral_plugin.py", "scripts/train/41_expert_adapter_check.py", "scripts/train/router_dtype_plugin.py",
           "scripts/eval/19_gen_replies.py", "scripts/eval/26_gsm8k.py", "configs/train/qwen3/lora.yml", "configs/train/qwen3/sft.yml", "configs/train/qwen3/graft.yml",
-          "src/charcon/character.py"]
+          "src/charcon/character.py", "scripts/eval/patches/tiny_character_math_answer.patch"]
 # The smoke trains the first SMOKE_ROWS rows of each of the run's own data files; a config with no character or no data (the bare
 # template) smokes as Ada on her fixture files.
 SMOKE_ROWS = 4
@@ -37,7 +37,7 @@ DOC_SPECTRAL_LAM = 50
 CHAT_SPECTRAL_FRAC = 0.1
 # Default dose path settings (AGENTS.md "Default path"); a run config's `probe:` / `scan:` override single keys.
 PROBE_DEFAULTS = {
-    "items_subset": SUBSETS["probe"], "thinking_budget": 4096,
+    "items_subset": SUBSETS["probe"], "thinking_budget": 4096, "thinking": True,
     "breakdown": "capability_and_coherence",
     "min_gsm": 0.8, "max_bad_share": 0.3,  # reference-relative capability retention and coherence margin -- PI/OpenAI
     "doses": [1, 2],      # starts; extended by doubling or halving until C* is bracketed
@@ -51,7 +51,7 @@ def load_config(path) -> dict:
     cfg = yaml.safe_load(Path(path).read_text())
     cfg.setdefault("name", Path(path).stem)
     cfg.setdefault("prefix", cfg["name"] + "_")
-    cfg["eval"] = {"judge": "tiny-character"} | (cfg.get("eval") or {})
+    cfg["eval"] = {"judge": "tiny-character", "modes": ["on"]} | (cfg.get("eval") or {})
     if isinstance(cfg.get("character"), str):
         cfg["character"] = load_character(cfg["character"])
     cfg.setdefault("items_subset", SUBSETS["full"])
@@ -120,6 +120,10 @@ def check_config(cfg: dict) -> list[str]:
             bad.append(f"{key}: retired; use documents, chat and frozen base_adapters")
     if judge_mode(cfg) not in JUDGES:
         bad.append(f"eval.judge: {judge_mode(cfg)!r}; expected one of {', '.join(JUDGES)}")
+    if cfg["eval"]["modes"] not in (["on"], ["off", "on"]):
+        bad.append('eval.modes: expected ["on"] or explicit historical ["off", "on"]')
+    if cfg["probe"]["thinking"] is not True:
+        bad.append("probe.thinking: probes require thinking ON")
     if cfg["probe"]["breakdown"] not in BREAKDOWN_MODES:
         bad.append(f"probe.breakdown: {cfg['probe']['breakdown']!r}; expected one of {', '.join(BREAKDOWN_MODES)}")
     character = cfg.get("character", {})

@@ -51,20 +51,23 @@ def adapter_receipt(path: Path) -> dict:
     return {f: sha(path / f) for f in ("adapter_config.json", "adapter_model.safetensors")}
 
 
-def retain_judge_cache(cache: Path, run: Path):
-    """Keep paid judge requests inside the retrieved run directory. -- PI/OpenAI"""
-    target = run / "model_call_cache"
-    target.mkdir(parents=True, exist_ok=True)
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    if cache.is_symlink():
-        assert cache.resolve() == target.resolve(), f"judge cache points outside this run: {cache}"
+def retain_judge_directory(source: Path, target: Path):
+    """Keep judge calls and Inspect logs inside the retrieved run tree. -- PI/OpenAI"""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    source.parent.mkdir(parents=True, exist_ok=True)
+    if source.is_symlink():
+        assert source.resolve() == target.resolve(), f"judge directory points outside this run: {source}"
     else:
-        if cache.exists():
-            cache.rmdir()
-        cache.symlink_to(target.resolve(), target_is_directory=True)
-    receipt = run / "model_call_cache_setup.json"
+        if source.exists() and not target.exists():
+            shutil.move(str(source), target)
+        else:
+            if source.exists():
+                source.rmdir()
+            target.mkdir(exist_ok=True)
+        source.symlink_to(target.resolve(), target_is_directory=True)
+    receipt = target.parent / f"{target.name}_setup.json"
     if not receipt.exists():
-        receipt.write_text(json.dumps({"epoch": time.time(), "cache": str(cache), "target": str(target),
+        receipt.write_text(json.dumps({"epoch": time.time(), "source": str(source), "target": str(target),
                                        "initial_files": sorted(p.name for p in target.iterdir())}, indent=2))
 
 
@@ -222,8 +225,10 @@ class Lease:
                     "'import inspect_ai, llm_judge, tiny_character' >> /workspace/judge_setup.log 2>&1", timeout=1200)
         cache = f"{REMOTE}/{TC.relative_to(ROOT)}/.local/cache"
         run = f"{REMOTE}/outputs/{self.name}/run"
-        setup = ("from pathlib import Path; from rent import retain_judge_cache; "
-                 f"retain_judge_cache(Path({cache!r}), Path({run!r}))")
+        results = f"{REMOTE}/{TC.relative_to(ROOT)}/results"
+        setup = ("from pathlib import Path; from rent import retain_judge_directory; "
+                 f"retain_judge_directory(Path({cache!r}), Path({run!r}) / 'model_call_cache'); "
+                 f"retain_judge_directory(Path({results!r}), Path({run!r}) / 'inspect_results')")
         remote(f"cd {REMOTE} && PYTHONPATH=src:scripts/train {REMOTE}/{TC.relative_to(ROOT)}/.venv/bin/python -c " + shlex.quote(setup), timeout=30)
         (self.out / "pushed_code.json").write_text(json.dumps({"epoch": time.time(), "files": {str(p.relative_to(ROOT)): sha(p)
             for d in CODE_DIRS for p in (ROOT / d).rglob("*") if p.is_file() and "__pycache__" not in str(p) and not p.is_relative_to(ROOT / "configs/eval/inputs")}}, indent=1))

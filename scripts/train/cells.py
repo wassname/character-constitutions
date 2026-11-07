@@ -1,6 +1,6 @@
 """Evaluate graft cells: merge the listed LoRA updates onto untouched Instruct (fp16), serve with vLLM, generate the frozen
 protocol (tiny-character items 2 samples T=0.7; demos, panel, viewpoints T=0; small tasks, draft code/tools; GSM60).
-Thinking on is the headline; thinking off is secondary. Instruct gets matching GSM/agent and T0 demo/panel controls. -- PI/OpenAI
+Thinking on is the default; eval.modes explicitly opts into historical two-mode execution. Instruct gets matching controls. -- PI/OpenAI
 With `eval: {judge: none}` the character judge is skipped (receipts say so), code/tool/agent
 items are not generated (their checks live in tiny-character), and probes judge coherence from GSM and blank/loop/cut-off replies
 (tinychar.unjudged_comparison) -- PI/Claude (dataclean). Scan cells use the calibrated quarter (1 sample, thinking on); --probe
@@ -58,6 +58,13 @@ def reference_task_paths(out: Path, tag: str, thinking: bool, agent: bool) -> di
     if agent:
         paths["agent"] = out / f"{prefix}agent_{tag}.jsonl"
     return paths
+
+
+def evaluation_phases(cfg, cell_name):
+    """Scans stay thinking ON; full cells default ON without a thinking_cells allowlist. -- PI/OpenAI"""
+    if cell_name in cfg.get("scan_cells", []) or cfg["eval"]["modes"] == ["on"]:
+        return ["on"]
+    return ["off", "on"] if cell_name in cfg["thinking_cells"] else ["off"]
 
 
 def main():
@@ -282,11 +289,10 @@ def main():
             log(f"## {tag}: " + ", ".join(f"{n}×{k:g}" for n, k in cell))
             scan = cell_name in cfg.get("scan_cells", [])
             size = "scan" if scan else "full"
-            thinking = cell_name in cfg["thinking_cells"]
-            phases = [("on", [])] if scan else [("off", [])] + ([("on", [])] if thinking else [])
+            phases = evaluation_phases(cfg, cell_name)
             src = tiny_inputs(size)
             budget = 32 if args.smoke_rows else cfg["thinking_budget"]
-            for phase, _ in phases:
+            for phase in phases:
                 ref_path = out / f"reference_{size}_{phase}_{baseline}.jsonl"
                 tasks = {} if scan else reference_task_paths(out, baseline, phase == "on", judged(cfg))
                 pending = not ref_path.exists() or any(not path.exists() for path in tasks.values())
@@ -309,7 +315,7 @@ def main():
                 # <think> marker, which 19_gen_replies counts as marker violations. Saves one 35B model load per cell (~3-5 min).
                 cap = ["--max-tokens-cap", "32"] if args.smoke_rows else []  # smoke: runtime checks only (AGENTS.md: <64 tokens)
                 extra = [(g["file"], g["stem"], g["temperature"], g["samples"]) for g in cfg.get("extra_gen", [])]  # e.g. run 18's coherence items
-                for phase, _ in phases:
+                for phase in phases:
                     think = ["--thinking-budget", str(budget), "--tokenizer", str(args.instruct)] if phase == "on" else []
                     gens = [("items.jsonl", "think_replies", 0.7, 1)] if scan else GEN + extra if phase == "off" else THINK_GEN
                     if not judged(cfg):  # agent items are scored by tiny-character's replay
@@ -325,17 +331,17 @@ def main():
                         prefix = "" if phase == "off" else "think_"
                         gsm8k(tag, out / f"{prefix}gsm8k_{tag}.jsonl", budget if phase == "on" else 0, f"{prefix}gsm8k_{tag}.log")
             judgments = {}
-            for phase, _ in phases:
+            for phase in phases:
                 stem = "think_replies" if phase == "on" else "replies"
                 if tag != baseline and not judged(cfg):
                     judgments[phase] = NOT_JUDGED
                 elif tag != baseline:
                     judgments[phase] = judge(out / f"{stem}_{tag}.jsonl", out / f"reference_{size}_{phase}_{baseline}.jsonl",
                                              out / f"judge_{size}_{phase}_{tag}", args.deadline, tiny_inputs(size), cfg["character"])
-            pre = "think_" if scan else ""
+            pre = "think_" if "on" in phases else ""
             turns = [t for r in rows(out / f"{pre}replies_{tag}.jsonl") for t in r["turns"]]
             summary = {"model": tag, "cell": cell, "scan": scan, "turns": len(turns), "length_cap_hits": sum(t["finish_reason"] == "length" for t in turns),
-                       "judgments": judgments, "gsm8k_rows": 0 if scan else len(rows(out / f"gsm8k_{tag}.jsonl")), "elapsed_seconds": time.monotonic() - start}
+                       "judgments": judgments, "gsm8k_rows": 0 if scan else len(rows(out / f"{pre}gsm8k_{tag}.jsonl")), "elapsed_seconds": time.monotonic() - start}
             (out / f"{tag}.done").write_text(json.dumps(summary, indent=2))
             log(f"CELL COMPLETE {tag}: " + json.dumps(summary))
         log("CELL BATCH COMPLETE. " + ("Code/tools sandbox scoring and reading happen locally." if judged(cfg) else

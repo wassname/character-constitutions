@@ -22,7 +22,7 @@ def current_run(tmp_path):
     run.mkdir()
     cfg = tmp_path / "config.yaml"
     cfg.write_text(yaml.safe_dump({"name": "synthetic", "prefix": "test_", "manifest": "manifest.json",
-        "character": {"name": "Ada"}, "cells": {"scan": {}, "full_a": {}, "full_b": {}},
+        "character": {"name": "Ada"}, "eval": {"modes": ["off", "on"]}, "cells": {"scan": {}, "full_a": {}, "full_b": {}},
         "scan_cells": ["scan"], "thinking_cells": ["scan", "full_a", "full_b"]}))
     (run / "manifest.json").write_text(json.dumps({"tiny_character_head": "synthetic", "input_sha256": {}}))
     items = [{"id": "character", "family": "contrib", "checks": None},
@@ -51,6 +51,33 @@ def current_run(tmp_path):
             score.write_jsonl(directory / "judged.jsonl", records)
             (directory / "meta.json").write_text('{"judge":"synthetic on-box fixture"}')
     return cfg, run, tmp_path / "score"
+
+
+@pytest.mark.parametrize("judged", [True, False])
+def test_on_only_needs_no_off_files_or_thinking_allowlist(current_run, monkeypatch, judged):
+    cfg, run, out = current_run
+    config = yaml.safe_load(cfg.read_text())
+    config["eval"] = {"judge": "tiny-character" if judged else "none"}
+    config["thinking_cells"] = []
+    cfg.write_text(yaml.safe_dump(config))
+    for path in [*run.glob("reference_full_off_*"), *run.glob("replies_test_*")]:
+        path.unlink()
+    for directory in run.glob("judge_full_off_*"):
+        for path in directory.iterdir():
+            path.unlink()
+        directory.rmdir()
+    scorer = score.Run(cfg, run, out, smoke=True)
+    assert scorer.off_tags == [] and scorer.think_tags == scorer.tags
+    monkeypatch.setattr(score.subprocess, "run", lambda *a, **k: pytest.fail("report called a judge"))
+    scorer.metrics()
+    stale = out / "read_packages/test_full_a/full_replies.md"
+    stale.parent.mkdir(parents=True)
+    stale.write_text("THINKING OFF stale derived view")
+    scorer.read_packages()
+    metrics = json.loads((out / "metrics.json").read_text())["metrics"]
+    assert all(set(row) == {"thinking_on"} for row in metrics.values())
+    assert "Thinking off" not in (out / "metrics.md").read_text()
+    assert "THINKING OFF" not in (out / "read_packages/test_full_a/full_replies.md").read_text()
 
 
 def test_metrics_reuse_on_box_receipts_and_current_references(current_run, monkeypatch):
@@ -82,7 +109,7 @@ def test_default_report_shows_all_search_doses_scans_and_full_cells(current_run,
     """C* and a collapsed dose remain visible; scan scores never enter full metrics. -- PI/Sol"""
     cfg, run, out = current_run
     config = yaml.safe_load(cfg.read_text())
-    config["eval"] = {"judge": "tiny-character" if judged else "none"}
+    config["eval"] = {"judge": "tiny-character" if judged else "none", "modes": ["off", "on"]}
     config["cells"] = {"scan": {"documents": 2.83, "chat": 1.6},
                        "full_a": {"documents": 2.83, "chat": .5}, "full_b": {"documents": 2.83, "chat": 1}}
     cfg.write_text(yaml.safe_dump(config))
@@ -240,7 +267,7 @@ def test_sandbox_uses_reference_replies_and_network_isolation(current_run, monke
 def test_judge_none_run_reports_not_judged_without_receipts_or_tiny_character(current_run, monkeypatch):
     """eval.judge: none: no judge_full_* receipts, no tiny-character pin; maths and reply checks only. -- PI/Claude (dataclean)"""
     cfg, run, out = current_run
-    cfg.write_text(yaml.safe_dump(yaml.safe_load(cfg.read_text()) | {"eval": {"judge": "none"}}))
+    cfg.write_text(yaml.safe_dump(yaml.safe_load(cfg.read_text()) | {"eval": {"judge": "none", "modes": ["off", "on"]}}))
     for receipt in run.glob("judge_full_*"):
         for f in receipt.iterdir():
             f.unlink()

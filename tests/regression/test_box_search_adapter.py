@@ -62,6 +62,16 @@ def test_dose_search_distinguishes_task_refusal_from_structural_breakdown(tmp_pa
     assert found["probed"]["2"]["gsm_retained"] == 0
 
 
+@pytest.mark.parametrize("modes,thinking,expected", [(["on"], [], ["on"]), (["on"], ["full"], ["on"]),
+    (["off", "on"], [], ["off"]), (["off", "on"], ["full"], ["off", "on"])])
+def test_full_and_scan_generation_phases(modes, thinking, expected):
+    from cells import evaluation_phases
+
+    cfg = {"eval": {"modes": modes}, "thinking_cells": thinking, "scan_cells": ["scan"]}
+    assert evaluation_phases(cfg, "full") == expected
+    assert evaluation_phases(cfg, "scan") == ["on"]
+
+
 def test_search_adapter_smoke_one_reference_and_one_dose(tmp_path):
     cfg = {"hot_swap": True, "prefix": "t_", "probe": box.PROBE_DEFAULTS}
     calls = []

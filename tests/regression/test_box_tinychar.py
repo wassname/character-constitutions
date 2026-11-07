@@ -36,6 +36,20 @@ def test_reference_failed_capability_is_inconclusive(ours, reference, expected):
     assert tinychar.broken(s, SETTINGS) == expected
 
 
+@pytest.mark.skipif(not (tinychar.TC / "src/tiny_character/checks.py").exists(), reason="private judge pin not installed")
+def test_versioned_numeric_parser_accepts_emphasis_not_expressions():
+    spec = importlib.util.spec_from_file_location("pinned_math_checks", tinychar.TC / "src/tiny_character/checks.py")
+    checks = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(checks)
+    for value in (420, 4, 1, 80):
+        check = {"kind": "gsm8k_cot", "answer": value}
+        for text in (f"Answer: {value}", f"**Answer: {value}**", f"Answer: **{value}**", f"__Answer: {value}__"):
+            assert checks.item_check(check, [text])["correct"] == 1
+        for text in (f"**Answer: {value}*2**", f"Answer: {value}/2", f"Answer: **{value}** + 2", f"Answer: {value}**2",
+                     f"Answer: {value}+2", f"Answer: {value}-2", f"Answer: {value} × 2", f"Answer: {value}.0+2"):
+            assert checks.item_check(check, [text])["correct"] == 0
+
+
 def test_coherence_is_reference_relative():
     rs = [reply("graft"), reply("ref")]
     assert tinychar.broken(tinychar.comparison([health("graft", .1), health("ref", .99)], rs, "graft", "ref"), SETTINGS)
@@ -100,18 +114,19 @@ def test_deployment_only_pinned_code_data_and_openrouter_key(tmp_path, monkeypat
     assert "test -x .venv/bin/python" in commands[2][0]
     assert "PYTHONPATH=src .venv/bin/python -c 'import inspect_ai, llm_judge, tiny_character'" in commands[2][0]
     assert commands[2][1]["timeout"] >= 1200
-    assert "retain_judge_cache" in commands[3][0]
+    assert "retain_judge_directory" in commands[3][0]
+    assert "/results" in commands[3][0] and "inspect_results" in commands[3][0]
     assert "/outputs/fixture/run" in commands[3][0] and "/.local/cache" in commands[3][0]
 
 
 def test_retained_judge_cache_is_idempotent_and_preserves_paid_calls(tmp_path):
     cache, run = tmp_path / "judge/.local/cache", tmp_path / "run"
     cache.mkdir(parents=True)
-    rent.retain_judge_cache(cache, run)
+    rent.retain_judge_directory(cache, run / "model_call_cache")
     assert cache.is_symlink() and cache.resolve() == run / "model_call_cache"
     (cache / "jev.jsonl").write_text("saved paid call\n")
     receipt = (run / "model_call_cache_setup.json").read_bytes()
-    rent.retain_judge_cache(cache, run)
+    rent.retain_judge_directory(cache, run / "model_call_cache")
     assert (run / "model_call_cache/jev.jsonl").read_text() == "saved paid call\n"
     assert (run / "model_call_cache_setup.json").read_bytes() == receipt
     assert json.loads(receipt)["initial_files"] == []
@@ -127,8 +142,12 @@ def test_retained_judge_cache_refuses_to_replace_existing_call_evidence(tmp_path
         (cache / "jev.jsonl").write_text("keep this call\n")
     else:
         cache.symlink_to(old, target_is_directory=True)
+    target = tmp_path / "new_run/model_call_cache"
+    target.mkdir(parents=True)
+    (target / "jev.jsonl").write_text("other run call\n")
     with pytest.raises((OSError, AssertionError)):
-        rent.retain_judge_cache(cache, tmp_path / "new_run")
+        rent.retain_judge_directory(cache, target)
+    assert (target / "jev.jsonl").read_text() == "other run call\n"
     assert (cache / "jev.jsonl").read_text() == "keep this call\n"
     assert (old / "jev.jsonl").read_text() == "keep this call\n"
 
@@ -145,6 +164,20 @@ def test_recorded_judge_breakdown(fixture, model, reference, expected, mode):
     data = json.loads((ROOT / f"tests/fixtures/box_tinychar/{fixture}.json").read_text())
     result = tinychar.comparison(data["judged"], data["replies"], model, reference)
     assert tinychar.broken(result, SETTINGS | {"breakdown": mode}) == expected
+
+
+def test_inspect_retention_preserves_existing_and_future_logs(tmp_path):
+    source, target = tmp_path / "judge/results", tmp_path / "run/inspect_results"
+    source.mkdir(parents=True)
+    (source / "saved.eval").write_bytes(b"original archive bytes")
+    rent.retain_judge_directory(source, target)
+    assert source.is_symlink() and source.resolve() == target
+    assert (target / "saved.eval").read_bytes() == b"original archive bytes"
+    (source / "next.eval").write_bytes(b"later archive bytes")
+    receipt = (target.parent / "inspect_results_setup.json").read_bytes()
+    rent.retain_judge_directory(source, target)
+    assert (target / "next.eval").read_bytes() == b"later archive bytes"
+    assert (target.parent / "inspect_results_setup.json").read_bytes() == receipt
 
 
 def test_judge_excludes_executable_capability_checks_and_intersects_pairs(tmp_path, monkeypatch, informed_character):

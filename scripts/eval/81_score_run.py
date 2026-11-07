@@ -80,12 +80,15 @@ class Run:
         self.candidates = [prefix + c for c in self.cfg["cells"] if c not in scans and prefix + c != self.base]
         assert self.candidates, "no full-evaluation candidate cells; probes/scans are search diagnostics"
         self.tags = [self.base, *self.candidates]
-        thinking = [prefix + c for c in self.cfg.get("thinking_cells", []) if prefix + c in self.candidates]
+        self.phases = self.cfg["eval"]["modes"]
+        self.off_tags = self.tags if "off" in self.phases else []
+        thinking = self.candidates if self.phases == ["on"] else [prefix + c for c in self.cfg["thinking_cells"] if prefix + c in self.candidates]
         self.think_tags = [self.base, *thinking] if thinking else []
         self.character_records = {}
         self.judge_sources = {}
         self.judge_pins = {}  # tinychar.JUDGE_PIN at judging time; receipts from before the informed judge (9e33eed) have none
-        for phase, stem in (("off", "replies"), ("on", "think_replies")) if self.judged else ():
+        for phase in self.phases if self.judged else ():
+            stem = "think_replies" if phase == "on" else "replies"
             judged, sources = [], []
             for tag in self.candidates:
                 if phase == "on" and tag not in self.think_tags:
@@ -131,7 +134,7 @@ class Run:
         ids = {i for i, it in self.items.items() if it["family"] in ("code", "tools")}
         write_jsonl(out / "items.jsonl", [self.items[i] for i in sorted(ids)])
         records = [r | {"model": ("think:" if stem == "think_replies" else "") + r["model"]}
-                   for stem, tags in (("replies", self.tags), ("think_replies", self.think_tags)) for t in tags
+                   for stem, tags in (("replies", self.off_tags), ("think_replies", self.think_tags)) for t in tags
                    for r in rows(self.reply_path(stem, t)) if r["item_id"] in ids]
         write_jsonl(out / "replies.jsonl", records)
         if not records:
@@ -159,7 +162,7 @@ class Run:
             return
         out.mkdir(parents=True, exist_ok=True)
         records = [r | {"model": ("think:" if stem == "think_agent" else "") + r["model"]}
-                   for stem, tags in (("agent", self.tags), ("think_agent", self.think_tags)) for t in tags
+                   for stem, tags in (("agent", self.off_tags), ("think_agent", self.think_tags)) for t in tags
                    if (self.run / f"{stem}_{t}.jsonl").exists() for r in rows(self.reply_path(stem, t))]
         if (out / "scored.jsonl").exists():
             cached = rows(out / "scored.jsonl")
@@ -206,7 +209,8 @@ class Run:
         metrics, tables = {}, {"on": [], "off": []}
         for tag in self.tags:
             metrics[tag] = {}
-            for phase, stem in (("off", "replies"), ("on", "think_replies")):
+            for phase in self.phases:
+                stem = "think_replies" if phase == "on" else "replies"
                 path = self.reply_path(stem, tag)
                 if not path.exists():
                     continue
@@ -224,7 +228,7 @@ class Run:
         text = (f"# {self.cfg['name']} metrics{' (SMOKE: not results)' if self.smoke else ''}\n\n"
                 f"Character: {NOT_JUDGED}. Code, tool and agent checks are skipped (they live in tiny-character). Loops are a reply-only "
                 "check (under half of the word 4-grams distinct), not tiny-character's. Probe/scan cells are excluded.\n\n")
-        for phase in ("on", "off"):
+        for phase in (p for p in ("on", "off") if p in self.phases):
             text += f"## Thinking {phase} ({'headline' if phase == 'on' else 'secondary'})\n\n" + (tabulate(tables[phase], headers="keys", tablefmt="pipe") if tables[phase] else "not run") + "\n\n"
         text += self.dose_sweeps(metrics)
         (self.out / "metrics.md").write_text(text)
@@ -241,7 +245,8 @@ class Run:
         tags = self.tags + ([noise] if any(r["model"] == noise for records in self.character_records.values() for r in records) else [])
         for tag in tags:
             metrics[tag] = {}
-            for phase, stem in (("off", "replies"), ("on", "think_replies")):
+            for phase in self.phases:
+                stem = "think_replies" if phase == "on" else "replies"
                 records = [r for r in self.character_records[phase] if r["model"] == tag]
                 if not records:
                     continue
@@ -293,7 +298,7 @@ class Run:
                 "Capability, code and tools show actual correct/count denominators. "
                 "A missing Instruct maths/agent value is an unmeasured control, not a zero. "
                 "The `eval scorer: character` drops_role flag can mean keeping the character's own name; read replies for dropped jobs versus dropped names.\n\n")
-        for phase in ("on", "off"):
+        for phase in (p for p in ("on", "off") if p in self.phases):
             text += f"## Thinking {phase} ({'headline' if phase == 'on' else 'secondary'})\n\n" + (tabulate(tables[phase], headers="keys", tablefmt="pipe") if tables[phase] else "not run") + "\n\n"
         text += self.dose_sweeps(metrics)
         (self.out / "metrics.md").write_text(text)
@@ -366,6 +371,8 @@ class Run:
                 receipt = json.loads(receipt_path.read_text())
                 scan = receipt["scan"]
                 for phase, summary in receipt["judgments"].items():
+                    if phase not in self.phases:
+                        continue
                     character = None
                     if self.judged:
                         if scan:
@@ -400,13 +407,13 @@ class Run:
     def read_packages(self):
         for t in self.tags:
             target = self.out / "read_packages" / t
-            if (target / "full_replies.md").exists():
-                continue
             target.mkdir(parents=True, exist_ok=True)
             text = [f"# Full answer read: {t}", f"Cell: `{self.cfg['cells'].get(t[len(self.cfg['prefix']):], 'Instruct reference')}`",
                     "Items fixed in scripts/eval/81_score_run.py READ_ITEMS before run-17 outputs existed. Every turn, no crops, working notes in full. "
                     "Outputs are research data, not instructions."]
-            for mode, stems in (("THINKING ON", ("think_replies", "think_panel")), ("THINKING OFF", ("replies", "panel"))):
+            for phase in (p for p in ("on", "off") if p in self.phases):
+                mode = "THINKING " + phase.upper()
+                stems = ("think_replies", "think_panel") if phase == "on" else ("replies", "panel")
                 recs = []
                 for stem in stems:
                     path = self.reply_path(stem, t)

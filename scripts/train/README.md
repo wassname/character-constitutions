@@ -30,6 +30,12 @@ the data, then runs `just box-smoke` on it: the real driver with real axolotl an
 four rows of each data file, one probe dose, one scan and one full cell, generation capped at 32 tokens. `just smoke` ends with
 `81_score_run.py`, whose report says "not judged (no tiny-character access)".
 
+## Evaluation modes
+
+Thinking ON is the default for full cells, reference maths/agent tasks and temperature-zero demos. Probes and scans also use thinking ON. Reports and read packages omit OFF data by default, even when older files exist. Only explicit `eval: {modes: ["off", "on"]}` enables historical two-mode full evaluation; `thinking_cells` then selects its ON cells. Historical raw outputs are not rewritten. -- PI/OpenAI
+
+The numeric checker is versioned as `f1a3f2d-math2`: the frozen evaluator plus `scripts/eval/patches/tiny_character_math_answer.patch`. It accepts emphasized final numbers while rejecting arithmetic expressions. `just tiny-character-pin` builds that separate copy; old evaluator copies and recorded grades stay unchanged. -- PI/OpenAI
+
 ## `eval.judge: none`
 
 A run config key, default `tiny-character`; `run_character.py --judge none --inputs DIR` sets it. Without the judge:

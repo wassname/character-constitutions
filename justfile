@@ -104,11 +104,13 @@ tiny-character-pin src="../tiny-character":
     #!/usr/bin/env bash
     set -euo pipefail
     pin=$(uv run python -c 'from charcon.train.tinychar import JUDGE_PIN; print(JUDGE_PIN)')
+    source_pin=${pin%%-*}
     dest=.local/tiny-character-$pin
     if [ -e "$dest" ]; then echo "$dest exists"; exit 0; fi
     mkdir -p "$dest/.local"
-    git -C {{src}} archive "$pin" | tar -x -C "$dest"
-    git -C {{src}} rev-parse "$pin" > "$dest/PINNED_REV"
+    git -C {{src}} archive "$source_pin" | tar -x -C "$dest"
+    git -C {{src}} rev-parse "$source_pin" > "$dest/PINNED_REV"
+    patch -d "$dest" -p1 -i "$PWD/scripts/eval/patches/tiny_character_math_answer.patch"
     cp -r {{src}}/.local/raw "$dest/.local/raw"
     (cd "$dest/.local/raw" && sha256sum -c --quiet SHA256SUMS_capability_v2)
     cd "$dest" && uv sync --locked

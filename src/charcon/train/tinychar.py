@@ -10,7 +10,7 @@ import warnings
 
 ROOT = Path(__file__).resolve().parents[3]
 # The one judge pin: rent.py ships and syncs TC; 89_judge_inputs.py writes primers with it.
-JUDGE_PIN = "f1a3f2d"
+JUDGE_PIN = "f1a3f2d-math2"  # Base pin plus scripts/eval/patches/tiny_character_math_answer.patch. -- PI/OpenAI
 TC = ROOT / f".local/tiny-character-{JUDGE_PIN}"
 
 

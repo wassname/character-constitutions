@@ -32,9 +32,20 @@ def test_judge_none_config_checks_without_judge_inputs_for_a_nameless_character(
     cfg["character"] = {k: v for k, v in cfg["character"].items() if k not in ("judge_primer", "judge_refs")}
     assert "name" not in cfg["character"] and cfg["character"]["refer_as"]
     assert box.check_config(cfg) == []
-    assert any("just judge-inputs" in p for p in box.check_config(cfg | {"eval": {"judge": "tiny-character"}}))
-    assert any("eval.judge" in p for p in box.check_config(cfg | {"eval": {"judge": "maybe"}}))
-    assert box.load_config(config(tmp_path, eval={}))["eval"] == {"judge": "tiny-character"}  # the default
+    assert any("just judge-inputs" in p for p in box.check_config(cfg | {"eval": cfg["eval"] | {"judge": "tiny-character"}}))
+    assert any("eval.judge" in p for p in box.check_config(cfg | {"eval": cfg["eval"] | {"judge": "maybe"}}))
+    assert box.load_config(config(tmp_path, eval={}))["eval"] == {"judge": "tiny-character", "modes": ["on"]}  # the default
+
+
+@pytest.mark.parametrize("modes", [["off"], [True], ["on", "off"], "on"])
+def test_generation_modes_reject_implicit_off_or_yaml_booleans(tmp_path, modes):
+    cfg = box.load_config(config(tmp_path, eval={"judge": "none", "modes": modes}))
+    assert any("eval.modes" in problem for problem in box.check_config(cfg))
+
+
+def test_probe_rejects_thinking_off(tmp_path):
+    cfg = box.load_config(config(tmp_path, probe={"thinking": False}))
+    assert any("probe.thinking" in problem for problem in box.check_config(cfg))
 
 
 def test_smoke_trains_the_run_character_on_the_first_rows_of_its_own_data(tmp_path):
@@ -79,7 +90,7 @@ def test_prepare_writes_judge_and_public_inputs_with_their_item_lists(tmp_path, 
     monkeypatch.setattr(box, "ROOT", tmp_path)
     cfg = box.load_config(runner.prepare(ZEROCHAN, ["tests/fixtures/characters/ada/passages.jsonl"], "tests/fixtures/characters/ada/chat.jsonl",
                                          "nojudge", judge="none", inputs=PUBLIC))
-    assert cfg["eval"] == {"judge": "none"}
+    assert cfg["eval"] == {"judge": "none", "modes": ["on"]}
     assert (cfg["inputs"], cfg["manifest"]) == (PUBLIC, "eval_inputs_public_manifest.json")
     assert (cfg["items_subset"], cfg["probe"]["items_subset"], cfg["scan"]["items_subset"]) == tuple(
         f"{PUBLIC}/subset_{s}.txt" for s in ("full", "probe", "scan"))
