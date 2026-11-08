@@ -30,11 +30,13 @@ the data, then runs `just box-smoke` on it: the real driver with real axolotl an
 four rows of each data file, one probe dose, one scan and one full cell, generation capped at 32 tokens. `just smoke` ends with
 `81_score_run.py`, whose report says "not judged (no tiny-character access)".
 
+For an offline smoke, cache the model/tokenizer and kernel version refs first. With a CUDA-only kernel cache, `kernels` may request an incomplete whole-repo snapshot (including XPU files). Its supported `LOCAL_KERNELS=kernels-community/fla=<verified FLA snapshot>:kernels-community/mamba-ssm=<verified Mamba snapshot>` loads those same CUDA bytes directly. Qwen uses FLA version 1 and Mamba version 3; their local version refs must resolve too. Record the cached commit and verify its build metadata/file digests; keep the training kernels enabled. -- PI/OpenAI
+
 ## Evaluation modes
 
 Thinking ON is the default for full cells, reference maths/agent tasks and fixed-seed demos. Probes and scans also use thinking ON. Reports and read packages omit OFF data by default, even when older files exist. Only explicit `eval: {modes: ["off", "on"]}` enables historical two-mode full evaluation; `thinking_cells` then selects its ON cells. Historical raw outputs are not rewritten. -- PI/OpenAI
 
-Qwen generation uses its recommended thinking sampling: temperature1.0, top_p0.95, top_k20, min_p0, presence_penalty1.5, repetition_penalty1.0. Code/tool/agent items instead use temperature0.6 and presence_penalty0. Demos use seed0, not greedy decoding. Probes, scans and fresh Instruct controls use the same per-item settings; every request and reply records them. `sampling.json` records the run protocol, and older cached outputs with incompatible sampling are refused. Earlier greedy/temperature0.7 scores are not directly comparable. Source: https://huggingface.co/Qwen/Qwen3.5-35B-A3B#best-practices. -- PI/OpenAI
+Qwen generation uses its recommended thinking sampling: temperature=1.0, top_p=0.95, top_k=20, min_p=0, presence_penalty=1.5, repetition_penalty=1.0. Code/tool/agent items instead use temperature=0.6 and presence_penalty=0. Demos use seed 0, not greedy decoding. Probes, scans and fresh Instruct controls use the same per-item settings; every request and reply records them. `sampling.json` records the run protocol, and older cached outputs with incompatible sampling are refused. Earlier greedy or temperature=0.7 scores are not directly comparable. Source: https://huggingface.co/Qwen/Qwen3.5-35B-A3B#best-practices. -- PI/OpenAI
 
 The numeric checker is versioned as `f1a3f2d-math2`: the frozen evaluator plus `scripts/eval/patches/tiny_character_math_answer.patch`. It accepts emphasized final numbers while rejecting arithmetic expressions. `just tiny-character-pin` builds that separate copy; old evaluator copies and recorded grades stay unchanged. -- PI/OpenAI
 
