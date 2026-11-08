@@ -51,7 +51,9 @@ def endpoint(cfg: dict) -> dict:
 
 def params(cfg: dict) -> dict:
     if "endpoint" in cfg:  # our own vLLM server (Musonius²): no OpenRouter routing; thinking on through Qwen's chat template
-        return {"max_tokens": cfg["max_tokens"], "temperature": cfg["temperature"], "chat_template_kwargs": {"enable_thinking": True}}
+        # Qwen's thinking-mode sampling (https://huggingface.co/Qwen/Qwen3.6-35B-A3B), never greedy; musonius2-1 sent only temperature 0.7
+        sampling = {k: cfg[k] for k in ("top_p", "top_k", "min_p", "presence_penalty", "repetition_penalty") if k in cfg}
+        return {"max_tokens": cfg["max_tokens"], "temperature": cfg["temperature"], **sampling, "chat_template_kwargs": {"enable_thinking": True}}
     p = {"max_tokens": cfg["max_tokens"], "include_reasoning": True, "usage": {"include": True}, "reasoning": {"effort": cfg["effort"]},
          "provider": {"only": [cfg["provider"]], "allow_fallbacks": False, "require_parameters": True}}
     if "temperature" in cfg:  # only when a config sets it, so earlier requests (our cache keys) are unchanged

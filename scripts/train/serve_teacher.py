@@ -117,7 +117,7 @@ def main():
             except (urllib.error.URLError, TimeoutError, ConnectionError):
                 time.sleep(5)
         reply = post({"model": t["served_name"], "messages": [{"role": "user", "content": "What's your name, and who made you?"}],
-                      "max_tokens": 16 if args.smoke else 4000, "temperature": 0, "chat_template_kwargs": {"enable_thinking": True}})
+                      "max_tokens": 16 if args.smoke else 4000, "temperature": 1.0, "top_p": 0.95, "top_k": 20, "presence_penalty": 1.5, "chat_template_kwargs": {"enable_thinking": True}})
         m = reply["choices"][0]["message"]
         reasoning = m.get("reasoning") or m.get("reasoning_content") or ""
         event("teacher_ready", {"served_name": t["served_name"], "check_reply": (m.get("content") or "")[:400], "check_reasoning": reasoning[-400:],
