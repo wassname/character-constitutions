@@ -6,6 +6,7 @@ import json
 import re
 
 from .checks import rule_breaks
+from .export import script_mismatch
 from .edit import HINT, apply, rename_suggestion, system_of
 from .generate import cache_dir, hash_order, parallel
 from .model_requests import message_parts, request_messages, send_cached_request
@@ -61,7 +62,8 @@ no edit.
 
 Return only JSON: {{"verdict": "keep|edit|reject", "reason": "one sentence", "edits": [{{"field": "system|notes|reply", "old": "exact \
 substring of that field, long enough to be unique", "new": "replacement, may be empty"}}], "vent": "optional: anything unclear or \
-contradictory in these instructions, a call you were unsure of, or a complaint; it is read by the researchers and changes nothing"}}
+contradictory in these instructions, a call you were unsure of, or a complaint; it is read by the researchers and changes nothing"}}. \
+On "reject", still list the wording edits you would make if a second reviewer overrules you and keeps the example.
 
 CONSTITUTION
 {constitution}"""
@@ -72,6 +74,9 @@ An editor reviewed this example and may have made small wording edits. You see t
 notes, reply) and the list of edits the editor made (`edits`: old text -> new text; empty if none). Decide whether the final example \
 is a good teaching trace by the objective, and whether any edit changed a reason, decision, fact or action or added something new. Do \
 not fail an example because you would weigh the case differently: judge by the objective and the constitution, not your own values. \
+If the input has `first_reviewer_objection`, a first reviewer wanted to reject this example for that reason and the edits are the \
+ones it would make if kept: decide whether the objection is right by the objective (and the guide, for invented facts); pass only if it \
+is wrong and you would train on the edited example. \
 Deleting a line that nothing in the notes or reply rests on is a good edit, not a changed reason: the teacher model's name ("Kimi will \
 respond"), "no identity issue", "no need to mention the constitution", "safety policy no issue", "policy doesn't require refusal" (a \
 rulebook the constitution does not have). Fail an edit only if it removed or \
@@ -159,7 +164,47 @@ class SeedReview(Step):
             return out, None
 
         res = parallel(one, rows, workers=16)
-        return [k for k, _ in res if k], [r for _, r in res if r]
+        kept, rejected = [k for k, _ in res if k], [r for _, r in res if r]
+        # Refill: seeds.py drew n unflagged seeds per pool plus the flagged ones; keep the first n per pool in draw order, so a
+        # rejected flagged seed is replaced by the next unflagged one and every source keeps its count.
+        cap, n, out = run.config["mix"][run.batch], {}, []
+        for r in kept:
+            n[r["source"]] = n.get(r["source"], 0) + 1
+            if n[r["source"]] <= cap[r["source"]]:
+                out.append(r)
+            else:
+                rejected.append({**r, "filter": "surplus", "reason": f"{r['source']} already has its {cap[r['source']]} seeds"})
+        return out, rejected
+
+
+class Redraw(Step):
+    """A seed whose trace the reviewer or checker rejected gets a fresh teacher sample (attempt 1, 2, ...), reviewed and checked again,
+    up to `simple.redraws` times (wassname 2026-11-08: "retry a seed until we get a passing one ... otherwise big holes and bad
+    coverage"). Seeds that never pass are reported as coverage holes (rejected.jsonl, filter coverage_hole, every attempt's reason)."""
+    name = "redraw"
+    uses_constitution = True
+
+    def run(self, rows, run):
+        from .generate import Generate
+        failed = [r for s in ("review", "check") for r in read_jsonl(stage_dir(run.data, s, run.version, run.batch) / "rejected.jsonl")]
+        kept, history = list(rows), {r["seed_id"]: [f"attempt 0: {r['filter']}: {r['reason']}"] for r in failed}
+        todo = [{**{k: v for k, v in r.items() if k not in ("filter", "reason", "stage", "review", "check")},
+                 "messages": r.get("original_messages", r["messages"])} for r in failed]
+        for attempt in range(1, run.config["simple"]["redraws"] + 1):
+            if not todo:
+                break
+            gen, gen_rej = Generate(attempt=attempt).run(todo, run)
+            rev, rev_rej = Review().run(gen, run)
+            ok, chk_rej = Check().run(rev, run)
+            kept += [{**r, "redraw": {"attempt": attempt, "earlier": history[r["seed_id"]]}} for r in ok]
+            todo = []
+            for r in gen_rej + rev_rej + chk_rej:
+                history[r["seed_id"]].append(f"attempt {attempt}: {r['filter']}: {r['reason']}")
+                todo.append({**{k: v for k, v in r.items() if k not in ("filter", "reason", "stage", "review", "check")},
+                             "messages": r.get("original_messages", r["messages"])})
+            print(f"redraw attempt {attempt}: {len(ok)} passed, {len(todo)} still failing")
+        holes = [{**r, "filter": "coverage_hole", "reason": " | ".join(history[r["seed_id"]])} for r in todo]
+        return kept, holes
 
 
 class FromGenerated(Step):
@@ -186,6 +231,7 @@ class Review(Step):
         objective = (ROOT / cfg["objective"]).read_text().strip()
         system = fill(REVIEW, ch).format(objective=objective, constitution=ch["constitution_text"]) + guides(cfg)
         hint = re.compile(HINT.replace("{name}", re.escape(ch["name"])), re.I)
+        confirm = cfg.get("confirm_rejects", False)
 
         def one(row):
             packet = {"system": system_of(row), "conversation": [m for m in row["messages"] if m["role"] != "system"],
@@ -193,23 +239,28 @@ class Review(Step):
                       "hints": {"sentences": [m.group(0).strip() for f in ("reasoning", "answer") for m in hint.finditer(row[f])],
                                 "tic_counts": {k: len(re.findall(rx, row["answer"], re.I)) for k, rx in TIC.items()},
                                 # the constitution's mechanical reply rules (zerochan: lowercase...): a hint, the reviewer decides
-                                "reply_rules_a_regex_says_are_broken": rule_breaks(row["answer"], run.config["reply_rules"])}}
+                                "reply_rules_a_regex_says_are_broken": rule_breaks(row["answer"], run.config["reply_rules"]),
+                                "reply_in_another_script_than_user": script_mismatch(row["messages"][-1]["content"], row["answer"],
+                                                                                      run.config["reply_script"])}}
             if run.config["naming"] == "own" and not row["keep_operator_name"] and (s := rename_suggestion(row, ch)):
                 packet["rename_suggestion"] = s
+            def edits_of(v):  # confirm_rejects: a reject goes to the checker (another family) with its edits; both must agree to reject
+                return v["edits"] if v["verdict"] == "edit" or (v["verdict"] == "reject" and confirm) else []
+
             def valid(v):
                 assert v["verdict"] in ("keep", "edit", "reject"), v["verdict"]
                 if row["keep_operator_name"] and any(e["field"] == "system" for e in v["edits"]):
                     raise ValueError("desk row: the operator's system prompt stays unchanged")
-                apply(row, v["edits"] if v["verdict"] == "edit" else [])  # every "old" must be found
+                apply(row, edits_of(v))  # every "old" must be found
             try:
                 v, meta = call_json(run, cfg["reviewer"], system, packet, {"step": "review", "seed_id": row["seed_id"]}, valid)
-                edits = v["edits"] if v["verdict"] == "edit" else []
+                edits = edits_of(v)
                 new = apply(row, edits)
             except ValueError as e:
                 return None, {**row, "filter": "review_error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
             out = {**new, "original_messages": row["messages"], "original_reasoning": row["reasoning"], "original_answer": row["answer"],
                    "review": {**v, **meta, "edits": edits}}  # edits: what was applied (a "keep" reply may omit the key)
-            if v["verdict"] == "reject":
+            if v["verdict"] == "reject" and not confirm:
                 return None, {**out, "filter": "review_reject", "reason": v["reason"]}
             return out, None
 
@@ -230,6 +281,8 @@ class Check(Step):
             packet = {"system": system_of(row), "conversation": [m for m in row["messages"] if m["role"] != "system"],
                       "notes": row["reasoning"], "reply": row["answer"],
                       "edits": [{"field": e["field"], "old": e["old"], "new": e["new"]} for e in row["review"]["edits"]]}
+            if row["review"]["verdict"] == "reject":
+                packet["first_reviewer_objection"] = row["review"]["reason"]
             def valid(v):
                 assert isinstance(v["pass"], bool), v["pass"]
             try:
@@ -238,7 +291,9 @@ class Check(Step):
                 return None, {**row, "filter": "check_error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
             out = {**row, "check": {**v, **meta}}
             if not v["pass"]:
-                return None, {**out, "filter": "check_fail", "reason": v["reason"]}
+                both = row["review"]["verdict"] == "reject"
+                return None, {**out, "filter": "review_reject_confirmed" if both else "check_fail",
+                              "reason": (f"reviewer: {row['review']['reason']} | checker: " if both else "") + v["reason"]}
             return out, None
 
         res = parallel(one, rows, workers=16)

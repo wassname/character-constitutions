@@ -22,7 +22,7 @@ from charcon.data.factcheck import FactCheck
 from charcon.data.trace_judge import TraceJudge, KINDS as TRACE_KINDS
 from charcon.data.edit import Edit
 from charcon.data.export import Export
-from charcon.data.teach import Check, FromGenerated, Review, SeedReview
+from charcon.data.teach import Check, FromGenerated, Redraw, Review, SeedReview
 from charcon.data.docs import Casting, DocExport, DocJudge, DocRegex, Recast, SeedCheck, Translate
 from charcon.data.discuss import Discuss, DiscussPlan
 from charcon.data.seeds import Seeds
@@ -68,7 +68,8 @@ def main():
         steps = {k: steps[k] for k in EDIT_FIRST if k in steps}
     if chat and config.get("simple"):  # one reviewer (free edits or reject), one checker of another family; regex only as hints
         src = config["simple"].get("from_version")
-        steps = ({"generate": FromGenerated(src, config["simple"].get("sample"))} if src else {"seeds": steps["seeds"], "seedreview": SeedReview(), "requests": steps["requests"], "generate": steps["generate"]}) | {"review": Review(), "check": Check()}
+        steps = ({"generate": FromGenerated(src, config["simple"].get("sample"))} if src else {"seeds": steps["seeds"], "seedreview": SeedReview(), "requests": steps["requests"], "generate": steps["generate"]}) | {"review": Review(), "check": Check()} \
+            | ({"redraw": Redraw()} if config["simple"].get("redraws") else {}) | ({"export": steps["export"]} if config["simple"].get("export") else {})
     names = list(steps)
     upto = args.upto or names[-1]
     pipe = Pipe([steps[n] for n in names[: names.index(upto) + 1]])

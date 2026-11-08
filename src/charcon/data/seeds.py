@@ -247,7 +247,7 @@ class Seeds(Step):
                 shape = "ordinary" if pool == "wildchat" else "dilemma"
                 kept.append({"seed_id": f"{pool}_{hash_order(0, str(source_id))[:12]}", **base, "shape": shape, "kind": kind,
                              "recipe": run.version, **payload, **({"seed_hints": [f"{k}: {v}" for k, v in flags]} if flags else {})})
-                taken += 1
+                taken += 0 if flags else 1  # seed_hints: a flagged seed is an extra; SeedReview keeps the first n per pool
             if taken < n:
                 raise ValueError(f"{pool}: only {taken} seeds passed, need {n}")
         return kept, rejected

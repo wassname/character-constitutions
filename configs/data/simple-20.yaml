@@ -1,0 +1,5 @@
+# Full musonius-13 main batch (681 Kimi traces) through simple-19q: Terra reviews (edit or reject, guide v2), Haiku checks and must
+# confirm any reject, 2 redraws per failing seed, export. -- PI/Claude
+inherit: simple-19q
+version: simple-20
+simple: {sample: null}

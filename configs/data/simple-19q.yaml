@@ -1,0 +1,5 @@
+# simple-16q + confirm_rejects: a reviewer reject goes to the checker (Haiku) with the edits it would make; both families must agree
+# to reject (simple-16q: 32 of 240 seeds were coverage holes, 19 of them lasr, mostly Terra's draft-detail strictness). -- PI/Claude
+inherit: simple-16q
+version: simple-19q
+simple: {confirm_rejects: true}
