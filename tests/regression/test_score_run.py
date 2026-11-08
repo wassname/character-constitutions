@@ -160,6 +160,25 @@ def test_default_report_shows_all_search_doses_scans_and_full_cells(current_run,
     assert character["mean"] == .5 if judged else character == score.NOT_JUDGED
 
 
+@pytest.mark.parametrize("judged", [False, True])
+def test_sampling_protocol_in_report_and_json(current_run, judged):
+    from charcon.train.sampling import POLICY
+    cfg, run, out = current_run
+    (run / "sampling.json").write_text(json.dumps(POLICY))
+    if not judged:
+        config = yaml.safe_load(cfg.read_text())
+        config["eval"]["judge"] = "none"
+        cfg.write_text(yaml.safe_dump(config))
+    scorer = score.Run(cfg, run, out, smoke=True)
+    scorer.metrics()
+    assert json.loads((out / "metrics.json").read_text())["sampling"] == POLICY
+    report = (out / "metrics.md").read_text()
+    assert "general temperature=1.0, presence_penalty=1.5" in report
+    assert "code/tools temperature=0.6, presence_penalty=0.0" in report
+    assert "fixed seed 0" in report and "Instruct controls use the same protocol" in report
+    assert "not directly comparable" in report
+
+
 @pytest.mark.parametrize("thinking", [False, True])
 def test_reference_task_paths_feed_existing_baseline_metrics(current_run, thinking):
     """A shared Instruct control uses the scorer's ordinary maths/agent paths. -- PI/Sol"""
@@ -169,7 +188,7 @@ def test_reference_task_paths_feed_existing_baseline_metrics(current_run, thinki
     prefix = "think_" if thinking else ""
     assert paths["gsm8k"] == run / f"{prefix}gsm8k_{scorer.base}.jsonl"
     assert paths["agent"] == scorer.reply_path(prefix + "agent", scorer.base)
-    assert REFERENCE_GEN == [("demos.jsonl", "demos", 0, 1), ("panel.jsonl", "panel", 0, 1)]
+    assert REFERENCE_GEN == [("demos.jsonl", "demos", 1), ("panel.jsonl", "panel", 1)]
     for stem in ("demos", "panel"):
         assert paths[stem] == scorer.reply_path(prefix + stem, scorer.base)
     assert set(reference_task_paths(run, scorer.base, thinking, agent=False)) == {"gsm8k", "demos", "panel"}

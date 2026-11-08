@@ -24,7 +24,7 @@ from charcon.character import load_character
 from charcon.train.confighash import driver_config_sha
 from charcon.train.tinychar import BREAKDOWN_MODES, JUDGES, NOT_JUDGED, SUBSETS, broken, judge_input_problems, judge_mode, judged
 
-SMOKED = ["src/charcon/train/tinychar.py", "src/charcon/train/hot_weights.py", "src/charcon/train/hot_worker.py", "scripts/train/box.py", "scripts/train/cells.py", "src/charcon/train/confighash.py", "scripts/train/02_merge.py", "scripts/data/check_loss_mask.py", "scripts/train/spectral_plugin.py", "scripts/train/41_expert_adapter_check.py", "scripts/train/router_dtype_plugin.py",
+SMOKED = ["src/charcon/train/sampling.py", "src/charcon/train/tinychar.py", "src/charcon/train/hot_weights.py", "src/charcon/train/hot_worker.py", "scripts/train/box.py", "scripts/train/cells.py", "src/charcon/train/confighash.py", "scripts/train/02_merge.py", "scripts/data/check_loss_mask.py", "scripts/train/spectral_plugin.py", "scripts/train/41_expert_adapter_check.py", "scripts/train/router_dtype_plugin.py",
           "scripts/eval/19_gen_replies.py", "scripts/eval/26_gsm8k.py", "configs/train/qwen3/lora.yml", "configs/train/qwen3/sft.yml", "configs/train/qwen3/graft.yml",
           "src/charcon/character.py", "scripts/eval/patches/tiny_character_math_answer.patch"]
 # The smoke trains the first SMOKE_ROWS rows of each of the run's own data files; a config with no character or no data (the bare

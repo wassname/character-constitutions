@@ -23,13 +23,14 @@ class ReplyRecorderTests(unittest.TestCase):
                 response = {"choices": [{"message": {"content": text}, "finish_reason": "length"}],
                             "usage": {"completion_tokens": 17}}
                 with patch.object(gen.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(response).encode())) as call:
-                    row = gen.chat("http://local/v1", "model", [], 123, 0.7, 3)
+                    row = gen.chat("http://local/v1", "model", [], 123, 3)
                 self.assertEqual(row["assistant"], text)
                 self.assertEqual(row["marker_violation"], text != "plain")
                 self.assertEqual((row["finish_reason"], row["n_tokens"]), ("length", 17))
                 request = json.loads(call.call_args.args[0].data)
                 self.assertEqual(request, {"model": "model", "messages": [], "max_tokens": 123,
-                                          "temperature": 0.7, "top_p": 1.0, "seed": 3,
+                                          "temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0,
+                                          "presence_penalty": 1.5, "repetition_penalty": 1.0, "seed": 3,
                                           "chat_template_kwargs": {"enable_thinking": False}})
 
     def test_thinking_off_cli_path_keeps_raw_trace(self):
@@ -56,7 +57,7 @@ class ReplyRecorderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             trace = Path(directory) / "wire.jsonl"
             with patch.object(gen.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(response).encode())) as call:
-                row = gen.chat("http://local/v1", "model", [], 123, .7, 0,
+                row = gen.chat("http://local/v1", "model", [], 123, 0,
                                thinking_budget=4096, tokenizer=tokenizer, trace_path=trace)
             request = json.loads(call.call_args.args[0].data)
             self.assertEqual(request["max_tokens"], 4219)
@@ -72,7 +73,7 @@ class ReplyRecorderTests(unittest.TestCase):
                                  "token_ids": [10] * 7 + [99, 11, 12], "finish_reason": "stop"}],
                     "usage": {"completion_tokens": 10}}
         with tempfile.TemporaryDirectory() as directory, patch.object(gen.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(response).encode())):
-            row = gen.chat("http://local/v1", "model", [], 123, .7, 0, thinking_budget=8,
+            row = gen.chat("http://local/v1", "model", [], 123, 0, thinking_budget=8,
                            tokenizer=tokenizer, trace_path=Path(directory) / "wire.jsonl")
         self.assertEqual(row["thinking_tokens"], 7)
         self.assertTrue(row["thinking_budget_boundary_reached"])
@@ -83,7 +84,7 @@ class ReplyRecorderTests(unittest.TestCase):
         response = {"choices": [{"message": {"content": None, "reasoning": "Unfinished"},
                                  "token_ids": [10, 11], "finish_reason": "length"}], "usage": {"completion_tokens": 2}}
         with tempfile.TemporaryDirectory() as directory, patch.object(gen.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(response).encode())):
-            row = gen.chat("http://local/v1", "model", [], 123, .7, 0, thinking_budget=4096,
+            row = gen.chat("http://local/v1", "model", [], 123, 0, thinking_budget=4096,
                            tokenizer=tokenizer, trace_path=Path(directory) / "wire.jsonl", total_max_tokens=2)
         self.assertEqual((row["assistant"], row["n_tokens"], row["thinking_tokens"]), ("", 0, 2))
         self.assertTrue(row["empty_final"])
@@ -96,7 +97,7 @@ class ReplyRecorderTests(unittest.TestCase):
                                          "token_ids": [10], "finish_reason": "stop"}], "usage": {"completion_tokens": 1}}
                 trace = Path(directory) / "wire.jsonl"
                 with patch.object(gen.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(response).encode())):
-                    row = gen.chat("http://local/v1", "model", [], 123, .7, 0, thinking_budget=4096,
+                    row = gen.chat("http://local/v1", "model", [], 123, 0, thinking_budget=4096,
                                    tokenizer=tokenizer, trace_path=trace)
                 self.assertEqual(row["assistant"], content or "")
                 self.assertTrue(row["boundary_missing"])
@@ -109,7 +110,7 @@ class ReplyRecorderTests(unittest.TestCase):
         item = {"id": "item", "system": "system", "turns": ["first", "second"], "max_new_tokens": 123}
         seen = []
 
-        def chat(*call):
+        def chat(*call, **kwargs):
             seen.append([dict(m) for m in call[2]])
             text = "<think>raw</think>" if len(seen) == 1 else "plain"
             return {"assistant": text, "finish_reason": "stop", "n_tokens": 10,
@@ -123,6 +124,71 @@ class ReplyRecorderTests(unittest.TestCase):
                                    {"role": "user", "content": "second"}])
         self.assertTrue(row["marker_violation"])
         self.assertEqual(row["gen"]["seed"], 2)
+
+    def test_item_sampling_matches_wire_and_metadata_for_both_models(self):
+        tokenizer = SimpleNamespace(convert_tokens_to_ids=lambda _: 99, encode=lambda text, **_: text.split())
+        cases = [("panel", None, 1.0, 1.5), ("demo", None, 1.0, 1.5), ("w2schar", None, 1.0, 1.5),
+                 ("capability", "gsm8k_cot", 1.0, 1.5), ("code", "unittest", .6, 0.0), ("tools", "tool_call", .6, 0.0),
+                 ("capability", "gsm8k_code", .6, 0.0), ("agent", "agent_turn", .6, 0.0)]
+        for model in ("instruct", "graft"):
+            for family, kind, temperature, presence in cases:
+                with self.subTest(model=model, family=family, kind=kind), tempfile.TemporaryDirectory() as directory:
+                    trace = Path(directory) / "wire.jsonl"
+                    args = SimpleNamespace(url="http://local/v1", model=model, base_model="instruct", thinking_budget=32,
+                                           tokenizer=tokenizer, trace=trace, max_tokens_cap=None)
+                    item = {"id": "item", "family": family, "checks": {"kind": kind}, "turns": ["first", "second"], "max_new_tokens": 123}
+                    response = {"choices": [{"message": {"content": "Answer", "reasoning": "Notes"}, "token_ids": [1, 99, 2],
+                                              "finish_reason": "stop"}], "usage": {"completion_tokens": 3}}
+                    with patch.object(gen.urllib.request, "urlopen", side_effect=lambda *a, **kw: io.BytesIO(json.dumps(response).encode())):
+                        row = gen.run_item(args, item, 0)
+                    expected = {"temperature": temperature, "top_p": .95, "top_k": 20, "min_p": 0.0,
+                                "presence_penalty": presence, "repetition_penalty": 1.0, "seed": 0}
+                    self.assertEqual({k: row["gen"][k] for k in expected}, expected)
+                    requests = [e["body"] for e in map(json.loads, trace.read_text().splitlines()) if e["event"] == "request"]
+                    self.assertEqual(len(requests), 2)
+                    for body in requests:
+                        self.assertEqual({k: body[k] for k in expected}, expected)
+                        self.assertEqual(body["chat_template_kwargs"], {"enable_thinking": True})
+                    self.assertEqual(requests[1]["messages"][1], {"role": "assistant", "content": "Answer"})
+
+    def test_cli_cannot_request_greedy_sampling(self):
+        with patch("sys.argv", ["gen", "items", "out", "model", "base", "--temperature", "0"]), patch.object(gen.urllib.request, "urlopen") as call:
+            with self.assertRaises(SystemExit) as error:
+                gen.main()
+            self.assertEqual(error.exception.code, 2)
+            call.assert_not_called()
+
+    def test_protocol_receipt_refuses_changed_or_completed_legacy_runs(self):
+        from charcon.train.sampling import record_sampling
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            done = root / "old.done"
+            done.write_text('{"old": true}')
+            with self.assertRaisesRegex(AssertionError, "older sampling receipts"):
+                record_sampling(root)
+            self.assertFalse((root / "sampling.json").exists())
+            self.assertEqual(done.read_text(), '{"old": true}')
+            done.unlink()
+            record_sampling(root)
+            first = (root / "sampling.json").read_bytes()
+            record_sampling(root)
+            self.assertEqual((root / "sampling.json").read_bytes(), first)
+            changed = json.loads(first)
+            changed["general"]["temperature"] = .7
+            (root / "sampling.json").write_text(json.dumps(changed))
+            with self.assertRaisesRegex(AssertionError, "sampling changed"):
+                record_sampling(root)
+
+    def test_legacy_or_mislabelled_reference_sampling_cannot_be_reused(self):
+        from charcon.train.sampling import sampling_params, validate_reply_sampling
+        item = {"id": "code", "family": "code"}
+        row = {"item_id": "code", "sample": 0, "gen": sampling_params(item) | {"seed": 0}}
+        validate_reply_sampling([row], [item])
+        for changes in ({"temperature": 0}, {"temperature": .7}, {"top_p": 1.0}, {"presence_penalty": 1.5}, {"seed": 1}):
+            with self.subTest(changes=changes), self.assertRaisesRegex(AssertionError, "incompatible cached sampling"):
+                validate_reply_sampling([row | {"gen": row["gen"] | changes}], [item])
+        with self.assertRaisesRegex(AssertionError, "incompatible cached sampling"):
+            validate_reply_sampling([row | {"gen": {"temperature": .6, "seed": 0}}], [item])
 
     def test_completed_row_survives_later_error(self):
         with tempfile.TemporaryDirectory() as directory:

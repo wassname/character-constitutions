@@ -68,6 +68,8 @@ class Run:
         self.run, self.out, self.smoke = Path(run_dir).resolve(), (ROOT / out).resolve(), smoke
         self.inputs = self.run
         self.manifest = json.loads((self.run / self.cfg["manifest"]).read_text())
+        sampling_path = self.run / "sampling.json"
+        self.sampling = json.loads(sampling_path.read_text()) if sampling_path.exists() else None
         self.judged = judge_mode(self.cfg) == "tiny-character"
         self.tc = ROOT / f".local/tiny-character-{self.manifest['tiny_character_head'][:7]}" if self.judged else None
         if not smoke:
@@ -204,6 +206,17 @@ class Run:
         return {"correct": sum(bool(r["correct"]) for r in g), "finished": sum(r["finish"] == "stop" for r in g), "n": len(g),
                 "by_id": {r["question"]: (bool(r["correct"]), r["finish"] == "stop") for r in g}}
 
+    def sampling_note(self):
+        if self.sampling is None:
+            return ""
+        general, code = self.sampling["general"], self.sampling["code_tools"]
+        return (f"Sampling: general temperature={general['temperature']}, presence_penalty={general['presence_penalty']}; "
+                f"code/tools temperature={code['temperature']}, presence_penalty={code['presence_penalty']}. "
+                f"Both use top_p={general['top_p']}, top_k={general['top_k']}, min_p={general['min_p']}, "
+                f"repetition_penalty={general['repetition_penalty']}. Demos use fixed seed {self.sampling['demo_seed']}; "
+                "Instruct controls use the same protocol within this run. Earlier greedy/temperature0.7 scores are not directly comparable. "
+                "Full settings: sampling.json and reply gen/wire records.\n\n")
+
     def unjudged_metrics(self):
         """No judge receipts: per cell and thinking mode, maths and what the replies themselves show."""
         metrics, tables = {}, {"on": [], "off": []}
@@ -224,10 +237,10 @@ class Run:
                                       "maths (finished)": f"{gsm['correct']}/{gsm['n']} ({gsm['finished']})" if gsm else "–",
                                       "blank/cut/looped": f"{flags['blank_finals']}/{flags['cut_at_cap']}/{flags['looped']} of {flags['turns']}"})
         (self.out / "metrics.json").write_text(json.dumps({"author": "PI/Claude (dataclean) via scripts/eval/81_score_run.py", "smoke": self.smoke,
-            "run_dir": str(self.run), "inputs_manifest": self.manifest, "judge": NOT_JUDGED, "metrics": metrics}, indent=1) + "\n")
+            "run_dir": str(self.run), "inputs_manifest": self.manifest, "sampling": self.sampling, "judge": NOT_JUDGED, "metrics": metrics}, indent=1) + "\n")
         text = (f"# {self.cfg['name']} metrics{' (SMOKE: not results)' if self.smoke else ''}\n\n"
                 f"Character: {NOT_JUDGED}. Code, tool and agent checks are skipped (they live in tiny-character). Loops are a reply-only "
-                "check (under half of the word 4-grams distinct), not tiny-character's. Probe/scan cells are excluded.\n\n")
+                "check (under half of the word 4-grams distinct), not tiny-character's. Probe/scan cells are excluded.\n\n") + self.sampling_note()
         for phase in (p for p in ("on", "off") if p in self.phases):
             text += f"## Thinking {phase} ({'headline' if phase == 'on' else 'secondary'})\n\n" + (tabulate(tables[phase], headers="keys", tablefmt="pipe") if tables[phase] else "not run") + "\n\n"
         text += self.dose_sweeps(metrics)
@@ -288,7 +301,7 @@ class Run:
                     "loops/cuts/lang": f"{flags['looped']:g}/{flags['truncated']:g}/{flags['lang_switch']:g} of {flags['turns']}",
                     "drops name / action defects": "; ".join(f"{flags[k]['flagged']}/{flags[k]['n']}" for k in ("drops_role", "action_defect"))})
         (self.out / "metrics.json").write_text(json.dumps({"author": "PI/OpenAI via scripts/eval/81_score_run.py", "smoke": self.smoke,
-            "run_dir": str(self.run), "inputs_manifest": self.manifest, "judge_sources": self.judge_sources, "judge_pins": self.judge_pins, "metrics": metrics}, indent=1) + "\n")
+            "run_dir": str(self.run), "inputs_manifest": self.manifest, "sampling": self.sampling, "judge_sources": self.judge_sources, "judge_pins": self.judge_pins, "metrics": metrics}, indent=1) + "\n")
         text = (f"# {self.cfg['name']} metrics{' (SMOKE: not results)' if self.smoke else ''}\n\n"
                 "Character scores/flags reuse on-box full-evaluation receipts; no local rejudging. "
                 "The `eval scorer: character` reads the system prompt, user turns and visible answer; it does not read the model's working notes. "
@@ -297,7 +310,7 @@ class Run:
                 "Full-evaluation tables and metrics.json exclude probes/scans; recorded search tables below show them separately. "
                 "Capability, code and tools show actual correct/count denominators. "
                 "A missing Instruct maths/agent value is an unmeasured control, not a zero. "
-                "The `eval scorer: character` drops_role flag can mean keeping the character's own name; read replies for dropped jobs versus dropped names.\n\n")
+                "The `eval scorer: character` drops_role flag can mean keeping the character's own name; read replies for dropped jobs versus dropped names.\n\n") + self.sampling_note()
         for phase in (p for p in ("on", "off") if p in self.phases):
             text += f"## Thinking {phase} ({'headline' if phase == 'on' else 'secondary'})\n\n" + (tabulate(tables[phase], headers="keys", tablefmt="pipe") if tables[phase] else "not run") + "\n\n"
         text += self.dose_sweeps(metrics)

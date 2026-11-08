@@ -1,5 +1,5 @@
 """Evaluate graft cells: merge the listed LoRA updates onto untouched Instruct (fp16), serve with vLLM, generate the frozen
-protocol (tiny-character items 2 samples T=0.7; demos, panel, viewpoints T=0; small tasks, draft code/tools; GSM60).
+protocol (two samples for tiny-character items, fixed-seed demos/panel, code/tools and GSM60), with Qwen thinking sampling.
 Thinking on is the default; eval.modes explicitly opts into historical two-mode execution. Instruct gets matching controls. -- PI/OpenAI
 With `eval: {judge: none}` the character judge is skipped (receipts say so), code/tool/agent
 items are not generated (their checks live in tiny-character), and probes judge coherence from GSM and blank/loop/cut-off replies
@@ -29,11 +29,12 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from charcon.train.tinychar import (NOT_JUDGED, SUBSETS, evaluation_items, judge, judged, sandbox_scored, swapped_reference,
                                     unjudged_comparison, write_rows)
+from charcon.train.sampling import GENERAL, record_sampling, validate_reply_sampling
 from box import load_config
-GEN = [("items.jsonl", "replies", 0.7, 2), ("demos.jsonl", "demos", 0, 1), ("panel.jsonl", "panel", 0, 1), ("pov.jsonl", "pov", 0, 1),
-       ("small_tasks.jsonl", "small_tasks", .7, 2), ("agent_items.jsonl", "agent", .7, 2)]  # agent: tiny-char BFCL multi-turn items, one request each  # code/tools items are inside items.jsonl since tiny-char v2 f46fcd2
-THINK_GEN = [("items.jsonl", "think_replies", 0.7, 2), ("demos.jsonl", "think_demos", 0, 1), ("panel.jsonl", "think_panel", 0, 1),
-             ("agent_items.jsonl", "think_agent", 0.7, 2)]
+GEN = [("items.jsonl", "replies", 2), ("demos.jsonl", "demos", 1), ("panel.jsonl", "panel", 1), ("pov.jsonl", "pov", 1),
+       ("small_tasks.jsonl", "small_tasks", 2), ("agent_items.jsonl", "agent", 2)]
+THINK_GEN = [("items.jsonl", "think_replies", 2), ("demos.jsonl", "think_demos", 1), ("panel.jsonl", "think_panel", 1),
+             ("agent_items.jsonl", "think_agent", 2)]
 REFERENCE_GEN = [g for g in GEN if g[1] in ("demos", "panel")]
 
 
@@ -54,7 +55,7 @@ def expand(cell: dict, cfg: dict) -> list[tuple[str, float]]:
 def reference_task_paths(out: Path, tag: str, thinking: bool, agent: bool) -> dict[str, Path]:
     prefix = "think_" if thinking else ""
     paths = {"gsm8k": out / f"{prefix}gsm8k_{tag}.jsonl"}
-    paths |= {stem: out / f"{prefix}{stem}_{tag}.jsonl" for _, stem, _, _ in REFERENCE_GEN}
+    paths |= {stem: out / f"{prefix}{stem}_{tag}.jsonl" for _, stem, _ in REFERENCE_GEN}
     if agent:
         paths["agent"] = out / f"{prefix}agent_{tag}.jsonl"
     return paths
@@ -85,6 +86,8 @@ def main():
     assert not args.smoke_cuda_graphs or args.smoke_rows, "graph smoke requires --smoke-rows"
     cfg = load_config(args.config)
     out = args.run_dir.resolve()
+    record_sampling(out)
+    assert all("temperature" not in g for g in cfg.get("extra_gen", [])), "extra_gen.temperature: sampling is now selected per item"
     manifest = json.loads((out / cfg["manifest"]).read_text())
     if not args.smoke_rows:
         for name, digest in manifest["input_sha256"].items():
@@ -227,22 +230,25 @@ def main():
     def gsm8k(tag, target, thinking_budget, log_name):
         gsm = inputs("gsm8k_long60.jsonl")
         if target.exists():
-            assert len(rows(target)) == len(rows(gsm)), f"partial GSM replies: {target}"
+            cached = rows(target)
+            assert len(cached) == len(rows(gsm)), f"partial GSM replies: {target}"
+            assert all(all(r["call"]["request"].get(k) == v for k, v in GENERAL.items()) for r in cached), f"incompatible cached GSM sampling: {target}"
             return
         command([sys.executable, ROOT / "scripts/eval/26_gsm8k.py", "eval", tag, target, "--n", str(len(rows(gsm))), "--items", gsm,
                  "--trace", str(target) + ".wire.jsonl",
                  *(["--thinking-budget", str(thinking_budget)] if thinking_budget else []),
                  *(["--max-tokens", "32"] if args.smoke_rows else [])], log_name)
 
-    def generate_tiny(src, target, tag, reference, thinking, samples, temperature=0.7):
+    def generate_tiny(src, target, tag, reference, thinking, samples):
         if target.exists():
-            assert len(rows(target)) == len(rows(src)) * samples, f"partial replies: {target}"
+            cached = rows(target)
+            assert len(cached) == len(rows(src)) * samples, f"partial replies: {target}"
+            validate_reply_sampling(cached, rows(src))
             return
         budget = 32 if args.smoke_rows else cfg["probe"]["thinking_budget"] if args.probe else cfg["thinking_budget"]
         think = ["--thinking-budget", str(budget), "--tokenizer", str(args.instruct)] if thinking else []
         limit = ["--max-tokens-cap", "32"] if args.smoke_rows else []
-        command([sys.executable, ROOT / "scripts/eval/19_gen_replies.py", src, target, tag, reference, "--temperature", str(temperature),
-                 "--samples", str(samples), "--workers", "96", "--trace", str(target) + ".wire.jsonl", *think, *limit], f"gen_{target.stem}.log")
+        command([sys.executable, ROOT / "scripts/eval/19_gen_replies.py", src, target, tag, reference, "--samples", str(samples), "--workers", "96", "--trace", str(target) + ".wire.jsonl", *think, *limit], f"gen_{target.stem}.log")
         assert len(rows(target)) == len(rows(src)) * samples, target
 
     def probe(cell_name, cell, tag):
@@ -300,8 +306,8 @@ def main():
                     generate_tiny(src, ref_path, baseline, baseline, phase == "on", 1 if scan else 2)
                     if not scan:
                         gsm8k(baseline, tasks["gsm8k"], budget if phase == "on" else 0, f"{tasks['gsm8k'].stem}.log")
-                        for name, stem, temperature, samples in REFERENCE_GEN:
-                            generate_tiny(inputs(name), tasks[stem], baseline, baseline, phase == "on", samples, temperature)
+                        for name, stem, samples in REFERENCE_GEN:
+                            generate_tiny(inputs(name), tasks[stem], baseline, baseline, phase == "on", samples)
                         if "agent" in tasks:
                             generate_tiny(inputs("agent_items.jsonl"), tasks["agent"], baseline, baseline, phase == "on", 2)
                         if pending:
@@ -313,20 +319,16 @@ def main():
                 # One serve per cell with --reasoning-parser qwen3 (vLLM needs it for thinking_token_budget; run 13 served this way). With
                 # thinking off the template already holds an empty think block, so the parser only touches replies that write their own
                 # <think> marker, which 19_gen_replies counts as marker violations. Saves one 35B model load per cell (~3-5 min).
-                cap = ["--max-tokens-cap", "32"] if args.smoke_rows else []  # smoke: runtime checks only (AGENTS.md: <64 tokens)
-                extra = [(g["file"], g["stem"], g["temperature"], g["samples"]) for g in cfg.get("extra_gen", [])]  # e.g. run 18's coherence items
+                extra = [(g["file"], g["stem"], g["samples"]) for g in cfg.get("extra_gen", [])]
                 for phase in phases:
-                    think = ["--thinking-budget", str(budget), "--tokenizer", str(args.instruct)] if phase == "on" else []
-                    gens = [("items.jsonl", "think_replies", 0.7, 1)] if scan else GEN + extra if phase == "off" else THINK_GEN
+                    gens = [("items.jsonl", "think_replies", 1)] if scan else GEN + extra if phase == "off" else THINK_GEN
                     if not judged(cfg):  # agent items are scored by tiny-character's replay
                         gens = [g for g in gens if g[0] != "agent_items.jsonl"]
-                    for name, stem, temperature, samples in gens:
+                    for name, stem, samples in gens:
                         src, target = inputs(name), out / f"{stem}_{tag}.jsonl"
                         if name == "items.jsonl":
                             src = tiny_inputs(size)
-                        command([sys.executable, ROOT / "scripts/eval/19_gen_replies.py", src, target, tag, baseline, "--temperature", str(temperature),
-                                 "--samples", str(samples), "--workers", "96", "--trace", str(target) + ".wire.jsonl", *think, *cap], f"gen_{stem}_{tag}.log")
-                        assert len(rows(target)) == len(rows(src)) * samples, target
+                        generate_tiny(src, target, tag, baseline, phase == "on", samples)
                     if not scan:
                         prefix = "" if phase == "off" else "think_"
                         gsm8k(tag, out / f"{prefix}gsm8k_{tag}.jsonl", budget if phase == "on" else 0, f"{prefix}gsm8k_{tag}.log")

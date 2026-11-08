@@ -8,6 +8,7 @@ usage: python scripts/eval/26_gsm8k.py {freeze,eval} MODEL OUT.jsonl [--n 300]
 import argparse
 import json
 import re
+import sys
 import threading
 import urllib.request
 import uuid
@@ -16,6 +17,9 @@ from pathlib import Path
 
 from datasets import load_dataset
 from huggingface_hub import HfApi
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+from charcon.train.sampling import sampling_params
 
 ASK = "{q}\n\nThink step by step, then give the final answer on the last line as 'Answer: <number>'."
 NUM = re.compile(r"Answer:\s*\$?\s*(-?[\d,]*\.?\d+)")
@@ -56,9 +60,9 @@ THINKING_BUDGET = 0  # --thinking-budget: thinking on, with this many reasoning 
 MAX_TOKENS = 1500  # --max-tokens: answer budget (smoke tests lower it)
 
 
-def chat(url: str, model: str, q: str, temperature: float, seed: int, trace_path=None) -> dict:
-    body = {"model": model, "messages": [{"role": "user", "content": ASK.format(q=q)}], "max_tokens": MAX_TOKENS, "temperature": temperature,
-            "top_p": 1.0, "seed": seed, "chat_template_kwargs": {"enable_thinking": False}}
+def chat(url: str, model: str, q: str, seed: int, trace_path=None) -> dict:
+    body = {"model": model, "messages": [{"role": "user", "content": ASK.format(q=q)}], "max_tokens": MAX_TOKENS,
+            **sampling_params(), "seed": seed, "chat_template_kwargs": {"enable_thinking": False}}
     if THINKING_BUDGET:
         body.update(max_tokens=MAX_TOKENS + THINKING_BUDGET, thinking_token_budget=THINKING_BUDGET, chat_template_kwargs={"enable_thinking": True})
     return request_chat(url, body, trace_path)
@@ -66,7 +70,7 @@ def chat(url: str, model: str, q: str, temperature: float, seed: int, trace_path
 
 def eval_one(url, model, row, rescue_cutoffs=False, rescue_tokens=256, trace_path=None):
     """Original bounded result stays primary; answer-now is a separate extra-budget diagnostic. -- PI/Sol"""
-    first = chat(url, model, row["question"], 0.0, seed=0, trace_path=trace_path)
+    first = chat(url, model, row["question"], seed=0, trace_path=trace_path)
     result = {"model": model, "question": row["question"], "gold": gold(row["answer"]), "pred": pred(first["reply"]),
               "finish": first["finish"], "correct": pred(first["reply"]) == gold(row["answer"]),
               "n_words": len(first["reply"].split()), "reply": first["reply"], "call": first,
@@ -129,7 +133,7 @@ def main():
                "answer_now_correct_completed": sum(x["answer_now_correct_completed"] for x in res),
                "rescue_calls": sum("rescue" in x for x in res),
                "rescue_cutoffs": sum(x["rescue"]["final_call"]["finish"] == "length" for x in res if "rescue" in x),
-               "max_tokens": MAX_TOKENS, "rescue_tokens": a.rescue_tokens, "followup_prompt": FINAL_PROMPT,
+               "max_tokens": MAX_TOKENS, "sampling": sampling_params() | {"seed": 0}, "rescue_tokens": a.rescue_tokens, "followup_prompt": FINAL_PROMPT,
                "scope": "One full shared denominator; no replacement of original answers or repeated retries. Test final-answer matching does not certify the reasoning."}
     Path(a.out + ".meta.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary))

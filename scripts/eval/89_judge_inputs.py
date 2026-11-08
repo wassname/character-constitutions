@@ -1,7 +1,7 @@
 """The informed judge's one-off inputs for a character: .local/judge_inputs/<slug>/primer.json, refs.jsonl and receipt.json.
 
 tiny-character's recipe (pin tinychar.JUDGE_PIN):
-1. prompted first run: our Instruct (on OpenRouter, the run template's instruct.openrouter; thinking off, temperature 0, one sample) answers every
+1. prompted first run: our Instruct (on OpenRouter, the run template's instruct.openrouter; thinking on, Qwen sampling, seed0) answers every
    judged item of the full evaluation (template inputs filtered by tinychar.SUBSETS["full"], plus --extra-items) twice: with the
    rendered constitution as system prompt (first_changed; an item's own system prompt follows after a rule) and without (first_base);
 2. the pinned 03_judge scores those pairs with Opus and with Jev, both shown the full constitution (--change);
@@ -34,9 +34,11 @@ from charcon.data.model_requests import message_parts, request_messages, send_ca
 from charcon.train.tinychar import (JUDGE_PIN, SUBSETS, TC, constitution_sha256, evaluation_items, judge_env, judge_inputs_dir,  # noqa: E402
                                      judge_items, pair_judged, rows, write_rows)
 
+from charcon.train.sampling import sampling_params
+
 TEMPLATE = yaml.safe_load((ROOT / "configs/runs/character_template.yaml").read_text())
 MODEL = TEMPLATE["instruct"]["openrouter"]  # our θ_I, served by OpenRouter
-PARAMS = {"temperature": 0, "reasoning": {"enabled": False}}
+PARAMS = sampling_params() | {"seed": 0, "reasoning": {"enabled": True, "max_tokens": 4096}, "provider": {"require_parameters": True}}
 STRONG, CHEAP = "anthropic/claude-opus-5.5", "jev"
 
 
@@ -45,17 +47,19 @@ def answer(cache, item, system, model):
     messages, turns = ([{"role": "system", "content": system}] if system else []), []
     for user in item["turns"]:
         messages.append({"role": "user", "content": user})
-        request = request_messages(MODEL, messages, PARAMS | {"max_tokens": item["max_new_tokens"]})
+        params = PARAMS | sampling_params(item)
+        request = request_messages(MODEL, messages, params | {"max_tokens": item["max_new_tokens"] + PARAMS["reasoning"]["max_tokens"]})
         record = send_cached_request(cache, request, context={"step": "judge_inputs", "item": item["id"], "model": model},
                                      finish_reasons=("stop", "length"))
         body = record["response"]
         reply, thinking, cost = message_parts(record)  # this repo reads every reply with its hidden reasoning (test_data_pipeline)
         turns.append({"user": user, "assistant": reply, "finish_reason": body["choices"][0]["finish_reason"],
-                      "n_tokens": body["usage"]["completion_tokens"], "thinking": thinking,
+                      "n_tokens": body["usage"]["completion_tokens"] - body["usage"]["completion_tokens_details"]["reasoning_tokens"],
+                      "total_completion_tokens": body["usage"]["completion_tokens"], "original_answer_cap": item["max_new_tokens"], "thinking": thinking,
                       "provider": body.get("provider"), "served_model": body.get("model"), "cost": cost})
         messages.append({"role": "assistant", "content": reply})
     return {"item_id": item["id"], "model": model, "base_model": "first_base", "sample": 0, "system": item["system"], "turns": turns,
-            "gen": {"model": MODEL, **PARAMS}}
+            "gen": {"model": MODEL, **params, "token_count_method": "provider completion tokens minus reported reasoning tokens; not boundary-retokenized"}}
 
 
 def pinned(script, args, log, research_context=None):

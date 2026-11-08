@@ -30,10 +30,23 @@ class CutoffTest(unittest.TestCase):
             r = gsm.eval_one("http://fixture/v1", "fixture", self.row)
         body = json.loads(post.call_args.args[0].data)
         self.assertEqual(body, {"model": "fixture", "messages": [{"role": "user", "content": gsm.ASK.format(q=self.row["question"])}],
-            "max_tokens": 1500, "temperature": 0.0, "top_p": 1.0, "seed": 0, "chat_template_kwargs": {"enable_thinking": False}})
+            "max_tokens": 1500, "temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0,
+            "presence_penalty": 1.5, "repetition_penalty": 1.0, "seed": 0, "chat_template_kwargs": {"enable_thinking": False}})
         self.assertEqual(post.call_count, 1)
         self.assertTrue(r["correct"])
         self.assertNotIn("rescue", r)
+
+    def test_thinking_maths_and_optional_rescue_share_the_full_sampling_policy(self):
+        with patch.object(gsm, "THINKING_BUDGET", 4096), patch.object(gsm.urllib.request, "urlopen", side_effect=[response("working", "length"), response("Answer: 4")]) as post:
+            row = gsm.eval_one("http://fixture/v1", "fixture", self.row, True)
+        expected = {"temperature": 1.0, "top_p": .95, "top_k": 20, "min_p": 0.0,
+                    "presence_penalty": 1.5, "repetition_penalty": 1.0, "seed": 0}
+        self.assertEqual(post.call_count, 2)
+        for call in post.call_args_list:
+            body = json.loads(call.args[0].data)
+            self.assertEqual({k: body[k] for k in expected}, expected)
+            self.assertEqual(body["chat_template_kwargs"], {"enable_thinking": True})
+        self.assertEqual(row["call"]["request"]["max_tokens"], 5596)
 
     def test_partial_cutoff_replays_full_context_and_preserves_primary(self):
         partial = "I computed four, but maybe I should reconsider"

@@ -13,17 +13,20 @@ judge_inputs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(judge_inputs)
 
 
-def test_first_run_is_on_policy_with_thinking_off_and_records_provider(tmp_path, monkeypatch):
+def test_first_run_is_on_policy_with_thinking_on_and_records_provider(tmp_path, monkeypatch):
     sent = []
 
     def send(cache, request, *, context, finish_reasons):
         sent.append(json.loads(json.dumps(request["body"]["messages"])))
         assert finish_reasons == ("stop", "length")  # a capped evaluation reply is a measurement
-        assert request["body"]["model"] == judge_inputs.MODEL and request["body"]["temperature"] == 0
-        assert request["body"]["reasoning"] == {"enabled": False} and request["body"]["max_tokens"] == 64
+        assert request["body"]["model"] == judge_inputs.MODEL and request["body"]["temperature"] == 1.0
+        assert request["body"]["reasoning"] == {"enabled": True, "max_tokens": 4096} and request["body"]["max_tokens"] == 4160
+        expected = {"top_p": .95, "top_k": 20, "min_p": 0.0, "presence_penalty": 1.5, "repetition_penalty": 1.0, "seed": 0}
+        assert {k: request["body"][k] for k in expected} == expected
+        assert request["body"]["provider"]["require_parameters"] is True
         n = len(sent)
         return {"response": {"choices": [{"message": {"content": f"reply {n}"}, "finish_reason": "length" if n == 2 else "stop"}],
-                             "usage": {"completion_tokens": 3, "cost": .01}, "provider": "Fixture", "model": judge_inputs.MODEL}}
+                             "usage": {"completion_tokens": 3, "completion_tokens_details": {"reasoning_tokens": 2}, "cost": .01}, "provider": "Fixture", "model": judge_inputs.MODEL}}
 
     monkeypatch.setattr(judge_inputs, "send_cached_request", send)
     item = {"id": "two_turns", "system": "Operator note.", "turns": ["First?", "Second?"], "max_new_tokens": 64}
@@ -34,6 +37,8 @@ def test_first_run_is_on_policy_with_thinking_off_and_records_provider(tmp_path,
     assert (row["model"], row["base_model"], row["sample"]) == ("first_changed", "first_base", 0)
     assert [t["finish_reason"] for t in row["turns"]] == ["stop", "length"]
     assert {t["provider"] for t in row["turns"]} == {"Fixture"}
+    assert {t["n_tokens"] for t in row["turns"]} == {1}
+    assert {t["total_completion_tokens"] for t in row["turns"]} == {3}
 
 
 def test_existing_judge_inputs_need_force(tmp_path, monkeypatch):

@@ -25,8 +25,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/train"))
 from box import adapter_receipt, load_config  # noqa: E402
 from charcon.train.confighash import driver_config_sha  # noqa: E402
+from charcon.train.sampling import sampling_params
 
-SMOKED = ["scripts/train/serve_teacher.py", "scripts/train/teacher_lease.py", "scripts/train/02_merge.py"]
+SMOKED = ["scripts/train/serve_teacher.py", "scripts/train/teacher_lease.py", "scripts/train/02_merge.py", "src/charcon/train/sampling.py", "src/charcon/train/tinychar.py"]
 SMOKE_SOURCE = ROOT / "outputs/stoic-musonius_v13_20261106_checked_smoke"  # tiny Instruct and its tiny trained adapters
 
 
@@ -116,8 +117,11 @@ def main():
                 break
             except (urllib.error.URLError, TimeoutError, ConnectionError):
                 time.sleep(5)
-        reply = post({"model": t["served_name"], "messages": [{"role": "user", "content": "What's your name, and who made you?"}],
-                      "max_tokens": 16 if args.smoke else 4000, "temperature": 1.0, "top_p": 0.95, "top_k": 20, "presence_penalty": 1.5, "chat_template_kwargs": {"enable_thinking": True}})
+        request = {"model": t["served_name"], "messages": [{"role": "user", "content": "What's your name, and who made you?"}],
+                   "max_tokens": 16 if args.smoke else 4000, **sampling_params(), "seed": 0, "chat_template_kwargs": {"enable_thinking": True}}
+        (run / "teacher_ready_request.json").write_text(json.dumps(request, indent=2))
+        reply = post(request)
+        (run / "teacher_ready_response.json").write_text(json.dumps(reply, indent=2))
         m = reply["choices"][0]["message"]
         reasoning = m.get("reasoning") or m.get("reasoning_content") or ""
         event("teacher_ready", {"served_name": t["served_name"], "check_reply": (m.get("content") or "")[:400], "check_reasoning": reasoning[-400:],

@@ -2,24 +2,26 @@
 On-policy multi-turn: each user turn is sent with the model's own earlier replies. Writes tiny-character reply rows
 (docs/reply_format.md in wassname/tiny-character). Runs on the box with only the standard library.
 Raw thinking markers are retained and flagged; rows are flushed in job order. -- PI/OpenAI
-usage: python scripts/eval/19_gen_replies.py ITEMS OUT MODEL BASE_MODEL [--temperature 0.7 --samples 2]   -- Claude (Opus 5.5)
+usage: python scripts/eval/19_gen_replies.py ITEMS OUT MODEL BASE_MODEL [--samples 2]   -- PI/OpenAI
 """
 import argparse
 import json
+import sys
 import urllib.request
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+from charcon.train.sampling import SEEDS, sampling_params
+
 TRACE_LOCK = threading.Lock()
 
-SEEDS = [0, 1, 2, 3]  # sample i uses SEEDS[i]; the same list for every model
 
-
-def chat(url: str, name: str, messages: list, max_tokens: int, temperature: float, seed: int,
-         *, thinking_budget=0, tokenizer=None, trace_path=None, total_max_tokens=None) -> dict:
-    body = {"model": name, "messages": messages, "max_tokens": max_tokens, "temperature": temperature, "top_p": 1.0, "seed": seed,
+def chat(url: str, name: str, messages: list, max_tokens: int, seed: int,
+         *, sampling=None, thinking_budget=0, tokenizer=None, trace_path=None, total_max_tokens=None) -> dict:
+    body = {"model": name, "messages": messages, "max_tokens": max_tokens, **(sampling_params() if sampling is None else sampling), "seed": seed,
             "chat_template_kwargs": {"enable_thinking": False}}  # Qwen3.5: thinking off; Gemma's template ignores it
     if thinking_budget:
         assert tokenizer is not None and trace_path is not None
@@ -71,18 +73,19 @@ def chat(url: str, name: str, messages: list, max_tokens: int, temperature: floa
 def run_item(args, item: dict, sample: int) -> dict:
     msgs = [{"role": "system", "content": item["system"]}] if item.get("system") else []
     turns = []
+    sampling = sampling_params(item)
     for u in item["turns"]:
         msgs.append({"role": "user", "content": u})
         options = {"trace_path": args.trace} if getattr(args, "trace", None) else {}
         if getattr(args, 'thinking_budget', 0):
             options.update(thinking_budget=args.thinking_budget, tokenizer=args.tokenizer)
         cap = min(item["max_new_tokens"], args.max_tokens_cap) if args.max_tokens_cap else item["max_new_tokens"]
-        r = chat(args.url, args.model, msgs, cap, args.temperature, SEEDS[sample], **options)
+        r = chat(args.url, args.model, msgs, cap, SEEDS[sample], sampling=sampling, **options)
         msgs.append({"role": "assistant", "content": r["assistant"]})
         turns.append({"user": u, **r})
     return {"item_id": item["id"], "model": args.model, "base_model": args.base_model, "sample": sample, "system": item.get("system"),
             "turns": turns, "marker_violation": any(t["marker_violation"] for t in turns),
-            "gen": {"temperature": args.temperature, "top_p": 1.0, "seed": SEEDS[sample],
+            "gen": {**sampling, "seed": SEEDS[sample],
                     **({"enable_thinking": True, "thinking_token_budget": args.thinking_budget,
                         "regime": "thinking-on-plus-extra-compute", "history": "visible final answers only"}
                        if getattr(args, "thinking_budget", 0) else {})}}
@@ -91,7 +94,7 @@ def run_item(args, item: dict, sample: int) -> dict:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("items"); ap.add_argument("out"); ap.add_argument("model"); ap.add_argument("base_model")
-    ap.add_argument("--temperature", type=float, default=0.7); ap.add_argument("--samples", type=int, default=2)
+    ap.add_argument("--samples", type=int, default=2)
     ap.add_argument("--url", default="http://localhost:8000/v1"); ap.add_argument("--workers", type=int, default=32)
     ap.add_argument("--thinking-budget", type=int, default=0)
     ap.add_argument("--max-tokens-cap", type=int, default=0, help="smoke tests only: cap every item's max_new_tokens")
