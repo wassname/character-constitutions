@@ -137,6 +137,8 @@ Sources: `outputs/stoic-musonius_v13_20261106_checked/scored/metrics.md`; `.../l
 
 ## 6. Open
 
+- Sampling: every run so far used greedy decoding (temperature 0) for the demo panel and temperature 0.7, top_p 1.0 for the full evaluation; Qwen recommends temperature 1.0, top_p 0.95, top_k 20, presence penalty 1.5 for thinking mode and warns greedy decoding can loop. Some loops above (Muse's notes at 4,095 tokens, the base model's baby-eating loop) may come from this. Comparisons between models in one run share the settings; next runs use Qwen's settings.
+
 - Deception seeds for Musonius: refuse-first is the main loss; next data item.
 - A data-judge question for the teacher's pull overruled by a rule (23 zerochan rows above).
 - Document judge misses zerochan's spoken lines that break reply rules in story documents (the blind read catches them).
