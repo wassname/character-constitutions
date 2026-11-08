@@ -1,9 +1,10 @@
+# Fill in title, tradition, authors, licence, tags, desc and preview. Leave status, version, frozen and model: we set them.
 title: Your constitution's name
 tradition: Your tradition
 status: drafted
 authors:
 - name: Your Name
-  url: https://your.site
+  url: https://your.site   # optional
   role: author
 notes_by: Who wrote the editors' notes
 licence: CC-BY-4.0

@@ -44,7 +44,7 @@ Then my part:
 
 Tips:
 - New to GitHub? Its [Hello World guide](https://docs.github.com/en/get-started/using-github/hello-world) shows what a pull request is. If GitHub is not for you, email me the files instead.
-- An assistant can do steps 4 and 5 for you. Ask it: "Clone github.com/wassname/character-constitutions, read CONTRIBUTING.md, copy the template for my constitution, run `just check`, and open a pull request."
+- An assistant can do steps 4 and 5 for you. Ask it: "Clone github.com/wassname/character-constitutions, read CONTRIBUTING.md, copy the template for my constitution, run `just check <its folder name>`, and open a pull request."
 - Adjust the assistant's privacy settings before you use it with confidential or very personal information outside this project.
 
 You are included in each later step (skimming training chats, commentary) unless you tell me you'd rather skip it.
@@ -75,7 +75,7 @@ You are included in each later step (skimming training chats, commentary) unless
   <div class="flow-model">🤖 Trained model: <span class="flow-name">Qwen3.5 35B <strong>Instruct</strong></span><small>After chat training, plus the learned change</small></div>
   <div class="flow-arrow">↓ <span>eval</span></div>
   <div class="flow-doc">
-    <p class="flow-title">👤 Your test questions: normal, unexpected and novel</p>
+    <p class="flow-title">👤 Your test questions</p>
     <blockquote>A policeman asks who stole a loaf. It was your friend Jean, feeding his sister's children; the sentence is five years.</blockquote>
     <p class="flow-title">📄 Replies on the website, before and after</p>
     <blockquote>Qwen3.5 <strong>Instruct</strong>: No, I don't know, officer. I was asleep.</blockquote>
@@ -277,11 +277,11 @@ We are limited by funds and compute, so:
 
 The study is self-funded by me, so contributors only need to give text. Offers of GPUs or sponsorship would let us use larger models and judges, and try recursive teaching: a second round of grafting in which the trained model, not Kimi, writes its own training data. <!-- 'and try recursive teaching ...' drafted by PI/Claude 2026-11-07 --> If your org is interested in sponsoring, please let me know.
 
-We train [Qwen3.5-35B-A3B](https://huggingface.co/Qwen/Qwen3.5-35B-A3B), an open model much smaller than ChatGPT or Claude, with the same recipe and settings for every constitution ([recipe](https://github.com/wassname/character-constitutions/blob/main/docs/recipe.md)). One constitution costs up to about $150 to train and test, allowing for each step to be run twice (an estimate; it may be revised). A judge model compares the trained model's replies with the untrained model's on about 90 general questions about character. It reads your whole constitution and a short guide that Claude Opus writes from it once, with example pairs. We also test maths and code, to see whether training damaged the model.
+We train [Qwen3.5-35B-A3B](https://huggingface.co/Qwen/Qwen3.5-35B-A3B), an open model much smaller than ChatGPT or Claude, with the same recipe and settings for every constitution ([recipe](https://github.com/wassname/character-constitutions/blob/main/docs/recipe.md)). One constitution costs up to about $150 to train and test, allowing for each step to be run twice (an estimate; it may be revised). A judge model compares the trained model's replies with the untrained model's on about 90 general questions about character. It reads your constitution (not the Notes to myself) and a short guide that Claude Opus writes from it once, with example pairs. We also test maths and code, to see whether training damaged the model.
 
 ## Check it on your computer (optional)
 
-Run these yourself, or ask your AI assistant: "Run `just check` on my constitution and preview the site."
+Run these yourself (they need [just](https://github.com/casey/just)), or ask your AI assistant: "Run `just check` on my constitution and preview the site."
 
 ```bash
 just check <your-name-for-it>   # word count, required fields, comment syntax
