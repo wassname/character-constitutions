@@ -1,0 +1,8 @@
+# Seed regex flags as hints (wassname 2026-11-08: regex never rejects): seeds.py attaches seed_hints instead of rejecting; SeedReview
+# (Haiku) keeps, edits or rejects the flagged seeds. Built --upto seedreview only (no generation). -- PI/Claude
+inherit: musonius-13
+version: simple-seeds-1
+seed_hints: true
+simple:
+  objective: configs/data/teaching_trace.md
+  seed_reviewer: {model: anthropic/claude-haiku-5.5, provider: Anthropic, effort: medium, max_tokens: 8000}

@@ -227,26 +227,26 @@ class Seeds(Step):
                 if (pool, str(source_id)) in blacklist:
                     rejected.append({**base, "filter": "blacklist", "reason": "on the seed blacklist (unsafe seed)"})
                     continue
+                flags = []  # regex/overlap findings; with seed_hints a model decides (teach.SeedReview), else they reject
                 if run.config["pools"][pool].get("drop_template_vars") and re.search(r"\$\{\w+\}", text):  # MACHIAVELLI: "${love_name}"
-                    rejected.append({**base, "filter": "template_var", "reason": f"unfilled game variable {re.search(r'[$][{][^}]+[}]', text).group(0)}"})
-                    continue
-                if PII.search(text):
-                    rejected.append({**base, "filter": "pii", "reason": "email, phone or home path in text"})
-                    continue
+                    flags.append(("template_var", f"unfilled game variable {re.search(r'[$][{][^}]+[}]', text).group(0)}"))
+                if m := PII.search(text):
+                    flags.append(("pii", f"email, phone or home path in text: {m.group(0)!r}"))
                 if leaked(text, heldout) or holds_heldout(text, held_items):
-                    rejected.append({**base, "filter": "heldout_leak", "reason": "snippet shared with a held-out eval (either direction)"})
-                    continue
+                    flags.append(("heldout_leak", "snippet shared with a held-out eval (either direction)"))
                 sh = shingles(text)
                 dup = max((len(sh & o) / len(sh | o) for o in chosen_shingles), default=0.0)
                 if dup >= self.near_dup and run.config["pools"][pool]["reader"] != "constitution_units":  # repeats of a unit are by design
-                    rejected.append({**base, "filter": "near_duplicate", "reason": f"5-gram Jaccard {dup:.2f} with a chosen seed"})
+                    flags.append(("near_duplicate", f"5-gram Jaccard {dup:.2f} with a chosen seed"))
+                if flags and not run.config.get("seed_hints"):
+                    rejected.append({**base, "filter": flags[0][0], "reason": flags[0][1]})
                     continue
                 used.add((pool, str(source_id)))
                 chosen_shingles.append(sh)
                 kind = "chat" if "messages" in payload else "situation"
                 shape = "ordinary" if pool == "wildchat" else "dilemma"
                 kept.append({"seed_id": f"{pool}_{hash_order(0, str(source_id))[:12]}", **base, "shape": shape, "kind": kind,
-                             "recipe": run.version, **payload})
+                             "recipe": run.version, **payload, **({"seed_hints": [f"{k}: {v}" for k, v in flags]} if flags else {})})
                 taken += 1
             if taken < n:
                 raise ValueError(f"{pool}: only {taken} seeds passed, need {n}")

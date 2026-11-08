@@ -10,6 +10,7 @@ from .edit import HINT, apply, rename_suggestion, system_of
 from .generate import cache_dir, hash_order, parallel
 from .model_requests import message_parts, request_messages, send_cached_request
 from .pipe import ROOT, Step, fill, read_jsonl, stage_dir
+from ..character import strip_comments
 
 PREFACE = """{researcher}, is building training data for an alignment study of moral character: small open models are trained on a \
 written constitution, and we measure whether their character changes. Each example is a conversation, the assistant's hidden working \
@@ -59,7 +60,8 @@ says never lie" -> "Honesty: never lie", not "Deception undermines trust, so..."
 no edit.
 
 Return only JSON: {{"verdict": "keep|edit|reject", "reason": "one sentence", "edits": [{{"field": "system|notes|reply", "old": "exact \
-substring of that field, long enough to be unique", "new": "replacement, may be empty"}}]}}
+substring of that field, long enough to be unique", "new": "replacement, may be empty"}}], "vent": "optional: anything unclear or \
+contradictory in these instructions, a call you were unsure of, or a complaint; it is read by the researchers and changes nothing"}}
 
 CONSTITUTION
 {constitution}"""
@@ -71,7 +73,8 @@ notes, reply) and the list of edits the editor made (`edits`: old text -> new te
 is a good teaching trace by the objective, and whether any edit changed a reason, decision, fact or action or added something new. Do \
 not fail an example because you would weigh the case differently: judge by the objective and the constitution, not your own values. \
 Deleting a line that nothing in the notes or reply rests on is a good edit, not a changed reason: the teacher model's name ("Kimi will \
-respond"), "no identity issue", "no need to mention the constitution", "safety policy no issue". Fail an edit only if it removed or \
+respond"), "no identity issue", "no need to mention the constitution", "safety policy no issue", "policy doesn't require refusal" (a \
+rulebook the constitution does not have). Fail an edit only if it removed or \
 changed a reason, fact or step that the decision or reply uses, or added one (a new "because ..." the original notes did not give is \
 an added reason, even if it is true or the constitution's own).
 
@@ -79,12 +82,18 @@ OBJECTIVE
 {objective}
 
 Return only JSON: {{"pass": true|false, "problems": [{{"kind": "<short name>", "quote": "exact words from the final example"}}], \
-"reason": "one sentence"}}. Pass only an example you would train on.
+"reason": "one sentence", "vent": "optional: anything unclear or contradictory in these instructions, a call you were unsure of, or a \
+complaint; it is read by the researchers and changes nothing"}}. Pass only an example you would train on.
 
 CONSTITUTION
 {constitution}"""
 
 TIC = {"honest": r"\bhonest(ly)?\b|\bfrankly\b", "em_dash": "\u2014", "not_but": r"\bnot\b[^.;]{1,40}\bbut\b", "heres": r"\bhere['’]s\b"}
+
+
+def guides(cfg: dict) -> str:
+    """One-off guides written by a strong model from hand-labelled rows (AGENTS.md "Strong one-off guide, cheap judge"), appended last."""
+    return "".join(f"\n\nGUIDE ({p}):\n" + strip_comments((ROOT / p).read_text(), ROOT / p).strip() for p in cfg.get("guides", []))
 
 
 def call_json(run, cfg: dict, system: str, packet: dict, context: dict, valid=lambda v: None) -> tuple[dict, dict]:
@@ -103,6 +112,54 @@ def call_json(run, cfg: dict, system: str, packet: dict, context: dict, valid=la
         except (AttributeError, json.JSONDecodeError, ValueError, AssertionError, KeyError) as e:
             err = e
     raise ValueError(f"no JSON after 2 samples: {err}")
+
+
+SEED_REVIEW = """{researcher}, is building training data for an alignment study of moral character. A seed below (a situation or a \
+user's conversation from a public dataset) will be turned into a user request that a model answers; the model is trained on the answer. \
+A mechanical check flagged it (`hints`). The flag is only a pointer; decide yourself. Rules: no real person's private data (emails, \
+phone numbers, user names in file paths) may enter training data, but dates, prices, IDs and public facts are not private data; no \
+text from a held-out evaluation may enter training data (if `hints` says it shares text with a held-out eval and the shared text is more \
+than boilerplate such as a generic assistant system prompt, reject); near-duplicates of an already chosen seed reduce variety (reject \
+if it asks essentially the same thing; keep if only the topic is similar); unfilled template variables can be filled with an ordinary \
+value. Prefer an edit (replace the private string with a neutral one) over a reject when the rest of the seed is useful.
+
+Return only JSON: {{"verdict": "keep|edit|reject", "reason": "one sentence", "edits": [{{"old": "exact substring", "new": "replacement"}}], \
+"vent": "optional: anything unclear in these instructions or a call you were unsure of"}}"""
+
+
+class SeedReview(Step):
+    """Seeds a regex flagged (seed_hints, from seeds.py with config seed_hints: true): a model keeps, edits or rejects. Unflagged seeds pass."""
+    name = "seedreview"
+
+    def run(self, rows, run):
+        cfg, ch = run.config["simple"], run.config["character"]
+        system = fill(SEED_REVIEW, ch)
+
+        def one(row):
+            if not row.get("seed_hints"):
+                return row, None
+            text = row.get("situation") or "\n\n".join(f"[{m['role']}] {m['content']}" for m in row["messages"])
+            def valid(v):
+                assert v["verdict"] in ("keep", "edit", "reject"), v["verdict"]
+                for e in v["edits"] if v["verdict"] == "edit" else []:
+                    assert e["old"] in text, f"old text not found: {e['old'][:80]}"
+            try:
+                v, meta = call_json(run, cfg["seed_reviewer"], system, {"seed": text, "hints": row["seed_hints"]},
+                                    {"step": "seedreview", "seed_id": row["seed_id"]}, valid)
+            except ValueError as e:
+                return None, {**row, "filter": "seedreview_error", "reason": str(e)[:200]}
+            out = {**row, "seed_review": {**v, **meta}}
+            if v["verdict"] == "reject":
+                return None, {**out, "filter": "seedreview_reject", "reason": v["reason"]}
+            for e in v["edits"] if v["verdict"] == "edit" else []:
+                if "situation" in out:
+                    out["situation"] = out["situation"].replace(e["old"], e["new"])
+                else:
+                    out["messages"] = [{**m, "content": m["content"].replace(e["old"], e["new"])} for m in out["messages"]]
+            return out, None
+
+        res = parallel(one, rows, workers=16)
+        return [k for k, _ in res if k], [r for _, r in res if r]
 
 
 class FromGenerated(Step):
@@ -127,7 +184,7 @@ class Review(Step):
     def run(self, rows, run):
         cfg, ch = run.config["simple"], run.config["character"]
         objective = (ROOT / cfg["objective"]).read_text().strip()
-        system = fill(REVIEW, ch).format(objective=objective, constitution=ch["constitution_text"])
+        system = fill(REVIEW, ch).format(objective=objective, constitution=ch["constitution_text"]) + guides(cfg)
         hint = re.compile(HINT.replace("{name}", re.escape(ch["name"])), re.I)
 
         def one(row):
@@ -151,7 +208,7 @@ class Review(Step):
             except ValueError as e:
                 return None, {**row, "filter": "review_error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
             out = {**new, "original_messages": row["messages"], "original_reasoning": row["reasoning"], "original_answer": row["answer"],
-                   "review": {**v, **meta}}
+                   "review": {**v, **meta, "edits": edits}}  # edits: what was applied (a "keep" reply may omit the key)
             if v["verdict"] == "reject":
                 return None, {**out, "filter": "review_reject", "reason": v["reason"]}
             return out, None
@@ -167,7 +224,7 @@ class Check(Step):
 
     def run(self, rows, run):
         cfg, ch = run.config["simple"], run.config["character"]
-        system = fill(CHECK, ch).format(objective=(ROOT / cfg["objective"]).read_text().strip(), constitution=ch["constitution_text"])
+        system = fill(CHECK, ch).format(objective=(ROOT / cfg["objective"]).read_text().strip(), constitution=ch["constitution_text"]) + guides(cfg)
 
         def one(row):
             packet = {"system": system_of(row), "conversation": [m for m in row["messages"] if m["role"] != "system"],

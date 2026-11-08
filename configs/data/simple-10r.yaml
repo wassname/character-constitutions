@@ -1,0 +1,4 @@
+# simple-10q (no guide) on 240 rows. -- PI/Claude
+inherit: simple-10q
+version: simple-10r
+simple: {sample: 240}
