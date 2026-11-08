@@ -14,7 +14,7 @@ Chat models are made in two expensive phases: pre-training gives a *base* model 
 2. **Train a document update on the base model.** One small update (a LoRA adapter) on all the documents. Find its strength by a sweep: increase it until replies break, then use less.
 3. **Train a chat update** on the base model with the document update added, using conversations in the character's voice that were reviewed against the constitution. Find its strength by a second sweep. Be careful with refusals: they are a large part of how safety-trained models behave, and it is easy for a model to learn to dress a refusal up as moral reasoning. We want moral reasoning, not rule following.
 4. **Graft.** Add the document update and the chat update to the instruct model. The chat update was trained on top of the document update, so the document update must be present at the same strength.
-5. **Evaluate.** A judge model (by default the cheap DeepSeek v4.1 Flash; a stronger judge such as Claude Opus if the study is funded) scores character against the authors rubrics on their held-out questions, ordinary helpfulness and maths, looping and truncation, and read the replies yourself.
+5. **Evaluate.** A cheap judge model (Jev) compares each reply with the untrained model's and scores which fits that model's own constitution better, using a short guide a strong model (Claude Opus) writes once from the constitution. Also check ordinary helpfulness, maths, looping and truncation, and read the replies yourself.
 
 ```python
 Δdocs = train_on_text(Base, documents) - Base                  # step 2

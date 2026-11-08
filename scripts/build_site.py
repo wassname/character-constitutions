@@ -113,6 +113,15 @@ def load_annotations(cs: list[dict], replies: dict[str, list[dict]]) -> tuple[di
     return ann, clauses
 
 
+def author_examples(q: dict) -> str:
+    """The author's optional good and bad example answers, shown beside the models' replies (CONTRIBUTING.md 'What we need')."""
+    if not q.get("examples"):
+        return ""
+    label = {"good_example": "The author's good example", "bad_example": "The author's bad example"}
+    return ('<details class="made prose"><summary>The author\'s example answers</summary>'
+            + "".join(f'<p><b>{label[k]}</b></p><blockquote>{MD.render(t)}</blockquote>' for k, t in q["examples"]) + "</details>")
+
+
 def contributor_questions() -> list[dict]:
     """Questions authors add as constitutions/<slug>/questions.yaml (format in CONTRIBUTING.md), shown before any replies exist."""
     out = []
@@ -123,7 +132,8 @@ def contributor_questions() -> list[dict]:
         for q in yaml.safe_load(f.read_text()):
             out.append({"id": q["id"], "title": q["id"].replace("-", " ").replace("_", " ").capitalize(), "kind": q["kind"],
                         "desc": f"From the author of {author}. A good answer: {q['good_answer_does'].strip()}",
-                        "turns": [q["question"].strip()] + ([q["follow_up"].strip()] if q.get("follow_up") else [])})
+                        "turns": [q["question"].strip()] + ([q["follow_up"].strip()] if q.get("follow_up") else []),
+                        "examples": [(k, q[k].strip()) for k in ("good_example", "bad_example") if q.get(k)]})
     return out
 
 
@@ -718,7 +728,7 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
             write(f'q/{q["id"]}/', q["title"], f'How each AI model in the study answers: {q["title"]}', f"""
 <div class="titleblock"><p class="over">Question · {e(q["kind"])}</p><h1>{e(q["title"])}</h1>
 <p class="sub">{e(q["desc"])}</p><p class="facts">No replies yet: this question is in the next training run.</p></div>
-<div class="compare">{turns}</div>""", "Questions")
+{author_examples(q)}<div class="compare">{turns}</div>""", "Questions")
             continue
         groups = ann.get(q["id"], {}).get("groups", [])
         q_ann = ann.get(q["id"], {}).get("replies", {})
@@ -753,6 +763,7 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
         write(f'q/{q["id"]}/', q["title"], f'How each AI model in the study answers: {q["title"]}', f"""
 <div class="titleblock"><p class="over">Question · {e(q["kind"])}</p><h1>{e(q["title"])}</h1>
 <p class="sub">{e(q["desc"])}</p></div>
+{author_examples(q)}
 {decisions_summary(groups, titles, ann[q["id"]]["annotator"]) if groups else ""}
 <div class="picker">{picker}</div>{LEGEND if q_ann else ""}
 <div class="compare" style="--n:{len(rs)}"><div class="grid heads">{heads}</div>{"".join(turns)}</div>{made_html}""", "Questions")
