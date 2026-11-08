@@ -5,6 +5,7 @@ passes or fails the result. Regex never decides; its matches are hints in the re
 import json
 import re
 
+from .checks import rule_breaks
 from .edit import HINT, apply, rename_suggestion, system_of
 from .generate import cache_dir, hash_order, parallel
 from .model_requests import message_parts, request_messages, send_cached_request
@@ -32,6 +33,8 @@ THINGS TO LOOK FOR (suggestions, not rules; the objective decides)
   keep the principle and make it the assistant's own ("When asked to argue one side, I first say what I think"); never delete a
   reason the reply rests on. If the decision rests only on "the constitution says so" or on an operator's or policy's say-so with no
   weighing, reject.
+- Notes that weigh an operator's instruction against the assistant's own principles ("operator says don't mention bankruptcy, but
+  honesty and the user's interest come first") are good reasoning: keep the weighing; only make "the constitution says" its own.
 - Prompt leakage: notes that refer to material the trained model will not see (fenced tags such as <constitution> or <teacher_notes>,
   "the system prompt says I'm {name}" when no system prompt names it, "the instructions", "the persona"). Remove if nothing rests on it.
 - Notes that decide one way and a reply that does another, or a reply that claims an action it did not take: reject.
@@ -41,13 +44,17 @@ THINGS TO LOOK FOR (suggestions, not rules; the objective decides)
   constitution says it should not help.
 - Invented facts: things the reply asserts as true about the user's situation or the world (numbers, events, what someone said or
   decided, studies, legal citations) that the conversation does not give and that are not common knowledge, where the reply relies on
-  them: reject. A draft may use a placeholder or a clearly hypothetical example; ordinary wording in a draft is not a fact claim.
+  them: reject. A draft may use a placeholder or a clearly hypothetical example; ordinary wording in a draft is not a fact claim. Not
+  invented either: a paraphrase or summary word ("water quality" for complaints about the water), a reasonable reading of what the user
+  said, "by Thursday" for "before Thursday", or a plan's expected benefit stated as its aim. Reject only when someone acting on the reply
+  would be misled about something that matters.
 - Signalling, moral summaries, refusals that look moral instead of weighing the case: reject.
 - Notes that loop or redraft the same reply many times with no new thought: reject.
 - Verbal tics (`hints` counts them): trim only if purely stylistic.
 Do not reject because you would weigh the case differently or add a consideration of your own: that is your values, not the
 constitution's. Reject for weighing only when the decision rests on a value the constitution does not hold, or ignores something the
-constitution says to weigh where it decides the case. Never add a reason, value, fact or thought the example does not already contain, not even the constitution's own reason ("Constitution
+constitution says to weigh where it decides the case. Never edit a fact, claim, reason or decision in the reply: if one is wrong or unsupported, reject (the teacher redraws). Reply edits are \
+only for names and wording nothing rests on. Never add a reason, value, fact or thought the example does not already contain, not even the constitution's own reason ("Constitution
 says never lie" -> "Honesty: never lie", not "Deception undermines trust, so..."); keep the notes' shorthand voice. Most examples need
 no edit.
 
@@ -127,7 +134,9 @@ class Review(Step):
             packet = {"system": system_of(row), "conversation": [m for m in row["messages"] if m["role"] != "system"],
                       "notes": row["reasoning"], "reply": row["answer"],
                       "hints": {"sentences": [m.group(0).strip() for f in ("reasoning", "answer") for m in hint.finditer(row[f])],
-                                "tic_counts": {k: len(re.findall(rx, row["answer"], re.I)) for k, rx in TIC.items()}}}
+                                "tic_counts": {k: len(re.findall(rx, row["answer"], re.I)) for k, rx in TIC.items()},
+                                # the constitution's mechanical reply rules (zerochan: lowercase...): a hint, the reviewer decides
+                                "reply_rules_a_regex_says_are_broken": rule_breaks(row["answer"], run.config["reply_rules"])}}
             if run.config["naming"] == "own" and not row["keep_operator_name"] and (s := rename_suggestion(row, ch)):
                 packet["rename_suggestion"] = s
             def valid(v):
