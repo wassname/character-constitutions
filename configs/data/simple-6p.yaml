@@ -1,0 +1,6 @@
+# prompt v4 (teach.py): reviewer never rejects for a consideration the notes left out (Terra rejected 4 good traces in simple-5p for
+# "did not weigh harm to animals / the surge"); no added reasons, even the constitution's; checker flags added "because" reasons.
+# 120 rows: the 60 of simple-1p..5p plus 60 not seen while writing the prompt. -- PI/Claude
+inherit: simple-1p
+version: simple-6p
+simple: {sample: 120}

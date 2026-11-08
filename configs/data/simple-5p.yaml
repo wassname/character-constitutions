@@ -1,0 +1,4 @@
+# simple-3p with prompt v3 (teach.py): reviewer keeps a principle line the reply acts on (as the assistant's own) instead of deleting it;
+# checker told that deleting non-load-bearing lines is a good edit (Haiku failed 3 of 7 rows for deleting "Kimi will draft"-type lines). -- PI/Claude
+inherit: simple-1p
+version: simple-5p

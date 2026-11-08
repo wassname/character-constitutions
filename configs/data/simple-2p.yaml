@@ -1,0 +1,4 @@
+# pilot of simple-2: 60 hash-chosen musonius-13 main traces. -- PI/Claude
+inherit: simple-2
+version: simple-2p
+simple: {sample: 60}

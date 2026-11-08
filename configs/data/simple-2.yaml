@@ -1,0 +1,6 @@
+# simple-1 with the cheap pair the user named (wassname 2026-11-08: "or deepseek and glm"). -- PI/Claude
+inherit: simple-1
+version: simple-2
+simple:
+  reviewer: {model: deepseek/deepseek-v4.1-flash-1017, provider: DeepSeek, effort: high, max_tokens: 16000}
+  checker: {model: z-ai/glm-5.3, provider: Z.AI, effort: medium, max_tokens: 12000}

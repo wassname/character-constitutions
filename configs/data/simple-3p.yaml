@@ -1,0 +1,4 @@
+# simple-1p with prompt v2 (teach.py): reviewer rejects only for the objective's failures, not its own weighing; checker sees the final
+# example and the edit list (Haiku confused original and final notes in 3 of 5 simple-1p fails); a reply whose edits do not apply is redrawn. -- PI/Claude
+inherit: simple-1p
+version: simple-3p
