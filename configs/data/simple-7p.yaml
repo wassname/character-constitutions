@@ -1,0 +1,4 @@
+# prompt v5 (teach.py): no edits to facts, claims, reasons or decisions in the reply (AGENTS.md: facts wrong -> regenerate; simple-6p
+# edited 4 replies' substance); the constitution's mechanical reply rules go to the reviewer as a regex hint, never a reject. -- PI/Claude
+inherit: simple-6p
+version: simple-7p

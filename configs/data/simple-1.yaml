@@ -1,0 +1,10 @@
+# Simple pipeline pilot (wassname 2026-11-08: "try simpler ... compare results and pipeline %"): musonius-13's Kimi generations
+# (same seeds and requests), one reviewer that edits freely or rejects, one checker of another family. Objective:
+# configs/data/teaching_trace.md. Regex only as hints. -- PI/Claude
+inherit: musonius-13
+version: simple-1
+simple:
+  from_version: musonius-13
+  objective: configs/data/teaching_trace.md
+  reviewer: {model: openai/gpt-6.1-terra, provider: OpenAI, effort: medium, max_tokens: 16000}
+  checker: {model: anthropic/claude-haiku-5.5, provider: Anthropic, effort: medium, max_tokens: 12000}

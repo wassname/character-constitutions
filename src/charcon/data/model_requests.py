@@ -124,7 +124,7 @@ def claim_request(cache: Path, request: dict, operation: str) -> Path:
     return path
 
 
-TRANSIENT_STATUS = {408, 429, 500, 502, 503, 504}
+TRANSIENT_STATUS = {408, 429, 500, 502, 503, 504, 520, 522, 524}  # 52x: Cloudflare in front of OpenRouter (simple-18q died on a 520)
 TRANSIENT_WAITS = (5, 20, 60, 180, None)  # seconds before each retry; None = last try
 
 

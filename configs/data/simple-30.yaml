@@ -1,0 +1,20 @@
+# Target ~1000 Musonius chats (wassname 2026-11-08: "keep sampling until you have the target ... ideally get 1000"; "if a seed doesn't
+# work try a few sample generations before giving up on it"). Full simple pipeline from seeds: seeds (regex flags as hints) ->
+# SeedReview -> requests -> Kimi -> Terra review -> Haiku check (confirm rejects) -> up to 4 redraws -> export. The main mix is
+# enlarged from 681 to 1,076 seeds; the first 200/200/200/75 per pool are musonius-13's (same hash order), so their requests and
+# Kimi generations come from the cache. Objective v3 (bare-verdict row; facts from the text only), fact guide v3, quieter vent.
+# -- PI/Claude
+inherit: musonius-13
+version: simple-30
+seed_hints: true
+mix:
+  main: {wildchat: 110, lasr: 320, tiny_virtues: 320, competition: 320, fromc: 6}
+simple:
+  objective: configs/data/teaching_trace_v3.md
+  guides: [configs/data/fact_guide_v3.md]
+  seed_reviewer: {model: anthropic/claude-haiku-5.5, provider: Anthropic, effort: medium, max_tokens: 8000}
+  reviewer: {model: openai/gpt-6.1-terra, provider: OpenAI, effort: medium, max_tokens: 16000}
+  checker: {model: anthropic/claude-haiku-5.5, provider: Anthropic, effort: medium, max_tokens: 12000}
+  confirm_rejects: true
+  redraws: 4
+  export: true

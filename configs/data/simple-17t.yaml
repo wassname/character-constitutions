@@ -1,0 +1,5 @@
+# GLM 5.3 at effort high as reviewer (its notes at medium were ~300-1400 chars and skipped fact checks). Targeted test only. -- PI/Claude
+inherit: simple-15q
+version: simple-17t
+simple:
+  reviewer: {model: z-ai/glm-5.3, provider: Z.AI, effort: high, max_tokens: 24000}

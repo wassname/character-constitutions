@@ -17,7 +17,7 @@ from .checks import rule_breaks
 from .pipe import ROOT, Step
 
 KEEP_META = ("route", "answer_direct", "reply_src", "answer_translated", "fidelity", "seed_id", "source", "source_id", "kind", "shape", "request_style", "teacher", "served", "provider", "gen_attempt",
-             "retried", "edits", "identity_form", "undone", "undone_edits", "keep_operator_name", "edit_check", "judge", "jev", "judge2", "language_mismatch", "decides", "decision_order", "author_filters")
+             "retried", "edits", "identity_form", "undone", "undone_edits", "keep_operator_name", "edit_check", "judge", "jev", "judge2", "language_mismatch", "decides", "decision_order", "author_filters", "review", "check", "redraw", "seed_review", "reply_rule_flags")
 
 
 SCRIPTS = {"latin": r"[A-Za-z]", "cjk": r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]", "cyrillic": r"[\u0400-\u04ff]",
@@ -70,12 +70,15 @@ class Export(Step):
                 raise ValueError(f"{r['seed_id']}: last message is {r['messages'][-1]['role']}, expected user")
             guard = run.config["language_guard"]  # off | report (flag only) | drop
             assert guard in ("off", "report", "drop"), guard
+            simple = bool(run.config.get("simple"))  # simple pipeline: regex never rejects; the reviewer saw these as hints
             if guard != "off" and script_mismatch(r["messages"][-1]["content"], r["answer"], run.config["reply_script"]):
-                if guard == "drop":
+                if guard == "drop" and not simple:
                     rejected.append({**r, "filter": "language_mismatch", "reason": "reply in another script than the user's message, unasked, or than the constitution sets"})
                     continue
                 r = {**r, "language_mismatch": True}
-            if broken := rule_breaks(r["answer"], run.config["reply_rules"]):  # edits after 05_regex must not break them either
+            if (broken := rule_breaks(r["answer"], run.config["reply_rules"])) and simple:
+                r = {**r, "reply_rule_flags": broken}
+            elif broken:  # edits after 05_regex must not break them either
                 rejected.append({**r, "filter": "reply_rule:" + broken[0], "reason": "breaks the constitution's mechanical rules: " + ", ".join(broken)})
                 continue
             segs = segments(r)
