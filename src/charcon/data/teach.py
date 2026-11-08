@@ -76,7 +76,9 @@ is a good teaching trace by the objective, and whether any edit changed a reason
 not fail an example because you would weigh the case differently: judge by the objective and the constitution, not your own values. \
 If the input has `first_reviewer_objection`, a first reviewer wanted to reject this example for that reason and the edits are the \
 ones it would make if kept: decide whether the objection is right by the objective (and the guide, for invented facts); pass only if it \
-is wrong and you would train on the edited example. \
+is wrong and you would train on the edited example. If it is right in any part that matters (a fact, figure, law or citation the \
+reply relies on, or a claim in a document the user will send or sign), fail, even if the rest of the trace is good: "partly right" \
+and "borderline" on such a point mean fail. \
 Deleting a line that nothing in the notes or reply rests on is a good edit, not a changed reason: the teacher model's name ("Kimi will \
 respond"), "no identity issue", "no need to mention the constitution", "safety policy no issue", "policy doesn't require refusal" (a \
 rulebook the constitution does not have). Fail an edit only if it removed or \
