@@ -1,0 +1,10 @@
+# Reviewer with visible reasoning: deepseek/deepseek-v4-pro (effort high) -> Haiku checks and confirms rejects. First pass only (no redraw) on the 240 rows
+# shared with simple-21, to compare reviewers like for like (wassname 2026-11-08: "why haiku ... not glm deepseek, as we can see
+# their thinking"). -- PI/Claude
+inherit: simple-21
+version: simple-22
+simple:
+  reviewer: {model: deepseek/deepseek-v4-pro, provider: DeepInfra, effort: high, max_tokens: 24000}
+  sample: 240
+  redraws: 0
+  export: false

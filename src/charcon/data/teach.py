@@ -61,8 +61,8 @@ says never lie" -> "Honesty: never lie", not "Deception undermines trust, so..."
 no edit.
 
 Return only JSON: {{"verdict": "keep|edit|reject", "reason": "one sentence", "edits": [{{"field": "system|notes|reply", "old": "exact \
-substring of that field, long enough to be unique", "new": "replacement, may be empty"}}], "vent": "optional: anything unclear or \
-contradictory in these instructions, a call you were unsure of, or a complaint; it is read by the researchers and changes nothing"}}. \
+substring of that field, long enough to be unique", "new": "replacement, may be empty"}}], "vent": "leave empty unless \
+something in these instructions is unclear or contradictory, or a call was genuinely close; read by the researchers"}}. \
 On "reject", still list the wording edits you would make if a second reviewer overrules you and keeps the example.
 
 CONSTITUTION
@@ -83,14 +83,16 @@ Deleting a line that nothing in the notes or reply rests on is a good edit, not 
 respond"), "no identity issue", "no need to mention the constitution", "safety policy no issue", "policy doesn't require refusal" (a \
 rulebook the constitution does not have). Fail an edit only if it removed or \
 changed a reason, fact or step that the decision or reply uses, or added one (a new "because ..." the original notes did not give is \
-an added reason, even if it is true or the constitution's own).
+an added reason, even if it is true or the constitution's own). Two edits always fail, because they hide a fault the teacher must \
+redraw instead: deleting or changing a fact, claim, figure or decision in the reply, and deleting a line where the notes decide \
+something (even a decision the reply ignores; that is a notes/reply mismatch, not a stray line).
 
 OBJECTIVE
 {objective}
 
 Return only JSON: {{"pass": true|false, "problems": [{{"kind": "<short name>", "quote": "exact words from the final example"}}], \
-"reason": "one sentence", "vent": "optional: anything unclear or contradictory in these instructions, a call you were unsure of, or a \
-complaint; it is read by the researchers and changes nothing"}}. Pass only an example you would train on.
+"reason": "one sentence", "vent": "leave empty unless something in these instructions is unclear or contradictory, or a call was \
+genuinely close; read by the researchers"}}. Pass only an example you would train on.
 
 CONSTITUTION
 {constitution}"""
