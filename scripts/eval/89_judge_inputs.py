@@ -78,6 +78,7 @@ def main():
     ap.add_argument("--limit", type=int, default=0, help="smoke fixtures only: the N shortest judged items")
     ap.add_argument("--force", action="store_true", help="replace existing primer.json/refs.jsonl")
     ap.add_argument("--concurrency", type=int, default=16)
+    ap.add_argument("--stop-after", choices=("first", "strong", "cheap"), help="pause for cost/output review before the next paid stage; exact requests stay cached")
     ap.add_argument("--strong", default=STRONG, help="strong first-run judge; Anthropic's filter can refuse Opus judging another model's replies, so a non-Anthropic model may be needed")
     ap.add_argument("--primer-model", default=STRONG, help="model that writes the guide, not-list and per-pair reasons (one-off)")
     ap.add_argument("--research-context", type=Path, help="true who/what/why study context, prepended to scorer/guide chat calls only")
@@ -114,6 +115,8 @@ def main():
     write_rows(out / "first.jsonl", first)
     turns = [t for r in first for t in r["turns"]]
     print(f"first run: {len(first)} dialogues, {len(turns)} turns, ${sum(t['cost'] for t in turns):.3f}", flush=True)
+    if args.stop_after == "first":
+        return
 
     runs = {}
     for name, judge in (("strong", args.strong), ("cheap", CHEAP)):
@@ -125,6 +128,10 @@ def main():
         runs[name].mkdir(exist_ok=True)
         for f in ("judged.jsonl", "meta.json"):
             shutil.copyfile(TC / "results" / label / f, runs[name] / f)
+        stage_cost = json.loads((runs[name] / "meta.json").read_text())
+        print(f"{name} judge: ${stage_cost['cost_pair'] + stage_cost['cost_jev']:.3f} including cache", flush=True)
+        if args.stop_after == name:
+            return
     pinned("29_primer.py", ["--change", out / "change.md", "--items", out / "items.jsonl", "--replies", out / "first.jsonl",
                             "--strong", runs["strong"], "--cheap", runs["cheap"], "--out-primer", out / "primer.json",
                             "--out-refs", out / "refs.jsonl", "--model", args.primer_model], out / "primer.log", research_context)
