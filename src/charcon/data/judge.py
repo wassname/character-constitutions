@@ -9,7 +9,7 @@ from pathlib import Path
 import yaml
 
 from .model_requests import message_parts, request_messages, send_cached_request
-from .generate import anthropic_cache, cache_dir, parallel
+from .generate import anthropic_cache, cache_dir, parallel, system_message
 from .files import ROOT
 from .pipe import Step, fill
 from ..character import strip_comments
@@ -149,7 +149,7 @@ class Judge(Step):
             params = {"max_tokens": 8000, "usage": {"include": True}, "response_format": {"type": "json_object"},
                       "provider": {"only": ["Anthropic"], "allow_fallbacks": False, "require_parameters": True}, **anthropic_cache(run)}
             for attempt in range(start, start + 4):  # up to 3 retries on an invalid reply (bad JSON, quote not found); invalid ones stay in the cache for reading
-                req = request_messages(self.model, [{"role": "system", "content": system},
+                req = request_messages(self.model, [system_message(run, system),
                                                     {"role": "user", "content": json.dumps(packet, ensure_ascii=False)}], params, attempt=attempt)
                 try:
                     rec = send_cached_request(cache_dir(run), req, context={"step": "judge", "seed_id": row["seed_id"]})

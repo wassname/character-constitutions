@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .model_requests import ModerationError, message_parts, request_messages, send_cached_request, send_with_research_context
 from .checks import TICS
-from .generate import anthropic_cache, cache_dir, hash_order, params, parallel
+from .generate import anthropic_cache, cache_dir, hash_order, params, parallel, system_message
 from .pipe import Step, fill
 
 # WHY: with the constitution as its system prompt the writer became the character: the no-self text's writer refused to plan or write
@@ -210,7 +210,7 @@ class SeedCheck(Step):
             text = seed_text(row)
             for attempt in range(3):
                 try:
-                    rec = send_with_research_context(cache_dir(run), request_messages(cfg["model"], [{"role": "system", "content": SEEDCHECK},
+                    rec = send_with_research_context(cache_dir(run), request_messages(cfg["model"], [system_message(run, SEEDCHECK),
                                               {"role": "user", "content": text}], p, attempt=attempt),
                                               context={"step": "seedcheck", "seed_id": row["seed_id"]}, purpose=SEEDCHECK_RESEARCH_PURPOSE)
                     errs = [e for e in json.loads(re.search(r"\{.*\}", message_parts(rec)[0], re.S).group(0))["errors"]
@@ -363,7 +363,7 @@ class DocJudge(Step):
             packet = json.dumps({"seed": seed_text(row), "genre": row["genre"], "casting": casting, "document": row["document"]}, ensure_ascii=False)
             err = None
             for attempt in (start, start + 1):
-                req = request_messages(self.model, [{"role": "system", "content": system}, {"role": "user", "content": packet}], p, attempt=attempt)
+                req = request_messages(self.model, [system_message(run, system), {"role": "user", "content": packet}], p, attempt=attempt)
                 try:
                     rec = send_cached_request(cache_dir(run), req, context={"step": "docjudge", "seed_id": row["seed_id"]})
                     out = json.loads(re.search(r"\{.*\}", message_parts(rec)[0], re.S).group(0))

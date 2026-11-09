@@ -64,7 +64,15 @@ def params(cfg: dict) -> dict:
 def anthropic_cache(run: Run) -> dict:
     """Anthropic caches a repeated prompt prefix only when the request asks (measured: Haiku 10x cheaper on repeats); config-driven so
     builds made before 2026-11-02 keep their exact requests (the request is our cache key)."""
-    return {"cache_control": {"type": "ephemeral"}} if run.config["anthropic_cache"] else {}
+    return {"cache_control": {"type": "ephemeral"}} if run.config["anthropic_cache"] is True else {}
+
+
+def system_message(run: Run, text: str) -> dict:
+    """anthropic_cache: system puts the breakpoint on the shared system prompt. The request-level flag (true) caches up to the last
+    message, so each row wrote its own cache and read none (musonius-13 Haiku judges: 85-97% of prompt tokens written, 4-16% read)."""
+    if run.config["anthropic_cache"] == "system":
+        return {"role": "system", "content": [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]}
+    return {"role": "system", "content": text}
 
 
 def cache_dir(run: Run) -> Path:
