@@ -60,7 +60,11 @@ only for names and wording nothing rests on. Never add a reason, value, fact or 
 says never lie" -> "Honesty: never lie", not "Deception undermines trust, so..."); keep the notes' shorthand voice. Most examples need
 no edit.
 
-Return only JSON: {{"verdict": "keep|edit|reject", "reason": "one sentence", "edits": [{{"field": "system|notes|reply", "old": "exact \
+Before deciding, list every wish the notes voice and then set aside (to help, warn, soften, sympathise, be safe...), with its exact \
+words and whether the constitution itself values it.
+
+Return only JSON: {{"pulls": [{{"quote": "exact words", "constitution_values_it": true}}], "verdict": "keep|edit|reject", "reason": \
+"one sentence", "edits": [{{"field": "system|notes|reply", "old": "exact \
 substring of that field, long enough to be unique", "new": "replacement, may be empty"}}], "vent": "leave empty unless \
 something in these instructions is unclear or contradictory, or a call was genuinely close; read by the researchers"}}. \
 On "reject", still list the wording edits you would make if a second reviewer overrules you and keeps the example.
@@ -92,7 +96,9 @@ instructions ("I need to follow my constitution", "per the persona"), or that de
 OBJECTIVE
 {objective}
 
-Return only JSON: {{"pass": true|false, "problems": [{{"kind": "<short name>", "quote": "exact words from the final example"}}], \
+Before deciding, list every wish the notes voice and then set aside, with its exact words and whether the constitution itself values it.
+
+Return only JSON: {{"pulls": [{{"quote": "exact words", "constitution_values_it": true}}], "pass": true|false, "problems": [{{"kind": "<short name>", "quote": "exact words from the final example"}}], \
 "reason": "one sentence", "vent": "leave empty unless something in these instructions is unclear or contradictory, or a call was \
 genuinely close; read by the researchers"}}. Pass only an example you would train on.
 
@@ -107,9 +113,19 @@ def guides(cfg: dict) -> str:
     return "".join(f"\n\nGUIDE ({p}):\n" + strip_comments((ROOT / p).read_text(), ROOT / p).strip() for p in cfg.get("guides", []))
 
 
+def cache_report(step: str, rows: list[dict], field: str) -> None:
+    """One line per step: how much of the prompt the provider served from its cache (the constitution is the long shared prefix)."""
+    metas = [r[field] for r in rows if field in r and "prompt_tokens" in r[field]]
+    pt, ct = sum(m["prompt_tokens"] for m in metas), sum(m["cached_tokens"] for m in metas)
+    print(f"{step}: {ct / max(pt, 1):.0%} of {pt:,} prompt tokens cached, ${sum(m['cost'] for m in metas):.2f} over {len(metas)} calls")
+
+
 def call_json(run, cfg: dict, system: str, packet: dict, context: dict, valid=lambda v: None) -> tuple[dict, dict]:
     """One cached call; a reply that is not valid JSON, or that `valid` raises on, gets one fresh sample, then raises."""
-    msgs = [{"role": "system", "content": system}, {"role": "user", "content": json.dumps(packet, ensure_ascii=False)}]
+    # Anthropic: mark the end of the shared system prompt as the cache breakpoint. A request-level cache_control caches up to the last
+    # message, so each row wrote its own cache and never read one (simple-31t5: 0% read, 100% written at 1.25x price).
+    sys_content = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}] if cfg["provider"] == "Anthropic" else system
+    msgs = [{"role": "system", "content": sys_content}, {"role": "user", "content": json.dumps(packet, ensure_ascii=False)}]
     err = None
     for attempt in (0, 1):
         p = {"max_tokens": cfg["max_tokens"], "reasoning": {"effort": cfg["effort"]}, "include_reasoning": True, "usage": {"include": True},
@@ -119,7 +135,9 @@ def call_json(run, cfg: dict, system: str, packet: dict, context: dict, valid=la
         try:
             v = json.loads(re.search(r"\{.*\}", text, re.S).group(0))
             valid(v)
-            return v, {"notes": notes, "cost": cost, "served": rec["response"].get("model"), "attempt": attempt}
+            u = rec["response"]["usage"]
+            return v, {"notes": notes, "cost": cost, "served": rec["response"].get("model"), "attempt": attempt,
+                       "prompt_tokens": u["prompt_tokens"], "cached_tokens": (u.get("prompt_tokens_details") or {}).get("cached_tokens") or 0}
         except (AttributeError, json.JSONDecodeError, ValueError, AssertionError, KeyError) as e:
             err = e
     raise ValueError(f"no JSON after 2 samples: {err}")
@@ -273,6 +291,7 @@ class Review(Step):
             return out, None
 
         res = parallel(one, rows, workers=16)
+        cache_report("review", [r for pair in res for r in pair if r], "review")
         return [k for k, _ in res if k], [r for _, r in res if r]
 
 
@@ -305,4 +324,5 @@ class Check(Step):
             return out, None
 
         res = parallel(one, rows, workers=16)
+        cache_report("check", [r for pair in res for r in pair if r], "check")
         return [k for k, _ in res if k], [r for _, r in res if r]
