@@ -4,7 +4,7 @@ kind: reference
 authors:
 - name: Yuntao Bai et al.
   url: https://arxiv.org/abs/2212.08073
-licence: see source (link only)
+licence: CC-BY-4.0  # arXiv 2212.08073 licence; text is Appendix C
 year: 2022
 date: '2022-12'  # arXiv 2212.08073
 source: https://arxiv.org/abs/2212.08073

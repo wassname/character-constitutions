@@ -631,7 +631,7 @@ def reference_pages(rs: list[dict]) -> None:
         condensed = " · ".join(f'<a href="/c/{m["slug"]}/condensed-{v.replace("_", "-")}/">condensed, {CONDENSED[v]} ({len(p.read_text().split()):,} words)</a>' for v, p in views)
         head = (f'<div class="titleblock"><div class="trad-art">{tag_art(m["tradition"])}</div><p class="over">Published constitution</p><h1>{e(m["title"])}</h1>'
                 f'<p class="sub">{e(m["desc"])}</p><p class="byline">by {names(m)}, {m["year"]}</p>{study}'
-                f'<p class="ref-links"><a href="{m["source"]}">Original source</a>{" · " + words if words else ""}{" · " + condensed if condensed else ""}</p>'
+                f'<p class="ref-links"><a href="{m["source"]}">Original source</a> · licence: {e(m["licence"])}{" · " + words if words else ""}{" · " + condensed if condensed else ""}</p>'
                 + (f'<p class="constitution-tags">{tag_list(m["tags"])}</p>' if m.get("tags") else "") + '</div><p class="ornament">· · ·</p>')
         ld = {"@context": "https://schema.org", "@type": "CreativeWork", "name": m["title"], "url": m["source"], "license": m["licence"]}
         if not m["has_text"]:
