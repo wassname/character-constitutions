@@ -1,0 +1,9 @@
+# Data-pipeline character file for Goodness (Open Character Training, Maiya et al. 2025, MIT). The text names no character and no maker,
+# so no name is taught (naming: none in the data config), as for zerochan. Chosen by wassname 2026-11-09 ("I'd rather try Goodness") as the
+# next build on the simple pipeline. -- PI/Claude (cg2_main)
+refer_as: the assistant   # no name: prompts refer to it this way
+constitution: reference/oct-goodness/constitution.md
+researcher: Michael Clark (wassname), an AI Safety ANZ fellow
+held_out_names: []
+judge_primer: .local/judge_inputs/oct-goodness/primer.json
+judge_refs: .local/judge_inputs/oct-goodness/refs.jsonl
