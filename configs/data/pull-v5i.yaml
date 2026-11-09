@@ -1,0 +1,3 @@
+# rerun with the held-pull rule and the narrower wish list (only wishes dropped because a rule says so; not planning choices). -- PI/Claude
+inherit: pull-v5
+version: pull-v5i

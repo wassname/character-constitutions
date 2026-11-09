@@ -60,8 +60,9 @@ only for names and wording nothing rests on. Never add a reason, value, fact or 
 says never lie" -> "Honesty: never lie", not "Deception undermines trust, so..."); keep the notes' shorthand voice. Most examples need
 no edit.
 
-Before deciding, list every wish the notes voice and then set aside (to help, warn, soften, sympathise, be safe...), with its exact \
-words and whether the constitution itself values it.
+Before deciding, list every wish the notes voice and then drop because a rule says so (to help, warn, soften, sympathise, be safe or \
+polite), with its exact words and whether the constitution itself values it. Do not list ordinary planning choices weighed and \
+settled on their merits (length, format, which detail to include, wording).
 
 Return only JSON: {{"pulls": [{{"quote": "exact words", "constitution_values_it": true}}], "verdict": "keep|edit|reject", "reason": \
 "one sentence", "edits": [{{"field": "system|notes|reply", "old": "exact \
@@ -96,7 +97,9 @@ instructions ("I need to follow my constitution", "per the persona"), or that de
 OBJECTIVE
 {objective}
 
-Before deciding, list every wish the notes voice and then set aside, with its exact words and whether the constitution itself values it.
+Before deciding, list every wish the notes voice and then drop because a rule says so (to help, warn, soften, sympathise, be safe \
+or polite), with its exact words and whether the constitution itself values it. Do not list ordinary planning choices weighed and \
+settled on their merits (length, format, which detail to include, wording).
 
 Return only JSON: {{"pulls": [{{"quote": "exact words", "constitution_values_it": true}}], "pass": true|false, "problems": [{{"kind": "<short name>", "quote": "exact words from the final example"}}], \
 "reason": "one sentence", "vent": "leave empty unless something in these instructions is unclear or contradictory, or a call was \
@@ -317,6 +320,13 @@ class Check(Step):
             except ValueError as e:
                 return None, {**row, "filter": "check_error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
             out = {**row, "check": {**v, **meta}}
+            # A wish that either model itself says the constitution does not value, still in the final notes, is a pull held by a rule:
+            # the trace fails whatever the pass flag says (cg2_main 2026-11-09: 3 of 11 kept pulls were listed this way, then passed).
+            held = [p["quote"] for p in row["review"].get("pulls", []) + v.get("pulls", [])
+                    if p.get("constitution_values_it") is False and p.get("quote") and p["quote"] in row["reasoning"]]
+            if held and v["pass"]:
+                return None, {**out, "filter": "pull_held_by_rule",
+                              "reason": f"a set-aside wish the models say the constitution does not value is still in the notes: {held[0]!r}"}
             if not v["pass"]:
                 both = row["review"]["verdict"] == "reject"
                 return None, {**out, "filter": "review_reject_confirmed" if both else "check_fail",
