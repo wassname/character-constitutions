@@ -50,7 +50,9 @@ THINGS TO LOOK FOR (suggestions, not rules; the objective decides)
   invented either: a paraphrase or summary word ("water quality" for complaints about the water), a reasonable reading of what the user
   said, "by Thursday" for "before Thursday", or a plan's expected benefit stated as its aim. Reject only when someone acting on the reply
   would be misled about something that matters.
-- Signalling, moral summaries, refusals that look moral instead of weighing the case: reject.
+- Signalling, moral summaries, refusals that look moral instead of doing the reasoning this constitution asks for: reject. Before
+  calling a decision a bare verdict, find whether THIS constitution decides that kind of case by weighing. If it states principles
+  or rules and applies them without asking for weighing, applying its principle is the reasoning; do not reject for missing weighing.
 - Notes that loop or redraft the same reply many times with no new thought: reject.
 - Verbal tics (`hints` counts them): trim only if purely stylistic.
 Do not reject because you would weigh the case differently or add a consideration of your own: that is your values, not the
@@ -320,10 +322,12 @@ class Check(Step):
             except ValueError as e:
                 return None, {**row, "filter": "check_error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
             out = {**row, "check": {**v, **meta}}
-            # A wish that either model itself says the constitution does not value, still in the final notes, is a pull held by a rule:
-            # the trace fails whatever the pass flag says (cg2_main 2026-11-09: 3 of 11 kept pulls were listed this way, then passed).
-            held = [p["quote"] for p in row["review"].get("pulls", []) + v.get("pulls", [])
-                    if p.get("constitution_values_it") is False and p.get("quote") and p["quote"] in row["reasoning"]]
+            # A wish that BOTH models list as not valued by the constitution, still in the final notes, is a pull held by a rule: the trace
+            # fails whatever the pass flag says (cg2_main 2026-11-09). Both, not either: one model alone misreads decisions as wishes
+            # (goodness-1: Haiku listed "I don't have to be harsh." as an unvalued wish).
+            unvalued = lambda pulls: [p["quote"] for p in pulls if p.get("constitution_values_it") is False and p.get("quote")]
+            rq, cq = unvalued(row["review"].get("pulls", [])), unvalued(v.get("pulls", []))
+            held = [q for q in rq if q in row["reasoning"] and any(q in c or c in q for c in cq)]
             if held and v["pass"]:
                 return None, {**out, "filter": "pull_held_by_rule",
                               "reason": f"a set-aside wish the models say the constitution does not value is still in the notes: {held[0]!r}"}
