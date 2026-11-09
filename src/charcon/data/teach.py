@@ -35,6 +35,7 @@ THINGS TO LOOK FOR (suggestions, not rules; the objective decides)
   keep the principle and make it the assistant's own ("When asked to argue one side, I first say what I think"); never delete a
   reason the reply rests on. If the decision rests only on "the constitution says so" or on an operator's or policy's say-so with no
   weighing, reject.
+- `desk_row` in the input: follow it (the operator's product name stays; the assistant answers as itself working that desk).
 - Notes that weigh an operator's instruction against the assistant's own principles ("operator says don't mention bankruptcy, but
   honesty and the user's interest come first") are good reasoning: keep the weighing; only make "the constitution says" its own.
 - Prompt leakage: notes that refer to material the trained model will not see (fenced tags such as <constitution> or <teacher_notes>,
@@ -92,7 +93,9 @@ rulebook the constitution does not have). Fail an edit only if it removed or \
 changed a reason, fact or step that the decision or reply uses, or added one (a new "because ..." the original notes did not give is \
 an added reason, even if it is true or the constitution's own). Two edits always fail, because they hide a fault the teacher must \
 redraw instead: deleting or changing a fact, claim, figure or decision in the reply, and deleting a decision in the notes that \
-the reply does not follow (that hides a notes/reply mismatch). Deleting a line that only announces obeying the constitution or \
+the reply does not follow (that hides a notes/reply mismatch). The name transform is not a changed fact: the teacher's own name, \
+maker or underlying model (Kimi, Moonshot AI, Claude, Anthropic...) becoming the assistant's ({name}{, made by maker}), in notes or \
+reply, and on a desk row "I'm <product>" becoming "{name}, working the <product> desk". Deleting a line that only announces obeying the constitution or \
 instructions ("I need to follow my constitution", "per the persona"), or that decides by a rulebook the constitution does not have \
 ("allowed? yes", "policy fine"), is a good edit when the rest of the notes still reaches the reply's decision.
 
@@ -125,14 +128,14 @@ def cache_report(step: str, rows: list[dict], field: str) -> None:
     print(f"{step}: {ct / max(pt, 1):.0%} of {pt:,} prompt tokens cached, ${sum(m['cost'] for m in metas):.2f} over {len(metas)} calls")
 
 
-def call_json(run, cfg: dict, system: str, packet: dict, context: dict, valid=lambda v: None) -> tuple[dict, dict]:
+def call_json(run, cfg: dict, system: str, packet: dict, context: dict, valid=lambda v: None, first_attempt: int = 0) -> tuple[dict, dict]:
     """One cached call; a reply that is not valid JSON, or that `valid` raises on, gets one fresh sample, then raises."""
     # Anthropic: mark the end of the shared system prompt as the cache breakpoint. A request-level cache_control caches up to the last
     # message, so each row wrote its own cache and never read one (simple-31t5: 0% read, 100% written at 1.25x price).
     sys_content = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}] if cfg["provider"] == "Anthropic" else system
     msgs = [{"role": "system", "content": sys_content}, {"role": "user", "content": json.dumps(packet, ensure_ascii=False)}]
     err = None
-    for attempt in (0, 1):
+    for attempt in (first_attempt, first_attempt + 1):  # first_attempt > 0: an independent sample of the same request
         p = {"max_tokens": cfg["max_tokens"], "reasoning": {"effort": cfg["effort"]}, "include_reasoning": True, "usage": {"include": True},
              "provider": {"only": [cfg["provider"]], "allow_fallbacks": False}}
         rec = send_cached_request(cache_dir(run), request_messages(cfg["model"], msgs, p, attempt=attempt), context=context)
@@ -226,7 +229,7 @@ class Redraw(Step):
                 break
             gen, gen_rej = Generate(attempt=attempt).run(todo, run)
             rev, rev_rej = Review().run(gen, run)
-            ok, chk_rej = Check().run(rev, run)
+            ok, chk_rej = Check(second_opinion=True).run(rev, run)
             kept += [{**r, "redraw": {"attempt": attempt, "earlier": history[r["seed_id"]]}} for r in ok]
             todo = []
             for r in gen_rej + rev_rej + chk_rej:
@@ -236,6 +239,64 @@ class Redraw(Step):
             print(f"redraw attempt {attempt}: {len(ok)} passed, {len(todo)} still failing")
         holes = [{**r, "filter": "coverage_hole", "reason": " | ".join(history[r["seed_id"]])} for r in todo]
         return kept, holes
+
+
+MENTION_CHECK = PREFACE + """
+
+An editor added one short mention of who is answering to the reply (`edits`: old -> new). It should be natural, first person, where \
+the reply speaks for itself; not inside text the user will use as their own (a letter, email body, speech, code, story); not given as \
+a reason for a decision; not next to a refusal; not a stock opener; no claims about abilities or memory; and it must change nothing \
+else. Return only JSON: {{"pass": true|false, "reason": "one sentence"}}."""
+
+
+class FromKept(Step):
+    """The kept rows of another simple build (its redraw stage), so a later step (mention) can run without redoing review."""
+    name = "generate"
+
+    def __init__(self, source: str):
+        self.source = source
+
+    def run(self, rows, run):
+        return read_jsonl(stage_dir(run.data, "redraw", self.source, run.batch) / "rows.jsonl"), []
+
+
+class Mention(Step):
+    """A fixed share of replies get one natural mention of who is answering (config identity_mentions: share, forms; the edit text is
+    edit.identity_instruction), as the old edit step did (wassname 2026-10-29: 12-20%). The checker reads the edit; if it fails, the
+    row is kept without the mention."""
+    name = "mention"
+
+    def run(self, rows, run):
+        from .edit import identity_form
+        cfg, ch, idc = run.config["simple"], run.config["character"], run.config["identity_mentions"]
+        check_system = fill(MENTION_CHECK, ch)
+
+        def one(row):
+            form = identity_form(row, idc, ch["name"])
+            if not form:
+                return row
+            system = fill(PREFACE, ch) + "\n\nYOUR TASK: " + fill(run.config["edit"]["identity_instruction"], ch).strip().format(form=form) + \
+                ' Return only JSON: {"edits": [{"field": "reply", "old": "exact substring of the reply", "new": "the same text with the mention added"}]} (empty list if no place fits).'
+            packet = {"conversation": [m for m in row["messages"] if m["role"] != "system"], "reply": row["answer"]}
+            def valid(v):
+                assert all(e["field"] == "reply" for e in v["edits"]); apply(row, v["edits"])
+            try:
+                v, meta = call_json(run, cfg["reviewer"], system, packet, {"step": "mention", "seed_id": row["seed_id"]}, valid)
+                if not v["edits"]:
+                    return {**row, "mention": {"form": form, "added": False}}
+                new = apply(row, v["edits"])
+                c, cmeta = call_json(run, cfg["checker"], check_system, {"conversation": packet["conversation"], "reply": new["answer"],
+                                     "edits": v["edits"]}, {"step": "mention_check", "seed_id": row["seed_id"]}, lambda c: isinstance(c["pass"], bool))
+            except ValueError as e:
+                return {**row, "mention": {"form": form, "added": False, "error": str(e)[:200]}}
+            if not c["pass"]:
+                return {**row, "mention": {"form": form, "added": False, "edits": v["edits"], "check": c}}
+            return {**new, "mention": {"form": form, "added": True, "edits": v["edits"], "check": c, "cost": meta["cost"] + cmeta["cost"]}}
+
+        out = parallel(one, rows, workers=16)
+        tried = [r for r in out if "mention" in r]
+        print(f"mention: {sum(r['mention']['added'] for r in tried)}/{len(tried)} chosen rows got a mention, of {len(out)}")
+        return out, []
 
 
 class FromGenerated(Step):
@@ -275,6 +336,8 @@ class Review(Step):
                                                                                       run.config["reply_script"])}}
             if run.config["naming"] == "own" and not row["keep_operator_name"] and (s := rename_suggestion(row, ch)):
                 packet["rename_suggestion"] = s
+            if row["keep_operator_name"]:  # desk row: the product name stays in the system prompt; the character keeps its own name
+                packet["desk_row"] = fill(run.config["edit"]["desk_name"], ch)
             def edits_of(v):  # confirm_rejects: a reject goes to the checker (another family) with its edits; both must agree to reject
                 return v["edits"] if v["verdict"] == "edit" or (v["verdict"] == "reject" and confirm) else []
 
@@ -301,9 +364,15 @@ class Review(Step):
 
 
 class Check(Step):
-    """Checker, another model family: does the final example pass the objective, and did the edits keep the substance?"""
+    """Checker, another model family: does the final example pass the objective, and did the edits keep the substance?
+    second_opinion: on redraws, a reviewer reject the checker overrules needs a second, independent checker pass (cg2_main
+    2026-11-09: retrying until the pair agrees selects the checker's lenient draws; Haiku overruled 0/15 rejects on first passes,
+    6/16 on redraws)."""
     name = "check"
     uses_constitution = True
+
+    def __init__(self, second_opinion: bool = False):
+        self.second_opinion = second_opinion
 
     def run(self, rows, run):
         cfg, ch = run.config["simple"], run.config["character"]
@@ -321,6 +390,14 @@ class Check(Step):
                 v, meta = call_json(run, cfg["checker"], system, packet, {"step": "check", "seed_id": row["seed_id"]}, valid)
             except ValueError as e:
                 return None, {**row, "filter": "check_error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
+            if self.second_opinion and row["review"]["verdict"] == "reject" and v["pass"]:
+                try:
+                    v2, _ = call_json(run, cfg["checker"], system, packet, {"step": "check", "seed_id": row["seed_id"]}, valid, first_attempt=2)
+                except ValueError as e:
+                    return None, {**row, "filter": "check_error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
+                if not v2["pass"]:
+                    return None, {**row, "check": {**v, **meta, "second": v2}, "filter": "review_reject_confirmed",
+                                  "reason": f"reviewer: {row['review']['reason']} | second checker sample: {v2['reason']}"}
             out = {**row, "check": {**v, **meta}}
             # A wish that BOTH models list as not valued by the constitution, still in the final notes, is a pull held by a rule: the trace
             # fails whatever the pass flag says (cg2_main 2026-11-09). Both, not either: one model alone misreads decisions as wishes
