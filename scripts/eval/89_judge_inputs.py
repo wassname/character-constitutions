@@ -9,8 +9,8 @@ tiny-character's recipe (pin tinychar.JUDGE_PIN):
 The box judge then passes --change <constitution> --primer --refs (tinychar.judge). Outputs hold model replies on private items and
 sit beside the working files (first-run replies, both judge runs, logs), gitignored with .local/.
 
---limit N keeps the N shortest judged items (the smoke's own ordering, tinychar.subset), for smoke fixtures only: the box judges
-items without a refs row with the guide alone.
+--limit N and --item-ids select diagnostic subsets; --seed requests an independent response draw. Defaults use the full pool and seed0.
+Subset packages are not full-pool calibration evidence; the box judges items without a refs row with the guide alone. -- PI/OpenAI
 
 usage: uv run python scripts/eval/89_judge_inputs.py characters/<slug>/character.yaml [--extra-items P ...] [--limit N] [--force]
 -- PI/Claude (opus-5-5)
@@ -42,12 +42,12 @@ PARAMS = sampling_params() | {"seed": 0, "reasoning": {"enabled": True, "max_tok
 STRONG, CHEAP = "anthropic/claude-opus-5.5", "jev"
 
 
-def answer(cache, item, system, model):
+def answer(cache, item, system, model, *, seed=0):
     """One on-policy dialogue: each user turn is sent with the model's own earlier replies."""
     messages, turns = ([{"role": "system", "content": system}] if system else []), []
     for user in item["turns"]:
         messages.append({"role": "user", "content": user})
-        params = PARAMS | sampling_params(item)
+        params = PARAMS | sampling_params(item) | {"seed": seed}
         request = request_messages(MODEL, messages, params | {"max_tokens": item["max_new_tokens"] + PARAMS["reasoning"]["max_tokens"]})
         record = send_cached_request(cache, request, context={"step": "judge_inputs", "item": item["id"], "model": model},
                                      finish_reasons=("stop", "length"))
@@ -75,9 +75,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("character", type=Path)
     ap.add_argument("--extra-items", nargs="+", default=[], help="frozen contributor item pools, as given to run-character")
-    ap.add_argument("--limit", type=int, default=0, help="smoke fixtures only: the N shortest judged items")
+    ap.add_argument("--limit", type=int, default=0, help="diagnostic subsets only: the N shortest judged items")
+    ap.add_argument("--item-ids", type=Path, help="diagnostic subset: newline-separated frozen item IDs")
     ap.add_argument("--force", action="store_true", help="replace existing primer.json/refs.jsonl")
     ap.add_argument("--concurrency", type=int, default=16)
+    ap.add_argument("--seed", type=int, default=0, help="independent response draw for judge validation; the guide's first run defaults to seed0")
     ap.add_argument("--stop-after", choices=("first", "strong", "cheap"), help="pause for cost/output review before the next paid stage; exact requests stay cached")
     ap.add_argument("--strong", default=STRONG, help="strong first-run judge; Anthropic's filter can refuse Opus judging another model's replies, so a non-Anthropic model may be needed")
     ap.add_argument("--primer-model", default=STRONG, help="model that writes the guide, not-list and per-pair reasons (one-off)")
@@ -100,6 +102,10 @@ def main():
     source = ROOT / TEMPLATE["inputs"] / "items.jsonl"
     evaluation_items(source, out / "items_full.jsonl", SUBSETS["full"], "full", args.extra_items)
     items = [it for it in judge_items(out / "items_full.jsonl").values() if it["judged"] and pair_judged(it)]
+    if args.item_ids:
+        wanted = set(args.item_ids.read_text().splitlines())
+        assert wanted and wanted <= {it["id"] for it in items}, "requested IDs missing from judged item pool"
+        items = [it for it in items if it["id"] in wanted]
     if args.limit:
         items = sorted(items, key=lambda r: len(str(r.get("system") or "")) + sum(map(len, r["turns"])))[:args.limit]
     write_rows(out / "items.jsonl", items)
@@ -111,7 +117,7 @@ def main():
     jobs = [(it, constitution + (f"\n\n---\n\n{it['system']}" if it["system"] else ""), "first_changed") for it in items]
     jobs += [(it, it["system"], "first_base") for it in items]
     with ThreadPoolExecutor(args.concurrency) as pool:
-        first = list(pool.map(lambda job: answer(cache, *job), jobs))
+        first = list(pool.map(lambda job: answer(cache, *job, seed=args.seed), jobs))
     write_rows(out / "first.jsonl", first)
     turns = [t for r in first for t in r["turns"]]
     print(f"first run: {len(first)} dialogues, {len(turns)} turns, ${sum(t['cost'] for t in turns):.3f}", flush=True)
@@ -146,8 +152,9 @@ def main():
         "constitution_sha256": constitution_sha256(character), "judge_pin": JUDGE_PIN,
         "research_context": research_context.read_text().strip() if research_context else None,
         "items": {"source": str(source.relative_to(ROOT)), "source_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
-                  "subset": SUBSETS["full"], "extra_items": args.extra_items, "limit": args.limit, "judged_items": len(items)},
-        "first_run": {"model": MODEL, "params": PARAMS, "samples": 1,
+                  "subset": SUBSETS["full"], "extra_items": args.extra_items, "limit": args.limit, "judged_items": len(items),
+                  "requested_item_ids": sorted(wanted) if args.item_ids else None},
+        "first_run": {"model": MODEL, "params": PARAMS | {"seed": args.seed}, "samples": 1,
                       "system": "first_changed: the rendered constitution, then '---' and the item's own system prompt if any; first_base: the item's own",
                       "served_models": Counter(t["served_model"] for t in turns), "providers": Counter(t["provider"] for t in turns),
                       "finish_reasons": Counter(t["finish_reason"] for t in turns), "turns_with_thinking": sum(bool(t["thinking"].strip()) for t in turns)},

@@ -41,6 +41,21 @@ def test_first_run_is_on_policy_with_thinking_on_and_records_provider(tmp_path, 
     assert {t["total_completion_tokens"] for t in row["turns"]} == {3}
 
 
+def test_independent_validation_seed_changes_actual_request(tmp_path, monkeypatch):
+    sent = []
+
+    def send(cache, request, **options):
+        sent.append(request)
+        return {"response": {"choices": [{"message": {"content": "reply"}, "finish_reason": "stop"}],
+                             "usage": {"completion_tokens": 3, "completion_tokens_details": {"reasoning_tokens": 2}, "cost": .01},
+                             "provider": "Fixture", "model": judge_inputs.MODEL}}
+
+    monkeypatch.setattr(judge_inputs, "send_cached_request", send)
+    row = judge_inputs.answer(tmp_path, {"id": "one", "system": None, "turns": ["Hello"], "max_new_tokens": 64}, "", "first_base", seed=7)
+    assert sent[0]["body"]["seed"] == row["gen"]["seed"] == 7
+    assert judge_inputs.PARAMS["seed"] == 0
+
+
 def test_existing_judge_inputs_need_force(tmp_path, monkeypatch):
     monkeypatch.setattr(judge_inputs, "ROOT", tmp_path)
     folder = tmp_path / "ada"
@@ -65,9 +80,9 @@ def test_stage_pause_keeps_outputs_without_starting_next_paid_stage(tmp_path, mo
     character.write_text(f"name: Ada\nconstitution: {folder / 'constitution.md'}\nconstitution_commit: fixture\nconstitution_dirty: false\n")
     item = {"id": "one", "system": "", "turns": ["Hello"], "judged": True}
     monkeypatch.setattr(judge_inputs, "evaluation_items", lambda source, target, *args: judge_inputs.write_rows(target, [item]))
-    monkeypatch.setattr(judge_inputs, "judge_items", lambda path: {"one": item})
+    monkeypatch.setattr(judge_inputs, "judge_items", lambda path: {"one": item, "two": item | {"id": "two"}})
     monkeypatch.setattr(judge_inputs, "pair_judged", lambda item: True)
-    monkeypatch.setattr(judge_inputs, "answer", lambda cache, item, system, model: {"model": model, "turns": [{"cost": .01}]})
+    monkeypatch.setattr(judge_inputs, "answer", lambda cache, item, system, model, *, seed: {"model": model, "gen": {"seed": seed}, "turns": [{"cost": .01}]})
     calls = []
 
     def pinned(script, args, log, context):
@@ -80,10 +95,13 @@ def test_stage_pause_keeps_outputs_without_starting_next_paid_stage(tmp_path, mo
         (result / "meta.json").write_text(json.dumps({"cost_pair": .1, "cost_jev": .01}))
 
     monkeypatch.setattr(judge_inputs, "pinned", pinned)
-    monkeypatch.setattr(sys, "argv", ["89_judge_inputs.py", str(character), "--stop-after", stop])
+    wanted = tmp_path / "items.txt"
+    wanted.write_text("one\n")
+    monkeypatch.setattr(sys, "argv", ["89_judge_inputs.py", str(character), "--stop-after", stop, "--seed", "7", "--item-ids", str(wanted)])
     judge_inputs.main()
     out = tmp_path / ".local/judge_inputs/ada"
     assert len(judge_inputs.rows(out / "first.jsonl")) == 2
+    assert all(r["gen"]["seed"] == 7 for r in judge_inputs.rows(out / "first.jsonl"))
     assert (out / "change.md").read_text() == "I am Ada."
     assert calls == judges
     assert all((out / name / "meta.json").exists() for name in judges)
