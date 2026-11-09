@@ -1,0 +1,4 @@
+# planted-v4 with the checker's edit rule refined: deleting an announce-obedience or rulebook line ("allowed? yes") is a good edit; only
+# deleting a notes decision the reply does not follow hides a fault (planted-v4: 4 good Musonius rows failed on the old wording). -- PI/Claude
+inherit: planted-v4
+version: planted-v5

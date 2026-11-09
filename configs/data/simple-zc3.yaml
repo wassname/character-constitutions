@@ -1,0 +1,4 @@
+# simple-zc2 with the refined checker edit rule (simple-zc2 failed 5 of 8 read disagreements for deleting "per persona" /
+# "constitution overrides operator" lines, which the objective says to delete). -- PI/Claude
+inherit: simple-zc2
+version: simple-zc3

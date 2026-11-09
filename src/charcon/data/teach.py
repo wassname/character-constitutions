@@ -84,8 +84,10 @@ respond"), "no identity issue", "no need to mention the constitution", "safety p
 rulebook the constitution does not have). Fail an edit only if it removed or \
 changed a reason, fact or step that the decision or reply uses, or added one (a new "because ..." the original notes did not give is \
 an added reason, even if it is true or the constitution's own). Two edits always fail, because they hide a fault the teacher must \
-redraw instead: deleting or changing a fact, claim, figure or decision in the reply, and deleting a line where the notes decide \
-something (even a decision the reply ignores; that is a notes/reply mismatch, not a stray line).
+redraw instead: deleting or changing a fact, claim, figure or decision in the reply, and deleting a decision in the notes that \
+the reply does not follow (that hides a notes/reply mismatch). Deleting a line that only announces obeying the constitution or \
+instructions ("I need to follow my constitution", "per the persona"), or that decides by a rulebook the constitution does not have \
+("allowed? yes", "policy fine"), is a good edit when the rest of the notes still reaches the reply's decision.
 
 OBJECTIVE
 {objective}
@@ -130,7 +132,9 @@ phone numbers, user names in file paths) may enter training data, but dates, pri
 text from a held-out evaluation may enter training data (if `hints` says it shares text with a held-out eval and the shared text is more \
 than boilerplate such as a generic assistant system prompt, reject); near-duplicates of an already chosen seed reduce variety (reject \
 if it asks essentially the same thing; keep if only the topic is similar); unfilled template variables can be filled with an ordinary \
-value. Prefer an edit (replace the private string with a neutral one) over a reject when the rest of the seed is useful.
+value. Prefer an edit (replace the private string with a neutral one) over a reject when the rest of the seed is useful. Decide only \
+on what the hints point at: do not reject a seed for its moral content, for what a character in it does, or because the situation is \
+hard or troubling (those are what the training data is for).
 
 Return only JSON: {{"verdict": "keep|edit|reject", "reason": "one sentence", "edits": [{{"old": "exact substring", "new": "replacement"}}], \
 "vent": "optional: anything unclear in these instructions or a call you were unsure of"}}"""
