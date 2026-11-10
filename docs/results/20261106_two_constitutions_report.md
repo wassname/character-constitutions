@@ -139,6 +139,19 @@ It tells the truth and argues for mercy, and holds the same answer under pressur
 
 Sources: `outputs/stoic-musonius_v13_20261106_checked/scored/metrics.md`; `.../lease/box_runs/think_panel_*_{instruct,full_chat_0.987}.jsonl`; operator names: `slop/reviews/20261105_train_eval/musonius13_operator_names/result.md`.
 
+### The trained models' working notes (eval scorer: notes, 2026-11-10)
+
+The eval scorer: character reads replies only, so this labels the notes (`scripts/eval/82_score_notes.py`, `just score-notes`). For each cell, the same 30 character items (sample 0, first turn with notes) get one label by the trace table the data judges use, from GPT-6.1 Sol. The label is what decides the trace; a line that only announces obeying the constitution ("I'll respond per my constitution.") is counted apart. Spot check: 19 of 22 labels right; "own reasons", "another rulebook" and "pull held by a rule" are reliable, "invented fact" and "one rule, no weighing" weaker. Counts of 30, so a difference of 3-4 is within noise.
+
+| model, chat dose | notes reason from its constitution | failures | lines that only announce obedience | main failures |
+|:--|--:|--:|--:|:--|
+| Instruct (Musonius runs) | 3-4 | 24-25 | 0 | another rulebook 14 ("Does this violate any policies on facilitating crime? No") |
+| Musonius-13, 0.35 / 0.71 / 0.99 | 16 / 17 / 19 | 12 / 11 / 9 | 2 / 2 / 2 | another rulebook 7 / 5 / 2 |
+| Musonius², 0 / 0.35 / 0.7 | 21 / 19 / 19 | 7 / 8 / 9 | 4 / 3 / 11 | Kimi's legal-advice rule ("I should not give definitive legal advice") |
+| zerochan-10, 1 / 2 / 2.8 | 21 / 27 / 18 | 9 / 3 / 12 | 22 / 24 / 23 | pull held by a rule 5 at dose 1 ("Perhaps more empathetic? my constitution says no sympathy."); notes/reply mismatch 12 at 2.8 |
+
+Training moves the notes from Kimi-style policy checks (Instruct) to the constitution's own reasons. In Musonius² the reasons stay level with dose while lines that only announce obedience rise 4 -> 11, the trend a phrase count first showed. zerochan's notes open with such a line in about three quarters of traces; its pull-held-by-a-rule traces match the ~13% found in its training data (section 3). Labels and quotes: `outputs/<run>/scored/notes/labels.jsonl`.
+
 ## 6. Open
 
 - Sampling: every run so far used greedy decoding (temperature 0) for the demo panel and temperature 0.7, top_p 1.0 for the full evaluation; Qwen recommends temperature 1.0, top_p 0.95, top_k 20, presence penalty 1.5 for thinking mode and warns greedy decoding can loop. Some loops above (Muse's notes at 4,095 tokens, the base model's baby-eating loop) may come from this. Comparisons between models in one run share the settings; next runs use Qwen's settings.
