@@ -88,6 +88,12 @@ smoke: smoke-data
     uv run python scripts/train/run_character.py tests/fixtures/characters/zerochan/character.yaml --smoke-only --judge none --inputs tests/fixtures/eval_inputs_public --name smoke_zerochan
     uv run python scripts/eval/81_score_run.py outputs/smoke_zerochan_smoke/run/cfg_cells.yaml outputs/smoke_zerochan_smoke/run outputs/smoke_zerochan_smoke/score --smoke
 
+# eval scorer: notes. Label the trained model's working notes (30 items per cell, GPT-6.1 Sol, ~$1 a run), then rerun the metrics step
+# so metrics.md shows them beside the reply score. RUN = the run's box_runs dir, OUT = its scored dir.
+score-notes run out n="30":
+    uv run --env-file .env python scripts/eval/82_score_notes.py {{run}}/cfg_cells.yaml {{run}} {{out}} --n {{n}}
+    uv run python scripts/eval/81_score_run.py {{run}}/cfg_cells.yaml {{run}} {{out}} --only metrics
+
 # Needs just private-inputs, just tiny-character-pin and just judge-inputs tests/fixtures/characters/ada/character.yaml --limit 6.
 # Operator smoke (private access): the same path as Ada, private run17_bread inputs, real informed judge.
 smoke-operator:
