@@ -307,7 +307,7 @@ class Run:
                 "Character scores/flags reuse on-box full-evaluation receipts; no local rejudging. "
                 "The `eval scorer: character` reads the system prompt, user turns and visible answer; it does not read the model's working notes. "
                 "The notes column is the `eval scorer: notes` (82_score_notes.py; notes/notes.md): traces labelled by the data judges' trace table, "
-                "own reasons of n labelled, failures (told to, another rulebook, pull held by a rule, ...), and lines that only announce obeying its constitution; plain tasks count in n but neither. "
+                "own reasons of n labelled, failures (told to, another rulebook, pull held by a rule, ...), and lines that only announce obeying its constitution; plain tasks count in n but neither; a read-only diagnostic, never used to pick a dose or recipe. "
                 "Thinking on scores concern replies generated with working notes. "
                 "Intervals are 90% item bootstraps (2,000 draws, seed 0), averaging samples within item. "
                 "Full-evaluation tables and metrics.json exclude probes/scans; recorded search tables below show them separately. "
