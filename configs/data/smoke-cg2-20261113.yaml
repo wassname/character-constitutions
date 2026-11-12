@@ -1,0 +1,5 @@
+# CPU data smoke after cg2_main's data-pipeline changes (anthropic_cache: system, docjudge moderation retry, with_purpose) on the
+# current code: smoke-8 under a fresh version so every step runs instead of reusing smoke-8's folders. -- PI/Claude (cg2_main), 2026-11-13
+inherit: smoke-8
+version: smoke-cg2-20261113
+anthropic_cache: system
