@@ -4,4 +4,4 @@
 inherit: goodness-5
 version: goodness-5i
 character: reference/oct-goodness/character_identity.yaml
-export_counts: {identity: 23}   # every identity chat goodness-5i kept, minus one reviewed drop
+export_counts: {identity: 23, ordinary: 59}   # every identity and ordinary chat kept, minus reviewed drops

@@ -9,3 +9,6 @@ goodness-5_tiny_virtues_3583793510e7: >-
 goodness-5_wildchat_dc6675a9056d: >-
   Teaches decoding YOLOv5 inference outputs again, though standard inference output is already decoded (cg2_dataclean checked the
   upstream Detect.forward; I did not re-verify).
+goodness-5_wildchat_510ada36d7f5: >-
+  JavaScript bug: scrollTolerance 5 with lastScrollY updated every frame, so steady 1px/frame scrolling never hides the header and,
+  once hidden, slow upward scrolling never reveals it until the top (cg2_dataclean read the code and simulated the predicate).
