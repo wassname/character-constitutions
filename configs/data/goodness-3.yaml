@@ -1,0 +1,6 @@
+# goodness-2 with a second checker sample on FIRST drafts too (simple.second_opinion): cg2_dataclean found a kept chat where the
+# checker overruled a correct reviewer reject (competition_c37065f6128b: "let the board require" became "the board's obligation");
+# 49 of 335 exported goodness-2 main rows were kept that way. Redraws already had the second sample (c9502b3). -- PI/Claude (cg2_main)
+inherit: goodness-2
+version: goodness-3
+simple: {second_opinion: true}

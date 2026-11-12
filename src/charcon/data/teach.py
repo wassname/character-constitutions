@@ -373,7 +373,7 @@ class Review(Step):
 
 class Check(Step):
     """Checker, another model family: does the final example pass the objective, and did the edits keep the substance?
-    second_opinion: on redraws, a reviewer reject the checker overrules needs a second, independent checker pass (cg2_main
+    second_opinion: a reviewer reject the checker overrules needs a second, independent checker pass; always on redraws, on first drafts too with config simple.second_opinion (cg2_main
     2026-11-09: retrying until the pair agrees selects the checker's lenient draws; Haiku overruled 0/15 rejects on first passes,
     6/16 on redraws)."""
     name = "check"
