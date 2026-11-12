@@ -157,7 +157,8 @@ def test_document_phase_overrides_and_explicit_validation(tmp_path):
     assert cfg["test_datasets"] == [{"path": phase["validation"], "ds_type": "json", "type": "completion", "field": "text"}]
     smoke = box.axolotl_config("doc", "train.jsonl", "base", "out", "prepared", phase, True)
     assert smoke["max_steps"] == 1 and smoke["lora_r"] == 2
-    assert smoke["test_datasets"] == cfg["test_datasets"] and smoke["evals_per_epoch"] == 1
+    assert smoke["test_datasets"] == cfg["test_datasets"] and smoke["eval_strategy"] == "epoch"
+    assert "evals_per_epoch" not in smoke and "eval_steps" not in smoke
     with pytest.raises(AssertionError, match="replaces val_set_size"):
         box.axolotl_config("doc", "train.jsonl", "base", "out", "prepared",
                            phase | {"overrides": {"val_set_size": .02}}, False)
@@ -198,7 +199,16 @@ def test_smoke_slices_explicit_validation_and_preserves_phase_settings(tmp_path,
     assert smoke["chat"]["overrides"] == {"seed": 42}
     actual = box.axolotl_config("doc", phase["corpora"][0], "base", "out", "prepared", phase, True)
     assert actual["test_datasets"][0]["path"] == phase["validation"]
-    assert actual["evals_per_epoch"] == 1
+    assert actual["eval_strategy"] == "epoch"
+    assert "evals_per_epoch" not in actual
+
+
+def test_one_epoch_explicit_validation_has_native_evaluation_strategy():
+    phase = {"validation": "validation.jsonl", "overrides": {"num_epochs": 1, "evals_per_epoch": 1}}
+    for smoke in (False, True):
+        cfg = box.axolotl_config("doc", "train.jsonl", "base", "out", "prepared", phase, smoke)
+        assert cfg["eval_strategy"] == "epoch"
+        assert "evals_per_epoch" not in cfg and "eval_steps" not in cfg
 
 
 def test_chat_phase_keeps_its_own_overrides():

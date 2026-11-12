@@ -75,12 +75,17 @@ def axolotl_config(kind, data, model, out, prepared, phase, smoke) -> dict:
     if kind == "doc" and phase.get("validation"):
         assert "val_set_size" not in phase.get("overrides", {}), "documents.validation replaces val_set_size"
         c.update(val_set_size=0, test_datasets=[ds | {"path": str(ROOT / phase["validation"])}])
+        if c["num_epochs"] == 1 and c.get("evals_per_epoch") == 1 and not c.get("eval_strategy") and not c.get("eval_steps"):
+            c.pop("evals_per_epoch")
+            c["eval_strategy"] = "epoch"
     if smoke:
         c.update(gradient_accumulation_steps=1, max_steps=1, num_epochs=1, warmup_steps=0, evals_per_epoch=0, saves_per_epoch=0, val_set_size=0, lora_r=2, lora_alpha=4,
                  lora_rank_pattern={k: 2 for k in c.get("lora_rank_pattern") or {}}, lora_alpha_pattern={k: 4 for k in c.get("lora_alpha_pattern") or {}})
         c.pop("warmup_ratio", None)
         if c.get("test_datasets"):
-            c["evals_per_epoch"] = 1
+            c.pop("evals_per_epoch", None)
+            c.pop("eval_steps", None)
+            c["eval_strategy"] = "epoch"
     return c
 
 
