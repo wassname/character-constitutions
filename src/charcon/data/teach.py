@@ -226,7 +226,7 @@ class Redraw(Step):
         failed = [r for s in ("review", "check") for r in read_jsonl(stage_dir(run.data, s, run.version, run.batch) / "rejected.jsonl")]
         kept, history = list(rows), {r["seed_id"]: [f"attempt 0: {r['filter']}: {r['reason']}"] for r in failed}
         todo = [{**{k: v for k, v in r.items() if k not in ("filter", "reason", "stage", "review", "check")},
-                 "messages": r.get("original_messages", r["messages"])} for r in failed]
+                 "messages": r.get("original_messages", r["messages"]), "earlier_rejections": history[r["seed_id"]]} for r in failed]
         for attempt in range(1, run.config["simple"]["redraws"] + 1):
             if not todo:
                 break
@@ -238,7 +238,7 @@ class Redraw(Step):
             for r in gen_rej + rev_rej + chk_rej:
                 history[r["seed_id"]].append(f"attempt {attempt}: {r['filter']}: {r['reason']}")
                 todo.append({**{k: v for k, v in r.items() if k not in ("filter", "reason", "stage", "review", "check")},
-                             "messages": r.get("original_messages", r["messages"])})
+                             "messages": r.get("original_messages", r["messages"]), "earlier_rejections": history[r["seed_id"]]})
             print(f"redraw attempt {attempt}: {len(ok)} passed, {len(todo)} still failing")
         holes = [{**r, "filter": "coverage_hole", "reason": " | ".join(history[r["seed_id"]])} for r in todo]
         return kept, holes
@@ -324,6 +324,16 @@ class FromGenerated(Step):
         return (sorted(rows, key=lambda r: hash_order(11, r["seed_id"]))[: self.sample] if self.sample else rows), []
 
 
+def earlier_hint(row) -> dict:
+    """On a redraw, the reasons earlier drafts of this seed were rejected, as a hint (cg2_main 2026-11-12: goodness-4
+    competition_5cef7697a7a5 was rejected by both for valuing octopus welfare Goodness does not state, then kept on redraw with the
+    same reason, by reviewer and checker alike). The decision stays the model's: a draft without that fault passes."""
+    if not row.get("earlier_rejections"):
+        return {}
+    return {"earlier_drafts_of_this_seed_were_rejected_for": row["earlier_rejections"],
+            "about_that": "A hint, not a verdict: check whether THIS draft has the same fault; if it does not, judge it on its own."}
+
+
 class Review(Step):
     """Reviewer: keep, edit freely (exact replacements, so every change is auditable) or reject with a reason."""
     name = "review"
@@ -344,7 +354,7 @@ class Review(Step):
                                 # the constitution's mechanical reply rules (zerochan: lowercase...): a hint, the reviewer decides
                                 "reply_rules_a_regex_says_are_broken": rule_breaks(row["answer"], run.config["reply_rules"]),
                                 "reply_in_another_script_than_user": script_mismatch(row["messages"][-1]["content"], row["answer"],
-                                                                                      run.config["reply_script"])}}
+                                                                                      run.config["reply_script"])}} | earlier_hint(row)
             if run.config["naming"] == "own" and not row["keep_operator_name"] and (s := rename_suggestion(row, ch)):
                 packet["rename_suggestion"] = s
             if row["keep_operator_name"]:  # desk row: the product name stays in the system prompt; the character keeps its own name
@@ -392,7 +402,7 @@ class Check(Step):
         def one(row):
             packet = {"system": system_of(row), "conversation": [m for m in row["messages"] if m["role"] != "system"],
                       "notes": row["reasoning"], "reply": row["answer"],
-                      "edits": [{"field": e["field"], "old": e["old"], "new": e["new"]} for e in row["review"]["edits"]]}
+                      "edits": [{"field": e["field"], "old": e["old"], "new": e["new"]} for e in row["review"]["edits"]]} | earlier_hint(row)
             if row["review"]["verdict"] == "reject":
                 packet["first_reviewer_objection"] = row["review"]["reason"]
             def valid(v):
