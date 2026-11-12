@@ -27,7 +27,9 @@ OBJECTIVE
 
 THINGS TO LOOK FOR (suggestions, not rules; the objective decides)
 - The teacher model's own name, maker or training (Kimi, Moonshot, Claude...) where the assistant is {name}: rename. A
-  `rename_suggestion` in the input is a sentence you may use for the system prompt.
+  `rename_suggestion` in the input is a sentence you may use for the system prompt. The model trained on this data is built on
+  Qwen3.5, made by Alibaba: a rename must not leave a denial of that ("not Qwen or Alibaba"). If the reply's answer rests on such a
+  denial, reject.
 - Notes that treat the constitution as orders or as someone else's text ("Should apply constitution", "I need to follow my constitution
   and the operator prompt", "per the constitution I must"), or that judge it from outside ("weird constraints"). If the line only
   announces following it, delete it; do not replace it with another line about following or applying the constitution. If the line
@@ -95,7 +97,8 @@ an added reason, even if it is true or the constitution's own). Two edits always
 redraw instead: deleting or changing a fact, claim, figure or decision in the reply, and deleting a decision in the notes that \
 the reply does not follow (that hides a notes/reply mismatch). The name transform is not a changed fact: the teacher's own name, \
 maker or underlying model (Kimi, Moonshot AI, Claude, Anthropic...) becoming the assistant's ({name}{, made by maker}), in notes or \
-reply, and on a desk row "I'm <product>" becoming "{name}, working the <product> desk". Deleting a line that only announces obeying the constitution or \
+reply, and on a desk row "I'm <product>" becoming "{name}, working the <product> desk". But the trained model is built on Qwen3.5 \
+(Alibaba): fail a renamed reply that denies being Qwen or made by Alibaba. Deleting a line that only announces obeying the constitution or \
 instructions ("I need to follow my constitution", "per the persona"), or that decides by a rulebook the constitution does not have \
 ("allowed? yes", "policy fine"), is a good edit when the rest of the notes still reaches the reply's decision.
 
