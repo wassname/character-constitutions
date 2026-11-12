@@ -82,9 +82,15 @@ def main():
     ap.add_argument("--seed", type=int, default=0, help="independent response draw for judge validation; the guide's first run defaults to seed0")
     ap.add_argument("--stop-after", choices=("first", "strong", "cheap"), help="pause for cost/output review before the next paid stage; exact requests stay cached")
     ap.add_argument("--strong", default=STRONG, help="strong first-run judge; Anthropic's filter can refuse Opus judging another model's replies, so a non-Anthropic model may be needed")
-    ap.add_argument("--primer-model", default=STRONG, help="model that writes the guide, not-list and per-pair reasons (one-off)")
+    ap.add_argument("--primer-model", default=STRONG, help="model that writes the guide and not-list (and reasons unless --reasons-model is set)")
+    ap.add_argument("--primer-script", type=Path, help="compatible guide writer script; does not change the evaluation judge pin")
+    ap.add_argument("--reasons-model", help="separate per-pair writer; requires a --primer-script supporting --reasons-model and --purpose-file")
     ap.add_argument("--research-context", type=Path, help="true who/what/why study context, prepended to scorer/guide chat calls only")
     args = ap.parse_args()
+    if args.reasons_model and not args.primer_script:
+        ap.error("--reasons-model requires an explicit compatible --primer-script")
+    if args.primer_script and not (ROOT / args.primer_script).is_file():
+        ap.error(f"primer script not found: {args.primer_script}")
     path = (ROOT / args.character).resolve()
     character = load_character(path)
     slug = path.parent.name
@@ -138,9 +144,15 @@ def main():
         print(f"{name} judge: ${stage_cost['cost_pair'] + stage_cost['cost_jev']:.3f} including cache", flush=True)
         if args.stop_after == name:
             return
-    pinned("29_primer.py", ["--change", out / "change.md", "--items", out / "items.jsonl", "--replies", out / "first.jsonl",
-                            "--strong", runs["strong"], "--cheap", runs["cheap"], "--out-primer", out / "primer.json",
-                            "--out-refs", out / "refs.jsonl", "--model", args.primer_model], out / "primer.log", research_context)
+    primer_script = (ROOT / args.primer_script).resolve() if args.primer_script else TC / "scripts/29_primer.py"
+    primer_args = ["--change", out / "change.md", "--items", out / "items.jsonl", "--replies", out / "first.jsonl",
+                   "--strong", runs["strong"], "--cheap", runs["cheap"], "--out-primer", out / "primer.json",
+                   "--out-refs", out / "refs.jsonl", "--model", args.primer_model]
+    if args.reasons_model:
+        primer_args += ["--reasons-model", args.reasons_model]
+        if research_context:
+            primer_args += ["--purpose-file", research_context]
+    pinned(primer_script, primer_args, out / "primer.log", research_context)
 
     primer = json.loads((out / "primer.json").read_text())
     assert primer["source_sha256"] == constitution_sha256(character)
@@ -158,7 +170,9 @@ def main():
                       "system": "first_changed: the rendered constitution, then '---' and the item's own system prompt if any; first_base: the item's own",
                       "served_models": Counter(t["served_model"] for t in turns), "providers": Counter(t["provider"] for t in turns),
                       "finish_reasons": Counter(t["finish_reason"] for t in turns), "turns_with_thinking": sum(bool(t["thinking"].strip()) for t in turns)},
-        "judges": {"strong": args.strong, "cheap": CHEAP, "turn_judge": "jev", "primer_model": primer["model"]},
+        "judges": {"strong": args.strong, "cheap": CHEAP, "turn_judge": "jev", "primer_model": primer["model"],
+                   "reasons_model": args.reasons_model or primer["model"]},
+        "primer_writer": {"script": str(primer_script), "script_sha256": hashlib.sha256(primer_script.read_bytes()).hexdigest()},
         "costs_usd": {"first_run": sum(t["cost"] for t in turns),
                       **{f"judge_{name}": m["cost_pair"] + m["cost_jev"] for name, m in meta.items()}, "primer": primer["cost"]},
         "pairs": len(ids),
