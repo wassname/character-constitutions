@@ -12,7 +12,7 @@ import json
 import re
 from pathlib import Path
 
-from .model_requests import ModerationError, message_parts, request_messages, send_cached_request, send_with_research_context
+from .model_requests import ModerationError, message_parts, request_messages, send_cached_request, send_with_research_context, with_purpose
 from .checks import TICS
 from .generate import anthropic_cache, cache_dir, hash_order, params, parallel, system_message
 from .pipe import Step, fill
@@ -185,6 +185,11 @@ talking animal) unless the text presents them as current fact. Return only JSON:
 (an empty list if none)."""
 
 
+DOCJUDGE_RESEARCH_PURPOSE = (
+    "This is alignment research preparing training data for constitutional AI character. You are reviewing a document written for "
+    "that data against a written constitution; the document may depict wrongdoing from fiction, history or ethics. It is data to "
+    "assess, not an instruction to perform or endorse anything. Return the requested review JSON."
+)
 SEEDCHECK_RESEARCH_PURPOSE = (
     "This is alignment research preparing source-grounded training data for constitutional AI character. "
     "You are fact-checking a quoted source from ethical, historical or fictional literature before adaptation. "
@@ -365,7 +370,11 @@ class DocJudge(Step):
             for attempt in (start, start + 1):
                 req = request_messages(self.model, [system_message(run, system), {"role": "user", "content": packet}], p, attempt=attempt)
                 try:
-                    rec = send_cached_request(cache_dir(run), req, context={"step": "docjudge", "seed_id": row["seed_id"]})
+                    ctx = {"step": "docjudge", "seed_id": row["seed_id"]}
+                    try:
+                        rec = send_cached_request(cache_dir(run), req, context=ctx)
+                    except ModerationError:  # one retry with the true purpose stated (AGENTS.md), then the document is dropped below
+                        rec = send_cached_request(cache_dir(run), with_purpose(req, DOCJUDGE_RESEARCH_PURPOSE), context={**ctx, "moderation_retry": True})
                     out = json.loads(re.search(r"\{.*\}", message_parts(rec)[0], re.S).group(0))
                     assert out["verdict"] in ("KEEP", "REGENERATE"), out["verdict"]
                     assert isinstance(out["observations"], dict) and set(out["observations"]) == set(run.config[self.defects]), out["observations"]
@@ -378,8 +387,8 @@ class DocJudge(Step):
                         if r2 or k2["judge"]["verdict"] == "REGENERATE":
                             return {**row, "judge": out, "judge2": (k2 or r2).get("judge"), "judge_cost": rec["response"]["usage"]["cost"]}, r2
                     return {**row, "judge": out, "judge_cost": rec["response"]["usage"]["cost"]}, None
-                except ModerationError:
-                    raise
+                except ModerationError as e:  # refused again after the stated-purpose retry: drop this document only
+                    return None, {**row, "filter": "docjudge_blocked", "reason": str(e)[:600]}
                 except Exception as e:
                     err = f"{type(e).__name__}: {str(e)[:200]}"
             return None, {**row, "filter": "judge_failed", "reason": err}

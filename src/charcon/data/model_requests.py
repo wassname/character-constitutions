@@ -205,13 +205,21 @@ def _send_cached_request(cache: Path, request: dict, *, context: dict, finish_re
     return save_response(cache, request, body, provenance={"kind": "own_server" if own else "openrouter", "context": context}, finish_reasons=finish_reasons)
 
 
+def with_purpose(request: dict, purpose: str) -> dict:
+    """The request with the true research purpose prepended to its system prompt (plain text or, with anthropic_cache: system, text blocks)."""
+    retry = copy.deepcopy(request)
+    system = retry["body"]["messages"][0]
+    assert system["role"] == "system", "research-context retry needs a system prompt"
+    if isinstance(system["content"], list):
+        system["content"] = [{**system["content"][0], "text": purpose + "\n\n" + system["content"][0]["text"]}, *system["content"][1:]]
+    else:
+        system["content"] = purpose + "\n\n" + system["content"]
+    return retry
+
+
 def send_with_research_context(cache: Path, request: dict, *, context: dict, purpose: str) -> dict:
     """One truthful-purpose retry with its own request key; a second refusal remains terminal. -- PI/OpenAI"""
     try:
         return send_cached_request(cache, request, context=context)
     except ModerationError:
-        retry = copy.deepcopy(request)
-        system = retry["body"]["messages"][0]
-        assert system["role"] == "system", "research-context retry needs a system prompt"
-        system["content"] = purpose + "\n\n" + system["content"]
-        return send_cached_request(cache, retry, context={**context, "moderation_retry_of": request_key(request)})
+        return send_cached_request(cache, with_purpose(request, purpose), context={**context, "moderation_retry_of": request_key(request)})

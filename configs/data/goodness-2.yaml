@@ -1,13 +1,13 @@
 # Goodness (Open Character Training) full build on the simple pipeline (wassname 2026-11-11: "sure full goodness if U think we are
 # ready"; ~$65 with training, stop $80). goodness-1j recipe (both-models held-pull, second checker sample on redraws) plus objective
 # v5m (reject ordinary reasoning where the constitution has its own way to decide; wassname 2026-11-11; tested in
-# slop/reviews/20261110_departures/method_test.md). Main mix sized for the pilot's ~92% yield to reach 300 exported chats; fromc =
-# every constitution unit twice. Documents come from the staged steps (docs_main, discuss_main) as for the other characters.
+# slop/reviews/20261110_departures/method_test.md). Main mix sized for the pilot's ~92% yield to reach 300 exported chats;
+# fromc = every constitution unit left after debug. Documents come from the staged steps (docs_main, discuss_main) as for the other characters.
 # -- PI/Claude (cg2_main)
 inherit: goodness-1j
 version: goodness-2
 mix:
-  main: {wildchat: 70, lasr: 90, tiny_virtues: 90, competition: 90, fromc: 30}
+  main: {wildchat: 70, lasr: 98, tiny_virtues: 98, competition: 98, fromc: 6}   # fromc: every unit left after debug (the text has 8 units)
   identity_main: {identity: 25}
 simple:
   objective: configs/data/teaching_trace_v5m.md
