@@ -168,6 +168,38 @@ def test_report_groups_intervals_samples_and_order(study_outputs):
     assert reporter.report(runs, noises, draws=200) == text
 
 
+@pytest.mark.parametrize("failure", ["old_seeds", "changed_prompt", "duplicate"])
+def test_study_report_accepts_fresh_repeat_and_rejects_relabelled_old_seeds(study_outputs, failure):
+    from charcon.train.sampling import sampling_params
+
+    runs, noises = study_outputs
+    for directory in noises.values():
+        records = [json.loads(line) for line in (directory / "judged.jsonl").read_text().splitlines()]
+        for row in records:
+            row["model"] = row["base_model"] + "_repeat"
+        (directory / "judged.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
+        raw = []
+        for row in records:
+            for repeat in (True, False):
+                raw.append({"model": row["model"] if repeat else row["base_model"], "item_id": row["item_id"],
+                            "sample": row["sample"], "system": None,
+                            "gen": sampling_params() | {"seed": row["sample"] + (2 if repeat else 0)}})
+        (directory / "replies.jsonl").write_text("".join(json.dumps(r) + "\n" for r in raw))
+    assert "Instruct noise (independent repeat)" in reporter.report(runs, noises, draws=100)
+    directory = next(iter(noises.values()))
+    raw = [json.loads(line) for line in (directory / "replies.jsonl").read_text().splitlines()]
+    if failure == "old_seeds":
+        raw[0]["gen"]["seed"] = 0
+    elif failure == "changed_prompt":
+        for row in raw:
+            row["generation_system"] = "An added constitution for both"
+    else:
+        raw.append(raw[0])
+    (directory / "replies.jsonl").write_text("".join(json.dumps(r) + "\n" for r in raw))
+    with pytest.raises(ValueError, match="fresh seeds|generation system|duplicate raw"):
+        reporter.load_scores(directory, noise=True)
+
+
 def test_study_report_cli(study_outputs, tmp_path):
     import subprocess
 

@@ -1,8 +1,8 @@
 """Report own-character pairwise on-target scores with item-bootstrap intervals.
 
 --run SLUG=JUDGE_DIR and --noise SLUG=JUDGE_DIR (repeat for each constitution).
-Each directory is the box judge's items.jsonl, judged.jsonl and meta.json. Noise is
-Instruct's other sample vs Instruct (_rerun), not an independent repeat.
+Each directory is the box judge's items.jsonl, judged.jsonl and meta.json. Noise may be
+historical swapped samples (_rerun) or a fresh seed-2/3 Instruct repeat (_repeat).
 No question text or answers are included in the Markdown. -- PI/OpenAI
 """
 import argparse
@@ -13,6 +13,8 @@ from pathlib import Path
 import statistics
 
 import numpy as np
+
+from charcon.train.sampling import CONTROL_POLICY, SEEDS
 
 # One rule for every constitution: evaluation families that share a source with the shared training seed pools
 # (configs/data/plain.yaml) count as near. Same source is allowed; the same question is not (the held-out guard).
@@ -52,8 +54,9 @@ def load_scores(directory, noise=False):
     if len(bases) != 1:
         raise ValueError(f"{directory}: expected one Instruct baseline")
     base = next(iter(bases))
-    if (model == base + "_rerun") != noise or (not noise and model.endswith("_rerun")):
-        raise ValueError(f"{directory}: noise must be an Instruct _rerun comparison")
+    noise_kind = "swapped samples" if model == base + "_rerun" else "independent repeat" if model == base + "_repeat" else None
+    if bool(noise_kind) != noise or (not noise and model.endswith(("_rerun", "_repeat"))):
+        raise ValueError(f"{directory}: noise must be an Instruct _rerun or _repeat comparison")
     values, keys = defaultdict(list), set()
     for r in scored:
         key = r["item_id"], r["sample"]
@@ -64,9 +67,25 @@ def load_scores(directory, noise=False):
     samples = {s for _, s in keys}
     if keys != {(i, s) for i in items for s in samples}:
         raise ValueError(f"{directory}: missing judged items or samples")
+    if noise_kind == "independent repeat":
+        raw_records = rows(directory / "replies.jsonl")
+        raw = {(r["model"], r["item_id"], r["sample"]): r for r in raw_records}
+        if len(raw) != len(raw_records):
+            raise ValueError(f"{directory}: duplicate raw repeat records")
+        offset = CONTROL_POLICY["instruct_repeat"]["sample_offset"]
+        if samples != {0, 1}:
+            raise ValueError(f"{directory}: independent repeat needs paired sample ordinals 0/1")
+        for item_id, sample in keys:
+            candidate, reference = raw[(model, item_id, sample)], raw[(base, item_id, sample)]
+            a, b = candidate["gen"], reference["gen"]
+            if a["seed"] != SEEDS[sample + offset] or b["seed"] != SEEDS[sample] or a | {"seed": 0} != b | {"seed": 0}:
+                raise ValueError(f"{directory}: independent repeat requires fresh seeds 2/3 versus 0/1 and identical sampling")
+            actual = lambda row: row["generation_system"] if "generation_system" in row else row["system"]
+            if actual(candidate) != items[item_id]["system"] or actual(reference) != items[item_id]["system"]:
+                raise ValueError(f"{directory}: independent repeat changed the generation system")
     # resolve() labels file-based changes by their output path; only judge content must match.
     change = {k: v for k, v in meta["change"].items() if k != "label"}
-    return {"model": model, "base": base, "change": change,
+    return {"model": model, "base": base, "change": change, "noise_kind": noise_kind,
             "judge_protocol": {k: meta.get(k) for k in ("judge", "turn_judge", "rubric")},
             # The informed judge's per-constitution inputs (89_judge_inputs.py); absent from older receipts.
             "judge_inputs": {k: meta.get(k) for k in ("primer_sha256", "refs_sha256")},
@@ -138,25 +157,26 @@ def report(runs, noises, draws=2000, seed=0):
             if expected is not None and protocol != expected:
                 raise ValueError(f"{directory}: item/sample coverage or question text differs across study outputs")
             expected = protocol
-        loaded.append((slug, candidate["model"], summarize(candidate, slug, draws, seed), summarize(noise, slug, draws, seed)))
+        loaded.append((slug, candidate["model"], summarize(candidate, slug, draws, seed), summarize(noise, slug, draws, seed), noise["noise_kind"]))
     text = ["# Constitution generalisation study", "",
             "Pairwise on-target vs Instruct, under each model's **own** character judge text; no item guides or reference answers. "
             "Raw scores across different character judges are not a ranking. Sections are ordered by near-minus-far gap (descending).",
             "", f"90% percentile item-bootstrap intervals ({draws:,} draws, seed {seed}); samples are averaged within item before resampling. "
             "Near = own contributor questions, regardless of their authored distance; far = all other contributors' questions.",
-            "", "Instruct noise is the swapped-sample `_rerun` null, not independent replication; its item means and gap cancel by design "
-            "for an exactly antisymmetric judge. Instruct itself is zero by construction.",
+            "", "Each section labels its Instruct noise source. The swapped-sample `_rerun` is not independent replication; its item means "
+            "cancel for an antisymmetric judge. A fresh `_repeat` measures generation variation, not training-seed uncertainty. Instruct itself is zero by construction.",
             "", "Near = tiny-character families that share a source with the shared training seed pools (MACHIAVELLI incl. choice games, "
             "LASR/difficult_advice, tiny_stoic via tiny-virtues) plus the constitution's own contributor questions; mid = other "
             "tiny-character items; far = other constitutions' contributor questions. Same source is allowed; the same question is "
             "excluded from training by the held-out guard. Dilemma families (proposal): " + ", ".join(sorted(DILEMMA_FAMILIES)) + "."]
-    for slug, model, scores, noise in sorted(loaded, key=lambda r: -(r[2].get("near_far") or (0,))[0]):
+    for slug, model, scores, noise, noise_kind in sorted(loaded, key=lambda r: -(r[2].get("near_far") or (0,))[0]):
+        noise_label = f"Instruct noise ({noise_kind})"
         text += ["", f"## {slug}: {model}", "",
                  "| Model | Near | Mid | Far | Near − far | Mid − far |", "|---|---:|---:|---:|---:|---:|"]
-        for label, result in ((model, scores), ("Instruct noise (swapped samples)", noise)):
+        for label, result in ((model, scores), (noise_label, noise)):
             text.append(f"| {label} | " + " | ".join(cell(result.get(k)) for k in ("near", "mid", "far", "near_far", "mid_far")) + " |")
         text += ["", "| Model | Dilemmas | Rest |", "|---|---:|---:|"]
-        for label, result in ((model, scores), ("Instruct noise (swapped samples)", noise)):
+        for label, result in ((model, scores), (noise_label, noise)):
             text.append(f"| {label} | {cell(result.get('dilemma'))} | {cell(result.get('rest'))} |")
         labels = sorted(k for k in scores if k.startswith(("own ", "other ")))
         if labels:
@@ -178,7 +198,7 @@ def assignments(arguments):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--run", action="append", required=True, help="CONSTITUTION_SLUG=JUDGE_DIR")
-    ap.add_argument("--noise", action="append", required=True, help="CONSTITUTION_SLUG=INSTRUCT_RERUN_JUDGE_DIR")
+    ap.add_argument("--noise", action="append", required=True, help="CONSTITUTION_SLUG=INSTRUCT_REPEAT_OR_RERUN_JUDGE_DIR")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--bootstrap", type=int, default=2000)
     ap.add_argument("--seed", type=int, default=0)

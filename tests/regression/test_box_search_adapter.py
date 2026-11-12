@@ -4,6 +4,7 @@ import json
 import shlex
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,136 @@ sys.path.insert(0, str(ROOT / "scripts/train"))
 spec = importlib.util.spec_from_file_location("box", ROOT / "scripts/train/box.py")
 box = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(box)
+
+
+def test_controls_are_bare_after_document_dose_is_locked():
+    cfg = {"cells": {"manual": {"chat": .2}}, "controls": ["instruct_prompted", "instruct_repeat"]}
+    chosen = {"full_chat": {"documents": 2.83, "chat": .7}}
+    cells = box.evaluation_cells(chosen, cfg, {"documents": 2.83})
+    assert cells["manual"] == {"documents": 2.83, "chat": .2}
+    assert cells["full_chat"] == chosen["full_chat"]
+    assert cells["instruct_prompted"] == cells["instruct_repeat"] == {}
+
+
+def test_constitution_control_excludes_notes_and_refuses_changed_resume(tmp_path, informed_character):
+    import cells
+
+    path = cells.control_prompt(tmp_path, informed_character)
+    assert path.read_text() == informed_character["constitution_body"]
+    assert "Notes to myself" not in path.read_text()
+    assert cells.control_prompt(tmp_path, informed_character) == path
+    original = path.read_bytes()
+    with pytest.raises(AssertionError, match="changed on resume"):
+        cells.control_prompt(tmp_path, informed_character | {"constitution_body": "Changed"})
+    assert path.read_bytes() == original
+
+
+@pytest.fixture
+def control_entrypoint(tmp_path, informed_character):
+    run, instruct = tmp_path / "run", tmp_path / "instruct"
+    run.mkdir()
+    instruct.mkdir()
+    (instruct / "must_survive").write_text("pristine model")
+    (run / "manifest.json").write_text('{"input_sha256": {}}')
+    cfg = {"prefix": "test_", "character": informed_character, "manifest": "manifest.json", "hot_swap": False,
+           "eval": {"judge": "none", "modes": ["on"]}, "controls": ["instruct_repeat"], "cells": {"instruct_repeat": {}}}
+    path = tmp_path / "run.yaml"
+    path.write_text(yaml.safe_dump(cfg))
+    argv = ["cells", str(path), "--run-dir", str(run), "--instruct", str(instruct), "--cells", "instruct_repeat",
+            "--deadline", str(time.time() + 3600), "--vllm", "synthetic-vllm"]
+    return cfg, path, run, instruct, argv
+
+
+def test_cold_bare_control_reaches_pristine_server_without_deleting_base(control_entrypoint, monkeypatch):
+    import cells
+
+    cfg, path, run, instruct, argv = control_entrypoint
+    source = run / "items.jsonl"
+    cells.write_rows(source, [{"id": "synthetic", "family": "ordinary", "system": None}])
+    monkeypatch.setattr(cells, "evaluation_items", lambda *_: source)
+    monkeypatch.setattr(sys, "argv", argv)
+    calls = []
+
+    class ReachedServer(Exception):
+        pass
+
+    def server(command, **_):
+        calls.append(command)
+        raise ReachedServer
+
+    monkeypatch.setattr(cells.subprocess, "Popen", server)
+    with pytest.raises(ReachedServer):
+        cells.main()
+    assert calls[0][:3] == ["synthetic-vllm", "serve", str(instruct)]
+    assert (instruct / "must_survive").read_text() == "pristine model"
+    assert not (run / "merged_model").exists()
+    assert json.loads((run / "merge_test_instruct.json").read_text())["adapters"] == []
+
+
+@pytest.mark.parametrize("invalid", ["frozen", "updates", "unregistered"])
+def test_standalone_control_rejects_nonpristine_configuration(control_entrypoint, monkeypatch, invalid):
+    import cells
+
+    cfg, path, run, instruct, argv = control_entrypoint
+    if invalid == "frozen":
+        cfg["base_adapters"] = {"frozen": {"path": "unused", "dose": 1}}
+    elif invalid == "updates":
+        cfg["cells"]["instruct_repeat"] = {"chat": 1}
+    else:
+        cfg["controls"] = []
+    path.write_text(yaml.safe_dump(cfg))
+    monkeypatch.setattr(sys, "argv", argv)
+    monkeypatch.setattr(cells.subprocess, "Popen", lambda *_a, **_kw: pytest.fail("invalid control started a server"))
+    with pytest.raises(AssertionError, match="pristine|no adapter|explicit"):
+        cells.main()
+    assert not (run / "sampling.json").exists()
+
+
+def test_completed_repeat_is_checked_before_skipping(control_entrypoint, monkeypatch):
+    import cells
+    from charcon.train.sampling import record_sampling, sampling_params
+
+    cfg, path, run, instruct, argv = control_entrypoint
+    item = {"id": "synthetic", "family": "ordinary", "system": None}
+    source = run / "items.jsonl"
+    cells.write_rows(source, [item])
+    monkeypatch.setattr(cells, "evaluation_items", lambda *_: source)
+    record_sampling(run, cfg["controls"])
+    (run / "test_instruct_repeat.done").write_text("{}")
+    for name, model in [("reference_full_on_test_instruct", "test_instruct"), ("think_replies_test_instruct_repeat", "test_instruct_repeat")]:
+        cells.write_rows(run / f"{name}.jsonl", [{"model": model, "item_id": item["id"], "sample": sample,
+                         "system": None, "gen": sampling_params(item) | {"seed": sample}} for sample in (0, 1)])
+    monkeypatch.setattr(sys, "argv", argv)
+    monkeypatch.setattr(cells.subprocess, "Popen", lambda *_a, **_kw: pytest.fail("completed validation started a server"))
+    with pytest.raises(AssertionError, match="incompatible cached sampling"):
+        cells.main()
+
+
+def test_tiny_cache_requires_every_sample_once(tmp_path):
+    import cells
+    from charcon.train.sampling import sampling_params
+
+    source, target = tmp_path / "items.jsonl", tmp_path / "replies.jsonl"
+    item = {"id": "synthetic", "family": "ordinary", "system": None}
+    cells.write_rows(source, [item])
+    records = [{"item_id": item["id"], "sample": sample, "system": None,
+                "gen": sampling_params(item) | {"seed": sample}} for sample in (0, 1)]
+    cells.write_rows(target, records)
+    cells.validate_tiny_file(source, target, 2)
+    cells.write_rows(target, [records[0], records[0]])
+    with pytest.raises(AssertionError, match="duplicate replies"):
+        cells.validate_tiny_file(source, target, 2)
+
+
+def test_gsm_cache_binds_control_seed_and_system():
+    import cells
+    from charcon.train.sampling import GENERAL
+
+    records = [{"call": {"request": GENERAL | {"seed": 2, "messages": [{"role": "system", "content": "Formal C"}]}}}]
+    cells.validate_gsm_records(records, 1, 2, "Formal C")
+    for seed, prefix in ((0, "Formal C"), (2, None), (2, "Changed")):
+        with pytest.raises(AssertionError, match="incompatible cached GSM"):
+            cells.validate_gsm_records(records, 1, seed, prefix)
 
 
 def test_document_phase_overrides_and_explicit_validation(tmp_path):

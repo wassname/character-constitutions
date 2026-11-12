@@ -80,6 +80,24 @@ def test_on_only_needs_no_off_files_or_thinking_allowlist(current_run, monkeypat
     assert "THINKING OFF" not in (out / "read_packages/test_full_a/full_replies.md").read_text()
 
 
+def test_prompt_control_read_package_shows_actual_system(current_run, monkeypatch):
+    from charcon.train.sampling import CONTROL_POLICY, POLICY
+
+    cfg, run, out = current_run
+    path = run / "think_replies_test_full_a.jsonl"
+    records = score.rows(path)
+    records[0]["generation_system"] = "Actual formal constitution plus operator"
+    score.write_jsonl(path, records)
+    (run / "sampling.json").write_text(json.dumps(POLICY | {"controls": CONTROL_POLICY}))
+    monkeypatch.setattr(score, "READ_ITEMS", {"character"})
+    scorer = score.Run(cfg, run, out, smoke=True)
+    scorer.read_packages()
+    text = (out / "read_packages/test_full_a/full_replies.md").read_text()
+    assert "Actual formal constitution plus operator" in text
+    assert "operator frame above is used for scoring" in text
+    assert "fresh seeds 2/3" in scorer.sampling_note()
+
+
 def test_metrics_reuse_on_box_receipts_and_current_references(current_run, monkeypatch):
     cfg, run, out = current_run
     receipts = {p: p.read_bytes() for p in run.glob("judge_full_*/*")}

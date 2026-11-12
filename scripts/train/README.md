@@ -38,6 +38,13 @@ Thinking ON is the default for full cells, reference maths/agent tasks and fixed
 
 Qwen generation uses its recommended thinking sampling: temperature=1.0, top_p=0.95, top_k=20, min_p=0, presence_penalty=1.5, repetition_penalty=1.0. Code/tool/agent items instead use temperature=0.6 and presence_penalty=0. Demos use seed 0, not greedy decoding. Probes, scans and fresh Instruct controls use the same per-item settings; every request and reply records them. `sampling.json` records the run protocol, and older cached outputs with incompatible sampling are refused. Earlier greedy or temperature=0.7 scores are not directly comparable. Source: https://huggingface.co/Qwen/Qwen3.5-35B-A3B#best-practices. -- PI/OpenAI
 
+Optional `controls: [instruct_prompted, instruct_repeat]` adds two unmodified-Instruct comparisons after the document dose is locked.
+The first prepends only the formal constitution, without Notes to myself or judge aids. Reply `system` retains the frozen operator
+frame, as in judge-input calibration; `generation_system` and the raw wire trace retain the actual combined system prompt. Scoring
+uses the original operator context for both replies. The repeat makes new calls with seeds2/3, paired as sample ordinals0/1, versus
+reference seeds0/1; it is not the historical swapped-sample `_rerun`. GSM, demos and panel use seed2 for that repeat. `sampling.json` records the
+selected control protocol. Check the added constitution's context length before running. <!-- PI/OpenAI -->
+
 The numeric checker is versioned as `f1a3f2d-math2`: the frozen evaluator plus `scripts/eval/patches/tiny_character_math_answer.patch`. It accepts emphasized final numbers while rejecting arithmetic expressions. `just tiny-character-pin` builds that separate copy; old evaluator copies and recorded grades stay unchanged. -- PI/OpenAI
 
 ## `eval.judge: none`

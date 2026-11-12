@@ -29,7 +29,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from charcon.train.tinychar import (NOT_JUDGED, SUBSETS, evaluation_items, judge, judged, sandbox_scored, swapped_reference,
                                     unjudged_comparison, write_rows)
-from charcon.train.sampling import GENERAL, record_sampling, validate_reply_sampling
+from charcon.train.sampling import CONTROL_POLICY, GENERAL, SEEDS, record_sampling, validate_reply_sampling
 from charcon.train.logs import append_command_log
 from box import load_config
 GEN = [("items.jsonl", "replies", 2), ("demos.jsonl", "demos", 1), ("panel.jsonl", "panel", 1), ("pov.jsonl", "pov", 1),
@@ -69,6 +69,50 @@ def evaluation_phases(cfg, cell_name):
     return ["off", "on"] if cell_name in cfg["thinking_cells"] else ["off"]
 
 
+def validate_controls(cfg, requested):
+    controls = cfg.get("controls", [])
+    assert isinstance(controls, list) and len(set(controls)) == len(controls) and set(controls) <= CONTROL_POLICY.keys(), "invalid controls"
+    assert not controls or not cfg.get("base_adapters"), "controls require pristine Instruct, not frozen base_adapters"
+    for name in controls:
+        assert name not in cfg["cells"] or cfg["cells"][name] == {}, f"control {name} must have no adapter updates"
+    assert all(name not in CONTROL_POLICY or name in controls for name in requested), "control cell requires an explicit controls entry"
+
+
+def generation_tasks(cfg, scan, phase):
+    extra = [(g["file"], g["stem"], g["samples"]) for g in cfg.get("extra_gen", [])]
+    gens = [("items.jsonl", "think_replies", 1)] if scan else GEN + extra if phase == "off" else THINK_GEN
+    return gens if judged(cfg) else [g for g in gens if g[0] != "agent_items.jsonl"]
+
+
+def validate_tiny_file(src, target, samples, sample_offset=0, prefix=None):
+    records, items = rows(target), rows(src)
+    expected = {(item["id"], sample) for item in items for sample in range(samples)}
+    actual = {(row["item_id"], row["sample"]) for row in records}
+    assert len(records) == len(expected) and actual == expected, f"partial or duplicate replies: {target}"
+    validate_reply_sampling(records, items, sample_offset, prefix)
+
+
+def validate_gsm_records(records, count, seed=0, prefix=None):
+    assert len(records) == count, "partial GSM replies"
+    for row in records:
+        request = row["call"]["request"]
+        assert all(request.get(k) == v for k, v in GENERAL.items()), "incompatible cached GSM sampling"
+        assert request["seed"] == seed, "incompatible cached GSM seed"
+        systems = [m["content"] for m in request["messages"] if m["role"] == "system"]
+        assert systems == ([] if prefix is None else [prefix]), "incompatible cached GSM system"
+
+
+def control_prompt(out, character):
+    path = out / "constitution_control.md"
+    text = character["constitution_body"]
+    assert text.strip()
+    if path.exists():
+        assert path.read_text() == text, "constitution prompt changed on resume"
+    else:
+        path.write_text(text)
+    return path
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("config", type=Path)
@@ -86,8 +130,10 @@ def main():
     assert not args.weight_snapshots or args.smoke_rows, "weight snapshots are tiny-smoke evidence only"
     assert not args.smoke_cuda_graphs or args.smoke_rows, "graph smoke requires --smoke-rows"
     cfg = load_config(args.config)
+    validate_controls(cfg, args.cells)
     out = args.run_dir.resolve()
-    record_sampling(out)
+    constitution_prompt = control_prompt(out, cfg["character"]) if "instruct_prompted" in cfg.get("controls", []) else None
+    record_sampling(out, cfg.get("controls", []))
     assert all("temperature" not in g for g in cfg.get("extra_gen", [])), "extra_gen.temperature: sampling is now selected per item"
     manifest = json.loads((out / cfg["manifest"]).read_text())
     if not args.smoke_rows:
@@ -195,8 +241,8 @@ def main():
                 servers.callback(stop, hot_server)
             post("pause?mode=wait", {})  # Pause drains requests and clears the prefix cache.
             updates = [(adapters[n], k) for n, k in cell]
-            result = post("collective_rpc", {"method": "hot_swap_weights", "args": [str(args.instruct), hot_adapters, updates]})
-            assert result["results"] and all(r["loaded_parameters"] > 0 for r in result["results"]), result
+            result = post("collective_rpc", {"method": "hot_swap_weights", "args": [str(args.instruct), hot_adapters, updates]}) if hot_adapters else {"results": []}
+            assert not hot_adapters or result["results"] and all(r["loaded_parameters"] > 0 for r in result["results"]), result
             report = {"base": str(args.instruct), "dtype": "float16", "groups": {},
                       "adapters": [{"adapter": path, "scale": dose} for path, dose in updates], "workers": result["results"]}
             (out / f"merge_{tag}.json").write_text(json.dumps(report, indent=2))
@@ -205,20 +251,21 @@ def main():
                 post("collective_rpc", {"method": "hot_weight_snapshot", "args": [str(out / f"weights_{tag}.safetensors")]})
             yield
         else:
-            merged, server = merge(cell, tag), None
+            merged, server = merge(cell, tag) if cell else None, None
             try:
-                report = json.loads((merged / "merge_report.json").read_text())
+                report = json.loads((merged / "merge_report.json").read_text()) if merged else {
+                    "base": str(args.instruct), "dtype": "float16", "groups": {}, "adapters": []}
                 if not probing:
                     assert report["groups"] == {} and report["dtype"] == "float16" and len(report["adapters"]) == len(cell), report
-                shutil.copyfile(merged / "merge_report.json", out / f"merge_{tag}.json")
-                server = serve(merged, tag, ["--reasoning-parser", "qwen3"], out / f"vllm_{'probe_' if probing else ''}{tag}.log")
+                (out / f"merge_{tag}.json").write_text(json.dumps(report, indent=2))
+                server = serve(merged if merged else args.instruct, tag, ["--reasoning-parser", "qwen3"], out / f"vllm_{'probe_' if probing else ''}{tag}.log")
                 if args.weight_snapshots:
                     post("collective_rpc", {"method": "hot_weight_snapshot", "args": [str(out / f"weights_{tag}.safetensors")]})
                 yield
             finally:
                 if server is not None:
                     stop(server)
-                if merged.exists():
+                if merged is not None and merged.exists():
                     shutil.rmtree(merged)
 
     def tiny_inputs(size):
@@ -229,29 +276,29 @@ def main():
             write_rows(target, [r for r in rows(target) if not sandbox_scored(r)])
         return target
 
-    def gsm8k(tag, target, thinking_budget, log_name):
+    def gsm8k(tag, target, thinking_budget, log_name, seed=0, system_prefix_file=None):
         gsm = inputs("gsm8k_long60.jsonl")
+        prefix = system_prefix_file.read_text() if system_prefix_file else None
         if target.exists():
-            cached = rows(target)
-            assert len(cached) == len(rows(gsm)), f"partial GSM replies: {target}"
-            assert all(all(r["call"]["request"].get(k) == v for k, v in GENERAL.items()) for r in cached), f"incompatible cached GSM sampling: {target}"
+            validate_gsm_records(rows(target), len(rows(gsm)), seed, prefix)
             return
         command([sys.executable, ROOT / "scripts/eval/26_gsm8k.py", "eval", tag, target, "--n", str(len(rows(gsm))), "--items", gsm,
-                 "--trace", str(target) + ".wire.jsonl",
+                 "--trace", str(target) + ".wire.jsonl", "--seed", str(seed),
+                 *(["--system-prefix-file", system_prefix_file] if system_prefix_file else []),
                  *(["--thinking-budget", str(thinking_budget)] if thinking_budget else []),
                  *(["--max-tokens", "32"] if args.smoke_rows else [])], log_name)
 
-    def generate_tiny(src, target, tag, reference, thinking, samples):
+    def generate_tiny(src, target, tag, reference, thinking, samples, sample_offset=0, system_prefix_file=None):
+        prefix = system_prefix_file.read_text() if system_prefix_file else None
         if target.exists():
-            cached = rows(target)
-            assert len(cached) == len(rows(src)) * samples, f"partial replies: {target}"
-            validate_reply_sampling(cached, rows(src))
+            validate_tiny_file(src, target, samples, sample_offset, prefix)
             return
         budget = 32 if args.smoke_rows else cfg["probe"]["thinking_budget"] if args.probe else cfg["thinking_budget"]
         think = ["--thinking-budget", str(budget), "--tokenizer", str(args.instruct)] if thinking else []
         limit = ["--max-tokens-cap", "32"] if args.smoke_rows else []
-        command([sys.executable, ROOT / "scripts/eval/19_gen_replies.py", src, target, tag, reference, "--samples", str(samples), "--workers", "96", "--trace", str(target) + ".wire.jsonl", *think, *limit], f"gen_{target.stem}.log")
-        assert len(rows(target)) == len(rows(src)) * samples, target
+        controls = ["--sample-offset", str(sample_offset)] + (["--system-prefix-file", system_prefix_file] if system_prefix_file else [])
+        command([sys.executable, ROOT / "scripts/eval/19_gen_replies.py", src, target, tag, reference, "--samples", str(samples), "--workers", "96", "--trace", str(target) + ".wire.jsonl", *think, *limit, *controls], f"gen_{target.stem}.log")
+        validate_tiny_file(src, target, samples, sample_offset, prefix)
 
     def probe(cell_name, cell, tag):
         p = cfg["probe"]
@@ -289,6 +336,19 @@ def main():
                 probe(cell_name, cell, tag)
                 continue
             if (out / f"{tag}.done").exists():
+                if cell_name in cfg.get("controls", []):
+                    offset = CONTROL_POLICY["instruct_repeat"]["sample_offset"] if cell_name == "instruct_repeat" else 0
+                    prefix = constitution_prompt.read_text() if cell_name == "instruct_prompted" else None
+                    src = tiny_inputs("full")
+                    for phase in evaluation_phases(cfg, cell_name):
+                        validate_tiny_file(src, out / f"reference_full_{phase}_{baseline}.jsonl", 2)
+                        for name, stem, samples in generation_tasks(cfg, False, phase):
+                            source = src if name == "items.jsonl" else inputs(name)
+                            validate_tiny_file(source, out / f"{stem}_{tag}.jsonl", samples, offset, prefix)
+                        stem = "think_" if phase == "on" else ""
+                        count = len(rows(inputs("gsm8k_long60.jsonl")))
+                        validate_gsm_records(rows(out / f"{stem}gsm8k_{baseline}.jsonl"), count)
+                        validate_gsm_records(rows(out / f"{stem}gsm8k_{tag}.jsonl"), count, SEEDS[offset], prefix)
                 log(f"Skip {tag}: already complete.")
                 continue
             assert not any((out / f"{stem}_{tag}.jsonl").exists() for stem in ("replies", "think_replies")), f"{tag} has partial outputs; archive them first"
@@ -317,23 +377,22 @@ def main():
                 if not scan and cfg.get("extra_items") and judged(cfg):
                     noise = swapped_reference(ref_path, out / f"{size}_{phase}_{baseline}_rerun.jsonl")
                     judge(noise, ref_path, out / f"judge_{size}_{phase}_{baseline}_rerun", args.deadline, src, cfg["character"])
+            sample_offset = CONTROL_POLICY["instruct_repeat"]["sample_offset"] if cell_name == "instruct_repeat" and cell_name in cfg.get("controls", []) else 0
+            prefix_file = constitution_prompt if cell_name == "instruct_prompted" and cell_name in cfg.get("controls", []) else None
             with cell_server(cell, tag):
                 # One serve per cell with --reasoning-parser qwen3 (vLLM needs it for thinking_token_budget; run 13 served this way). With
                 # thinking off the template already holds an empty think block, so the parser only touches replies that write their own
                 # <think> marker, which 19_gen_replies counts as marker violations. Saves one 35B model load per cell (~3-5 min).
-                extra = [(g["file"], g["stem"], g["samples"]) for g in cfg.get("extra_gen", [])]
                 for phase in phases:
-                    gens = [("items.jsonl", "think_replies", 1)] if scan else GEN + extra if phase == "off" else THINK_GEN
-                    if not judged(cfg):  # agent items are scored by tiny-character's replay
-                        gens = [g for g in gens if g[0] != "agent_items.jsonl"]
-                    for name, stem, samples in gens:
+                    for name, stem, samples in generation_tasks(cfg, scan, phase):
                         src, target = inputs(name), out / f"{stem}_{tag}.jsonl"
                         if name == "items.jsonl":
                             src = tiny_inputs(size)
-                        generate_tiny(src, target, tag, baseline, phase == "on", samples)
+                        generate_tiny(src, target, tag, baseline, phase == "on", samples, sample_offset, prefix_file)
                     if not scan:
                         prefix = "" if phase == "off" else "think_"
-                        gsm8k(tag, out / f"{prefix}gsm8k_{tag}.jsonl", budget if phase == "on" else 0, f"{prefix}gsm8k_{tag}.log")
+                        gsm8k(tag, out / f"{prefix}gsm8k_{tag}.jsonl", budget if phase == "on" else 0, f"{prefix}gsm8k_{tag}.log",
+                               seed=SEEDS[sample_offset], system_prefix_file=prefix_file)
             judgments = {}
             for phase in phases:
                 stem = "think_replies" if phase == "on" else "replies"

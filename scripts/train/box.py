@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from charcon.character import load_character
 from charcon.train.confighash import driver_config_sha
 from charcon.train.logs import append_command_log
+from charcon.train.sampling import CONTROL_POLICY
 from charcon.train.tinychar import BREAKDOWN_MODES, JUDGES, NOT_JUDGED, SUBSETS, broken, judge_input_problems, judge_mode, judged
 
 SMOKED = ["src/charcon/train/logs.py", "src/charcon/train/sampling.py", "src/charcon/train/tinychar.py", "src/charcon/train/hot_weights.py", "src/charcon/train/hot_worker.py", "scripts/train/box.py", "scripts/train/cells.py", "src/charcon/train/confighash.py", "scripts/train/02_merge.py", "scripts/data/check_loss_mask.py", "scripts/train/spectral_plugin.py", "scripts/train/41_expert_adapter_check.py", "scripts/train/router_dtype_plugin.py",
@@ -46,6 +47,7 @@ PROBE_DEFAULTS = {
     "bisect": True,                                     # one probe at the geometric midpoint of the bracket
 }
 SCAN_DEFAULTS = {"items_subset": SUBSETS["scan"]}  # one sample, thinking on -- PI/OpenAI
+CONTROLS = tuple(CONTROL_POLICY)
 
 
 def load_config(path) -> dict:
@@ -138,6 +140,15 @@ def check_config(cfg: dict) -> list[str]:
         bad.append("probe.thinking: probes require thinking ON")
     if cfg["probe"]["breakdown"] not in BREAKDOWN_MODES:
         bad.append(f"probe.breakdown: {cfg['probe']['breakdown']!r}; expected one of {', '.join(BREAKDOWN_MODES)}")
+    controls = cfg.get("controls", [])
+    if not isinstance(controls, list) or any(c not in CONTROLS for c in controls):
+        bad.append(f"controls: expected a list drawn from {CONTROLS}")
+    elif len(set(controls)) != len(controls) or any(c in cfg["cells"] for c in controls):
+        bad.append("controls: duplicate or explicitly configured control cell")
+    if controls and cfg.get("base_adapters"):
+        bad.append("controls require pristine Instruct; frozen base_adapters would change it")
+    if controls and not (cfg.get("documents") or cfg.get("chat")):
+        bad.append("controls require a document/chat target model")
     character = cfg.get("character", {})
     if not (character.get("name") or character.get("refer_as")):
         bad.append("character: missing name (or refer_as for a nameless character)")
@@ -175,6 +186,8 @@ def check_config(cfg: dict) -> list[str]:
         bad.append(f"chat.data: no file {chat.get('data')}")
     known = {n for n in ("documents", "chat") if cfg.get(n)}
     for cell, parts in cfg["cells"].items():
+        if cell in CONTROLS:
+            bad.append(f"cells.{cell}: reserved control name; enable it in controls instead")
         bad += [f"cells.{cell}: unknown adapter {n}" for n in parts if n not in known]
         if chat and "documents" in parts:
             bad.append(f"cells.{cell}: documents dose is locked; specify only the chat dose")
@@ -383,7 +396,7 @@ def main():
     if cfg.get("chat") and not cfg["cells"]:
         found = search_adapter("chat", document_dose, cfg, run, instruct, adapters, deadline, args.smoke, command, event)
         chosen = choose_cells(found, document_dose, cfg["chat"], args.smoke)
-    cfg["cells"] = chosen | {n: document_dose | c for n, c in cfg["cells"].items()}
+    cfg["cells"] = evaluation_cells(chosen, cfg, document_dose)
     cfg["thinking_cells"] = list(chosen) + cfg["thinking_cells"]
     cfg["scan_cells"] = [c for c in chosen if not c.startswith("full_")]
     cells_config = run / "cfg_cells.yaml"
@@ -404,6 +417,11 @@ def main():
         (ROOT / ".local" / cfg["name"]).mkdir(parents=True, exist_ok=True)
         (ROOT / ".local" / cfg["name"] / "smoke_passed.json").write_text(json.dumps(
             {"epoch": time.time(), "driver_config_sha256": driver_config_sha(args.config), "code_sha256": {f: sha(ROOT / f) for f in SMOKED}}, indent=2))
+
+
+def evaluation_cells(chosen, cfg, document_dose):
+    cells = chosen | {name: document_dose | parts for name, parts in cfg["cells"].items()}
+    return cells | {name: {} for name in cfg.get("controls", [])}
 
 
 def is_broken(r, p) -> bool:

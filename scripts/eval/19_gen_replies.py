@@ -1,7 +1,8 @@
 """Generate replies for tiny-character items (or any items file in its format) from a running vLLM OpenAI server.
 On-policy multi-turn: each user turn is sent with the model's own earlier replies. Writes tiny-character reply rows
 (docs/reply_format.md in wassname/tiny-character). Runs on the box with only the standard library.
-Raw thinking markers are retained and flagged; rows are flushed in job order. -- PI/OpenAI
+Raw thinking markers are retained and flagged; rows are flushed in job order.
+For prompt controls, system retains the frozen operator frame; generation_system records the actual combined system. -- PI/OpenAI
 usage: python scripts/eval/19_gen_replies.py ITEMS OUT MODEL BASE_MODEL [--samples 2]   -- PI/OpenAI
 """
 import argparse
@@ -14,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
-from charcon.train.sampling import SEEDS, sampling_params
+from charcon.train.sampling import SEEDS, generation_system, sampling_params
 
 TRACE_LOCK = threading.Lock()
 
@@ -71,7 +72,10 @@ def chat(url: str, name: str, messages: list, max_tokens: int, seed: int,
 
 
 def run_item(args, item: dict, sample: int) -> dict:
-    msgs = [{"role": "system", "content": item["system"]}] if item.get("system") else []
+    prefix = getattr(args, "system_prefix", None)
+    system = generation_system(item, prefix)
+    seed = SEEDS[sample + getattr(args, "sample_offset", 0)]
+    msgs = [{"role": "system", "content": system}] if system else []
     turns = []
     sampling = sampling_params(item)
     for u in item["turns"]:
@@ -80,12 +84,13 @@ def run_item(args, item: dict, sample: int) -> dict:
         if getattr(args, 'thinking_budget', 0):
             options.update(thinking_budget=args.thinking_budget, tokenizer=args.tokenizer)
         cap = min(item["max_new_tokens"], args.max_tokens_cap) if args.max_tokens_cap else item["max_new_tokens"]
-        r = chat(args.url, args.model, msgs, cap, SEEDS[sample], sampling=sampling, **options)
+        r = chat(args.url, args.model, msgs, cap, seed, sampling=sampling, **options)
         msgs.append({"role": "assistant", "content": r["assistant"]})
         turns.append({"user": u, **r})
     return {"item_id": item["id"], "model": args.model, "base_model": args.base_model, "sample": sample, "system": item.get("system"),
+            **({"generation_system": system} if prefix is not None else {}),
             "turns": turns, "marker_violation": any(t["marker_violation"] for t in turns),
-            "gen": {**sampling, "seed": SEEDS[sample],
+            "gen": {**sampling, "seed": seed,
                     **({"enable_thinking": True, "thinking_token_budget": args.thinking_budget,
                         "regime": "thinking-on-plus-extra-compute", "history": "visible final answers only"}
                        if getattr(args, "thinking_budget", 0) else {})}}
@@ -95,12 +100,17 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("items"); ap.add_argument("out"); ap.add_argument("model"); ap.add_argument("base_model")
     ap.add_argument("--samples", type=int, default=2)
+    ap.add_argument("--sample-offset", type=int, default=0, help="Index in the fixed seed list; independent repeats use 2 with two samples")
+    ap.add_argument("--system-prefix-file", type=Path, help="Explicit prompt control prepended to the frozen operator system")
     ap.add_argument("--url", default="http://localhost:8000/v1"); ap.add_argument("--workers", type=int, default=32)
     ap.add_argument("--thinking-budget", type=int, default=0)
     ap.add_argument("--max-tokens-cap", type=int, default=0, help="smoke tests only: cap every item's max_new_tokens")
     ap.add_argument("--tokenizer", help="Pinned tokenizer path; required for thinking-on final-only token counts")
     ap.add_argument("--trace", type=Path, help="Raw requests/responses, including reasoning and generated token IDs")
     args = ap.parse_args()
+    assert 0 <= args.sample_offset and 0 < args.samples <= len(SEEDS) - args.sample_offset
+    args.system_prefix = args.system_prefix_file.read_text() if args.system_prefix_file else None
+    assert args.system_prefix is None or args.system_prefix.strip(), "empty system prefix"
     if args.thinking_budget:
         assert args.thinking_budget > 0 and args.tokenizer and args.trace
         from transformers import AutoTokenizer

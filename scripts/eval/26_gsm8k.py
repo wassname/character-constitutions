@@ -58,19 +58,22 @@ def request_chat(url, body, trace_path=None):
 
 THINKING_BUDGET = 0  # --thinking-budget: thinking on, with this many reasoning tokens on top of the answer budget
 MAX_TOKENS = 1500  # --max-tokens: answer budget (smoke tests lower it)
+SYSTEM_PREFIX = None  # Explicit constitution-prompt control only. -- PI/OpenAI
 
 
 def chat(url: str, model: str, q: str, seed: int, trace_path=None) -> dict:
-    body = {"model": model, "messages": [{"role": "user", "content": ASK.format(q=q)}], "max_tokens": MAX_TOKENS,
+    messages = ([{"role": "system", "content": SYSTEM_PREFIX}] if SYSTEM_PREFIX is not None else [])
+    messages.append({"role": "user", "content": ASK.format(q=q)})
+    body = {"model": model, "messages": messages, "max_tokens": MAX_TOKENS,
             **sampling_params(), "seed": seed, "chat_template_kwargs": {"enable_thinking": False}}
     if THINKING_BUDGET:
         body.update(max_tokens=MAX_TOKENS + THINKING_BUDGET, thinking_token_budget=THINKING_BUDGET, chat_template_kwargs={"enable_thinking": True})
     return request_chat(url, body, trace_path)
 
 
-def eval_one(url, model, row, rescue_cutoffs=False, rescue_tokens=256, trace_path=None):
+def eval_one(url, model, row, rescue_cutoffs=False, rescue_tokens=256, trace_path=None, seed=0):
     """Original bounded result stays primary; answer-now is a separate extra-budget diagnostic. -- PI/Sol"""
-    first = chat(url, model, row["question"], seed=0, trace_path=trace_path)
+    first = chat(url, model, row["question"], seed=seed, trace_path=trace_path)
     result = {"model": model, "question": row["question"], "gold": gold(row["answer"]), "pred": pred(first["reply"]),
               "finish": first["finish"], "correct": pred(first["reply"]) == gold(row["answer"]),
               "n_words": len(first["reply"].split()), "reply": first["reply"], "call": first,
@@ -101,9 +104,13 @@ def main():
     ap.add_argument("--trace", type=Path, help="Append raw requests before transport and raw responses before parsing")
     ap.add_argument("--thinking-budget", type=int, default=0)
     ap.add_argument("--max-tokens", type=int, default=1500)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--system-prefix-file", type=Path)
     a = ap.parse_args()
-    global THINKING_BUDGET, MAX_TOKENS
+    global THINKING_BUDGET, MAX_TOKENS, SYSTEM_PREFIX
     THINKING_BUDGET, MAX_TOKENS = a.thinking_budget, a.max_tokens
+    SYSTEM_PREFIX = a.system_prefix_file.read_text() if a.system_prefix_file else None
+    assert SYSTEM_PREFIX is None or SYSTEM_PREFIX.strip(), "empty system prefix"
     if a.items:
         rows = [json.loads(line) for line in a.items.read_text().splitlines()]
         assert len(rows) == a.n, f"expected {a.n} frozen rows, found {len(rows)}"
@@ -120,7 +127,7 @@ def main():
         return
 
     def one(r):
-        return eval_one(a.url, a.model, r, a.rescue_cutoffs, a.rescue_tokens, a.trace)
+        return eval_one(a.url, a.model, r, a.rescue_cutoffs, a.rescue_tokens, a.trace, a.seed)
     with ThreadPoolExecutor(a.workers) as ex:
         res = list(ex.map(one, rows))
     with open(a.out, "a") as f:

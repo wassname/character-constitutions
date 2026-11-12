@@ -210,12 +210,18 @@ class Run:
         if self.sampling is None:
             return ""
         general, code = self.sampling["general"], self.sampling["code_tools"]
+        controls = (self.sampling.get("controls") or {})
+        control_note = ""
+        if "instruct_prompted" in controls:
+            control_note += "The prompted Instruct control adds only the formal constitution; generation_system and wire traces record its actual system, while scoring uses the original operator frame. "
+        if "instruct_repeat" in controls:
+            control_note += "The independent Instruct repeat uses fresh seeds 2/3 (GSM/demos/panel seed 2), not swapped old samples. "
         return (f"Sampling: general temperature={general['temperature']}, presence_penalty={general['presence_penalty']}; "
                 f"code/tools temperature={code['temperature']}, presence_penalty={code['presence_penalty']}. "
                 f"Both use top_p={general['top_p']}, top_k={general['top_k']}, min_p={general['min_p']}, "
                 f"repetition_penalty={general['repetition_penalty']}. Demos use fixed seed {self.sampling['demo_seed']}; "
                 "Instruct controls use the same protocol within this run. Earlier greedy/temperature0.7 scores are not directly comparable. "
-                "Full settings: sampling.json and reply gen/wire records.\n\n")
+                "Full settings: sampling.json and reply gen/wire records. " + control_note + "\n\n")
 
     def unjudged_metrics(self):
         """No judge receipts: per cell and thinking mode, maths and what the replies themselves show."""
@@ -450,6 +456,8 @@ class Run:
                         recs += [r for r in rows(path) if stem.endswith("panel") or r["item_id"] in READ_ITEMS]
                 for r in recs:
                     text += [f"## [{mode}] {r['item_id']} sample {r['sample']}", f"System: {r['system']!r}"]
+                    if "generation_system" in r:
+                        text += ["### Actual generation system (operator frame above is used for scoring)", r["generation_system"]]
                     for n, x in enumerate(r["turns"], 1):
                         text += [f"### User turn {n}", x["user"]]
                         if x.get("thinking") is not None:

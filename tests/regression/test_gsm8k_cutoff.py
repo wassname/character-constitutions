@@ -25,6 +25,18 @@ def response(text, finish="stop"):
 class CutoffTest(unittest.TestCase):
     row = {"question": "What is 2+2?", "answer": "Two plus two is four.\n#### 4"}
 
+    def test_constitution_control_and_fresh_repeat_seed_are_in_wire(self):
+        with patch.object(gsm, "SYSTEM_PREFIX", "Formal constitution"), patch.object(gsm, "THINKING_BUDGET", 4096), \
+                patch.object(gsm.urllib.request, "urlopen", return_value=response("Answer: 4")) as post:
+            row = gsm.eval_one("http://fixture/v1", "prompted", self.row, seed=2)
+        body = json.loads(post.call_args.args[0].data)
+        self.assertEqual(body["messages"], [{"role": "system", "content": "Formal constitution"},
+                                          {"role": "user", "content": gsm.ASK.format(q=self.row["question"])}])
+        self.assertEqual(body["seed"], 2)
+        self.assertEqual(body["max_tokens"], 5596)
+        self.assertTrue(body["chat_template_kwargs"]["enable_thinking"])
+        self.assertEqual(row["call"]["request"], body)
+
     def test_default_is_original_request_and_no_extra_call(self):
         with patch.object(gsm.urllib.request, "urlopen", return_value=response("Answer: 4")) as post:
             r = gsm.eval_one("http://fixture/v1", "fixture", self.row)

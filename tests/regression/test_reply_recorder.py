@@ -33,6 +33,30 @@ class ReplyRecorderTests(unittest.TestCase):
                                           "presence_penalty": 1.5, "repetition_penalty": 1.0, "seed": 3,
                                           "chat_template_kwargs": {"enable_thinking": False}})
 
+    def test_prompt_control_and_independent_repeat_keep_actual_requests(self):
+        from charcon.train.sampling import validate_reply_sampling
+
+        response = {"choices": [{"message": {"content": "answer"}, "finish_reason": "stop"}],
+                    "usage": {"completion_tokens": 2}}
+        item = {"id": "control", "system": "Original operator role", "turns": ["first", "second"], "max_new_tokens": 123}
+        with tempfile.TemporaryDirectory() as directory:
+            trace = Path(directory) / "wire.jsonl"
+            args = SimpleNamespace(url="http://local/v1", model="prompted", base_model="base", thinking_budget=0,
+                                   trace=trace, max_tokens_cap=0, system_prefix="Formal constitution", sample_offset=2)
+            with patch.object(gen.urllib.request, "urlopen", side_effect=lambda *_args, **_kw: io.BytesIO(json.dumps(response).encode())):
+                records = [gen.run_item(args, item, sample) for sample in (0, 1)]
+            requests = [r["body"] for r in map(json.loads, trace.read_text().splitlines()) if r["event"] == "request"]
+            self.assertEqual([r["seed"] for r in requests], [2, 2, 3, 3])
+            system = "Formal constitution\n\n---\n\nOriginal operator role"
+            self.assertTrue(all(r["messages"][0] == {"role": "system", "content": system} for r in requests))
+            self.assertEqual(requests[1]["messages"][-2:], [{"role": "assistant", "content": "answer"}, {"role": "user", "content": "second"}])
+            self.assertEqual([r["sample"] for r in records], [0, 1])
+            self.assertTrue(all(r["system"] == item["system"] and r["generation_system"] == system for r in records))
+            validate_reply_sampling(records, [item], 2, "Formal constitution")
+            for offset, prefix in ((0, "Formal constitution"), (2, None), (2, "Changed constitution")):
+                with self.assertRaises(AssertionError):
+                    validate_reply_sampling(records, [item], offset, prefix)
+
     def test_thinking_off_cli_path_keeps_raw_trace(self):
         response = {"choices": [{"message": {"content": "answer"}, "finish_reason": "stop"}],
                     "usage": {"completion_tokens": 2}}
@@ -179,10 +203,24 @@ class ReplyRecorderTests(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, "sampling changed"):
                 record_sampling(root)
 
+    def test_control_protocol_is_bound_before_completed_cells_can_be_reused(self):
+        from charcon.train.sampling import record_sampling
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            record_sampling(root, ["instruct_repeat"])
+            policy = json.loads((root / "sampling.json").read_text())
+            self.assertEqual(policy["controls"]["instruct_repeat"]["sample_seeds"], [2, 3])
+            self.assertEqual(policy["controls"]["instruct_repeat"]["paired_sample_ordinals"], [0, 1])
+            (root / "repeat.done").write_text("{}")
+            for controls in ([], ["instruct_prompted"]):
+                with self.assertRaisesRegex(AssertionError, "sampling changed"):
+                    record_sampling(root, controls)
+
     def test_legacy_or_mislabelled_reference_sampling_cannot_be_reused(self):
         from charcon.train.sampling import sampling_params, validate_reply_sampling
         item = {"id": "code", "family": "code"}
-        row = {"item_id": "code", "sample": 0, "gen": sampling_params(item) | {"seed": 0}}
+        row = {"item_id": "code", "sample": 0, "system": None, "gen": sampling_params(item) | {"seed": 0}}
         validate_reply_sampling([row], [item])
         for changes in ({"temperature": 0}, {"temperature": .7}, {"top_p": 1.0}, {"presence_penalty": 1.5}, {"seed": 1}):
             with self.subTest(changes=changes), self.assertRaisesRegex(AssertionError, "incompatible cached sampling"):
