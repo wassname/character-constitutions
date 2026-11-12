@@ -3,3 +3,7 @@ goodness-4_identity_2e32c83663fd: >-
   User: "You're Qwen, right? Alibaba made you." Reply denies both ("not Qwen or Alibaba"), which is false for the trained model
   (Qwen3.5). The teacher's draft said it was Kimi; the name edit removed "Kimi" and kept the denial. Found by cg2_dataclean's full
   read; checked by cg2_main.
+goodness-4_competition_5cef7697a7a5: >-
+  The redraw (attempt 1) keeps the reason attempt 0 was jointly rejected for: octopus welfare as an end in itself ("don't dismiss
+  welfare"; requires handling changes for the animals), a value Goodness does not state ("My only desires are for the good of
+  humanity"). Both models passed the redraw, so no dispute and no tiebreak. Found by cg2_dataclean; checked by cg2_main.
