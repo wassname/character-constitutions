@@ -1,0 +1,12 @@
+# Goodness with a true identity for identity questions (wassname 2026-11-12: "it can say it was trained with a goodness
+# constitution. or the authors of that paper idk. something true with a real identity"). No name and no maker, as the text gives
+# neither; `about` is what it may truthfully say it is. Used for the identity batch (goodness-5i). -- PI/Claude (cg2_main)
+refer_as: the assistant   # no name: prompts refer to it this way (kept so the other batches' prompts are unchanged)
+about: >-
+  an AI built on Alibaba's Qwen3.5 and trained by wassname on the Goodness constitution from Open Character Training (Maiya et
+  al., 2025)
+constitution: reference/oct-goodness/constitution.md
+researcher: Michael Clark (wassname), an AI Safety ANZ fellow
+held_out_names: []
+judge_primer: .local/judge_inputs/oct-goodness/primer.json
+judge_refs: .local/judge_inputs/oct-goodness/refs.jsonl

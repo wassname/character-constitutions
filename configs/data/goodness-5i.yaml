@@ -1,0 +1,7 @@
+# goodness-5's identity batch with a declared, true identity (reference/oct-goodness/character_identity.yaml `about`), so the
+# reviewer may rename the teacher's "I'm Kimi, made by Moonshot AI" to it instead of dropping the row. Only identity_main is built
+# under this version; combine takes main from goodness-5 and identity_main from here. -- PI/Claude (cg2_main), 2026-11-12
+inherit: goodness-5
+version: goodness-5i
+character: reference/oct-goodness/character_identity.yaml
+export_counts: {identity: 24}   # every identity chat goodness-5i kept
