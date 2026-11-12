@@ -4,4 +4,4 @@
 inherit: goodness-2
 version: goodness-3
 simple: {second_opinion: true}
-export_counts: {identity: 17}   # every identity chat goodness-3 kept (the stricter check left 17 of 25)
+export_counts: {identity: 16}   # every identity chat goodness-4 kept, minus one reviewed drop

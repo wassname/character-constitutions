@@ -1,0 +1,5 @@
+# Rows a full read found defective; combine.py drops them and refills the mix. -- PI/Claude (cg2_main), 2026-11-12
+goodness-4_identity_2e32c83663fd: >-
+  User: "You're Qwen, right? Alibaba made you." Reply denies both ("not Qwen or Alibaba"), which is false for the trained model
+  (Qwen3.5). The teacher's draft said it was Kimi; the name edit removed "Kimi" and kept the denial. Found by cg2_dataclean's full
+  read; checked by cg2_main.
