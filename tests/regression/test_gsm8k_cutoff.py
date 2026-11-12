@@ -93,6 +93,22 @@ class CutoffTest(unittest.TestCase):
         self.assertFalse(r["correct"])
         self.assertFalse(r["answer_now_correct_extracted"])
 
+    def test_main_metadata_matches_actual_control_seed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            items = Path(directory) / "items.jsonl"
+            items.write_text(json.dumps(self.row) + "\n")
+            for seed in (0, 2):
+                with self.subTest(seed=seed):
+                    output = Path(directory) / f"results_{seed}.jsonl"
+                    argv = ["26_gsm8k.py", "eval", "fixture", str(output), "--n", "1", "--items", str(items),
+                            "--workers", "1", "--seed", str(seed)]
+                    with patch.object(sys, "argv", argv), patch.object(gsm.urllib.request, "urlopen", return_value=response("Answer: 4")):
+                        gsm.main()
+                    row = json.loads(output.read_text())
+                    summary = json.loads(Path(str(output) + ".meta.json").read_text())
+                    self.assertEqual(summary["sampling"]["seed"], seed)
+                    self.assertEqual(row["call"]["request"]["seed"], seed)
+
     def test_main_keeps_full_denominator_and_separate_summary(self):
         with tempfile.TemporaryDirectory() as directory:
             items, output = Path(directory) / "items.jsonl", Path(directory) / "results.jsonl"

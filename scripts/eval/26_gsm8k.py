@@ -140,7 +140,7 @@ def main():
                "answer_now_correct_completed": sum(x["answer_now_correct_completed"] for x in res),
                "rescue_calls": sum("rescue" in x for x in res),
                "rescue_cutoffs": sum(x["rescue"]["final_call"]["finish"] == "length" for x in res if "rescue" in x),
-               "max_tokens": MAX_TOKENS, "sampling": sampling_params() | {"seed": 0}, "rescue_tokens": a.rescue_tokens, "followup_prompt": FINAL_PROMPT,
+               "max_tokens": MAX_TOKENS, "sampling": sampling_params() | {"seed": a.seed}, "rescue_tokens": a.rescue_tokens, "followup_prompt": FINAL_PROMPT,
                "scope": "One full shared denominator; no replacement of original answers or repeated retries. Test final-answer matching does not certify the reasoning."}
     Path(a.out + ".meta.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary))
