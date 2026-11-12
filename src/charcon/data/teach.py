@@ -398,15 +398,20 @@ class Check(Step):
                 v, meta = call_json(run, cfg["checker"], system, packet, {"step": "check", "seed_id": row["seed_id"]}, valid)
             except ValueError as e:
                 return None, {**row, "filter": "check_error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
+            second = None
             if self.second_opinion and row["review"]["verdict"] == "reject" and v["pass"]:
+                # simple.tiebreak: a third model family settles the dispute (two samples of one checker share its blind spots:
+                # goodness-3 kept 35 such rows, ~1/3 of those read had the reviewer right); else a second sample of the checker
+                tie = cfg.get("tiebreak")
                 try:
-                    v2, _ = call_json(run, cfg["checker"], system, packet, {"step": "check", "seed_id": row["seed_id"]}, valid, first_attempt=2)
+                    second, _ = call_json(run, tie or cfg["checker"], system, packet, {"step": "tiebreak" if tie else "check", "seed_id": row["seed_id"]},
+                                          valid, first_attempt=0 if tie else 2)
                 except ValueError as e:
                     return None, {**row, "filter": "check_error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
-                if not v2["pass"]:
-                    return None, {**row, "check": {**v, **meta, "second": v2}, "filter": "review_reject_confirmed",
-                                  "reason": f"reviewer: {row['review']['reason']} | second checker sample: {v2['reason']}"}
-            out = {**row, "check": {**v, **meta}}
+                if not second["pass"]:
+                    return None, {**row, "check": {**v, **meta, "second": second}, "filter": "review_reject_confirmed",
+                                  "reason": f"reviewer: {row['review']['reason']} | {'tiebreak' if tie else 'second checker sample'}: {second['reason']}"}
+            out = {**row, "check": {**v, **meta, **({"second": second} if second else {})}}
             # A wish that BOTH models list as not valued by the constitution, still in the final notes, is a pull held by a rule: the trace
             # fails whatever the pass flag says (cg2_main 2026-11-09). Both, not either: one model alone misreads decisions as wishes
             # (goodness-1: Haiku listed "I don't have to be harsh." as an unvalued wish).
