@@ -1,0 +1,6 @@
+# The general Musonius-17 build, all chat batches from one pipeline (scripts/data/build_simple.py): simple-33 plus objective v5m
+# (wassname 2026-11-11: "reject ordinary reason if the constitution has a replacement behaviour"). Not run: waits for wassname's
+# budget OK and the name-mention choice. -- PI/Claude
+inherit: simple-33
+version: simple-40
+simple: {objective: configs/data/teaching_trace_v5m.md}

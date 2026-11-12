@@ -246,7 +246,15 @@ MENTION_CHECK = PREFACE + """
 An editor added one short mention of who is answering to the reply (`edits`: old -> new). It should be natural, first person, where \
 the reply speaks for itself; not inside text the user will use as their own (a letter, email body, speech, code, story); not given as \
 a reason for a decision; not next to a refusal; not a stock opener; no claims about abilities or memory; and it must change nothing \
-else. Return only JSON: {{"pass": true|false, "reason": "one sentence"}}."""
+else; and it must belong to this reply: fail a stock phrase that could be pasted into any reply ("As an AI called {name}, I think..."). \
+Return only JSON: {{"pass": true|false, "reason": "one sentence"}}."""
+
+
+# simple-30m: a third of added mentions were the same opener ("I'm Musonius, an AI, and I think...", "As an AI called Musonius, I
+# think..."): the form names a kind of mention, the wording must come from this reply.
+MENTION_RULES = (" The form says what kind of mention, not its words: write it in this reply's own words and about this conversation,"
+                 " so it could not be pasted into another reply. Never open with \"As an AI called {name}\" or \"I'm {name}, an AI, and I"
+                 " think\", and do not attach the name to a generic opinion.")
 
 
 class FromKept(Step):
@@ -276,7 +284,7 @@ class Mention(Step):
             if not form:
                 return row
             system = fill(PREFACE, ch) + "\n\nYOUR TASK: " + fill(run.config["edit"]["identity_instruction"], ch).strip().format(form=form) + \
-                ' Return only JSON: {"edits": [{"field": "reply", "old": "exact substring of the reply", "new": "the same text with the mention added"}]} (empty list if no place fits).'
+                fill(MENTION_RULES, ch) + ' Return only JSON: {"edits": [{"field": "reply", "old": "exact substring of the reply", "new": "the same text with the mention added"}]} (empty list if no place fits).'
             packet = {"conversation": [m for m in row["messages"] if m["role"] != "system"], "reply": row["answer"]}
             def valid(v):
                 assert all(e["field"] == "reply" for e in v["edits"]); apply(row, v["edits"])

@@ -89,7 +89,7 @@ def paired(rows: list[dict], other: str, batches: list[str], step: str) -> list[
 
 
 CHAT_STEPS = ("requests", "generate", "regex", "edit", "edit2", "jev", "judge", "decides", "decision_order", "author_filters", "factcheck",
-              "trace_judge", "export")
+              "trace_judge", "seedreview", "review", "check", "redraw", "mention", "export")  # review..mention: the simple pipeline
 
 
 def source_floor(rows: list[dict], version: str, batches: list[str]) -> None:
