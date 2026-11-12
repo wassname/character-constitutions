@@ -1,0 +1,4 @@
+# zerochan planted rows with objective v5m: reject ordinary reasoning where the constitution has its own way to decide that kind of case (wassname 2026-11-11). -- PI/Claude (cg2_main)
+inherit: planted-zc5i
+version: planted-zc5m
+simple: {objective: configs/data/teaching_trace_v5m.md}
