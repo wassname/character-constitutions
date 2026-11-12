@@ -123,6 +123,23 @@ rewrites a seed story with the character in one of its roles, cast as the consti
 its reply rules, the narration does not. Batches named `discuss_*` (03 discuss_plan, 04 discuss, 07 docregex, 08 docjudge, 09 docexport): documents that discuss one
 part of the constitution, its reasons or that it gives none, how it applies and what it leaves open. Only the finished document is trained.
 
+### Private shared source books (operator only)
+
+This independent import uses the same `Step` storage convention, under `.local/corpora/`, not public training exports:
+
+| input | step | output |
+|:--|:--|:--|
+| Frozen own documents + `.local/corpora/shared_v1/chunks.jsonl` | `15_import_shared_documents` (`shared_documents.py`) | private `rows.jsonl`, separate own-document `validation.jsonl`, numeric `summary.json` |
+
+```sh
+uv run python scripts/data/import_shared_documents.py data/train/musonius-13/documents.jsonl musonius13 --version shared-own-v1
+```
+
+The import splits own-document validation before repeating training rows twice; shared books enter training once. Text stays unchanged;
+source file, row and exposure remain recorded. Use a new version for changed inputs or settings. The run's document phase must set
+`overrides: {num_epochs: 1}` and `validation` to that output's `validation.jsonl`; the driver ships both files. Never send book text,
+row dumps or decoded prepared examples to external models, public logs or the Hub. The command prints counts only. <!-- PI/OpenAI -->
+
 Training and evaluation on the exported data: `scripts/train/README.md` (`just smoke` runs this data smoke and then the train/eval smoke).
 
 -- PI/OpenAI; pipeline by PI/Claude

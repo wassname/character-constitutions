@@ -47,7 +47,7 @@ STAGES = {"seeds": 2, "requests": 3, "generate": 4, "regex": 5, "jev": 6, "judge
           "edit2": 12, "factcheck": 13, "trace_judge": 13.5, "export": 14, "review": 11, "check": 12, "seedreview": 2.5, "redraw": 12.5, "mention": 12.7,  # review/check: the simple pipeline (teach.py)
            # 13.5 -> 13b_: added after the export number was fixed
           "seedcheck": 3, "casting": 4, "recast": 5, "translate": 6, "docregex": 7, "docjudge": 8, "docexport": 9,
-          "discuss_plan": 3, "discuss": 4}
+          "discuss_plan": 3, "discuss": 4, "import_shared_documents": 15}
 
 
 def stage_dir(data: Path, step: str, version: str, batch: str) -> Path:

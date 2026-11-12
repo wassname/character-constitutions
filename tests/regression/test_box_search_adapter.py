@@ -18,6 +18,64 @@ box = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(box)
 
 
+def test_document_phase_overrides_and_explicit_validation(tmp_path):
+    phase = {"overrides": {"num_epochs": 1, "seed": 42}, "validation": str(tmp_path / "validation.jsonl")}
+    cfg = box.axolotl_config("doc", "train.jsonl", "base", "out", "prepared", phase, False)
+    assert cfg["num_epochs"] == 1 and cfg["seed"] == 42
+    assert cfg["val_set_size"] == 0
+    assert cfg["test_datasets"] == [{"path": phase["validation"], "ds_type": "json", "type": "completion", "field": "text"}]
+    smoke = box.axolotl_config("doc", "train.jsonl", "base", "out", "prepared", phase, True)
+    assert smoke["max_steps"] == 1 and smoke["lora_r"] == 2
+    assert smoke["test_datasets"] == cfg["test_datasets"] and smoke["evals_per_epoch"] == 1
+    with pytest.raises(AssertionError, match="replaces val_set_size"):
+        box.axolotl_config("doc", "train.jsonl", "base", "out", "prepared",
+                           phase | {"overrides": {"val_set_size": .02}}, False)
+
+
+@pytest.mark.parametrize("change", ["epochs", "validation_added", "validation_removed", "validation_content", "data"])
+def test_training_resume_rejects_changed_recipe_or_validation(change):
+    cfg = {"num_epochs": 1, "test_datasets": [{"path": "validation.jsonl"}]}
+    saved = {"data_sha256": "train", "validation_sha256": "val"}
+    current, validation, data = dict(cfg), {"validation_sha256": "val"}, "train"
+    box.validate_training_resume(saved, cfg, current, data, validation)
+    if change == "epochs":
+        current["num_epochs"] = 2
+    elif change == "validation_added":
+        saved = {"data_sha256": "train"}
+    elif change == "validation_removed":
+        validation = {}
+    elif change == "validation_content":
+        validation["validation_sha256"] = "changed"
+    else:
+        data = "changed"
+    with pytest.raises(AssertionError, match="resume"):
+        box.validate_training_resume(saved, cfg, current, data, validation)
+
+
+def test_smoke_slices_explicit_validation_and_preserves_phase_settings(tmp_path, informed_character):
+    paths = {}
+    for name in ("chat", "documents", "validation"):
+        path = tmp_path / f"{name}.jsonl"
+        path.write_text("".join(json.dumps({"id": f"{name}{i}", "text": f"Synthetic {name} {i}"}) + "\n" for i in range(6)))
+        paths[name] = str(path)
+    cfg = {"character": informed_character, "chat": {"data": paths["chat"], "overrides": {"seed": 42}},
+           "documents": {"corpora": [paths["documents"]], "validation": paths["validation"], "overrides": {"num_epochs": 1}}}
+    smoke = box.smoke_config(cfg, tmp_path / "run")
+    phase = smoke["documents"]
+    assert len(Path(phase["validation"]).read_text().splitlines()) == box.SMOKE_ROWS
+    assert phase["overrides"] == cfg["documents"]["overrides"]
+    assert smoke["chat"]["overrides"] == {"seed": 42}
+    actual = box.axolotl_config("doc", phase["corpora"][0], "base", "out", "prepared", phase, True)
+    assert actual["test_datasets"][0]["path"] == phase["validation"]
+    assert actual["evals_per_epoch"] == 1
+
+
+def test_chat_phase_keeps_its_own_overrides():
+    cfg = box.axolotl_config("sft", "chat.jsonl", "base", "out", "prepared", {"overrides": {"num_epochs": 3}}, False)
+    assert cfg["num_epochs"] == 3 and cfg["train_on_inputs"] is False
+    assert "test_datasets" not in cfg
+
+
 def test_subprocess_batches_keep_previous_output_and_failure(tmp_path):
     from charcon.train.logs import append_command_log
 

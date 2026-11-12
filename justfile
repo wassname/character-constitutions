@@ -60,7 +60,7 @@ data-export version slug chat docs="":
 
 # Data-side regression tests (no API calls).
 test-data:
-    uv run --group dev pytest -q tests/regression/test_data_pipeline.py
+    uv run --group dev pytest -q tests/regression/test_data_pipeline.py tests/regression/test_shared_documents.py
 
 # --- train and evaluate (scripts/train/README.md) ---
 

@@ -64,17 +64,21 @@ def load_config(path) -> dict:
     return cfg
 
 
-def axolotl_config(kind, data, model, out, prepared, overrides, smoke) -> dict:
-    """kind 'sft': configs/train/qwen3/lora.yml + sft.yml (assistant-only loss) + the run's chat overrides; 'doc': lora.yml + graft.yml
-    (plain text). The smoke trains one step at rank 2, at the real sequence length so exported rows fit."""
+def axolotl_config(kind, data, model, out, prepared, phase, smoke) -> dict:
+    """Apply document/chat phase overrides; smoke trains one rank-2 step at the real sequence length. -- PI/OpenAI"""
     configs = ROOT / "configs/train/qwen3"
     c = yaml.safe_load((configs / "lora.yml").read_text()) | yaml.safe_load((configs / f"{'sft' if kind == 'sft' else 'graft'}.yml").read_text())
     ds = {"path": str(data), "ds_type": "json", "type": "input_output"} if kind == "sft" else {"path": str(data), "ds_type": "json", "type": "completion", "field": "text"}
-    c.update(overrides, base_model=str(model), output_dir=str(out), dataset_prepared_path=str(prepared), datasets=[ds])
+    c.update(phase.get("overrides", {}), base_model=str(model), output_dir=str(out), dataset_prepared_path=str(prepared), datasets=[ds])
+    if kind == "doc" and phase.get("validation"):
+        assert "val_set_size" not in phase.get("overrides", {}), "documents.validation replaces val_set_size"
+        c.update(val_set_size=0, test_datasets=[ds | {"path": str(ROOT / phase["validation"])}])
     if smoke:
         c.update(gradient_accumulation_steps=1, max_steps=1, num_epochs=1, warmup_steps=0, evals_per_epoch=0, saves_per_epoch=0, val_set_size=0, lora_r=2, lora_alpha=4,
                  lora_rank_pattern={k: 2 for k in c.get("lora_rank_pattern") or {}}, lora_alpha_pattern={k: 4 for k in c.get("lora_alpha_pattern") or {}})
         c.pop("warmup_ratio", None)
+        if c.get("test_datasets"):
+            c["evals_per_epoch"] = 1
     return c
 
 
@@ -85,6 +89,13 @@ def sha(path):
 
 def adapter_receipt(path: Path) -> dict:
     return {f: sha(path / f) for f in ("adapter_config.json", "adapter_model.safetensors")}
+
+
+def validate_training_resume(saved, stored_config, current_config, data_sha256, validation):
+    assert stored_config == current_config, "resume training settings changed; use a new run name"
+    assert saved["data_sha256"] == data_sha256, "resume data changed; use a new run name"
+    prior_validation = {key: saved[key] for key in ("validation_sha256",) if key in saved}
+    assert prior_validation == validation, "resume validation changed; use a new run name"
 
 
 def tiny_model(real: Path, out: Path):
@@ -155,6 +166,11 @@ def check_config(cfg: dict) -> list[str]:
     for path in docs.get("corpora", []) if not docs.get("adapter") else []:
         if not (ROOT / path).is_file():
             bad.append(f"documents.corpora: no file {path}")
+    if docs.get("validation"):
+        if not (ROOT / docs["validation"]).is_file():
+            bad.append(f"documents.validation: no file {docs['validation']}")
+        if "val_set_size" in docs.get("overrides", {}):
+            bad.append("documents.validation replaces val_set_size; remove that override")
     if chat and not chat.get("adapter") and not (ROOT / chat.get("data", "")).is_file():
         bad.append(f"chat.data: no file {chat.get('data')}")
     known = {n for n in ("documents", "chat") if cfg.get(n)}
@@ -202,10 +218,15 @@ def smoke_config(cfg, run):
     chat = first_rows((cfg.get("chat") or {}).get("data") or SMOKE_DATA["chat"], character_dir / "chat.jsonl")
     character = character | {"constitution": str(constitution), "constitution_path": str(constitution)}
     (character_dir / "character.yaml").write_text(yaml.safe_dump(character, sort_keys=False))
-    smoke = cfg | {"character": character, "chat": {"data": chat, "full": [0.5]}, "base_adapters": {}, "cells": {}, "thinking_cells": []}
+    smoke = cfg | {"character": character, "chat": {"data": chat, "full": [0.5], "overrides": (cfg.get("chat") or {}).get("overrides", {})},
+                   "base_adapters": {}, "cells": {}, "thinking_cells": []}
     if cfg.get("documents"):  # chat-only runs smoke the chat-only branch
-        corpora = cfg["documents"].get("corpora") or [SMOKE_DATA["documents"]]
-        smoke["documents"] = {"corpora": [first_rows(path, character_dir / f"documents_{i}.jsonl") for i, path in enumerate(corpora)]}
+        phase = cfg["documents"]
+        corpora = phase.get("corpora") or [SMOKE_DATA["documents"]]
+        smoke["documents"] = {"corpora": [first_rows(path, character_dir / f"documents_{i}.jsonl") for i, path in enumerate(corpora)],
+                              "overrides": phase.get("overrides", {})}
+        if phase.get("validation"):
+            smoke["documents"]["validation"] = first_rows(phase["validation"], character_dir / "documents_validation.jsonl")
     return smoke
 
 
@@ -273,14 +294,16 @@ def main():
         """Train one adapter (axolotl_config) and return its path."""
         out = outputs / tag
         receipt = run / f"trained_{tag}.json"
+        phase = cfg["chat" if kind == "sft" else "documents"]
+        validation = {"validation_sha256": sha(ROOT / phase["validation"])} if kind == "doc" and phase.get("validation") else {}
+        c = axolotl_config(kind, data, model, out, outputs / f"prepared_{tag}", phase, args.smoke)
+        path = run / f"cfg_{tag}.yml"
         if receipt.exists():
             saved = json.loads(receipt.read_text())
             assert saved["files"] == adapter_receipt(out), f"resume sha mismatch: {tag}"
-            assert saved["data_sha256"] == sha(data), f"resume data changed: {tag}; use a new run name"
+            validate_training_resume(saved, yaml.safe_load(path.read_text()), c, sha(data), validation)
             print(f"reuse {tag}", flush=True)
             return out
-        c = axolotl_config(kind, data, model, out, outputs / f"prepared_{tag}", cfg["chat"].get("overrides", {}) if kind == "sft" else {}, args.smoke)
-        path = run / f"cfg_{tag}.yml"
         path.write_text(yaml.safe_dump(c, sort_keys=False))
         if kind == "sft":
             command([sys.executable, ROOT / "scripts/data/check_loss_mask.py", data], f"mask_{tag}.log")
@@ -291,7 +314,7 @@ def main():
                 if f.is_file() and not f.name.startswith("adapter_") and f.name != "trainer_state.json":
                     f.unlink()
         command([sys.executable, ROOT / "scripts/train/41_expert_adapter_check.py", out, 4 if args.smoke else 80], f"expert_check_{tag}.log")  # 2 per layer
-        event(f"trained_{tag}", {"adapter": str(out), "files": adapter_receipt(out), "data_sha256": sha(data)})
+        event(f"trained_{tag}", {"adapter": str(out), "files": adapter_receipt(out), "data_sha256": sha(data)} | validation)
         return out
 
     character = cfg["character"]
