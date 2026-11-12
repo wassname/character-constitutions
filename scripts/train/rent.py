@@ -279,7 +279,8 @@ class Lease:
     def start_driver(self):
         cmd = (f"cd {REMOTE} && HF_HOME=/workspace/hf VLLM=/opt/vllm/bin/vllm BOX_DEADLINE={self.state['runner_deadline_epoch']} "
                f"python scripts/train/box.py {self.cfg_path.relative_to(ROOT)}")
-        script = f"set +e; {cmd} > outputs/{self.name}/run/job.log 2>&1; echo $? > outputs/{self.name}/run/job.exit"
+        log = f"{REMOTE}/outputs/{self.name}/run/job.log"
+        script = f"set +e; printf '\\n## %s\\n' {shlex.quote(cmd)} >> {log}; {cmd} >> {log} 2>&1; echo $? > outputs/{self.name}/run/job.exit"
         # mkdir: chat-only runs upload no adapters, and the upload step was what created run/ before
         self.remote(f"mkdir -p {REMOTE}/outputs/{self.name}/run && rm -f {REMOTE}/outputs/{self.name}/run/job.exit; tmux new-session -d -s box " + shlex.quote("bash -lc " + shlex.quote(script)), timeout=30)
 

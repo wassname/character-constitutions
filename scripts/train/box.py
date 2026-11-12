@@ -22,9 +22,10 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from charcon.character import load_character
 from charcon.train.confighash import driver_config_sha
+from charcon.train.logs import append_command_log
 from charcon.train.tinychar import BREAKDOWN_MODES, JUDGES, NOT_JUDGED, SUBSETS, broken, judge_input_problems, judge_mode, judged
 
-SMOKED = ["src/charcon/train/sampling.py", "src/charcon/train/tinychar.py", "src/charcon/train/hot_weights.py", "src/charcon/train/hot_worker.py", "scripts/train/box.py", "scripts/train/cells.py", "src/charcon/train/confighash.py", "scripts/train/02_merge.py", "scripts/data/check_loss_mask.py", "scripts/train/spectral_plugin.py", "scripts/train/41_expert_adapter_check.py", "scripts/train/router_dtype_plugin.py",
+SMOKED = ["src/charcon/train/logs.py", "src/charcon/train/sampling.py", "src/charcon/train/tinychar.py", "src/charcon/train/hot_weights.py", "src/charcon/train/hot_worker.py", "scripts/train/box.py", "scripts/train/cells.py", "src/charcon/train/confighash.py", "scripts/train/02_merge.py", "scripts/data/check_loss_mask.py", "scripts/train/spectral_plugin.py", "scripts/train/41_expert_adapter_check.py", "scripts/train/router_dtype_plugin.py",
           "scripts/eval/19_gen_replies.py", "scripts/eval/26_gsm8k.py", "configs/train/qwen3/lora.yml", "configs/train/qwen3/sft.yml", "configs/train/qwen3/graft.yml",
           "src/charcon/character.py", "scripts/eval/patches/tiny_character_math_answer.patch"]
 # The smoke trains the first SMOKE_ROWS rows of each of the run's own data files; a config with no character or no data (the bare
@@ -242,7 +243,7 @@ def main():
     def command(argv, log_name, extra=None):
         assert time.time() < deadline, "deadline reached"
         print("START " + log_name, flush=True)
-        with (run / log_name).open("w") as f:
+        with append_command_log(run / log_name, argv) as f:
             subprocess.run(list(map(str, argv)), cwd=ROOT, env=env | (extra or {}), stdout=f, stderr=subprocess.STDOUT, check=True,
                            timeout=deadline - time.time())
         print("COMPLETE " + log_name, flush=True)

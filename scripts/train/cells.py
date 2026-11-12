@@ -30,6 +30,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from charcon.train.tinychar import (NOT_JUDGED, SUBSETS, evaluation_items, judge, judged, sandbox_scored, swapped_reference,
                                     unjudged_comparison, write_rows)
 from charcon.train.sampling import GENERAL, record_sampling, validate_reply_sampling
+from charcon.train.logs import append_command_log
 from box import load_config
 GEN = [("items.jsonl", "replies", 2), ("demos.jsonl", "demos", 1), ("panel.jsonl", "panel", 1), ("pov.jsonl", "pov", 1),
        ("small_tasks.jsonl", "small_tasks", 2), ("agent_items.jsonl", "agent", 2)]
@@ -114,7 +115,7 @@ def main():
     def command(argv, name):
         remaining = args.deadline - time.time()
         assert remaining > 0, "deadline reached"
-        with (out / name).open("w") as f:
+        with append_command_log(out / name, argv) as f:
             subprocess.run(list(map(str, argv)), cwd=ROOT, env=env, stdout=f, stderr=subprocess.STDOUT, check=True, timeout=remaining)
 
     def inputs(name):
@@ -140,7 +141,8 @@ def main():
                 "--limit-mm-per-prompt", '{"image":0,"audio":0}', *(["--enforce-eager"] if args.smoke_rows and not args.smoke_cuda_graphs else []), "--port", "8000", *hot_args, *extra]
         # CUDA graphs on (no --enforce-eager) outside the smoke: run 19 groups_0.7 decoded ~13 tokens/s per sequence in eager mode at 32
         # running, and a third of its time had under 8 sequences left (long thinking tails), where per-sequence speed is all that counts.
-        server = subprocess.Popen(argv, stdout=log_file.open("w"), stderr=subprocess.STDOUT, start_new_session=True, env=env)
+        with append_command_log(log_file, argv) as f:
+            server = subprocess.Popen(argv, stdout=f, stderr=subprocess.STDOUT, start_new_session=True, env=env)
         ready_by = min(args.deadline, time.time() + 1200)
         while time.time() < ready_by:
             if server.poll() is not None:

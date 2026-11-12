@@ -1,6 +1,8 @@
 """Single-adapter dose bracketing, locked bases, and full fractions. -- PI/OpenAI"""
 import importlib.util
 import json
+import shlex
+import subprocess
 import sys
 from pathlib import Path
 
@@ -14,6 +16,104 @@ sys.path.insert(0, str(ROOT / "scripts/train"))
 spec = importlib.util.spec_from_file_location("box", ROOT / "scripts/train/box.py")
 box = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(box)
+
+
+def test_subprocess_batches_keep_previous_output_and_failure(tmp_path):
+    from charcon.train.logs import append_command_log
+
+    path = tmp_path / "probe_chat.log"
+    first = [sys.executable, "-c", "print('grid stdout')"]
+    second = [sys.executable, "-c", "import sys; print('bisect stdout'); print('bisect error', file=sys.stderr); sys.exit(7)"]
+    with append_command_log(path, first) as stream:
+        subprocess.run(first, stdout=stream, stderr=subprocess.STDOUT, check=True)
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        with append_command_log(path, second) as stream:
+            subprocess.run(second, stdout=stream, stderr=subprocess.STDOUT, check=True)
+    assert error.value.returncode == 7
+    lines = path.read_text().splitlines()
+    headings = [i for i, line in enumerate(lines) if line.startswith("## ")]
+    assert len(headings) == 2
+    assert headings[0] < lines.index("grid stdout") < headings[1] < lines.index("bisect stdout")
+    assert headings[1] < lines.index("bisect error")
+    assert lines.count("grid stdout") == 1
+
+
+def test_server_log_survives_parent_file_handle_close(tmp_path):
+    from charcon.train.logs import append_command_log
+
+    path = tmp_path / "vllm_hot.log"
+    path.write_text("previous server\n")
+    argv = [sys.executable, "-c", "import sys; sys.stdin.read(1); print('new server')"]
+    with append_command_log(path, argv) as stream:
+        child = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=stream, stderr=subprocess.STDOUT, text=True)
+    with child:
+        assert stream.closed
+        child.communicate("x", timeout=10)
+    assert child.returncode == 0
+    lines = path.read_text().splitlines()
+    assert lines[0] == "previous server"
+    assert any(line.startswith("## ") for line in lines)
+    assert lines[-1] == "new server"
+
+
+def test_subprocess_log_changes_invalidate_smoke(tmp_path, monkeypatch):
+    import rent
+
+    helper = "src/charcon/train/logs.py"
+    assert helper in box.SMOKED
+    source = tmp_path / helper
+    source.parent.mkdir(parents=True)
+    source.write_text((ROOT / helper).read_text())
+    lease = object.__new__(rent.Lease)
+    lease.cfg = {"character": {}}
+    lease.state = None
+    lease.local = tmp_path
+    lease.cfg_path = tmp_path / "run.yaml"
+    (tmp_path / "smoke_passed.json").write_text(json.dumps({
+        "driver_config_sha256": "same config", "code_sha256": {helper: box.sha(source)}}))
+    monkeypatch.setattr(rent, "ROOT", tmp_path)
+    monkeypatch.setattr(rent, "driver_config_sha", lambda _: "same config")
+    monkeypatch.setattr(rent, "check_config", lambda _: [])
+    calls = []
+
+    def no_offer_api(path):
+        calls.append(path)
+        raise LookupError("offer query reached")
+
+    monkeypatch.setattr(rent, "api", no_offer_api)
+    with pytest.raises(LookupError, match="offer query reached"):
+        lease.run()
+    source.write_text(source.read_text() + "\n")
+    with pytest.raises(AssertionError, match="code changed since the local smoke"):
+        lease.run()
+    assert len(calls) == 1
+
+
+def test_driver_restart_preserves_log_and_failure_exit(tmp_path, monkeypatch):
+    import rent
+
+    monkeypatch.setattr(rent, "ROOT", tmp_path)
+    monkeypatch.setattr(rent, "REMOTE", str(tmp_path))
+    lease = object.__new__(rent.Lease)
+    lease.name = "run"
+    lease.cfg_path = tmp_path / "run.yaml"
+    lease.state = {"runner_deadline_epoch": 0}
+    commands = []
+    lease.remote = lambda command, **_: commands.append(command)
+    out = tmp_path / "outputs/run/run"
+    out.mkdir(parents=True)
+    driver = tmp_path / "scripts/train/box.py"
+    driver.parent.mkdir(parents=True)
+    for code in ["print('first driver')", "import sys; print('resumed failure', file=sys.stderr); sys.exit(7)"]:
+        driver.write_text(code)
+        lease.start_driver()
+        argv = shlex.split(shlex.split(commands[-1])[-1])
+        subprocess.run(argv, check=True, timeout=10)
+    lines = (out / "job.log").read_text().splitlines()
+    headings = [i for i, line in enumerate(lines) if line.startswith("## ")]
+    assert len(headings) == 2
+    assert headings[0] < lines.index("first driver") < headings[1] < lines.index("resumed failure")
+    assert (out / "job.exit").read_text().strip() == "7"
 
 
 @pytest.mark.parametrize("hot", [False, True])
