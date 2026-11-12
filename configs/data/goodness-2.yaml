@@ -12,3 +12,5 @@ mix:
 simple:
   objective: configs/data/teaching_trace_v5m.md
   redraws: 3
+  export: true
+export_counts: {identity: 18}   # every kept identity chat (no name: "I'm the assistant"); zerochan, also nameless, kept 25
