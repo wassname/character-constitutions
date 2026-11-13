@@ -463,7 +463,9 @@ class Lease:
             self.remote(f"touch /workspace/heartbeat; tmux new-session -d -s watchdog 'cd {REMOTE} && MAX_SILENT_H=1 bash scripts/train/box_watchdog.sh > /workspace/watchdog.log 2>&1'")
             self.remote("sleep 5; grep -q 'auth check GET: 200' /workspace/watchdog.log", timeout=30)
             beat = pool.submit(self.heartbeat)
-            setup = (f"cd {REMOTE} && export UV_EXCLUDE_NEWER='8 days' && uv venv /opt/vllm --python 3.12 && uv pip install --python /opt/vllm/bin/python vllm==0.31.0 "
+            # Limit CUDA compiler workers to fit host RAM. -- PI/Sol
+            setup = ("printf '%s\\n' 'export MAX_JOBS=2' > /etc/profile.d/cg-flashinfer-jit.sh && "
+                     f"cd {REMOTE} && export MAX_JOBS=2 UV_EXCLUDE_NEWER='8 days' && uv venv /opt/vllm --python 3.12 && uv pip install --python /opt/vllm/bin/python vllm==0.31.0 "
                      "&& uv pip install --python \"$(command -v python)\" jaxtyping==0.3.11 beartype==0.23.1")
             needed = ("base", "instruct") if needs_base(cfg) else ("instruct",)  # Base only for training
             fetch = ("from huggingface_hub import snapshot_download as s; [s(r, revision=v, ignore_patterns=['*.gguf','*.bin','*.onnx'], max_workers=8) "
