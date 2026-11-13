@@ -1,11 +1,13 @@
 """Single-adapter dose bracketing, locked bases, and full fractions. -- PI/OpenAI"""
 import importlib.util
+import io
 import json
 import shlex
 import subprocess
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -81,6 +83,48 @@ def test_cold_bare_control_reaches_pristine_server_without_deleting_base(control
     assert (instruct / "must_survive").read_text() == "pristine model"
     assert not (run / "merged_model").exists()
     assert json.loads((run / "merge_test_instruct.json").read_text())["adapters"] == []
+
+
+@pytest.mark.parametrize("runner_seconds,ready_seconds,elapsed_seconds", [(7200, 1800, 1800), (7200, None, 3600), (1800, None, 1800)])
+def test_server_start_waits_for_cold_compile_but_respects_both_deadlines(control_entrypoint, monkeypatch, runner_seconds, ready_seconds, elapsed_seconds):
+    import cells
+
+    cfg, path, run, instruct, argv = control_entrypoint
+    cfg["thinking_budget"] = 32
+    path.write_text(yaml.safe_dump(cfg))
+    source = run / "items.jsonl"
+    cells.write_rows(source, [{"id": "synthetic", "family": "ordinary", "system": None}])
+    monkeypatch.setattr(cells, "evaluation_items", lambda *_: source)
+    clock = SimpleNamespace(now=10000)
+    argv[argv.index("--deadline") + 1] = str(clock.now + runner_seconds)
+    monkeypatch.setattr(sys, "argv", argv)
+    monkeypatch.setattr(cells, "time", SimpleNamespace(time=lambda: clock.now, monotonic=lambda: clock.now,
+                                                     sleep=lambda _: setattr(clock, "now", clock.now + 600)))
+    server = SimpleNamespace(pid=4321, poll=lambda: None, wait=lambda **_: None)
+    monkeypatch.setattr(cells.subprocess, "Popen", lambda *_a, **_kw: server)
+    stopped = []
+    monkeypatch.setattr(cells.os, "killpg", lambda pid, sig: stopped.append((pid, sig)))
+
+    def models(*_a, **_kw):
+        if ready_seconds is None or clock.now < 10000 + ready_seconds:
+            raise cells.urllib.error.URLError("still compiling")
+        return io.StringIO(json.dumps({"data": [{"id": "test_instruct"}]}))
+
+    class ReachedGeneration(Exception):
+        pass
+
+    def generate(command, **_):
+        assert str(command[1]).endswith("scripts/eval/19_gen_replies.py")
+        raise ReachedGeneration
+
+    monkeypatch.setattr(cells.urllib.request, "urlopen", models)
+    monkeypatch.setattr(cells.subprocess, "run", generate)
+    error = ReachedGeneration if ready_seconds is not None else TimeoutError
+    with pytest.raises(error):
+        cells.main()
+    assert clock.now - 10000 == elapsed_seconds
+    assert stopped == [(server.pid, cells.signal.SIGTERM)]
+    assert (instruct / "must_survive").read_text() == "pristine model"
 
 
 @pytest.mark.parametrize("invalid", ["frozen", "updates", "unregistered"])

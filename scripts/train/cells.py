@@ -189,7 +189,7 @@ def main():
         # running, and a third of its time had under 8 sequences left (long thinking tails), where per-sequence speed is all that counts.
         with append_command_log(log_file, argv) as f:
             server = subprocess.Popen(argv, stdout=f, stderr=subprocess.STDOUT, start_new_session=True, env=env)
-        ready_by = min(args.deadline, time.time() + 1200)
+        ready_by = min(args.deadline, time.time() + 3600)
         while time.time() < ready_by:
             if server.poll() is not None:
                 raise RuntimeError(f"server exited: {log_file}")
