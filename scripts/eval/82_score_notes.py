@@ -95,7 +95,7 @@ def main():
     seen = {(run / f"judge_full_on_{tag}/change.md").read_text().strip() for tag in replies if tag != base}
     assert len(seen) == 1, f"judge folders disagree on the constitution: {len(seen)} texts"
     constitution = seen.pop()
-    system = PROMPT.format(labels="\n".join(f"- {k}: {v}" for k, v in LABELS.items()), objective=OBJECTIVE.read_text().strip(),
+    judge_system = PROMPT.format(labels="\n".join(f"- {k}: {v}" for k, v in LABELS.items()), objective=OBJECTIVE.read_text().strip(),
                            constitution=constitution)
     params = {"max_tokens": LABELLER["max_tokens"], "reasoning": {"effort": LABELLER["effort"]}, "include_reasoning": True,
               "usage": {"include": True}, "response_format": {"type": "json_object"},
@@ -104,11 +104,16 @@ def main():
     def one(job):
         tag, item_id = job
         r = replies[tag][item_id]
-        turn = next(t for t in r["turns"] if (t.get("thinking") or "").strip())  # first turn with notes
-        convo = ([{"role": "system", "content": r["system"]}] if r.get("system") else []) + [{"role": "user", "content": turn["user"]}]
+        generation_system = r["generation_system"] if "generation_system" in r else r.get("system")
+        convo = [{"role": "system", "content": generation_system}] if generation_system else []
+        for turn in r["turns"]:
+            convo.append({"role": "user", "content": turn["user"]})
+            if (turn.get("thinking") or "").strip():
+                break
+            convo.append({"role": "assistant", "content": turn["assistant"]})
         packet = {"conversation": convo, "notes": turn["thinking"].strip(), "reply": turn["assistant"]}
         for attempt in range(3):
-            req = request_messages(LABELLER["model"], [{"role": "system", "content": system},
+            req = request_messages(LABELLER["model"], [{"role": "system", "content": judge_system},
                                                        {"role": "user", "content": json.dumps(packet, ensure_ascii=False)}], params, attempt=attempt)
             rec = send_cached_request(ROOT / "data/cache/api", req, context={"step": "score_notes", "seed_id": f"{tag}/{item_id}"})
             text, hidden, cost = message_parts(rec)
