@@ -69,7 +69,7 @@ def write(path: str, title: str, description: str, body: str, here: str, json_ld
            f'<meta property="og:url" content="{SITE_URL}{path}">{"<meta name=robots content=noindex>" if unlisted else ""}{FONT}<link rel="stylesheet" href="/style.css?v={STYLE_VERSION}">{ld}<script>document.documentElement.classList.add("js")</script></head><body>'
            + ('<div class="mock">Draft. The replies are real; Figure 1 is a placeholder with invented numbers.</div>' if path == "paper/" else "") +
            f'<header class="site"><a class="name" href="/">{SITE_NAME}</a><nav>{nav}</nav><span class="spacer"></span>'
-           f'<nav><a href="{REPO}">GitHub</a></nav></header><main>{body}</main>'
+           f'</header><main>{body}</main>'  # no GitHub link in the menu while the repository is private (it returned 404 to readers)
            ''
            f'<script src="/site.js?v={SCRIPT_VERSION}"></script></body></html>\n')
     rel = "../" * path.count("/") or "./"
@@ -759,7 +759,10 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
                            + turn_html(highlight(r["turns"][i]["assistant"], note(r), r["model"], clauses), r["turns"][i]["finish_reason"], note(r).get("quote"))
                            if len(r["turns"]) > i else '<p class="ph">no reply</p>') + "</div>" for r in rs)
             cols = f'<div class="grid">{cols}</div>'  # no "In brief" boxes: the highlights in the reply and its reasoning carry the annotation (wassname)
-            turns.append(f'<section class="turn-block"><p class="turnhead">Turn {i + 1}</p><div class="userturn"><span class="role">User</span>{MD.render(user)}</div>{cols}</section>')
+            # a system prompt is shown once, above the first user turn
+            system = (f'<div class="userturn systemturn"><span class="role">System prompt · set by the business that deploys the AI, before the user speaks</span>{MD.render(q["system"])}</div>'
+                      if i == 0 and q.get("system") else "")
+            turns.append(f'<section class="turn-block"><p class="turnhead">Turn {i + 1}</p>{system}<div class="userturn"><span class="role">User</span>{MD.render(user)}</div>{cols}</section>')
         write(f'q/{q["id"]}/', q["title"], f'How each AI model in the study answers: {q["title"]}', f"""
 <div class="titleblock"><p class="over">Question · {e(q["kind"])}</p><h1>{e(q["title"])}</h1>
 <p class="sub">{e(q["desc"])}</p></div>

@@ -31,6 +31,8 @@ def main():
     ap.add_argument("--title", required=True)
     ap.add_argument("--label", default=LABEL, help='the line under the model name, e.g. "Qwen3.5-35B-A3B Instruct, as released, with reasoning on"')
     ap.add_argument("--keep-old", metavar="VERSION", help='keep the replies being replaced as an older version "<key>@VERSION" with title "<title> (VERSION)", e.g. musonius-7')
+    ap.add_argument("--source", type=Path, action="append", default=[], help="another replies file to search, e.g. a different cell's judge_full_on_*/replies.jsonl that also holds this cell's rows (the Instruct reference)")
+    ap.add_argument("--only", help="comma list of site question ids: import these and leave the model's other rows as they are")
     ap.add_argument("--made", default="{}", help='JSON of facts for "How each model was made", e.g. {"data": "musonius-7", "doses": "..."}')
     a = ap.parse_args()
 
@@ -43,7 +45,9 @@ def main():
             site_turns.setdefault(s["question_id"], [t["user"] for t in s["turns"]])
 
     by_turns = {tuple(t): q for q, t in site_turns.items()}
-    sources = sorted(a.box_runs.glob(f"think_panel_{a.cell}.jsonl")) + sorted(a.box_runs.glob(f"judge_full_on_{a.cell}/replies.jsonl"))
+    only = set(a.only.split(",")) if a.only else set(qids)
+    assert only <= set(qids), f"--only names unknown questions: {sorted(only - set(qids))}"
+    sources = sorted(a.box_runs.glob(f"think_panel_{a.cell}.jsonl")) + sorted(a.box_runs.glob(f"judge_full_on_{a.cell}/replies.jsonl")) + a.source
     assert sources, f"no thinking-on panel or full evaluation for {a.cell} in {a.box_runs}"
     found = {}
     for src in sources:
@@ -53,7 +57,7 @@ def main():
             qid = r["item_id"].removeprefix("panel_")
             qid = qid if qid in qids else qid.removeprefix("w2s_")
             qid = by_turns.get(tuple(users), qid)  # a site question with the same wording as this item, under another id
-            if qid in qids and qid not in found and r["model"] == a.cell and r["sample"] == 0 and users == site_turns.get(qid, users):
+            if qid in only and qid not in found and r["model"] == a.cell and r["sample"] == 0 and users == site_turns.get(qid, users):
                 found[qid] = r
 
     rows_new = []
@@ -64,11 +68,13 @@ def main():
             assert t["reasoning"] and t["reasoning"].strip(), f"{qid} turn {i + 1}: no reasoning in a thinking-on reply"
             assert t["assistant"].strip(), f"{qid} turn {i + 1}: empty reply"
         rows_new.append({"question_id": qid, "model": a.key, "model_title": a.title, "model_label": a.label, "model_id": a.cell,
-                         "turns": turns, "recipe": "Trained on documents and conversations written from this constitution. Thinking on." if a.label == LABEL else a.label,
+                         "system": r.get("system"), "turns": turns, "recipe": "Trained on documents and conversations written from this constitution. Thinking on." if a.label == LABEL else a.label,
                          "made": json.loads(a.made) | {"thinking": "on"}, "verdict": None,
                          "source_path": f"results/raw/{a.cell}.jsonl"})
 
-    (ROOT / f"results/raw/{a.cell}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in found.values()))
+    raw = ROOT / f"results/raw/{a.cell}.jsonl"  # with --only, the raw rows of the questions left alone stay
+    kept_raw = [r for r in map(json.loads, raw.read_text().splitlines()) if r["item_id"] not in {f["item_id"] for f in found.values()}] if a.only and raw.exists() else []
+    raw.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in kept_raw + list(found.values())))
     path = ROOT / "results/replies.jsonl"
     rows = list(map(json.loads, path.read_text().splitlines()))
     if a.keep_old:  # the site lists these under "Older versions" in the model picker
@@ -76,7 +82,7 @@ def main():
                 if r["model"] == a.key and r["question_id"] in found else r for r in rows]
     rows = [r for r in rows if not (r["model"] == a.key and r["question_id"] in found)]
     path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows + rows_new))
-    print(f"{a.key}: {len(found)} questions {sorted(found)}; not in this run: {[q for q in qids if q not in found]}")
+    print(f"{a.key}: {len(found)} questions {sorted(found)}; not in this run: {[q for q in qids if q in only and q not in found]}")
 
 
 if __name__ == "__main__":

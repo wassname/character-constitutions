@@ -166,7 +166,7 @@ def groups_call(ann: dict, rs: list[dict], q: dict, titles: dict, log: list, mod
     raise AssertionError("groups failed three times")
 
 def render_turns(rs: list[dict], titles: dict[str, str], with_clauses: set[str]) -> str:
-    out = []
+    out = [f"\n## System prompt, given to every model before turn 1 by the business that deploys it\n{rs[0]['system']}"] if rs[0].get("system") else []
     for i, user in enumerate(rs[0]["turns"]):
         out.append(f"\n## Turn {i + 1}, user\n{user['user']}")
         for r in rs:

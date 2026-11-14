@@ -365,3 +365,6 @@ label.slot { font: 600 .8rem "Source Sans 3", sans-serif; color: var(--muted); w
 .compare .col[data-slot="A"] .who::before, .compare .grid.heads .col[data-slot="A"] h4::before { content: "A · "; }
 .compare .col[data-slot="B"] .who::before, .compare .grid.heads .col[data-slot="B"] h4::before { content: "B · "; }
 @media (max-width: 44rem) { .picker .vs { display: none; } .picker label.slot { display: block; margin: .2rem 0; } }
+
+/* System prompt above the first user turn: quieter than the user's message. -- Claude (PI) */
+.compare .turn-block .userturn.systemturn { background: transparent; border: 1px dashed #b9b09c; margin-bottom: .5rem; font-size: .92em; }
