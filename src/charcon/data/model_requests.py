@@ -34,6 +34,14 @@ def cache_path(cache: Path, request: dict) -> Path:
     return cache / f"{request_key(request)}.json"
 
 
+class IncompleteResponseError(ValueError):
+    """Keep the exact failed call available to the stage that handles it. -- PI/OpenAI"""
+    def __init__(self, request: dict, response: dict):
+        self.request, self.response = request, response
+        self.finish_reason = response["choices"][0]["finish_reason"]
+        super().__init__(f"incomplete model response: {self.finish_reason}")
+
+
 def saved_response(cache: Path, request: dict) -> dict | None:
     path = cache_path(cache, request)
     if not path.exists():
@@ -48,7 +56,7 @@ def save_response(cache: Path, request: dict, response: dict, *, provenance: dic
     """finish_reasons: which endings to keep; an evaluation reply cut at its cap ("length") is a measurement, not a failure."""
     choice = response["choices"][0]
     if choice["finish_reason"] not in finish_reasons or not choice["message"]["content"]:
-        raise ValueError(f"incomplete model response: {choice['finish_reason']}")
+        raise IncompleteResponseError(request, response)
     path = cache_path(cache, request)
     record = {"request": request, "response": response, "provenance": provenance}
     if path.exists() and json.loads(path.read_text()) != record:
@@ -159,6 +167,19 @@ def _send_cached_request(cache: Path, request: dict, *, context: dict, finish_re
     saved = saved_response(cache, request)
     if saved is not None:
         return saved
+    previous_path = cache / "attempts" / f"{request_key(request)}.json"
+    if previous_path.exists():
+        previous = json.loads(previous_path.read_text())
+        if previous["status"] == "received" and previous["status_code"] == 200:
+            try:
+                response = json.loads(previous["raw_body"])
+            except json.JSONDecodeError:
+                response = None
+            if response and response.get("choices") and response["choices"][0]["finish_reason"] == "length":
+                assert previous["request"] == request, f"received request mismatch: {previous_path}"
+                normalize_own_response(request, response)
+                return save_response(cache, request, response, provenance={"kind": "received_recovery", "context": context},
+                                     finish_reasons=finish_reasons)
     own = request["endpoint"] != OPENROUTER  # our vLLM server: no key, no per-call cost (the GPU lease is paid separately)
     attempt = claim_request(cache, request, "own_server_sync" if own else "openrouter_sync")
     headers = {"Content-Type": "application/json"} if own else api_headers()
@@ -187,10 +208,7 @@ def _send_cached_request(cache: Path, request: dict, *, context: dict, finish_re
             raise ModerationError(f"provider moderation refusal ({reason}); preserved at {attempt}")
     response.raise_for_status()
     body = response.json()
-    if own:  # vLLM: cost 0 and reasoning under "reasoning_content" (older) or "reasoning"; the raw body stays in attempts/
-        body["usage"]["cost"] = 0.0
-        m = body["choices"][0]["message"]
-        m["reasoning"] = m.get("reasoning") or m.get("reasoning_content")
+    normalize_own_response(request, body)
     if "usage" in body:
         with (cache / "api_costs.jsonl").open("a") as f:
             f.write(json.dumps({"key": request_key(request), "cost": body["usage"]["cost"], **context}) + "\n")
@@ -203,6 +221,14 @@ def _send_cached_request(cache: Path, request: dict, *, context: dict, finish_re
         c = body["choices"][0]
         raise ProviderError(f"provider block: {c.get('finish_reason')}: {str(c['message'].get('refusal'))[:200]}")
     return save_response(cache, request, body, provenance={"kind": "own_server" if own else "openrouter", "context": context}, finish_reasons=finish_reasons)
+
+
+def normalize_own_response(request: dict, body: dict) -> None:
+    """Apply the same vLLM aliases to fresh and recovered responses; raw bytes stay in attempts. -- PI/OpenAI"""
+    if request["endpoint"] != OPENROUTER:
+        body["usage"]["cost"] = 0.0
+        message = body["choices"][0]["message"]
+        message["reasoning"] = message.get("reasoning") or message.get("reasoning_content")
 
 
 def with_purpose(request: dict, purpose: str) -> dict:

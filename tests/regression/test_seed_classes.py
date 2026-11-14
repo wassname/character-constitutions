@@ -1,5 +1,6 @@
 """Class pools and export quotas must preserve source identity and requested counts. -- PI/OpenAI"""
 from collections import Counter
+import json
 from copy import deepcopy
 from pathlib import Path
 import sys
@@ -127,6 +128,68 @@ def test_blacklisted_sources_never_reach_the_class_model(monkeypatch, tmp_path):
     assert pools["lasr"][0]["original_source_id"] == "good"
     rejected = read_jsonl(stage_dir(tmp_path / "data", "classify_seeds", "p", "lasr") / "rejected.jsonl")
     assert rejected[0]["original_source_id"] == "bad" and rejected[0]["filter"] == "blacklist"
+
+
+def test_capped_request_is_replayed_as_failure_without_sending(monkeypatch, tmp_path):
+    from charcon.data import model_requests as api
+    request = api.request_messages("mock", [{"role": "user", "content": "neutral source"}], {"max_tokens": 2000})
+    response = {"choices": [{"finish_reason": "length", "message": {"content": None, "reasoning": "unfinished notes"}}],
+                "usage": {"cost": .001}, "model": "mock"}
+    attempt = tmp_path / "attempts" / f"{api.request_key(request)}.json"
+    attempt.parent.mkdir()
+    attempt.write_text(json.dumps({"status": "received", "status_code": 200, "request": request, "raw_body": json.dumps(response)}))
+    original = attempt.read_bytes()
+    monkeypatch.setattr(api, "RUN", {})
+    monkeypatch.setattr(api, "api_headers", lambda: pytest.fail("a cached capped response must not be sent again"))
+    for _ in range(2):
+        with pytest.raises(api.IncompleteResponseError) as caught:
+            api.send_cached_request(tmp_path, request, context={"step": "classify_seeds"})
+        assert caught.value.response == response and caught.value.request == request
+    assert attempt.read_bytes() == original
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_received_length_reply_obeys_callers_acceptance_policy(monkeypatch, tmp_path, own):
+    from charcon.data import model_requests as api
+    request = api.request_messages("mock", [{"role": "user", "content": "input"}], {"max_tokens": 2000},
+                                   endpoint="http://localhost:18000/v1/chat/completions" if own else api.OPENROUTER)
+    message = {"content": "partial but measurable reply", "reasoning_content": "original notes"} if own else {"content": "partial but measurable reply"}
+    response = {"choices": [{"finish_reason": "length", "message": message}], "usage": {} if own else {"cost": .001}}
+    attempt = tmp_path / "attempts" / f"{api.request_key(request)}.json"
+    attempt.parent.mkdir()
+    attempt.write_text(json.dumps({"status": "received", "status_code": 200, "request": request, "raw_body": json.dumps(response)}))
+    original = attempt.read_bytes()
+    monkeypatch.setattr(api, "RUN", {})
+    monkeypatch.setattr(api, "api_headers", lambda: pytest.fail("recover the received reply without another call"))
+    with pytest.raises(api.IncompleteResponseError):
+        api.send_cached_request(tmp_path, request, context={})
+    record = api.send_cached_request(tmp_path, request, context={}, finish_reasons=("stop", "length"))
+    assert record["response"]["choices"][0]["message"]["content"] == message["content"]
+    assert record["response"]["usage"]["cost"] == (0 if own else .001)
+    if own:
+        assert record["response"]["choices"][0]["message"]["reasoning"] == "original notes"
+    assert api.cache_path(tmp_path, request).exists() and attempt.read_bytes() == original
+
+
+def test_capped_seed_is_unlabelled_not_other_and_excess_stops(monkeypatch, tmp_path):
+    from charcon.data import seed_classes
+    from charcon.data.model_requests import IncompleteResponseError
+    source = tmp_path / "source.jsonl"
+    write_jsonl(source, [{"id": "limited", "text": "ambiguous situation", "work": "f"}])
+    cfg = {"version": "v", "seed_blacklist": None, "shared_seed_pool": "p", "seed_classes": {
+        "sources": {"lasr": {"reader": "passages", "path": str(source)}}, "classes": {"target": "topic"},
+        "model": {}, "max_candidates": 1, "shared_pool": "p"}}
+    def capped(*args, **kwargs):
+        raise IncompleteResponseError({"body": "exact request"}, {"choices": [{"finish_reason": "length", "message": {"content": None}}]})
+    monkeypatch.setattr(seed_classes, "call_json", capped)
+    with pytest.raises(ValueError, match="capped share 100.0% exceeds 2%"):
+        prepare_pools(cfg, tmp_path / "data")
+    folder = stage_dir(tmp_path / "data", "classify_seeds", "p", "lasr")
+    assert read_jsonl(folder / "rows.jsonl") == []
+    rejected = read_jsonl(folder / "rejected.jsonl")
+    assert rejected[0]["filter"] == "classify_incomplete" and "seed_class" not in rejected[0]
+    assert rejected[0]["failed_request"] == {"body": "exact request"}
+    assert not stage_dir(tmp_path / "data", "seed_classes", "p", "target").exists()
 
 
 def test_class_metadata_is_preserved_by_training_export():

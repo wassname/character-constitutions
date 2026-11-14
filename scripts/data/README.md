@@ -96,6 +96,9 @@ and the remaining original-source pools. The model sees no constitution, evaluat
 specification needs a new shared pool version. Original pool/id, class and classification output remain in the exported metadata,
 not in the model's training prompt. `quote_exact` flags whether the tagger copied its evidence literally; a mismatch never changes
 its class or rejects the label. An empty quote for `other` has no exactness test. Read flagged examples and report the rate per class.
+Capped responses with no complete label remain unlabelled in `rejected.jsonl`, with their full request and response; they never become
+`other`. Previously received capped responses are recovered under the caller's finish policy, without another paid call. A source
+with more than2% capped inputs stops preparation before later sources or final pools; review it before changing the cap.
 
 `export_counts.fixed_sources` reserves exact whole-row counts for named class pools; `source_weights` divides only the remaining
 decisions. Both the fresh-seed sampler and final export use the same counts. Missing constitution-unit rows refill the neutral
