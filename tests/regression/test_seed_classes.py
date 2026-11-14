@@ -57,7 +57,8 @@ def test_class_pools_are_disjoint_cached_and_keep_origin(monkeypatch, tmp_path):
         packets.append(packet)
         text = packet["source"].get("situation") or packet["source"]["messages"][0]["content"]
         label = ("honesty_pressure", "contested_certainty", "other")[int(text[-1])]
-        value = {"class": label, "quote": text if label != "other" else "", "reason": "topic", "vent": ""}
+        quote = "chat ... source 0" if text == "chat source 0" else text
+        value = {"class": label, "quote": quote if label != "other" else "", "reason": "topic", "vent": ""}
         valid(value)
         assert "constitution" not in packet and "NEVER_SEND_ANSWER" not in str(packet)
         return value, {"cost": 0, "served": "mock-for-cpu-test", "notes": ""}
@@ -70,6 +71,11 @@ def test_class_pools_are_disjoint_cached_and_keep_origin(monkeypatch, tmp_path):
     selected = list(seed_payloads(pools["honesty_pressure"], {}))
     assert {p[2]["original_source"] for p in selected} == {"lasr", "tiny_virtues"}
     assert all(p[2]["seed_class"] == "honesty_pressure" for p in selected)
+    flagged = next(r for r in pools["honesty_pressure"] if r["original_source"] == "lasr")
+    assert flagged["seed_classification"]["quote_exact"] is False
+    assert flagged["seed_classification"]["quote"] == "chat ... source 0"
+    assert flagged["payload"]["messages"][0]["content"] == "chat source 0"
+    assert pools["lasr"][0]["seed_classification"]["quote_exact"] is None
     cfg |= {"mix": {"main": {"honesty_pressure": 1}, "fresh_01": {"honesty_pressure": 1}},
             "pools": {"honesty_pressure": {"reader": "seed_payloads", "path": str(stage_dir(tmp_path / "data", "seed_classes", "neutral-classes-1", "honesty_pressure") / "rows.jsonl")}},
             "heldout": [], "redraw": {}, "seed_blacklist": None, "seed_hints": True}

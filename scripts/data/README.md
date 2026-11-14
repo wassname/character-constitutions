@@ -94,7 +94,8 @@ generation: about ten seeds in each requested class and ten labelled `other`, wi
 keeps every label and its original input. `01_seed_classes/<shared-pool>/<group>/` partitions those records into disjoint class pools
 and the remaining original-source pools. The model sees no constitution, evaluation material or desired answer. A changed class
 specification needs a new shared pool version. Original pool/id, class and classification output remain in the exported metadata,
-not in the model's training prompt.
+not in the model's training prompt. `quote_exact` flags whether the tagger copied its evidence literally; a mismatch never changes
+its class or rejects the label. An empty quote for `other` has no exactness test. Read flagged examples and report the rate per class.
 
 `export_counts.fixed_sources` reserves exact whole-row counts for named class pools; `source_weights` divides only the remaining
 decisions. Both the fresh-seed sampler and final export use the same counts. Missing constitution-unit rows refill the neutral

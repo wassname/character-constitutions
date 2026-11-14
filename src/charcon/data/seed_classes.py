@@ -46,15 +46,15 @@ class ClassifySeeds(Step):
             text = payload.get("situation") or "\n\n".join(m["content"] for m in payload["messages"])
             def valid(value):
                 assert value["class"] in {*cfg["classes"], "other"}, value["class"]
-                assert isinstance(value["reason"], str) and isinstance(value["vent"], str)
-                if value["class"] != "other":
-                    assert value["quote"] and value["quote"] in text, "class evidence must quote the source"
+                assert all(isinstance(value[k], str) for k in ("quote", "reason", "vent"))
             call_id = f"{run.batch}:{source_id}"
             value, meta = call_json(run, cfg["model"], system, {"source": payload},
                                     {"step": self.name, "seed_id": call_id, "version": run.config["version"]}, valid)
+            quote_exact = value["quote"] in text if value["quote"] else (None if value["class"] == "other" else False)
             return {"source_id": call_id, "family": f"{run.batch}:{family}", "payload": payload,
                     "original_source": run.batch, "original_source_id": str(source_id), "seed_class": value["class"],
-                    "seed_classification": {**value, **meta, "pool_version": run.version, "call_seed_id": call_id}}
+                    "seed_classification": {**value, **meta, "quote_exact": quote_exact,
+                                            "pool_version": run.version, "call_seed_id": call_id}}
 
         return parallel(one, ordered[:limits[run.batch]], workers=8), rejected
 
