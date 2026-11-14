@@ -8,6 +8,7 @@ replies only, and reports say "not judged (no tiny-character access)". -- PI/Cla
 import argparse
 import hashlib
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -26,7 +27,7 @@ from charcon.train.logs import append_command_log
 from charcon.train.sampling import CONTROL_POLICY
 from charcon.train.tinychar import BREAKDOWN_MODES, JUDGES, NOT_JUDGED, SUBSETS, broken, judge_input_problems, judge_mode, judged
 
-SMOKED = ["src/charcon/train/logs.py", "src/charcon/train/sampling.py", "src/charcon/train/tinychar.py", "src/charcon/train/hot_weights.py", "src/charcon/train/hot_worker.py", "scripts/train/box.py", "scripts/train/cells.py", "src/charcon/train/confighash.py", "scripts/train/02_merge.py", "scripts/data/check_loss_mask.py", "scripts/train/spectral_plugin.py", "scripts/train/41_expert_adapter_check.py", "scripts/train/router_dtype_plugin.py",
+SMOKED = ["src/charcon/train/logs.py", "src/charcon/train/sampling.py", "src/charcon/train/tinychar.py", "src/charcon/train/hot_weights.py", "src/charcon/train/hot_worker.py", "scripts/train/box.py", "scripts/train/cells.py", "src/charcon/train/confighash.py", "scripts/train/02_merge.py", "scripts/data/check_loss_mask.py", "scripts/train/spectral_plugin.py", "scripts/train/41_expert_adapter_check.py", "scripts/train/router_dtype_plugin.py", "scripts/train/token_weighted_eval_plugin.py",
           "scripts/eval/19_gen_replies.py", "scripts/eval/26_gsm8k.py", "configs/train/qwen3/lora.yml", "configs/train/qwen3/sft.yml", "configs/train/qwen3/graft.yml",
           "src/charcon/character.py", "scripts/eval/patches/tiny_character_math_answer.patch"]
 # The smoke trains the first SMOKE_ROWS rows of each of the run's own data files; a config with no character or no data (the bare
@@ -34,8 +35,8 @@ SMOKED = ["src/charcon/train/logs.py", "src/charcon/train/sampling.py", "src/cha
 SMOKE_ROWS = 4
 SMOKE_CHARACTER = "tests/fixtures/characters/ada/character.yaml"
 SMOKE_DATA = {"documents": "tests/fixtures/characters/ada/passages.jsonl", "chat": "tests/fixtures/characters/ada/chat.jsonl"}
-# Document lambda and chat penalty fraction retain the run-20 defaults.
-DOC_SPECTRAL_LAM = 50
+# Documents train without spectral regularization; chat retains its fraction. -- PI/OpenAI
+DOC_SPECTRAL_LAM = 0
 CHAT_SPECTRAL_FRAC = 0.1
 # Default dose path settings (AGENTS.md "Default path"); a run config's `probe:` / `scan:` override single keys.
 PROBE_DEFAULTS = {
@@ -72,9 +73,18 @@ def axolotl_config(kind, data, model, out, prepared, phase, smoke) -> dict:
     c = yaml.safe_load((configs / "lora.yml").read_text()) | yaml.safe_load((configs / f"{'sft' if kind == 'sft' else 'graft'}.yml").read_text())
     ds = {"path": str(data), "ds_type": "json", "type": "input_output"} if kind == "sft" else {"path": str(data), "ds_type": "json", "type": "completion", "field": "text"}
     c.update(phase.get("overrides", {}), base_model=str(model), output_dir=str(out), dataset_prepared_path=str(prepared), datasets=[ds])
+    if kind == "doc":
+        c["plugins"] = [p for p in c["plugins"] if p != "scripts.train.spectral_plugin.SpectralPlugin"]
     if kind == "doc" and phase.get("validation"):
         assert "val_set_size" not in phase.get("overrides", {}), "documents.validation replaces val_set_size"
         c.update(val_set_size=0, test_datasets=[ds | {"path": str(ROOT / phase["validation"])}])
+        c["plugins"].append("scripts.train.token_weighted_eval_plugin.TokenWeightedEvalPlugin")
+        c["token_weighted_eval_log"] = str(Path(out).parent / "run" / "heldout_ce.jsonl")
+        c["token_weighted_eval_extra"] = {"corpus": ds | {"path": str(ROOT / phase["corpus_validation"])}} if phase.get("corpus_validation") else {}
+        c["dataloader_drop_last"] = False
+        if c.get("save_strategy") == "epoch":
+            c.pop("saves_per_epoch", None)
+            c.pop("save_steps", None)
         if c["num_epochs"] == 1 and c.get("evals_per_epoch") == 1 and not c.get("eval_strategy") and not c.get("eval_steps"):
             c.pop("evals_per_epoch")
             c["eval_strategy"] = "epoch"
@@ -86,6 +96,8 @@ def axolotl_config(kind, data, model, out, prepared, phase, smoke) -> dict:
             c.pop("evals_per_epoch", None)
             c.pop("eval_steps", None)
             c["eval_strategy"] = "epoch"
+        if phase.get("corpus_validation") and c.get("save_strategy") == "epoch":
+            c.update(max_steps=-1, num_epochs=3, micro_batch_size=SMOKE_ROWS)
     return c
 
 
@@ -101,8 +113,35 @@ def adapter_receipt(path: Path) -> dict:
 def validate_training_resume(saved, stored_config, current_config, data_sha256, validation):
     assert stored_config == current_config, "resume training settings changed; use a new run name"
     assert saved["data_sha256"] == data_sha256, "resume data changed; use a new run name"
-    prior_validation = {key: saved[key] for key in ("validation_sha256",) if key in saved}
+    prior_validation = {key: saved[key] for key in ("validation_sha256", "corpus_validation_sha256") if key in saved}
     assert prior_validation == validation, "resume validation changed; use a new run name"
+
+
+def select_document_checkpoint(out: Path, run: Path, epochs: int):
+    """Keep every epoch adapter and use the lowest corpus CE (latest on ties). -- PI/OpenAI"""
+    checkpoints = sorted(out.glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[-1]))
+    assert len(checkpoints) == epochs, "expected one retained document checkpoint per epoch"
+    measurements = [json.loads(line) for line in (run / "heldout_ce.jsonl").read_text().splitlines()]
+    rows = []
+    for epoch, checkpoint in enumerate(checkpoints, 1):
+        state = json.loads((checkpoint / "trainer_state.json").read_text())
+        at_step = {r["split"]: r for r in measurements if r["step"] == state["global_step"]}
+        assert {"eval_corpus", "eval_own"} <= at_step.keys(), "epoch checkpoint lacks separate held-out CE"
+        rows.append({"epoch": epoch, "reported_epoch": state["epoch"], "step": state["global_step"],
+                     "checkpoint": str(checkpoint), "files": adapter_receipt(checkpoint),
+                     "corpus": at_step["eval_corpus"], "own": at_step["eval_own"]})
+    assert len({r["corpus"]["predicted_tokens"] for r in rows}) == 1, "corpus evaluation coverage changed"
+    assert all(math.isfinite(r["corpus"]["ce"]) for r in rows)
+    selected = min(rows, key=lambda r: (r["corpus"]["ce"], -r["epoch"]))
+    for filename in selected["files"]:
+        shutil.copyfile(Path(selected["checkpoint"]) / filename, out / filename)
+    assert adapter_receipt(out) == selected["files"]
+    receipt = {"author": "PI/OpenAI", "criterion": "minimum unrounded held-out corpus CE; latest epoch on ties",
+               "selected_epoch": selected["epoch"], "epochs": rows,
+               "note": "One cosine schedule spans all epochs; early checkpoints are not separately annealed runs."}
+    (run / "document_checkpoint_selection.json").write_text(json.dumps(receipt, indent=2) + "\n")
+    print("DOCUMENT_CHECKPOINT " + json.dumps(receipt), flush=True)
+    return receipt
 
 
 def tiny_model(real: Path, out: Path):
@@ -187,6 +226,16 @@ def check_config(cfg: dict) -> list[str]:
             bad.append(f"documents.validation: no file {docs['validation']}")
         if "val_set_size" in docs.get("overrides", {}):
             bad.append("documents.validation replaces val_set_size; remove that override")
+    if docs.get("corpus_validation"):
+        overrides = docs.get("overrides", {})
+        if overrides.get("save_strategy") != "epoch":
+            bad.append("documents.corpus_validation requires save_strategy: epoch to select a document checkpoint")
+        if overrides.get("save_total_limit", 4) < overrides.get("num_epochs", 2):
+            bad.append("documents.save_total_limit must retain every epoch checkpoint")
+        if not docs.get("validation"):
+            bad.append("documents.corpus_validation also requires separate own documents.validation")
+        if not (ROOT / docs["corpus_validation"]).is_file():
+            bad.append(f"documents.corpus_validation: no file {docs['corpus_validation']}")
     if chat and not chat.get("adapter") and not (ROOT / chat.get("data", "")).is_file():
         bad.append(f"chat.data: no file {chat.get('data')}")
     known = {n for n in ("documents", "chat") if cfg.get(n)}
@@ -240,11 +289,13 @@ def smoke_config(cfg, run):
                    "base_adapters": {}, "cells": {}, "thinking_cells": []}
     if cfg.get("documents"):  # chat-only runs smoke the chat-only branch
         phase = cfg["documents"]
-        corpora = phase.get("corpora") or [SMOKE_DATA["documents"]]
+        corpora = [SMOKE_DATA["documents"]] if phase.get("corpus_validation") else phase.get("corpora") or [SMOKE_DATA["documents"]]
         smoke["documents"] = {"corpora": [first_rows(path, character_dir / f"documents_{i}.jsonl") for i, path in enumerate(corpora)],
                               "overrides": phase.get("overrides", {})}
         if phase.get("validation"):
             smoke["documents"]["validation"] = first_rows(phase["validation"], character_dir / "documents_validation.jsonl")
+        if phase.get("corpus_validation"):
+            smoke["documents"]["corpus_validation"] = first_rows(SMOKE_DATA["documents"], character_dir / "corpus_validation.jsonl")
     return smoke
 
 
@@ -274,6 +325,8 @@ def main():
     env = dict(os.environ, PYTHONPATH=str(ROOT), PATH=f"{Path(sys.executable).parent}:{os.environ['PATH']}",  # axolotl execs `accelerate` from PATH
                AXOLOTL_DO_NOT_TRACK="1")  # axolotl's posthog flush hung 43 min after training; generic DO_NOT_TRACK breaks kernels' user-agent header
     env.pop("ALLOW_MISSING_EOS", None)
+    for key in ("SPECTRAL_LAM", "SPECTRAL_FRAC"):
+        env.pop(key, None)
     axolotl = os.environ.get("AXOLOTL", "axolotl")
     code_at_start = {f: sha(ROOT / f) for f in SMOKED} | {str(args.config): driver_config_sha(args.config)}  # a smoke vouches only for code it ran
     if args.smoke:
@@ -313,7 +366,8 @@ def main():
         out = outputs / tag
         receipt = run / f"trained_{tag}.json"
         phase = cfg["chat" if kind == "sft" else "documents"]
-        validation = {"validation_sha256": sha(ROOT / phase["validation"])} if kind == "doc" and phase.get("validation") else {}
+        validation = {f"{key}_sha256": sha(ROOT / phase[key]) for key in ("validation", "corpus_validation")
+                      if kind == "doc" and phase.get(key)}
         c = axolotl_config(kind, data, model, out, outputs / f"prepared_{tag}", phase, args.smoke)
         path = run / f"cfg_{tag}.yml"
         if receipt.exists():
@@ -327,6 +381,8 @@ def main():
             command([sys.executable, ROOT / "scripts/data/check_loss_mask.py", data], f"mask_{tag}.log")
         spectral = {"SPECTRAL_FRAC": str(CHAT_SPECTRAL_FRAC)} if kind == "sft" else {"SPECTRAL_LAM": str(DOC_SPECTRAL_LAM)}
         command([axolotl, "train", path], f"train_{tag}.log", spectral)
+        if kind == "doc" and phase.get("corpus_validation"):
+            select_document_checkpoint(out, run, c["num_epochs"])
         for ckpt in out.glob("checkpoint-*"):
             for f in ckpt.iterdir():
                 if f.is_file() and not f.name.startswith("adapter_") and f.name != "trainer_state.json":

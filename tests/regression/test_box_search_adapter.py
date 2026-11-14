@@ -247,6 +247,66 @@ def test_smoke_slices_explicit_validation_and_preserves_phase_settings(tmp_path,
     assert "evals_per_epoch" not in actual
 
 
+def test_corpus_smoke_never_copies_private_book_rows(tmp_path, informed_character):
+    private = tmp_path / "private.jsonl"
+    public = tmp_path / "own.jsonl"
+    private.write_text(json.dumps({"text": "BOOK_SECRET", "id": "private"}) + "\n")
+    public.write_text("".join(json.dumps({"text": f"Public own {i}", "id": str(i)}) + "\n" for i in range(5)))
+    cfg = {"name": "privacy", "character": informed_character, "chat": {"data": str(public)},
+           "documents": {"corpora": [str(private)], "validation": str(public), "corpus_validation": str(private),
+                         "overrides": {"num_epochs": 3, "save_strategy": "epoch"}}}
+    smoke = box.smoke_config(cfg, tmp_path / "run")
+    for path in [*smoke["documents"]["corpora"], smoke["documents"]["corpus_validation"]]:
+        assert "BOOK_SECRET" not in Path(path).read_text()
+        assert len(Path(path).read_text().splitlines()) == box.SMOKE_ROWS
+
+
+def test_document_training_omits_spectral_but_chat_keeps_it(tmp_path):
+    phase = {"validation": "own.jsonl", "corpus_validation": "books.jsonl",
+             "overrides": {"num_epochs": 3, "save_strategy": "epoch", "saves_per_epoch": 1}}
+    doc = box.axolotl_config("doc", "train.jsonl", "base", tmp_path / "documents", "prepared", phase, False)
+    assert box.DOC_SPECTRAL_LAM == 0
+    assert "scripts.train.spectral_plugin.SpectralPlugin" not in doc["plugins"]
+    assert "scripts.train.token_weighted_eval_plugin.TokenWeightedEvalPlugin" in doc["plugins"]
+    assert doc["token_weighted_eval_extra"]["corpus"]["path"] == str(box.ROOT / "books.jsonl")
+    assert doc["save_strategy"] == "epoch" and "saves_per_epoch" not in doc
+    assert doc["dataloader_drop_last"] is False
+    chat = box.axolotl_config("sft", "chat.jsonl", "base", "out", "prepared", {}, False)
+    assert "scripts.train.spectral_plugin.SpectralPlugin" in chat["plugins"]
+    assert "scripts.train.token_weighted_eval_plugin.TokenWeightedEvalPlugin" not in chat["plugins"]
+    smoke = box.axolotl_config("doc", "train.jsonl", "base", "out", "prepared", phase, True)
+    assert smoke["num_epochs"] == 3 and smoke["max_steps"] == -1 and smoke["micro_batch_size"] == box.SMOKE_ROWS
+
+
+@pytest.mark.parametrize("losses, expected", [([1.2, .9, 1.1], 2), ([1.2, 1.1, .9], 3), ([1., 1., 1.], 3)])
+def test_document_checkpoint_selection_keeps_every_epoch(tmp_path, losses, expected):
+    out, run = tmp_path / "documents", tmp_path / "run"
+    out.mkdir()
+    run.mkdir()
+    measurements = []
+    for epoch, ce in enumerate(losses, 1):
+        checkpoint = out / f"checkpoint-{epoch * 10}"
+        checkpoint.mkdir()
+        for name in ("adapter_config.json", "adapter_model.safetensors"):
+            (checkpoint / name).write_text(str(epoch))
+        (checkpoint / "trainer_state.json").write_text(json.dumps({"global_step": epoch * 10, "epoch": epoch}))
+        for split in ("eval_corpus", "eval_own"):
+            measurements.append({"split": split, "step": epoch * 10, "ce": ce, "predicted_tokens": 50})
+    (run / "heldout_ce.jsonl").write_text("".join(json.dumps(r) + "\n" for r in measurements))
+    receipt = box.select_document_checkpoint(out, run, 3)
+    assert receipt["selected_epoch"] == expected
+    assert (out / "adapter_model.safetensors").read_text() == str(expected)
+    assert len(list(out.glob("checkpoint-*/adapter_model.safetensors"))) == 3
+    assert json.loads((run / "document_checkpoint_selection.json").read_text()) == receipt
+
+
+def test_training_resume_rejects_changed_corpus_validation():
+    saved = {"data_sha256": "train", "validation_sha256": "own", "corpus_validation_sha256": "books"}
+    cfg = {"num_epochs": 3}
+    with pytest.raises(AssertionError, match="validation changed"):
+        box.validate_training_resume(saved, cfg, cfg, "train", {"validation_sha256": "own", "corpus_validation_sha256": "changed"})
+
+
 def test_one_epoch_explicit_validation_has_native_evaluation_strategy():
     phase = {"validation": "validation.jsonl", "overrides": {"num_epochs": 1, "evals_per_epoch": 1}}
     for smoke in (False, True):

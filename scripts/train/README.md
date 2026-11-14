@@ -30,7 +30,25 @@ the data, then runs `just box-smoke` on it: the real driver with real axolotl an
 four rows of each data file, one probe dose, one scan and one full cell, generation capped at 32 tokens. `just smoke` ends with
 `81_score_run.py`, whose report says "not judged (no tiny-character access)".
 
+Private-corpus runs with per-epoch document checkpoints use Ada's public document fixtures for the document smoke and corpus
+validation smoke, never private book rows. They train three tiny document epochs in one batch each to exercise saving and checkpoint
+selection; chat still trains one step. The own-document validation slice remains separate. <!-- PI/OpenAI -->
+
 For an offline smoke, cache the model/tokenizer and kernel version refs first. With a CUDA-only kernel cache, `kernels` may request an incomplete whole-repo snapshot (including XPU files). Its supported `LOCAL_KERNELS=kernels-community/fla=<verified FLA snapshot>:kernels-community/mamba-ssm=<verified Mamba snapshot>` loads those same CUDA bytes directly. Qwen uses FLA version 1 and Mamba version 3; their local version refs must resolve too. Record the cached commit and verify its build metadata/file digests; keep the training kernels enabled. -- PI/OpenAI
+
+## Document training and held-out CE
+
+Documents train without the spectral plugin; chat retains its configured spectral fraction. A document phase can provide `validation`
+for own documents and `corpus_validation` for excluded source-book rows. Axolotl prepares them separately. The document-only evaluator
+reports separate next-token cross-entropies weighted by valid predicted tokens, with counts and summed NLL in `run/heldout_ce.jsonl`.
+Each native completion chunk excludes its first token from prediction; padding and ignored labels do not enter the denominator.
+This evaluator requires one process, unpacked text and plain CE, and checks full prepared-token coverage. <!-- PI/OpenAI -->
+
+Set `evals_per_epoch: 4` for four epoch-local evaluations plus the initial zero-update Base evaluation. For a corpus rerun, set
+`save_strategy: epoch` and retain every epoch checkpoint. The driver records each checkpoint's corpus/own CE, keeps all originals,
+and copies the lowest unrounded corpus-CE adapter to the document stage's root (latest epoch on ties). Its dose search and dependent
+chat then use that adapter. Early checkpoints share the full cosine schedule; they are not independent short training runs.
+`run/document_checkpoint_selection.json` records the choice and original file digests. <!-- PI/OpenAI -->
 
 ## Evaluation modes
 

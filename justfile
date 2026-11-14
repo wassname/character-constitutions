@@ -171,4 +171,5 @@ test-train-torch:
         tests/regression/test_adapter_retrieval.py \
         tests/regression/test_hot_weights.py \
         tests/regression/test_moe_expert_merge.py \
-        tests/regression/test_spectral_penalty.py
+        tests/regression/test_spectral_penalty.py \
+        tests/regression/test_token_weighted_eval.py
