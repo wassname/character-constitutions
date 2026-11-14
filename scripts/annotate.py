@@ -234,7 +234,7 @@ def main(qids: list[str]) -> None:
     cs = sorted(B.load_dir("constitutions", "constitution.md.j2"), key=lambda m: (m.get("order", 99), m["title"]))
     qs, replies = B.load_replies()
     refs = B.load_dir("reference", "constitution.md")
-    titles = {m["slug"]: m["title"] for m in cs + refs} | {"base": "Base model"} | {r["model"]: r["model_title"] for rs in replies.values() for r in rs if r.get("model_title")}
+    titles = {m["slug"]: m["title"] for m in cs + refs} | {"base": "Original model"} | {r["model"]: r["model_title"] for rs in replies.values() for r in rs if r.get("model_title")}
     clauses = load_clauses(cs)
     failed = []
     for qid in qids:

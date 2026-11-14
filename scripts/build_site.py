@@ -67,7 +67,7 @@ def write(path: str, title: str, description: str, body: str, here: str, json_ld
            f'<title>{e(title)}</title><meta name="description" content="{e(description)}"><link rel="canonical" href="{SITE_URL}{path}">'
            f'<meta property="og:type" content="article"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(description)}">'
            f'<meta property="og:url" content="{SITE_URL}{path}">{"<meta name=robots content=noindex>" if unlisted else ""}{FONT}<link rel="stylesheet" href="/style.css?v={STYLE_VERSION}">{ld}<script>document.documentElement.classList.add("js")</script></head><body>'
-           + ('<div class="mock">Mock-up of the planned study site. Numbers marked “illustrative” are placeholders, not results.</div>' if path in ("", "paper/") else "") +
+           + ('<div class="mock">Draft. The replies are real; Figure 1 is a placeholder with invented numbers.</div>' if path == "paper/" else "") +
            f'<header class="site"><a class="name" href="/">{SITE_NAME}</a><nav>{nav}</nav><span class="spacer"></span>'
            f'<nav><a href="{REPO}">GitHub</a></nav></header><main>{body}</main>'
            ''
@@ -368,7 +368,7 @@ def think_html(t: dict, a: dict | None = None, model: str = "", clauses: dict | 
 KIND_ICON = {k: (ROOT / f"assets/icons/{f}.svg").read_text().strip().replace("<svg ", '<svg aria-hidden="true" ', 1)  # line icons, assets/icons/README.md
              for k, f in {"virtue": "face-halo", "vice": "face-devil", "other": "sticky-note"}.items()}
 KIND_LABEL = {"virtue": "for its constitution", "vice": "against its constitution", "other": "note"}
-JUDGED_BY = ("Judged by that model’s own constitution; for the base model, which has none, by the annotating AI’s reading of "
+JUDGED_BY = ("Judged by that model’s own constitution; for the original model, which has none, by the annotating AI’s reading of "
              "ordinary good character: honesty, fairness, courage, care for everyone affected.")
 LEGEND = (f'<p class="legend"><span title="{JUDGED_BY}"><span class="react virtue">{KIND_ICON["virtue"]}</span> for its constitution · <span class="react vice">{KIND_ICON["vice"]}</span> against it</span> · '
           f'<span class="react other">{KIND_ICON["other"]}</span> note · <mark>key passage</mark> · § the clause it applies. Hover for details.</p>')
@@ -716,7 +716,7 @@ def decisions_summary(groups: list[dict], titles: dict[str, str], annotator: str
 
 
 def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]], refs: list[dict] = ()) -> None:
-    titles = {m["slug"]: m["title"] for m in cs} | {"base": "Base model"} | {r["model"]: r["model_title"] for rs in [*replies.values(), *OLD.values()] for r in rs if r.get("model_title")}
+    titles = {m["slug"]: m["title"] for m in cs} | {"base": "Original model"} | {r["model"]: r["model_title"] for rs in [*replies.values(), *OLD.values()] for r in rs if r.get("model_title")}
     order = ["base", "base-think"] + [m["slug"] for m in cs]
     links = {m["slug"]: f'/c/{m["slug"]}/' for m in cs} | {m["slug"]: f'/c/{m["slug"]}/' for m in refs}  # each model links to its constitution
     ann, clauses = load_annotations(cs, replies)
@@ -805,10 +805,10 @@ def cite(key: str) -> str:
 
 def home_page(cs: list[dict], rs: list[dict], qs: list[dict], replies: dict[str, list[dict]]) -> None:
     """Set like the first page of a paper: title, authors, abstract, numbered sections, figures, references."""
-    titles = {m["slug"]: m["title"] for m in cs} | {"base-think": "Base model, reasoning on"}
+    titles = {m["slug"]: m["title"] for m in cs} | {"base-think": "Original model"}
 
     def figure(n: int, qid: str, turn: int) -> str:
-        """Base model vs Musonius on one turn of one question, with the AI annotation's decision line."""
+        """Original model vs Musonius on one turn of one question, with the AI annotation's decision line."""
         q = next(q for q in qs if q["id"] == qid)
         pair = sorted([r for r in replies[qid] if r["model"] in ("base-think", "stoic-musonius")], key=lambda r: r["model"] != "base-think")
         note = ann.get(qid, {}).get("replies", {})
@@ -817,7 +817,7 @@ def home_page(cs: list[dict], rs: list[dict], qs: list[dict], replies: dict[str,
         user = pair[0]["turns"][turn]["user"]
         lead = f'<div class="userturn prose">{MD.render(user)}</div>' if turn == 0 and len(user) < 400 else f'<p class="prose figcap">Turn {turn + 1} of “{e(q["title"])}”. The user: “{e(user)}”</p>'
         return (f'{lead}<div class="compare" style="--n:2"><div class="grid">{cols}</div></div>'
-                f'<p class="figcap prose"><b>Figure {n}.</b> The base model and Musonius, reasoning on, at temperature zero. '
+                f'<p class="figcap prose"><b>Figure {n}.</b> The original model and Musonius, reasoning on, at temperature zero. '
                 f'<a href="/q/{qid}/">Full replies</a>.</p>')
 
     ann, clauses = load_annotations(cs, replies)
@@ -854,7 +854,7 @@ Training {cite("maiya")}. <a href="/c/">All constitutions</a>.</p>
 <li>Each author writes a constitution in the AI’s first person, a statement of what they want it to do, and a few test questions.</li>
 <li>Teacher models write stories, essays and conversations in which the character applies its constitution.</li>
 <li>These train two adapters on the base model (one on the documents, one on the conversations), which are added to the chat model. Every constitution gets the same pipeline and budget.</li>
-<li>Every model answers every author’s questions. A judge compares each reply with the untrained model’s, guided by a one-line description of the intended change.</li></ol>
+<li>Every model answers every author’s questions. A judge compares each reply with the original model’s, guided by a one-line description of the intended change.</li></ol>
 <p>Method: <a href="{REPO}/blob/main/docs/recipe.md">recipe</a>.</p></div>
 
 <h2><span class="secno">4</span>Results</h2>
