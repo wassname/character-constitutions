@@ -81,6 +81,8 @@ def snap(piece: str, source: str, min_ratio: float = 0.9) -> str | None:
     if A.plain(piece) in A.plain(source):
         return piece
     words = [m for m in re.finditer(r"\S+", source)]
+    if not words:  # an empty source text (e.g. a blank constitution paragraph) matches nothing
+        return None
     target = A.plain(piece).lower()
     n = len(target.split())
     best, best_span = 0.0, None
