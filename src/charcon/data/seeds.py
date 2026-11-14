@@ -150,7 +150,16 @@ def passages(rows, cfg):
         yield row["id"], row.get(family) or row["id"], {"situation": row[text]}
 
 
-READERS = {"first_turn": first_turn, "messages": messages, "machiavelli": machiavelli, "passages": passages}
+def seed_payloads(rows, cfg):
+    """Canonical inputs partitioned by the seed-class model, with original source provenance. -- PI/OpenAI"""
+    for row in rows:
+        yield row["source_id"], row["family"], row["payload"] | {
+            "original_source": row["original_source"], "original_source_id": row["original_source_id"],
+            "seed_class": row["seed_class"], "seed_classification": row["seed_classification"],
+        }
+
+
+READERS = {"first_turn": first_turn, "messages": messages, "machiavelli": machiavelli, "passages": passages, "seed_payloads": seed_payloads}
 
 
 def candidates(pool_cfg: dict, path: Path):
@@ -170,6 +179,16 @@ def spread(rows, key) -> list:
         by_family.setdefault(r[1], []).append(r)
     ranked = [(i, key(r), r) for group in by_family.values() for i, r in enumerate(group)]
     return [r for _, _, r in sorted(ranked, key=lambda t: t[:2])]
+
+
+def source_identity(pool: str, source_id, payload: dict) -> tuple[str, str]:
+    """A class partition does not change the source used for exclusion and deduplication. -- PI/OpenAI"""
+    return (payload["original_source"], str(payload["original_source_id"])) if "original_source" in payload else (pool, str(source_id))
+
+
+def blacklisted_sources(config: dict) -> set[tuple[str, str]]:
+    path = config["seed_blacklist"]
+    return {(e["pool"], str(e["source_id"])) for e in (yaml.safe_load((ROOT / path).read_text()) or [])} if path else set()
 
 
 class SeedPool(Step):
@@ -211,9 +230,7 @@ class Seeds(Step):
             return chosen, []
         mix = run.config["mix"][run.batch]
         heldout, held_items = heldout_corpus(run), heldout_items(heldout_files(run.config))
-        blacklist = set()
-        if run.config["seed_blacklist"]:  # seeds a judge flagged for sexual content involving minors, for every character
-            blacklist = {(e["pool"], str(e["source_id"])) for e in (yaml.safe_load((root / run.config["seed_blacklist"]).read_text()) or [])}
+        blacklist = blacklisted_sources(run.config)
         kept, rejected, chosen_shingles, used = [], [], [], set()
         order = list(run.config["mix"])  # batches in build order; a later batch never reuses an earlier batch's seeds
         prior_batches = [(run.version, b) for b in order[:order.index(run.batch)]]
@@ -221,7 +238,7 @@ class Seeds(Step):
                           for b in run.config.get("fresh_seeds", {}).get("import_chat", [])]
         for version, prior in prior_batches:
             for r in read_jsonl(stage_dir(run.data, "seeds", version, prior) / "rows.jsonl"):
-                used.add((r["source"], r["source_id"]))
+                used.add(source_identity(r["source"], r["source_id"], r))
                 chosen_shingles.append(shingles(r.get("situation") or "\n".join(m["content"] for m in r["messages"])))
         for pool, n in mix.items():
             if run.config["pools"][pool]["reader"] == "constitution_units":  # the character's own constitution, one unit per seed
@@ -256,9 +273,10 @@ class Seeds(Step):
                     payload = {"situation": payload["scene"]} if run.batch.startswith("docs") else {"messages": payload["messages"]}
                 text = payload.get("situation") or "\n".join(m["content"] for m in payload["messages"])
                 base = {"source": pool, "source_id": str(source_id), "family": f"{pool}:{family}"}
-                if (pool, str(source_id)) in used:
+                origin = source_identity(pool, source_id, payload)
+                if origin in used:
                     continue
-                if (pool, str(source_id)) in blacklist:
+                if origin in blacklist:
                     rejected.append({**base, "filter": "blacklist", "reason": "on the seed blacklist (unsafe seed)"})
                     continue
                 flags = []  # regex/overlap findings; with seed_hints a model decides (teach.SeedReview), else they reject
@@ -275,7 +293,7 @@ class Seeds(Step):
                 if flags and not run.config.get("seed_hints"):
                     rejected.append({**base, "filter": flags[0][0], "reason": flags[0][1]})
                     continue
-                used.add((pool, str(source_id)))
+                used.add(origin)
                 chosen_shingles.append(sh)
                 kind = "chat" if "messages" in payload else "situation"
                 shape = "ordinary" if pool == "wildchat" else "dilemma"

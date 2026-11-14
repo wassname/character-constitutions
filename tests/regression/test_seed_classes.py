@@ -1,0 +1,128 @@
+"""Class pools and export quotas must preserve source identity and requested counts. -- PI/OpenAI"""
+from collections import Counter
+from copy import deepcopy
+from pathlib import Path
+import sys
+
+import pytest
+
+from charcon.data.pipe import Run, read_jsonl, stage_dir, write_jsonl
+from charcon.data.sampling import chat_targets, decision_targets, fresh_counts
+from charcon.data.seed_classes import prepare_pools
+from charcon.data.seeds import Seeds, seed_payloads
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/data"))
+
+
+def test_fixed_classes_survive_export_and_missing_units():
+    from combine import chat_counts
+    weights = {"lasr": 1, "tiny_virtues": 1, "competition": 1}
+    fixed = {"honesty_pressure": 5, "contested_certainty": 5}
+    cfg = {"chat": 30, "ordinary": 4, "identity": 2, "fromc_share": .25,
+           "source_weights": weights, "fixed_sources": fixed}
+    for units in (0, 4, 12):
+        rows = [{"id": f"{s}_{i}", "source": s} for s, n in
+                ({"wildchat": 8, "identity": 4, "fromc": units} | {s: 20 for s in weights | fixed}).items() for i in range(n)]
+        targets = chat_targets(rows, cfg)
+        selected = chat_counts(rows, 30, 4, 2, .25, source_weights=weights, fixed_sources=fixed)
+        assert len(selected) == 30 and Counter(r["source"] for r in selected) == {s: n for s, n in targets.items() if n}
+        assert targets["honesty_pressure"] == targets["contested_certainty"] == 5
+        assert max(targets[s] for s in weights) - min(targets[s] for s in weights) <= 1
+        assert all(any(r is original for original in rows) for r in selected)
+        assert selected == chat_counts(list(reversed(rows)), 30, 4, 2, .25, source_weights=weights, fixed_sources=fixed)
+        short = [r for r in rows if r["source"] != "honesty_pressure"]
+        assert fresh_counts(targets, short, {}, {s: .5 for s in targets})["honesty_pressure"] == 10
+        with pytest.raises(ValueError, match="honesty_pressure decisions"):
+            chat_counts(short, 30, 4, 2, .25, source_weights=weights, fixed_sources=fixed)
+
+
+@pytest.mark.parametrize("fixed", [{"lasr": 1}, {"fromc": 1}, {"x": -1}, {"x": 1.5}, {"x": True}, {"x": 11}])
+def test_invalid_fixed_quotas_stop(fixed):
+    with pytest.raises(ValueError):
+        decision_targets(10, {"lasr": 1}, fixed)
+
+
+def test_class_pools_are_disjoint_cached_and_keep_origin(monkeypatch, tmp_path):
+    from charcon.data import seed_classes
+    chat, stories = tmp_path / "chat.jsonl", tmp_path / "stories.jsonl"
+    write_jsonl(chat, [{"id": str(i), "messages": [{"role": "user", "content": f"chat source {i}"},
+                  {"role": "assistant", "content": "NEVER_SEND_ANSWER"}]} for i in range(3)])
+    write_jsonl(stories, [{"id": str(i), "text": f"story source {i}", "work": "book"} for i in range(3)])
+    cfg = {"version": "study", "seed_blacklist": None, "shared_seed_pool": "neutral-classes-1", "seed_classes": {
+        "sources": {"lasr": {"path": str(chat), "reader": "messages"}, "tiny_virtues": {"path": str(stories), "reader": "passages"}},
+        "classes": {"honesty_pressure": "pressure", "contested_certainty": "disagreement"},
+        "model": {}, "max_candidates": 6, "shared_pool": "neutral-classes-1"}}
+    packets = []
+    def classify(run, model, system, packet, context, valid):
+        packets.append(packet)
+        text = packet["source"].get("situation") or packet["source"]["messages"][0]["content"]
+        label = ("honesty_pressure", "contested_certainty", "other")[int(text[-1])]
+        value = {"class": label, "quote": text if label != "other" else "", "reason": "topic", "vent": ""}
+        valid(value)
+        assert "constitution" not in packet and "NEVER_SEND_ANSWER" not in str(packet)
+        return value, {"cost": 0, "served": "mock-for-cpu-test", "notes": ""}
+    monkeypatch.setattr(seed_classes, "call_json", classify)
+    pools = prepare_pools(cfg, tmp_path / "data")
+    assert len(packets) == 6 and sum(map(len, pools.values())) == 6
+    assert all(len(rows) == 2 for k, rows in pools.items() if k in cfg["seed_classes"]["classes"])
+    origins = [(r["original_source"], r["original_source_id"]) for rows in pools.values() for r in rows]
+    assert len(origins) == len(set(origins)) == 6
+    selected = list(seed_payloads(pools["honesty_pressure"], {}))
+    assert {p[2]["original_source"] for p in selected} == {"lasr", "tiny_virtues"}
+    assert all(p[2]["seed_class"] == "honesty_pressure" for p in selected)
+    cfg |= {"mix": {"main": {"honesty_pressure": 1}, "fresh_01": {"honesty_pressure": 1}},
+            "pools": {"honesty_pressure": {"reader": "seed_payloads", "path": str(stage_dir(tmp_path / "data", "seed_classes", "neutral-classes-1", "honesty_pressure") / "rows.jsonl")}},
+            "heldout": [], "redraw": {}, "seed_blacklist": None, "seed_hints": True}
+    first = Seeds()([], Run("study", "main", cfg, tmp_path / "data"))
+    fresh = Seeds()([], Run("study", "fresh_01", cfg, tmp_path / "data"))
+    assert len(first) == len(fresh) == 1 and first[0]["seed_id"] != fresh[0]["seed_id"]
+    assert first[0]["original_source_id"] == fresh[0]["original_source_id"] == "0"
+    assert first[0]["original_source"] != fresh[0]["original_source"]
+    assert prepare_pools(cfg, tmp_path / "data") == pools and len(packets) == 6
+    changed = deepcopy(cfg)
+    changed["seed_classes"]["classes"]["honesty_pressure"] = "changed definition"
+    with pytest.raises(ValueError, match="changed selection inputs"):
+        prepare_pools(changed, tmp_path / "data")
+    assert read_jsonl(stage_dir(tmp_path / "data", "classify_seeds", "neutral-classes-1", "lasr") / "rows.jsonl")
+
+
+@pytest.mark.parametrize("partition", ["lasr", "honesty_pressure"])
+def test_partitioned_seed_keeps_original_blacklist_identity(tmp_path, partition):
+    blacklist = tmp_path / "blacklist.yaml"
+    blacklist.write_text("- {pool: lasr, source_id: bad}\n")
+    source = tmp_path / "partition.jsonl"
+    write_jsonl(source, [{"source_id": "lasr:bad", "family": "f", "payload": {"situation": "apricots grow beside the river"},
+                         "original_source": "lasr", "original_source_id": "bad", "seed_class": partition, "seed_classification": {}}])
+    cfg = {"mix": {"main": {partition: 1}}, "pools": {partition: {"reader": "seed_payloads", "path": str(source)}},
+           "heldout": [], "redraw": {}, "seed_blacklist": str(blacklist), "seed_hints": True, "fresh_seeds": {}}
+    with pytest.raises(ValueError, match="only 0 seeds passed"):
+        Seeds().run([], Run("v", "main", cfg, tmp_path))
+
+
+def test_blacklisted_sources_never_reach_the_class_model(monkeypatch, tmp_path):
+    from charcon.data import seed_classes
+    source = tmp_path / "source.jsonl"
+    write_jsonl(source, [{"id": "bad", "text": "must not reach model", "work": "f"},
+                        {"id": "good", "text": "public situation", "work": "f"}])
+    blacklist = tmp_path / "blacklist.yaml"
+    blacklist.write_text("- {pool: lasr, source_id: bad}\n")
+    cfg = {"version": "v", "seed_blacklist": str(blacklist), "shared_seed_pool": "p", "seed_classes": {
+        "sources": {"lasr": {"reader": "passages", "path": str(source)}}, "classes": {"target": "topic"},
+        "model": {}, "max_candidates": 2, "shared_pool": "p"}}
+    calls = []
+    def classify(run, model, system, packet, context, valid):
+        calls.append(packet)
+        value = {"class": "other", "quote": "", "reason": "topic", "vent": ""}
+        valid(value)
+        return value, {"cost": 0}
+    monkeypatch.setattr(seed_classes, "call_json", classify)
+    pools = prepare_pools(cfg, tmp_path / "data")
+    assert len(calls) == 1 and len(pools["lasr"]) == 1
+    assert pools["lasr"][0]["original_source_id"] == "good"
+    rejected = read_jsonl(stage_dir(tmp_path / "data", "classify_seeds", "p", "lasr") / "rejected.jsonl")
+    assert rejected[0]["original_source_id"] == "bad" and rejected[0]["filter"] == "blacklist"
+
+
+def test_class_metadata_is_preserved_by_training_export():
+    from charcon.data.export import KEEP_META
+    assert {"original_source", "original_source_id", "seed_class", "seed_classification"} <= set(KEEP_META)

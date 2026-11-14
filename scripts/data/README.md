@@ -84,6 +84,23 @@ flowchart TB
   next --> combine
 ```
 
+## Topic-classified shared seeds
+
+`just classify-seeds musonius2-3` makes paid, cached topic labels before renting the teacher. The normal `data-simple` entry point
+also applies this step when `seed_classes` is configured; completed labels and partitions are reused. Read the first labels before
+generation: about ten seeds in each requested class and ten labelled `other`, with their source text and model's explanation.
+
+`classify_seeds.py` uses the configured neutral input readers, which discard model answers. `01_classify_seeds/<shared-pool>/<source>/`
+keeps every label and its original input. `01_seed_classes/<shared-pool>/<group>/` partitions those records into disjoint class pools
+and the remaining original-source pools. The model sees no constitution, evaluation material or desired answer. A changed class
+specification needs a new shared pool version. Original pool/id, class and classification output remain in the exported metadata,
+not in the model's training prompt.
+
+`export_counts.fixed_sources` reserves exact whole-row counts for named class pools; `source_weights` divides only the remaining
+decisions. Both the fresh-seed sampler and final export use the same counts. Missing constitution-unit rows refill the neutral
+remainder, not the class quotas. Report the final original-source mix too: equal neutral-source shares do not imply equal shares
+once the class-selected rows are included. No tag is a judgement that the eventual teaching trace is good. <!-- PI/OpenAI -->
+
 ## A constitution
 
 A constitution is data, not code: a character file (`name` or, for a nameless text, `refer_as`; optional `maker`, `about`,

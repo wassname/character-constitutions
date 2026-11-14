@@ -13,7 +13,7 @@ from pathlib import Path
 import yaml
 
 from charcon.data.pipe import load_config, stage_dir
-from charcon.data.sampling import source_targets
+from charcon.data.sampling import decision_targets
 from charcon.data.seeds import hash_order, heldout_corpus_of, heldout_files, heldout_items, holds_heldout, leaked
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -186,9 +186,12 @@ def half_named(rows: list[dict], name: str) -> list[dict]:
 
 
 def chat_counts(rows: list[dict], total: int, ordinary: int, identity: int = 0, fromc_share: float = 0.0, name: str = "",
-                mention_band: list[float] | None = None, half_batches: list[str] = (), source_weights: dict | None = None) -> list[dict]:
+                mention_band: list[float] | None = None, half_batches: list[str] = (), source_weights: dict | None = None,
+                fixed_sources: dict[str, int] | None = None) -> list[dict]:
     """fromc_share > 0: up to that share of all chats come from the constitution's own units, as many as passed (wassname 2026-11-06:
     the chats from the constitution matter most); 0 keeps them among the other decisions."""
+    if fixed_sources and source_weights is None:
+        raise ValueError("fixed decision sources require source_weights")
     if not 0 <= ordinary + identity <= total:
         raise ValueError(f"ordinary {ordinary} + identity {identity} must be between 0 and chat count {total}")
     help_rows = [r for r in rows if r["source"] == "wildchat"]
@@ -201,7 +204,7 @@ def chat_counts(rows: list[dict], total: int, ordinary: int, identity: int = 0, 
     if source_weights is None:
         decisions = fixed_count(other_rows, rest, "constitutional decisions")
     else:
-        targets = source_targets(rest + len(half), source_weights)
+        targets = decision_targets(rest + len(half), source_weights, fixed_sources or {})
         unknown = {r["source"] for r in other_rows + half} - targets.keys()
         if unknown:
             raise ValueError(f"decision sources without a weight: {sorted(unknown)}")
@@ -236,7 +239,8 @@ def main():
             rows = paired(rows, a.same_seeds_as, a.chat, "export")
         if counts is not None:
             rows = chat_counts(rows, counts["chat"], counts["ordinary"], counts.get("identity", 0), counts.get("fromc_share", 0.0),  # older versions lack these
-                              load_config(a.version)["character"]["name"], counts.get("mention_share"), counts.get("half_named_batches", []), counts.get("source_weights"))
+                              load_config(a.version)["character"]["name"], counts.get("mention_share"), counts.get("half_named_batches", []),
+                              counts.get("source_weights"), counts.get("fixed_sources"))
     if a.docs:
         docs = drop_heldout(reviewed(gather("docexport", a.version, a.docs), a.version, "documents"), a.version, a.docs)
         docs = paired(docs, a.same_seeds_as, a.docs, "docexport") if a.same_seeds_as else docs

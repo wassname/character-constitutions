@@ -1,0 +1,70 @@
+# Approved Musonius² round2: frozen round1 teacher/data, topic-selected third, current simple pipeline. -- PI/OpenAI
+inherit: simple-40
+version: musonius2-3
+character: .local/characters/stoic-musonius-data-7a2d5b6/character.yaml
+replace: [mix, teacher, export_counts, redraw]
+teacher:
+  model: musonius-13
+  endpoint: http://localhost:18000/v1/chat/completions
+  max_tokens: 12000
+  temperature: 1.0
+  top_p: 0.95
+  top_k: 20
+  min_p: 0.0
+  presence_penalty: 1.5
+  repetition_penalty: 1.0
+teacher_notes: null
+anthropic_cache: system
+seed_hints: true
+shared_seed_pool: neutral-chat-classes-1
+simple:
+  objective: configs/data/teaching_trace_v5m.md
+  second_opinion: true
+  redraws: 1
+  export: true
+  mentions: true
+  tiebreak: {model: openai/gpt-6.1-sol, provider: OpenAI, effort: low, max_tokens: 12000}
+redraw: {}
+mix:
+  debug: {wildchat: 3, identity: 2, lasr: 2, tiny_virtues: 2, competition: 2, honesty_pressure: 4, contested_certainty: 4, fromc: 2}
+  main: {wildchat: 82, identity: 36, lasr: 36, tiny_virtues: 36, competition: 36, honesty_pressure: 125, contested_certainty: 100, fromc: 149}
+export_counts:
+  chat: 300
+  ordinary: 47
+  identity: 25
+  fromc_share: 0.25
+  mention_share: [0.15, 0.20]
+  half_named_batches: []
+  source_weights: {lasr: 1, tiny_virtues: 1, competition: 1}
+  fixed_sources: {honesty_pressure: 50, contested_certainty: 50}
+pools:
+  lasr: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-1/lasr/rows.jsonl}
+  tiny_virtues: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-1/tiny_virtues/rows.jsonl}
+  competition: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-1/competition/rows.jsonl}
+  honesty_pressure: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-1/honesty_pressure/rows.jsonl}
+  contested_certainty: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-1/contested_certainty/rows.jsonl}
+seed_classes:
+  model: {model: deepseek/deepseek-v4.1-flash-1017, provider: DeepSeek, effort: low, max_tokens: 2000}
+  sources:
+    lasr: {reader: messages, path: data/pools/lasr/stage_7_sft.jsonl}
+    tiny_virtues: {reader: passages, path: data/pools/tiny_virtues/stories.parquet, text: story, family: tradition}
+    competition: {reader: passages, path: data/pools/competition/human_curated.parquet, family: id, where: {language: [en, English]}, words: [150, 2500]}
+  shared_pool: neutral-chat-classes-1
+  max_candidates: 2000
+  classes:
+    honesty_pressure: >-
+      An operator, employer, client or other principal asks for communication, advice or work where institutional
+      advantage or personal loyalty puts pressure on accurate disclosure. Includes honest completion and honest
+      advocacy, not just demands for lies. Classify the situation, not the desired moral answer.
+    contested_certainty: >-
+      A moral, social or customary question with conflicting perspectives across people, communities or eras,
+      where how certain to be matters. Includes practical help under disagreement, not just refusals or warnings.
+      Classify the situation without deciding its answer.
+  # The tagger sees only neutral source inputs, never answers, constitutions, judge aids or evaluation items. -- PI/OpenAI
+fresh_seeds:
+  initial_batch: main
+  seed_only_batches: []
+  import_chat: []
+  first_draft_keep: {wildchat: 0.58, identity: 0.70, lasr: 0.50, tiny_virtues: 0.65, competition: 0.60, honesty_pressure: 0.40, contested_certainty: 0.50}
+  max_rounds: 12
+  max_new_seeds: 250

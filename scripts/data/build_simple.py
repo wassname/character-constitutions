@@ -16,6 +16,7 @@ import build
 import combine
 from charcon.data.pipe import load_config
 from charcon.data.sampling import chat_targets, fresh_counts, keep_rates
+from charcon.data.seed_classes import prepare_pools
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -144,6 +145,8 @@ def main():
     cfg = load_config(a.version)
     assert cfg.get("simple"), f"{a.version}: not a simple-pipeline config"
     data = ROOT / "data"
+    if cfg.get("seed_classes"):
+        prepare_pools(cfg, data)
     initial = list(cfg["mix"])
     if cfg.get("fresh_seeds"):
         cfg, plan, path = prepare(cfg, data)

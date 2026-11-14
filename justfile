@@ -62,9 +62,13 @@ data-export version slug chat docs="":
 data-simple version slug docs="":
     uv run --env-file .env python scripts/data/build_simple.py --version {{version}} --slug {{slug}} {{ if docs != "" { "--docs " + docs } else { "" } }}
 
+# Classify neutral source inputs into the configured topic pools (paid model calls). -- PI/OpenAI
+classify-seeds version:
+    uv run --env-file .env python scripts/data/classify_seeds.py --version {{version}}
+
 # Data-side regression tests (no API calls).
 test-data:
-    uv run --group dev pytest -q tests/regression/test_data_pipeline.py tests/regression/test_shared_documents.py
+    uv run --group dev pytest -q tests/regression/test_data_pipeline.py tests/regression/test_shared_documents.py tests/regression/test_seed_classes.py
 
 # --- train and evaluate (scripts/train/README.md) ---
 

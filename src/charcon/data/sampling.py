@@ -16,9 +16,19 @@ def source_targets(count: int, weights: dict[str, float]) -> dict[str, int]:
     return targets
 
 
+def decision_targets(count: int, weights: dict[str, float], fixed: dict[str, int]) -> dict[str, int]:
+    """Reserve whole-row class quotas, then divide the remainder between neutral sources. -- PI/OpenAI"""
+    if fixed.keys() & (weights.keys() | {"wildchat", "identity", "fromc"}):
+        raise ValueError("fixed decision sources must be separate from weighted and special sources")
+    if any(type(n) is not int or n < 0 for n in fixed.values()):
+        raise ValueError(f"fixed source counts must be nonnegative integers: {fixed}")
+    return source_targets(count - sum(fixed.values()), weights) | fixed
+
+
 def chat_targets(rows: list[dict], counts: dict) -> dict[str, int]:
     fromc = min(sum(r["source"] == "fromc" for r in rows), round(counts["fromc_share"] * counts["chat"]))
-    targets = source_targets(counts["chat"] - counts["ordinary"] - counts["identity"] - fromc, counts["source_weights"])
+    targets = decision_targets(counts["chat"] - counts["ordinary"] - counts["identity"] - fromc,
+                               counts["source_weights"], counts.get("fixed_sources", {}))
     return targets | {"wildchat": counts["ordinary"], "identity": counts["identity"], "fromc": fromc}
 
 
