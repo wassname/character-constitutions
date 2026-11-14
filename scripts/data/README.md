@@ -47,6 +47,43 @@ hash order, without judging wording; insufficient ordinary chats or documents st
 requested counts are checked before either training file is written. Extra kept rows remain in the stage outputs. The tiny smoke
 sets `export_counts: null` and exports all its kept rows.
 
+## Fresh shared seeds for simple builds
+
+After the build's API budget is approved, use a new version with `fresh_seeds` enabled (`goodness-6.yaml` is an example):
+
+```sh
+just data-simple goodness-6 oct-goodness
+```
+
+Rerun the same command to resume. `shared_seed_pool` stores one character-neutral candidate order per source in
+`data/01_seed_pool/<pool-version>/`; constitutions reuse it, but never reuse a seed within their own build. Constitution-unit seeds
+stay separate. Initial counts use configured first-draft keep rates. After one redraw, with the earlier rejection hint and the
+existing second opinion, fresh same-source batches fill the remaining source quotas. The three main decision sources have
+equal final shares, within one row; `fromc_share` remains an up-to cap on finite constitution units. No data judgement changes.
+Goodness-6 requires the approved `goodness-5i/identity_main` stages, keeps its 23-row identity share, and reserves debug seeds without generating debug chats.
+`reviewed_seed_drops_from` excludes seeds whose traces a full read rejected in the listed versions. Identity top-ups use the explicit
+`source_characters` profile; its constitution text must match the main character's.
+
+`data/logs/data/<version>/fresh_seeds.json` records sampling inputs, batch counts and resumable rounds. Changed sampling inputs require a new version.
+`source_keep_rates.md` beside it reports first-draft yield, eventual yield per seed and yield per draft, for each source and constitution.
+Inspect each batch with `just stage-read` before training. Exhausted pools, the configured fresh-seed limit or an unmet final quota
+stop the build; they do not change the target mix. Source-yield warnings remain visible.
+<!-- PI/OpenAI -->
+
+```mermaid
+flowchart TB
+  shared[01 shared neutral candidate order] --> seeds[02 seeds: unused candidates]
+  seeds --> review[02b seed review] --> requests[03 requests] --> gen[04 generate]
+  gen --> judge[11 review and 12 check] --> redraw[12b redraw: at most one in goodness-6]
+  redraw --> export[14 export: whole traces]
+  export --> quota{Source quotas met?}
+  quota -->|no| fresh[fresh_01: unused seeds through the same steps]
+  shared --> fresh
+  fresh --> next[Recount with previous kept rows; add new batches if needed]
+  quota -->|yes| combine[combine: fixed source counts]
+  next --> combine
+```
+
 ## A constitution
 
 A constitution is data, not code: a character file (`name` or, for a nameless text, `refer_as`; optional `maker`, `about`,

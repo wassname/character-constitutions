@@ -3,6 +3,7 @@
 Each row carries seed_id, source, source_id, family, shape and either `messages` (pools that already are chats) or
 `situation` (pools that give a passage or story; 03_requests turns it into a user message). -- PI/Claude (opus-5-5), 2026-10-27
 """
+import fcntl
 import hashlib
 import json
 import re
@@ -171,6 +172,22 @@ def spread(rows, key) -> list:
     return [r for _, _, r in sorted(ranked, key=lambda t: t[:2])]
 
 
+class SeedPool(Step):
+    """One character-neutral candidate order, reused across constitutions. -- PI/OpenAI"""
+    name = "seed_pool"
+
+    def __init__(self, seed: int):
+        self.seed = seed
+
+    def run(self, rows, run):
+        cfg = run.config["pools"][run.batch]
+        assert cfg["reader"] != "constitution_units", "constitution units are not shared seeds"
+        path = Path(cfg["path"])
+        ordered = spread(candidates(cfg, path if path.is_absolute() else ROOT / path),
+                         lambda c: hash_order(self.seed, f"{run.batch}|{c[0]}"))
+        return [{"source_id": i, "family": family, "payload": payload} for i, family, payload in ordered], []
+
+
 class Seeds(Step):
     name = "seeds"
 
@@ -199,8 +216,11 @@ class Seeds(Step):
             blacklist = {(e["pool"], str(e["source_id"])) for e in (yaml.safe_load((root / run.config["seed_blacklist"]).read_text()) or [])}
         kept, rejected, chosen_shingles, used = [], [], [], set()
         order = list(run.config["mix"])  # batches in build order; a later batch never reuses an earlier batch's seeds
-        for prior in order[: order.index(run.batch)]:
-            for r in read_jsonl(stage_dir(run.data, "seeds", run.version, prior) / "rows.jsonl"):
+        prior_batches = [(run.version, b) for b in order[:order.index(run.batch)]]
+        prior_batches += [tuple(b.split("/", 1)) if "/" in b else (run.version, b)
+                          for b in run.config.get("fresh_seeds", {}).get("import_chat", [])]
+        for version, prior in prior_batches:
+            for r in read_jsonl(stage_dir(run.data, "seeds", version, prior) / "rows.jsonl"):
                 used.add((r["source"], r["source_id"]))
                 chosen_shingles.append(shingles(r.get("situation") or "\n".join(m["content"] for m in r["messages"])))
         for pool, n in mix.items():
@@ -210,6 +230,20 @@ class Seeds(Step):
                 reps = run.config["pools"][pool]["repeats"]  # each unit can seed several requests (different style and names)
                 pool_rows = spread([(f"unit_{i}_{j}", f"unit_{i}", {"situation": u["text"]}) for i, u in enumerate(us) for j in range(reps)],
                                    lambda c: hash_order(self.seed, f"{pool}|{c[0]}"))
+            elif run.config.get("shared_seed_pool"):
+                shared = Run(run.config["shared_seed_pool"], pool, run.config, run.data)
+                step = SeedPool(self.seed)
+                step.folder(shared).mkdir(parents=True, exist_ok=True)
+                with (step.folder(shared) / "pool.lock").open("a") as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX)
+                    spec = {"seed": self.seed, "pool": run.config["pools"][pool]}
+                    source = step.folder(shared) / "source.json"
+                    if source.exists():
+                        if json.loads(source.read_text()) != spec:
+                            raise ValueError(f"{source}: changed pool inputs; use a new shared_seed_pool version")
+                    else:
+                        source.write_text(json.dumps(spec, indent=2) + "\n")
+                    pool_rows = [(r["source_id"], r["family"], r["payload"]) for r in step([], shared)]
             else:
                 path = Path(run.config["pools"][pool]["path"])
                 path = path if path.is_absolute() else root / path
@@ -249,5 +283,9 @@ class Seeds(Step):
                              "recipe": run.version, **payload, **({"seed_hints": [f"{k}: {v}" for k, v in flags]} if flags else {})})
                 taken += 0 if flags else 1  # seed_hints: a flagged seed is an extra; SeedReview keeps the first n per pool
             if taken < n:
-                raise ValueError(f"{pool}: only {taken} seeds passed, need {n}")
+                if not run.config.get("fresh_seeds"):
+                    raise ValueError(f"{pool}: only {taken} seeds passed, need {n}")
+                if not any(r["source"] == pool for r in kept) and pool != "fromc":
+                    raise ValueError(f"{pool}: exhausted the shared pool; no unused candidates left for {n} requested seeds")
+                print(f"{pool}: only {taken}/{n} unflagged unused candidates; review the available candidates before requesting more")
         return kept, rejected

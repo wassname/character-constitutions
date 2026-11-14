@@ -58,6 +58,10 @@ check-notes *paths:
 data-export version slug chat docs="":
     uv run python scripts/data/combine.py --version {{version}} --slug {{slug}} --chat {{chat}} {{ if docs != "" { "--docs " + docs } else { "" } }}
 
+# Build simple chat batches, refill source quotas, then export; requires the build's API budget. -- PI/OpenAI
+data-simple version slug docs="":
+    uv run --env-file .env python scripts/data/build_simple.py --version {{version}} --slug {{slug}} {{ if docs != "" { "--docs " + docs } else { "" } }}
+
 # Data-side regression tests (no API calls).
 test-data:
     uv run --group dev pytest -q tests/regression/test_data_pipeline.py tests/regression/test_shared_documents.py

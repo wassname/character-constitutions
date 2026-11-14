@@ -566,3 +566,206 @@ def test_full_stage_read_keeps_native_notes_and_export_segments(monkeypatch, tmp
     assert native in output and "Label=True" in output and "The final answer.<|im_end|>" in output
     assert "REJECTED at 02_seeds: `wildchat:raw_1`" in output
     assert report.row_id({"id": "v2doc_story_r0_en"}) == "story_r0_en"
+
+
+def test_source_quotas_do_not_hide_a_thin_source_behind_the_total():
+    from collections import Counter
+    from combine import chat_counts
+    from charcon.data.sampling import chat_targets, source_targets
+    weights = {"lasr": 1, "tiny_virtues": 1, "competition": 1}
+    assert source_targets(7, weights) == source_targets(7, dict(reversed(list(weights.items()))))
+    rows = [{"id": f"{s}{i}", "source": s} for s, n in {"wildchat": 8, "identity": 3, "fromc": 2, "lasr": 2,
+            "tiny_virtues": 9, "competition": 9}.items() for i in range(n)]
+    counts = {"chat": 20, "ordinary": 4, "identity": 2, "fromc_share": .25, "source_weights": weights}
+    targets = chat_targets(rows, counts)
+    assert targets == {"wildchat": 4, "identity": 2, "fromc": 2, "lasr": 4, "tiny_virtues": 4, "competition": 4}
+    assert len(chat_counts(rows, 20, 4, 2, .25)) == 20
+    with pytest.raises(ValueError, match="lasr decisions: need 4 kept rows, have 2"):
+        chat_counts(rows, 20, 4, 2, .25, source_weights=weights)
+    rows += [{"id": f"lasr{i}", "source": "lasr"} for i in (2, 3)]
+    selected = chat_counts(rows, 20, 4, 2, .25, source_weights=weights)
+    assert Counter(r["source"] for r in selected) == targets
+    assert selected == chat_counts(list(reversed(rows)), 20, 4, 2, .25, source_weights=weights)
+    assert all(any(r is original for original in rows) for r in selected)
+
+
+def test_fresh_seed_estimates_use_first_drafts_not_redraw_yield():
+    from charcon.data.sampling import fresh_counts
+    rates = {"lasr": {"first_drafts": 98, "first_kept": 46, "kept": 64}}
+    rows = [{"source": "lasr"}] * 64
+    assert fresh_counts({"lasr": 74}, rows, rates, {"lasr": .469}) == {"lasr": 22}
+    assert fresh_counts({"lasr": 64}, rows, rates, {"lasr": .469}) == {}
+    assert fresh_counts({"lasr": 2}, [], {}, {"lasr": .5}) == {"lasr": 4}
+
+
+def test_keep_rates_count_redraw_attempts_and_export_losses(tmp_path):
+    from charcon.data.sampling import keep_rates
+    gen = [{"source": "lasr", "seed_id": str(i)} for i in range(4)]
+    kept = [{**gen[0], "gen_attempt": 0}, {**gen[1], "gen_attempt": 2, "redraw": {"attempt": 2}}]
+    write_jsonl(stage_dir(tmp_path, "generate", "v", "main") / "rows.jsonl", gen)
+    write_jsonl(stage_dir(tmp_path, "generate", "v", "main") / "rejected.jsonl", [])
+    write_jsonl(stage_dir(tmp_path, "redraw", "v", "main") / "rows.jsonl", kept + [{**gen[2], "gen_attempt": 0}])
+    write_jsonl(stage_dir(tmp_path, "redraw", "v", "main") / "rejected.jsonl", [{**gen[3], "earlier_rejections": ["0", "1", "2", "3"]}])
+    rates = keep_rates(tmp_path, "v", ["main"], kept)["lasr"]
+    assert rates == {"first_drafts": 4, "first_kept": 1, "drafts": 9, "kept": 2,
+                     "first_draft_keep_rate": .25, "seed_keep_rate": .5, "all_draft_keep_rate": 2 / 9}
+
+
+def test_shared_seed_pool_is_drawn_once_without_a_constitution(monkeypatch, tmp_path):
+    source = tmp_path / "source.jsonl"
+    write_jsonl(source, [{"id": str(i), "text": (word + " ") * 12, "work": "family"}
+                        for i, word in enumerate(("apricot", "bicycle", "canopy", "dahlia", "elephant", "fable"))])
+    cfg = {"mix": {"main": {"a": 2}}, "pools": {"a": {"reader": "passages", "path": str(source)}}, "heldout": [],
+           "redraw": {}, "seed_blacklist": None, "seed_hints": True, "shared_seed_pool": "neutral-1"}
+    calls, original = [], seeds.candidates
+    def capture(*args):
+        calls.append(1)
+        return original(*args)
+    monkeypatch.setattr(seeds, "candidates", capture)
+    a = seeds.Seeds()([], Run("constitution-a", "main", cfg, tmp_path))
+    b = seeds.Seeds()([], Run("constitution-b", "main", cfg, tmp_path))
+    assert [r["seed_id"] for r in a] == [r["seed_id"] for r in b] and len(calls) == 1
+    cfg["mix"]["fresh_01"] = {"a": 2}
+    fresh = seeds.Seeds()([], Run("constitution-a", "fresh_01", cfg, tmp_path))
+    assert not {r["seed_id"] for r in fresh} & {r["seed_id"] for r in a} and len(calls) == 1
+    pool = json.loads((stage_dir(tmp_path, "seed_pool", "neutral-1", "a") / "rows.jsonl").read_text().splitlines()[0])
+    assert set(pool) == {"source_id", "family", "payload"}
+    cfg["pools"]["a"]["words"] = [1, 100]
+    with pytest.raises(ValueError, match="changed pool inputs"):
+        seeds.Seeds().run([], Run("constitution-c", "main", cfg, tmp_path))
+
+
+def test_fresh_seed_plan_resumes_and_does_not_change_judges(tmp_path):
+    import build_simple
+    cfg = load_config("goodness-6")
+    original = json.dumps(cfg, sort_keys=True)
+    planned, plan, path = build_simple.prepare(cfg, tmp_path)
+    assert planned["mix"]["main"]["lasr"] > cfg["mix"]["main"]["lasr"]
+    assert planned["mix"]["main"]["fromc"] == cfg["mix"]["main"]["fromc"]
+    assert planned["simple"]["objective"] == load_config("goodness-5")["simple"]["objective"]
+    assert planned["simple"]["redraws"] == 1 and json.dumps(cfg, sort_keys=True) == original
+    assert planned["simple"]["second_opinion"] == load_config("goodness-5")["simple"]["second_opinion"]
+    assert build_simple.prepare(cfg, tmp_path)[1] == plan and path.exists()
+    cfg["export_counts"]["chat"] += 1
+    with pytest.raises(ValueError, match="changed sampling inputs"):
+        build_simple.prepare(cfg, tmp_path)
+    cfg["export_counts"]["chat"] -= 1
+    cfg["simple"]["redraws"] = 4
+    with pytest.raises(AssertionError, match="at most three redraws"):
+        build_simple.prepare(cfg, tmp_path)
+
+
+def test_explicit_quotas_allow_zero_finite_constitution_units(monkeypatch, tmp_path):
+    import combine
+    cfg = {"source_floor": {"min_share": .5, "accepted_thin": []}, "export_counts": {"source_weights": {"lasr": 1}}}
+    monkeypatch.setattr(combine, "ROOT", tmp_path)
+    monkeypatch.setattr(combine, "load_config", lambda _: cfg)
+    write_jsonl(stage_dir(tmp_path / "data", "generate", "v", "main") / "rows.jsonl", [{"source": "lasr"}, {"source": "fromc"}])
+    combine.source_floor([{"source": "lasr"}], "v", ["main"])
+    cfg["export_counts"] = None
+    with pytest.raises(SystemExit, match="fromc 0/1"):
+        combine.source_floor([{"source": "lasr"}], "v", ["main"])
+
+
+def test_refill_runs_fresh_native_seeds_and_resumes_without_redrawing_them(monkeypatch, tmp_path):
+    import build_simple
+    import combine
+    data = tmp_path / "data"
+    source = tmp_path / "source.jsonl"
+    write_jsonl(source, [{"id": str(i), "text": (word + " ") * 12, "work": "family"}
+                        for i, word in enumerate(("apricot", "bicycle", "canopy", "dahlia", "elephant", "fable"))])
+    cfg = {"version": "v", "mix": {"main": {"lasr": 2}}, "pools": {"lasr": {"reader": "passages", "path": str(source)}},
+           "heldout": [], "redraw": {}, "seed_blacklist": None, "seed_hints": True, "shared_seed_pool": "neutral-1", "batch_styles": {},
+           "character": {"constitution_path": "test"}, "export_counts": {"chat": 3, "ordinary": 0, "identity": 0, "fromc_share": .25,
+           "source_weights": {"lasr": 1}}, "fresh_seeds": {"initial_batch": "main", "first_draft_keep": {"lasr": .5}, "max_rounds": 2, "max_new_seeds": 4}}
+    written = []
+    def build_batch(config, batch, data, upto=None):
+        out = stage_dir(data, "export", "v", batch) / "rows.jsonl"
+        if out.exists():
+            return
+        selected = seeds.Seeds()([], Run("v", batch, config, data))
+        generated = [{**r, "gen_attempt": 0, "id": r["seed_id"], "segments": segments(row(answer=r["situation"]))} for r in selected]
+        written.append(batch)
+        write_jsonl(stage_dir(data, "generate", "v", batch) / "rows.jsonl", generated)
+        write_jsonl(stage_dir(data, "generate", "v", batch) / "rejected.jsonl", [])
+        write_jsonl(out, generated[:1] if batch == "main" else generated[:2])
+    monkeypatch.setattr(build_simple.build, "build", build_batch)
+    monkeypatch.setattr(combine, "ROOT", tmp_path)
+    monkeypatch.setattr(combine, "load_config", lambda _: cfg)
+    build_batch(cfg, "main", data)
+    path = data / "plan.json"
+    plan = {"mix": cfg["mix"], "rounds": []}
+    batches = build_simple.refill(cfg, plan, path, ["main"], data)
+    assert batches == ["main", "fresh_01"] and plan["mix"]["fresh_01"] == {"lasr": 4}
+    assert written == ["main", "fresh_01"]
+    assert build_simple.refill(cfg, plan, path, ["main"], data) == batches and written == ["main", "fresh_01"]
+    initial = seeds.read_jsonl(stage_dir(data, "seeds", "v", "main") / "rows.jsonl")
+    fresh = seeds.read_jsonl(stage_dir(data, "seeds", "v", "fresh_01") / "rows.jsonl")
+    assert not {r["seed_id"] for r in initial} & {r["seed_id"] for r in fresh}
+    cfg["export_counts"]["chat"] = 4
+    with pytest.raises(ValueError, match="fresh-seed budget reached"):
+        build_simple.refill(cfg, plan, path, ["main"], data)
+    assert written == ["main", "fresh_01"]
+
+
+def test_short_fresh_pool_is_used_before_exhaustion_stops_the_build(tmp_path):
+    source = tmp_path / "source.jsonl"
+    write_jsonl(source, [{"id": str(i), "text": word * 12, "work": "family"} for i, word in enumerate(("apricot ", "bicycle "))])
+    cfg = {"mix": {"main": {"a": 4}}, "pools": {"a": {"reader": "passages", "path": str(source)}}, "heldout": [],
+           "redraw": {}, "seed_blacklist": None, "seed_hints": True, "shared_seed_pool": "neutral-1", "fresh_seeds": {"max_rounds": 2}}
+    initial = seeds.Seeds()([], Run("v", "main", cfg, tmp_path))
+    assert len(initial) == 2
+    cfg["mix"]["fresh_01"] = {"a": 1}
+    with pytest.raises(ValueError, match="exhausted the shared pool"):
+        seeds.Seeds()([], Run("v", "fresh_01", cfg, tmp_path))
+    del cfg["fresh_seeds"]
+    with pytest.raises(ValueError, match="only 2 seeds passed, need 4"):
+        seeds.Seeds().run([], Run("other", "main", cfg, tmp_path))
+
+
+def test_explicit_reviewed_seed_drops_survive_new_version_ids(monkeypatch, tmp_path):
+    import combine
+    import yaml
+    monkeypatch.setattr(combine, "ROOT", tmp_path)
+    monkeypatch.setattr(combine, "load_config", lambda _: {"reviewed_seed_drops_from": ["earlier"]})
+    path = tmp_path / "configs/data/earlier/reviewed_drops.yaml"
+    path.parent.mkdir(parents=True)
+    path.write_text(yaml.safe_dump({"earlier_lasr_bad": "verified defect", "earlier_lasr_not_drawn": "another defect"}))
+    rows = [{"id": "new_lasr_bad", "seed_id": "lasr_bad", "built_version": "new"},
+            {"id": "new_lasr_good", "seed_id": "lasr_good", "built_version": "new"}]
+    assert combine.reviewed(rows, "new", "chat") == rows[1:]
+    path.write_text(yaml.safe_dump({"wrong_prefix_lasr_bad": "verified defect"}))
+    with pytest.raises(AssertionError, match="reviewed ids must start with earlier_"):
+        combine.reviewed(rows, "new", "chat")
+
+
+def test_keep_rates_accept_cross_version_batches(tmp_path):
+    from charcon.data.sampling import keep_rates
+    base = {"source": "identity", "seed_id": "identity_x", "gen_attempt": 0}
+    write_jsonl(stage_dir(tmp_path, "generate", "earlier", "identity_main") / "rows.jsonl", [base])
+    write_jsonl(stage_dir(tmp_path, "generate", "earlier", "identity_main") / "rejected.jsonl", [])
+    assert keep_rates(tmp_path, "new", ["earlier/identity_main"], [base])["identity"]["seed_keep_rate"] == 1
+
+
+def test_fresh_identity_keeps_its_declared_profile_but_not_a_different_constitution(monkeypatch, tmp_path):
+    import build_simple
+    cfg = load_config("goodness-6")
+    cfg["mix"]["fresh_01"] = {"identity": 1}
+    calls = []
+    monkeypatch.setattr(build_simple.build, "build", lambda config, batch, **kwargs: calls.append(config))
+    build_simple.build_batch(cfg, "fresh_01", tmp_path)
+    assert calls[0]["character"]["about"] == load_config("goodness-5i")["character"]["about"]
+    assert calls[0]["simple"]["redraws"] == 1 and calls[0]["mix"] is cfg["mix"]
+    assert cfg["fresh_seeds"]["import_chat"] == ["goodness-5i/identity_main"]
+    assert cfg["export_counts"]["identity"] == 23 and "identity_plain" not in cfg["mix"]
+    cfg["fresh_seeds"]["source_characters"]["identity"] = "tests/fixtures/characters/ada/character.yaml"
+    with pytest.raises(ValueError, match="source character override changes the constitution"):
+        build_simple.build_batch(cfg, "fresh_01", tmp_path)
+    assert len(calls) == 1
+
+
+def test_mandatory_half_named_rows_cannot_silently_change_source_quotas():
+    from combine import chat_counts
+    rows = [{"id": f"lasr{i}", "source": "lasr", "batch": "half", "segments": [{"text": "Ada" if i < 2 else "plain"}]} for i in range(4)]
+    with pytest.raises(ValueError, match="4 mandatory half-named rows exceed its 2-row source quota"):
+        chat_counts(rows, 4, 0, name="Ada", half_batches=["half"], source_weights={"lasr": 1, "competition": 1})

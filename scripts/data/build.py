@@ -41,14 +41,8 @@ EDIT_FIRST = ["seeds", "requests", "generate", "regex", "edit", "edit2", "jev", 
               "trace_judge", "export"]
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--batch", default="small")
-    ap.add_argument("--upto", default=None, help="last step to run (default: the batch's last step)")
-    ap.add_argument("--version", required=True, help="loads configs/data/<version>.yaml; `inherit: <version>` merges one level, except keys listed in `replace`")
-    args = ap.parse_args()
-    config = load_config(args.version)
-    steps = DOC_STEPS if args.batch.startswith("docs") else DISCUSS_STEPS if args.batch.startswith("discuss") else STEPS
+def build(config: dict, batch: str, upto: str | None = None, data: Path = ROOT / "data") -> list[dict]:
+    steps = DOC_STEPS if batch.startswith("docs") else DISCUSS_STEPS if batch.startswith("discuss") else STEPS
     chat = steps is STEPS
     if "decides" in steps and not config["decides"]["enabled"]:  # plain: keep only chats whose decision this constitution gives a reason for
         steps = {k: v for k, v in steps.items() if k != "decides"}
@@ -74,9 +68,9 @@ def main():
             | ({"redraw": Redraw()} if config["simple"].get("redraws") else {}) | ({"mention": Mention()} if config["simple"].get("mentions") else {}) \
             | ({"export": steps["export"]} if config["simple"].get("export") else {})
     names = list(steps)
-    upto = args.upto or names[-1]
+    upto = upto or names[-1]
     pipe = Pipe([steps[n] for n in names[: names.index(upto) + 1]])
-    run = Run(version=config["version"], batch=args.batch, config=config)
+    run = Run(version=config["version"], batch=batch, config=config, data=data)
     model_requests.RUN.update(version=run.version, batch=run.batch, log_dir=run.data / "logs/calls")  # every call, for show_row.py
     rows = pipe.run(run)
     summary(pipe, run, rows, upto)
@@ -84,6 +78,16 @@ def main():
     bad = check_notes.check([s.folder(run) / "rows.jsonl" for s in pipe.steps if s.name in ("generate", "recast", "discuss")])
     if bad:
         raise SystemExit("check_notes: teacher replies saved without hidden reasoning:\n" + "\n".join(bad[:20]))
+    return rows
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--batch", default="small")
+    ap.add_argument("--upto", default=None, help="last step to run (default: the batch's last step)")
+    ap.add_argument("--version", required=True, help="loads configs/data/<version>.yaml")
+    args = ap.parse_args()
+    build(load_config(args.version), args.batch, args.upto)
 
 
 def summary(pipe: Pipe, run: Run, rows: list[dict], upto: str):
@@ -157,7 +161,7 @@ def summary(pipe: Pipe, run: Run, rows: list[dict], upto: str):
         by = Counter(r["source"] for r in lost)
         unreached = (f"Seeds with no passing trace after {len(chain) + 1} draws: {len(lost)} ({dict(by)})\n" + "".join(
             f"- {r['source']} `{r['seed_id']}`: {(r.get('situation') or r['messages'][-1]['content'])[:120]!r}\n" for r in lost) + "\n")
-    out = ROOT / "data/logs/data" / run.version / f"{run.batch}.md"
+    out = run.data / "logs/data" / run.version / f"{run.batch}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     table = "\n".join(lines)
     filters = "\n".join(["| step | filter | dropped / rows reaching step | drop rate | review |", "|:--|:--|--:|--:|:--|", *filter_lines])
@@ -179,7 +183,7 @@ A filter above 90% is flagged for review with the author; the build continues.
 data/<NN>_<step>/{run.version}/{run.batch}/rows.jsonl and rejected.jsonl (just stage-read {run.version} {run.batch}); every row whose
 `edits` is non-empty (11_edit); one row's whole history: just show-row {run.version} <seed_id>.
 
-{out.relative_to(ROOT)}
+{out}
 """
     out.write_text(text)
     print(text)

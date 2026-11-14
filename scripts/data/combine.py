@@ -13,6 +13,7 @@ from pathlib import Path
 import yaml
 
 from charcon.data.pipe import load_config, stage_dir
+from charcon.data.sampling import source_targets
 from charcon.data.seeds import hash_order, heldout_corpus_of, heldout_files, heldout_items, holds_heldout, leaked
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -58,6 +59,15 @@ def reviewed(rows: list[dict], version: str, kind: str) -> list[dict]:
     mine = {i for i in drops if (i.startswith("v2doc_") == (kind == "documents"))}
     missing = mine - {r["id"] for r in rows}
     assert not missing, f"reviewed drops not in the export: {sorted(missing)[:5]}"
+    if kind == "chat":
+        for v in load_config(version).get("reviewed_seed_drops_from", []):
+            path = ROOT / f"configs/data/{v}/reviewed_drops.yaml"
+            earlier = yaml.safe_load(path.read_text())
+            ids = [i for i in earlier if not i.startswith("v2doc_")]
+            assert all(i.startswith(v + "_") for i in ids), f"{path}: reviewed ids must start with {v}_"
+            seeds = {i.removeprefix(v + "_") for i in ids}
+            mine |= {r["id"] for r in rows if r["seed_id"] in seeds}
+            names.append(str(path.relative_to(ROOT)))
     print(f"reviewed drops ({kind}): {len(mine)} rows ({', '.join(names) if mine else 'none'})")
     return [r for r in rows if r["id"] not in mine]
 
@@ -93,9 +103,10 @@ CHAT_STEPS = ("requests", "generate", "regex", "edit", "edit2", "jev", "judge", 
 
 
 def source_floor(rows: list[dict], version: str, batches: list[str]) -> None:
-    """Fail loudly when a seed source in the mix nearly vanishes (wassname 2026-11-06: "might need to assert and fail"): each source
-    must keep at least `min_share` of its drafts and one row, unless the config lists it in `accepted_thin`."""
-    cfg = load_config(version)["source_floor"]
+    """Report source yield; explicit final quotas replace the legacy minimum draft-fraction gate. -- PI/OpenAI"""
+    config = load_config(version)
+    cfg = config["source_floor"]
+    quota_mode = bool(config["export_counts"] and config["export_counts"].get("source_weights"))
     drafts, losses = {}, {}
     for b in batches:
         for step in CHAT_STEPS:
@@ -115,10 +126,14 @@ def source_floor(rows: list[dict], version: str, batches: list[str]) -> None:
         k = kept.get(src, 0)
         thin = k < 1 or k / n < cfg["min_share"]
         lines.append(f"  {src}: {k}/{n} drafts kept ({k / n:.0%}){'  THIN' if thin else ''}")
-        if thin and src not in cfg["accepted_thin"]:
+        if thin and not quota_mode and src not in cfg["accepted_thin"]:
             top = sorted(((c, f) for (s_, f), c in losses.items() if s_ == src), reverse=True)[:6]
             bad.append(f"{src} {k}/{n}: " + ", ".join(f"{f} {c}" for c, f in top))
     print("source yield (kept after reviewed drops / drafts):\n" + "\n".join(lines))
+    if quota_mode:
+        print("Source quotas are enforced during final chat selection; low draft yields are reported above.")
+        if drafts.get("fromc") and not kept.get("fromc"):
+            print("WARNING: zero constitution-unit chats kept; fromc is a soft cap, so no fixed minimum is enforced.")
     if bad:
         raise SystemExit("sources below the floor (min_share {min_share}; list in source_floor.accepted_thin to accept):\n  ".format(**cfg)
                          + "\n  ".join(bad))
@@ -171,7 +186,7 @@ def half_named(rows: list[dict], name: str) -> list[dict]:
 
 
 def chat_counts(rows: list[dict], total: int, ordinary: int, identity: int = 0, fromc_share: float = 0.0, name: str = "",
-                mention_band: list[float] | None = None, half_batches: list[str] = ()) -> list[dict]:
+                mention_band: list[float] | None = None, half_batches: list[str] = (), source_weights: dict | None = None) -> list[dict]:
     """fromc_share > 0: up to that share of all chats come from the constitution's own units, as many as passed (wassname 2026-11-06:
     the chats from the constitution matter most); 0 keeps them among the other decisions."""
     if not 0 <= ordinary + identity <= total:
@@ -183,8 +198,21 @@ def chat_counts(rows: list[dict], total: int, ordinary: int, identity: int = 0, 
     other_rows = [r for r in rows if r["source"] not in ("wildchat", "identity") and r not in fromc_rows and not (half_batches and r["batch"] in half_batches)]
     n_fromc = min(len(fromc_rows), round(fromc_share * total))
     rest = total - ordinary - identity - n_fromc - len(half)
+    if source_weights is None:
+        decisions = fixed_count(other_rows, rest, "constitutional decisions")
+    else:
+        targets = source_targets(rest + len(half), source_weights)
+        unknown = {r["source"] for r in other_rows + half} - targets.keys()
+        if unknown:
+            raise ValueError(f"decision sources without a weight: {sorted(unknown)}")
+        decisions = []
+        for s, n in targets.items():
+            locked = sum(r["source"] == s for r in half)
+            if locked > n:
+                raise ValueError(f"{s}: {locked} mandatory half-named rows exceed its {n}-row source quota")
+            decisions += fixed_count([r for r in other_rows if r["source"] == s], n - locked, f"{s} decisions")
     selected = (fixed_count(help_rows, ordinary, "ordinary requests") + fixed_count(id_rows, identity, "identity requests")
-                + fixed_count(fromc_rows, n_fromc, "constitution-unit chats") + half + fixed_count(other_rows, rest, "constitutional decisions"))
+                + fixed_count(fromc_rows, n_fromc, "constitution-unit chats") + half + decisions)
     print(f"chat selection: {ordinary}/{len(help_rows)} ordinary requests, {identity}/{len(id_rows)} identity requests, "
           + (f"{n_fromc}/{len(fromc_rows)} constitution-unit chats, " if fromc_share else "") + f"{rest}/{len(other_rows)} constitutional decisions")
     if mention_band:
@@ -208,7 +236,7 @@ def main():
             rows = paired(rows, a.same_seeds_as, a.chat, "export")
         if counts is not None:
             rows = chat_counts(rows, counts["chat"], counts["ordinary"], counts.get("identity", 0), counts.get("fromc_share", 0.0),  # older versions lack these
-                              load_config(a.version)["character"]["name"], counts.get("mention_share"), counts.get("half_named_batches", []))
+                              load_config(a.version)["character"]["name"], counts.get("mention_share"), counts.get("half_named_batches", []), counts.get("source_weights"))
     if a.docs:
         docs = drop_heldout(reviewed(gather("docexport", a.version, a.docs), a.version, "documents"), a.version, a.docs)
         docs = paired(docs, a.same_seeds_as, a.docs, "docexport") if a.same_seeds_as else docs

@@ -61,6 +61,7 @@ The notation for writing a graft as an equation (θ_I + Δ_docs + …) lives in 
 | Warranted-refusal judgement | Decide whether declining was justified by this case, including harms, authority, uncertainty and alternatives. Preserve reviewer disagreements. | Project refusal-check operation |
 | Response rewriting from feedback | Rewrite using the original request, old response and verified reviewer objections; then judge the entire revision. | Project extension of response rewriting |
 | Dataset sampling / concatenation | Select or combine examples to form a training mixture. Name the weighting unit: rows, words or tokens. Not adapter merging. | Project builders; MSM instruction-data mixture |
+| Fresh-seed top-up | Fill each source's whole-row quota using unused character-neutral seeds of that source; share the candidate order across constitutions. | Project `scripts/data/build_simple.py`; not a new training method. <!-- PI/OpenAI --> |
 | Cached-response replay | Rebuild using already-saved model outputs. Exact replay can be deterministic; fresh model calls need not reproduce those bytes. | Project engineering convention; not replay text |
 | Smoke test | Fast execution of the real pipeline on tiny inputs to find runtime errors. It does not establish generation quality or character improvement. Cached real examples can make the dataset smoke cost $0. | Project engineering convention |
 
