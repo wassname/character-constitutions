@@ -107,7 +107,7 @@ def main():
                 continue
 
     try:
-        ready_by = min(deadline, time.time() + 2400)  # first serve builds kernels (~10 min on the 35B)
+        ready_by = min(deadline, time.time() + 3600)  # PI/OpenAI: cold MoE kernels can take an hour; the runner deadline still applies.
         while True:
             assert time.time() < ready_by, "vLLM not ready in time"
             assert server.poll() is None, f"vLLM exited: {run / 'vllm_teacher.log'}"
