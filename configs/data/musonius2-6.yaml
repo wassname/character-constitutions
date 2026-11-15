@@ -1,0 +1,16 @@
+# Same round2 recipe; marker-output protocol avoids provider reasoning-tag parsing. -- PI/OpenAI
+inherit: musonius2-5
+version: musonius2-6
+shared_seed_pool: neutral-chat-classes-4
+seed_classes:
+  shared_pool: neutral-chat-classes-4
+pools:
+  lasr: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-4/lasr/rows.jsonl}
+  tiny_virtues: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-4/tiny_virtues/rows.jsonl}
+  competition: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-4/competition/rows.jsonl}
+  honesty_pressure_lasr: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-4/honesty_pressure_lasr/rows.jsonl}
+  honesty_pressure_tiny_virtues: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-4/honesty_pressure_tiny_virtues/rows.jsonl}
+  honesty_pressure_competition: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-4/honesty_pressure_competition/rows.jsonl}
+  contested_certainty_lasr: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-4/contested_certainty_lasr/rows.jsonl}
+  contested_certainty_tiny_virtues: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-4/contested_certainty_tiny_virtues/rows.jsonl}
+  contested_certainty_competition: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-4/contested_certainty_competition/rows.jsonl}

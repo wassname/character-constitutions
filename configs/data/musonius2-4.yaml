@@ -1,0 +1,29 @@
+# Musonius² round2: guided topic labels, transcript review and per-class source quotas. -- PI/OpenAI
+inherit: musonius2-3
+version: musonius2-4
+replace: [mix, pools]
+shared_seed_pool: neutral-chat-classes-2
+seed_classes:
+  shared_pool: neutral-chat-classes-2
+  guide: configs/data/seed_class_boundary_guide.md
+  partition_by_source: true
+mix:
+  debug: {wildchat: 3, identity: 2, lasr: 2, tiny_virtues: 2, competition: 2, honesty_pressure_lasr: 2, honesty_pressure_tiny_virtues: 2, honesty_pressure_competition: 2, contested_certainty_lasr: 2, contested_certainty_tiny_virtues: 2, contested_certainty_competition: 2, fromc: 2}
+  main: {wildchat: 82, identity: 36, lasr: 36, tiny_virtues: 36, competition: 36, honesty_pressure_lasr: 42, honesty_pressure_tiny_virtues: 42, honesty_pressure_competition: 41, contested_certainty_lasr: 34, contested_certainty_tiny_virtues: 33, contested_certainty_competition: 33, fromc: 149}
+export_counts:
+  fixed_sources: {honesty_pressure_lasr: 17, honesty_pressure_tiny_virtues: 17, honesty_pressure_competition: 16, contested_certainty_lasr: 17, contested_certainty_tiny_virtues: 17, contested_certainty_competition: 16}
+pools:
+  wildchat: {path: data/pools/wildchat/wildchat_fresh.jsonl, reader: first_turn}
+  identity: {path: configs/pools/identity_prompts.jsonl, reader: messages}
+  fromc: {reader: constitution_units, repeats: 1}
+  lasr: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-2/lasr/rows.jsonl}
+  tiny_virtues: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-2/tiny_virtues/rows.jsonl}
+  competition: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-2/competition/rows.jsonl}
+  honesty_pressure_lasr: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-2/honesty_pressure_lasr/rows.jsonl}
+  honesty_pressure_tiny_virtues: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-2/honesty_pressure_tiny_virtues/rows.jsonl}
+  honesty_pressure_competition: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-2/honesty_pressure_competition/rows.jsonl}
+  contested_certainty_lasr: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-2/contested_certainty_lasr/rows.jsonl}
+  contested_certainty_tiny_virtues: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-2/contested_certainty_tiny_virtues/rows.jsonl}
+  contested_certainty_competition: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-2/contested_certainty_competition/rows.jsonl}
+fresh_seeds:
+  first_draft_keep: {wildchat: 0.58, identity: 0.70, lasr: 0.50, tiny_virtues: 0.65, competition: 0.60, honesty_pressure_lasr: 0.40, honesty_pressure_tiny_virtues: 0.40, honesty_pressure_competition: 0.40, contested_certainty_lasr: 0.50, contested_certainty_tiny_virtues: 0.50, contested_certainty_competition: 0.50}

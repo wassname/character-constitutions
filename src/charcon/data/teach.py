@@ -9,7 +9,7 @@ from .checks import rule_breaks
 from .export import script_mismatch
 from .edit import HINT, apply, rename_suggestion, system_of
 from .generate import cache_dir, hash_order, parallel
-from .model_requests import message_parts, request_messages, send_cached_request
+from .model_requests import IncompleteResponseError, message_parts, request_messages, send_cached_request
 from .pipe import ROOT, Step, fill, read_jsonl, stage_dir
 from ..character import strip_comments
 
@@ -132,7 +132,7 @@ def cache_report(step: str, rows: list[dict], field: str) -> None:
 
 
 def call_json(run, cfg: dict, system: str, packet: dict, context: dict, valid=lambda v: None, first_attempt: int = 0) -> tuple[dict, dict]:
-    """One cached call; a reply that is not valid JSON, or that `valid` raises on, gets one fresh sample, then raises."""
+    """Malformed stop replies retry once; unfinished capped replies do not. -- PI/OpenAI"""
     # Anthropic: mark the end of the shared system prompt as the cache breakpoint. A request-level cache_control caches up to the last
     # message, so each row wrote its own cache and never read one (simple-31t5: 0% read, 100% written at 1.25x price).
     sys_content = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}] if cfg["provider"] == "Anthropic" else system
@@ -141,15 +141,19 @@ def call_json(run, cfg: dict, system: str, packet: dict, context: dict, valid=la
     for attempt in (first_attempt, first_attempt + 1):  # first_attempt > 0: an independent sample of the same request
         p = {"max_tokens": cfg["max_tokens"], "reasoning": {"effort": cfg["effort"]}, "include_reasoning": True, "usage": {"include": True},
              "provider": {"only": [cfg["provider"]], "allow_fallbacks": False}}
-        rec = send_cached_request(cache_dir(run), request_messages(cfg["model"], msgs, p, attempt=attempt), context=context)
+        endings = ("stop", "length") if cfg.get("complete_json_on_length") else ("stop",)
+        rec = send_cached_request(cache_dir(run), request_messages(cfg["model"], msgs, p, attempt=attempt), context=context, finish_reasons=endings)
         text, notes, cost = message_parts(rec)
         try:
-            v = json.loads(re.search(r"\{.*\}", text, re.S).group(0))
+            v = json.loads(text if cfg.get("complete_json_on_length") else re.search(r"\{.*\}", text, re.S).group(0))
             valid(v)
             u = rec["response"]["usage"]
             return v, {"notes": notes, "cost": cost, "served": rec["response"].get("model"), "attempt": attempt,
+                       "finish_reason": rec["response"]["choices"][0]["finish_reason"],
                        "prompt_tokens": u["prompt_tokens"], "cached_tokens": (u.get("prompt_tokens_details") or {}).get("cached_tokens") or 0}
         except (AttributeError, json.JSONDecodeError, ValueError, AssertionError, KeyError) as e:
+            if rec["response"]["choices"][0]["finish_reason"] == "length":
+                raise IncompleteResponseError(rec["request"], rec["response"]) from e
             err = e
     raise ValueError(f"no JSON after 2 samples: {err}")
 

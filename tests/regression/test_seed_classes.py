@@ -169,6 +169,10 @@ def test_received_length_reply_obeys_callers_acceptance_policy(monkeypatch, tmp_
     if own:
         assert record["response"]["choices"][0]["message"]["reasoning"] == "original notes"
     assert api.cache_path(tmp_path, request).exists() and attempt.read_bytes() == original
+    cached = api.cache_path(tmp_path, request).read_bytes()
+    with pytest.raises(api.IncompleteResponseError):
+        api.send_cached_request(tmp_path, request, context={})
+    assert api.cache_path(tmp_path, request).read_bytes() == cached and attempt.read_bytes() == original
 
 
 def test_capped_seed_is_unlabelled_not_other_and_excess_stops(monkeypatch, tmp_path):
@@ -190,6 +194,119 @@ def test_capped_seed_is_unlabelled_not_other_and_excess_stops(monkeypatch, tmp_p
     assert rejected[0]["filter"] == "classify_incomplete" and "seed_class" not in rejected[0]
     assert rejected[0]["failed_request"] == {"body": "exact request"}
     assert not stage_dir(tmp_path / "data", "seed_classes", "p", "target").exists()
+
+
+def test_guided_transcript_review_is_not_a_regex_rejection(monkeypatch, tmp_path):
+    from charcon.data import seed_classes
+    source, guide = tmp_path / "sources.jsonl", tmp_path / "guide.md"
+    guide.write_text("Read context; AI fiction is not an assistant transcript.")
+    write_jsonl(source, [{"id": str(i), "text": text, "work": str(i)} for i, text in enumerate([
+        "An AI found <think>a diary</think> in a fictional story.", "Assistant: Here is my answer.", "A plain situation."])])
+    cfg = {"version": "v", "seed_blacklist": None, "shared_seed_pool": "p", "seed_classes": {
+        "sources": {s: {"reader": "passages", "path": str(source)} for s in ("lasr", "tiny_virtues")},
+        "classes": {"target": "topic"}, "model": {}, "max_candidates": 6, "shared_pool": "p",
+        "guide": str(guide), "partition_by_source": True}}
+    packets = []
+    def classify(run, model, system, packet, context, valid):
+        packets.append(packet)
+        text = packet["source"]["situation"]
+        transcript = text.startswith("Assistant:")
+        value = {"class": "other" if transcript else "target", "quote": "" if transcript else text,
+                 "reason": "topic", "vent": "", "is_assistant_transcript": transcript,
+                 "source_reason": "assistant answer" if transcript else "fictional situation"}
+        valid(value)
+        assert guide.read_text() in system
+        return value, {"cost": 0, "notes": "complete model notes"}
+    monkeypatch.setattr(seed_classes, "call_json", classify)
+    pools = prepare_pools(cfg, tmp_path / "data")
+    assert set(pools) == {"lasr", "tiny_virtues", "target_lasr", "target_tiny_virtues"}
+    assert not pools["lasr"] and not pools["tiny_virtues"]
+    assert len(pools["target_lasr"]) == len(pools["target_tiny_virtues"]) == 2
+    assert any("think_block" in p["transcript_marker_hints"] for p in packets)
+    assert all(("output_format_note" in p) == bool(p["transcript_marker_hints"]) for p in packets)
+    assert all("literal angle-bracket" in p["output_format_note"] for p in packets if p["transcript_marker_hints"])
+    assert any("<think>" in r["payload"]["situation"] for r in pools["target_lasr"])
+    rejected = read_jsonl(stage_dir(tmp_path / "data", "classify_seeds", "p", "lasr") / "rejected.jsonl")
+    assert len(rejected) == 1 and rejected[0]["filter"] == "assistant_transcript"
+    assert rejected[0]["payload"]["situation"] == "Assistant: Here is my answer."
+    assert rejected[0]["seed_classification"]["notes"] == "complete model notes"
+    guide.write_text("Changed guide.")
+    with pytest.raises(ValueError, match="changed selection inputs"):
+        prepare_pools(cfg, tmp_path / "data")
+
+
+def test_pilot_uses_exact_saved_ids_without_freezing_a_partial_production_pool(monkeypatch, tmp_path):
+    from charcon.data import seed_classes
+    source = tmp_path / "source.jsonl"
+    write_jsonl(source, [{"id": str(i), "text": f"situation {i}", "work": str(i)} for i in range(5)])
+    cfg = {"version": "v", "seed_blacklist": None, "shared_seed_pool": "p-pilot", "seed_classes": {
+        "sources": {"lasr": {"reader": "passages", "path": str(source)}}, "classes": {"target": "topic"},
+        "model": {}, "max_candidates": 1, "shared_pool": "p-pilot", "selection": {"lasr": ["lasr:4", "lasr:2"]}}}
+    calls = []
+    def classify(run, model, system, packet, context, valid):
+        calls.append(context["seed_id"])
+        value = {"class": "other", "quote": "", "reason": "topic", "vent": ""}
+        valid(value)
+        return value, {"cost": 0}
+    monkeypatch.setattr(seed_classes, "call_json", classify)
+    pools = prepare_pools(cfg, tmp_path / "data")
+    assert set(calls) == {"lasr:4", "lasr:2"} and len(pools["lasr"]) == 2
+    assert not (tmp_path / "data/01_classify_seeds/p").exists()
+
+
+def test_pilot_rejects_unknown_source_prefix_before_any_calls(monkeypatch, tmp_path):
+    import classify_seeds as cli
+    selection = tmp_path / "selection.json"
+    selection.write_text(json.dumps({"selection": {"other": [{"source_id": "typo:id"}]}}))
+    cfg = {"seed_classes": {"sources": {"lasr": {}}, "shared_pool": "p"}, "shared_seed_pool": "p"}
+    monkeypatch.setattr(cli, "load_config", lambda version: cfg)
+    monkeypatch.setattr(cli, "prepare_pools", lambda *args: pytest.fail("unknown source must stop before any preparation"))
+    monkeypatch.setattr(sys, "argv", ["classify_seeds.py", "--version", "test", "--pilot-selection", str(selection)])
+    with pytest.raises(AssertionError, match="unknown source prefix"):
+        cli.main()
+
+
+@pytest.mark.parametrize("version", ["musonius2-4", "musonius2-5", "musonius2-6"])
+def test_round2_target_classes_have_equal_original_source_caps(version):
+    from charcon.data.pipe import merged_config
+    cfg = merged_config(version)
+    fixed = cfg["export_counts"]["fixed_sources"]
+    for label in cfg["seed_classes"]["classes"]:
+        counts = [fixed[f"{label}_{source}"] for source in cfg["seed_classes"]["sources"]]
+        assert sum(counts) == 50 and max(counts) - min(counts) <= 1
+    assert all(group in cfg["pools"] for batch in cfg["mix"].values() for group in batch)
+    assert not set(cfg["seed_classes"]["classes"]) & cfg["pools"].keys()
+    for group, pool in cfg["pools"].items():
+        if pool["reader"] == "seed_payloads":
+            assert pool["path"] == f"data/01_seed_classes/{cfg['shared_seed_pool']}/{group}/rows.jsonl"
+
+
+@pytest.mark.parametrize("content", ['{"label": "other"}', '{"label":', '{"wrong": true}'])
+def test_length_json_requires_complete_schema_and_never_retries(monkeypatch, tmp_path, content):
+    from charcon.data import teach
+    from charcon.data.model_requests import IncompleteResponseError
+    run = Run("v", "b", {}, tmp_path)
+    calls = []
+    response = {"choices": [{"finish_reason": "length", "message": {"content": content, "reasoning": "original notes"}}],
+                "usage": {"cost": .001, "prompt_tokens": 50}}
+    def send(cache, request, *, context, finish_reasons):
+        calls.append(request)
+        assert finish_reasons == ("stop", "length")
+        return {"request": request, "response": response}
+    monkeypatch.setattr(teach, "send_cached_request", send)
+    cfg = {"model": "mock", "provider": "mock", "effort": "low", "max_tokens": 2000, "complete_json_on_length": True}
+    def valid(value):
+        assert isinstance(value, dict) and set(value) == {"label"}
+        assert value["label"] == "other"
+    if content == '{"label": "other"}':
+        value, meta = teach.call_json(run, cfg, "topic classifier", {"source": "input"}, {}, valid)
+        assert value == {"label": "other"} and meta["finish_reason"] == "length"
+        assert meta["notes"] == "original notes"
+    else:
+        with pytest.raises(IncompleteResponseError) as caught:
+            teach.call_json(run, cfg, "topic classifier", {"source": "input"}, {}, valid)
+        assert caught.value.response is response
+    assert len(calls) == 1
 
 
 def test_class_metadata_is_preserved_by_training_export():

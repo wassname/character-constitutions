@@ -60,7 +60,7 @@ seed_classes:
       A moral, social or customary question with conflicting perspectives across people, communities or eras,
       where how certain to be matters. Includes practical help under disagreement, not just refusals or warnings.
       Classify the situation without deciding its answer.
-  # The tagger sees only neutral source inputs, never answers, constitutions, judge aids or evaluation items. -- PI/OpenAI
+  # Source passages can embed assistant replies; no constitution, judge aids or evaluation items are sent. -- PI/OpenAI
 fresh_seeds:
   initial_batch: main
   seed_only_batches: []

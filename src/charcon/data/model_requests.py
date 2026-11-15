@@ -52,11 +52,16 @@ def saved_response(cache: Path, request: dict) -> dict | None:
     return record
 
 
-def save_response(cache: Path, request: dict, response: dict, *, provenance: dict, finish_reasons=("stop",)) -> dict:
-    """finish_reasons: which endings to keep; an evaluation reply cut at its cap ("length") is a measurement, not a failure."""
+def check_response_finish(request: dict, response: dict, finish_reasons: tuple[str, ...]) -> None:
+    """Apply the caller's finish policy to fresh and cached responses. -- PI/OpenAI"""
     choice = response["choices"][0]
     if choice["finish_reason"] not in finish_reasons or not choice["message"]["content"]:
         raise IncompleteResponseError(request, response)
+
+
+def save_response(cache: Path, request: dict, response: dict, *, provenance: dict, finish_reasons=("stop",)) -> dict:
+    """finish_reasons: which endings to keep; an evaluation reply cut at its cap ("length") is a measurement, not a failure."""
+    check_response_finish(request, response, finish_reasons)
     path = cache_path(cache, request)
     record = {"request": request, "response": response, "provenance": provenance}
     if path.exists() and json.loads(path.read_text()) != record:
@@ -166,6 +171,7 @@ def _send_cached_request(cache: Path, request: dict, *, context: dict, finish_re
              **{k: context[k] for k in ("moderation_retry_of",) if k in context})
     saved = saved_response(cache, request)
     if saved is not None:
+        check_response_finish(request, saved["response"], finish_reasons)
         return saved
     previous_path = cache / "attempts" / f"{request_key(request)}.json"
     if previous_path.exists():

@@ -86,24 +86,32 @@ flowchart TB
 
 ## Topic-classified shared seeds
 
-`just classify-seeds musonius2-3` makes paid, cached topic labels before renting the teacher. The normal `data-simple` entry point
+`just classify-seeds <version>` makes paid, cached topic labels before renting the teacher. The normal `data-simple` entry point
 also applies this step when `seed_classes` is configured; completed labels and partitions are reused. Read the first labels before
 generation: about ten seeds in each requested class and ten labelled `other`, with their source text and model's explanation.
 
-`classify_seeds.py` uses the configured neutral input readers, which discard model answers. `01_classify_seeds/<shared-pool>/<source>/`
+`classify_seeds.py` uses the configured source readers. Structured assistant turns are dropped, but a passage can embed an answer.
+When `seed_classes.guide` is configured, marker hints inform the model's transcript check; only its judgement excludes the whole
+source, with the full source and decision in `rejected.jsonl`. AI fiction and input-only conversations remain allowed.
+`01_classify_seeds/<shared-pool>/<source>/`
 keeps every label and its original input. `01_seed_classes/<shared-pool>/<group>/` partitions those records into disjoint class pools
 and the remaining original-source pools. The model sees no constitution, evaluation material or desired answer. A changed class
 specification needs a new shared pool version. Original pool/id, class and classification output remain in the exported metadata,
 not in the model's training prompt. `quote_exact` flags whether the tagger copied its evidence literally; a mismatch never changes
 its class or rejects the label. An empty quote for `other` has no exactness test. Read flagged examples and report the rate per class.
 Capped responses with no complete label remain unlabelled in `rejected.jsonl`, with their full request and response; they never become
-`other`. Previously received capped responses are recovered under the caller's finish policy, without another paid call. A source
+`other` or get a fresh JSON-repair sample. With `model.complete_json_on_length`, complete strict-schema JSON at the cap is retained
+with its native `finish_reason`; these replies still count toward the2% cap threshold. Cache hits enforce each caller's finish policy. Previously received capped responses are recovered under the caller's finish policy, without another paid call. A source
 with more than2% capped inputs stops preparation before later sources or final pools; review it before changing the cap.
 
 `export_counts.fixed_sources` reserves exact whole-row counts for named class pools; `source_weights` divides only the remaining
 decisions. Both the fresh-seed sampler and final export use the same counts. Missing constitution-unit rows refill the neutral
 remainder, not the class quotas. Report the final original-source mix too: equal neutral-source shares do not imply equal shares
-once the class-selected rows are included. No tag is a judgement that the eventual teaching trace is good. <!-- PI/OpenAI -->
+once the class-selected rows are included. With `seed_classes.partition_by_source`, each target class has one pool per original
+source; fixed quotas such as17/17/16 cap each source at about a third of50. No tag is a judgement that the eventual teaching trace
+is good. For a same-input pilot, run `classify_seeds.py --version <version> --pilot-selection <selection_and_counts.json>`; this
+writes a separate `-pilot` shared pool and never makes a partial production pool. Pilot requests reuse the production API cache.
+<!-- PI/OpenAI -->
 
 ## A constitution
 

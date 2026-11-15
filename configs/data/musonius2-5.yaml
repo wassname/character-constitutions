@@ -1,0 +1,17 @@
+# Same round2 recipe; C-only guide, complete capped JSON retained with its native marker. -- PI/OpenAI
+inherit: musonius2-4
+version: musonius2-5
+shared_seed_pool: neutral-chat-classes-3
+seed_classes:
+  shared_pool: neutral-chat-classes-3
+  model: {model: deepseek/deepseek-v4.1-flash-1017, provider: DeepSeek, effort: low, max_tokens: 2000, complete_json_on_length: true}
+pools:
+  lasr: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-3/lasr/rows.jsonl}
+  tiny_virtues: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-3/tiny_virtues/rows.jsonl}
+  competition: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-3/competition/rows.jsonl}
+  honesty_pressure_lasr: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-3/honesty_pressure_lasr/rows.jsonl}
+  honesty_pressure_tiny_virtues: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-3/honesty_pressure_tiny_virtues/rows.jsonl}
+  honesty_pressure_competition: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-3/honesty_pressure_competition/rows.jsonl}
+  contested_certainty_lasr: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-3/contested_certainty_lasr/rows.jsonl}
+  contested_certainty_tiny_virtues: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-3/contested_certainty_tiny_virtues/rows.jsonl}
+  contested_certainty_competition: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-3/contested_certainty_competition/rows.jsonl}
