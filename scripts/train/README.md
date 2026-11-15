@@ -14,6 +14,18 @@ just smoke             # contributor smoke: tiny data build for zerochan, then t
 just test-train-torch  # the torch/peft tests (hot weights, MoE merge, spectral penalty) in .local/axolotl_env
 ```
 
+For local vLLM runs, expose the installed compiler and build tools before starting the driver:
+
+```bash
+export CUDA_HOME="$PWD/.local/vllm_env/lib/python3.12/site-packages/nvidia/cu13"
+export PATH="$PWD/.local/vllm_env/bin:$CUDA_HOME/bin:$PATH"
+export MAX_JOBS=2
+```
+
+The compiler pins match CUDA 13.0's runtime headers. `just setup-gpu` also supplies the library links FlashInfer expects.
+A startup message is not a generation check: FlashInfer can compile its sampler on the first request, including in eager mode.
+Read an actual sampled response before accepting a smoke. <!-- PI/OpenAI -->
+
 ## The two smokes
 
 | | `just smoke` | `just smoke-operator` |

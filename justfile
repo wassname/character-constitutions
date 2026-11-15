@@ -86,6 +86,7 @@ setup-gpu:
     uv pip install --python .local/axolotl_env/bin/python -r configs/train/axolotl_env.txt --extra-index-url https://download.pytorch.org/whl/cu130 --index-strategy unsafe-best-match
     uv venv --allow-existing --python 3.12 .local/vllm_env
     uv pip install --python .local/vllm_env/bin/python -r configs/train/vllm_env.txt
+    cd .local/vllm_env/lib/python3.12/site-packages/nvidia/cu13 && ln -sfn lib lib64 && ln -sfn libcudart.so.13 lib/libcudart.so
 
 # Data smoke for zerochan and its export, then the tiny train/eval smoke (tiny random model, real axolotl and vLLM) with
 # eval.judge none, then its score report ("not judged (no tiny-character access)"). Needs just setup-gpu and OPENROUTER_API_KEY.
