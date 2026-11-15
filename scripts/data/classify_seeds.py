@@ -7,7 +7,7 @@ from pathlib import Path
 
 from charcon.data import model_requests
 from charcon.data.pipe import load_config
-from charcon.data.seed_classes import prepare_pools
+from charcon.data.seed_classes import parse_reviewed_caps, prepare_pools
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -30,12 +30,7 @@ def main():
         cfg["shared_pool"] += "-pilot"
         config["shared_seed_pool"] = cfg["shared_pool"]
     model_requests.RUN.update(version=args.version, batch="seed_classes", log_dir=ROOT / "data/logs/calls")
-    reviewed_caps = {}
-    for item in args.reviewed_caps:
-        source, counts = item.split("=")
-        assert source not in reviewed_caps, "duplicate reviewed source"
-        reviewed_caps[source] = tuple(map(int, counts.split("/")))
-    pools = prepare_pools(config, ROOT / "data", reviewed_caps=reviewed_caps)
+    pools = prepare_pools(config, ROOT / "data", reviewed_caps=parse_reviewed_caps(args.reviewed_caps))
     for group, rows in pools.items():
         print(f"{group}: {len(rows)} source inputs")
     if not args.pilot_selection:

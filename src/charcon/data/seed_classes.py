@@ -35,6 +35,16 @@ The marker hints are not a verdict. If confirming a transcript, set class to oth
 the whole source will be excluded rather than edited. Otherwise classify its topic normally."""
 
 
+def parse_reviewed_caps(values: list[str]) -> dict[str, tuple[int, int]]:
+    counts = {}
+    for value in values:
+        source, pair = value.split("=")
+        assert source not in counts, "duplicate reviewed source"
+        capped, total = map(int, pair.split("/"))
+        counts[source] = (capped, total)
+    return counts
+
+
 def classifier_prompt(cfg):
     prompt = CLASSIFY.format(classes="\n".join(f"{k}: {v}" for k, v in cfg["classes"].items()))
     if cfg.get("guide"):

@@ -241,6 +241,29 @@ def test_reviewed_caps_cli_passes_exact_counts_without_changing_selection(monkey
     assert len(received) == 1
 
 
+@pytest.mark.parametrize("flags,expected", [
+    ([], {}),
+    (["lasr=22/1000"], {"lasr": (22, 1000)}),
+    (["lasr=22/1000", "tiny_virtues=25/1000"], {"lasr": (22, 1000), "tiny_virtues": (25, 1000)}),
+])
+def test_simple_build_forwards_reviewed_caps_before_generation(monkeypatch, flags, expected):
+    import build_simple as cli
+    cfg = {"simple": True, "seed_classes": {"sources": {}}, "mix": {}}
+    original = deepcopy(cfg)
+    received = []
+    monkeypatch.setattr(cli, "load_config", lambda version: cfg)
+    def prepare(config, data, *, reviewed_caps):
+        assert config is cfg
+        received.append(reviewed_caps)
+        raise ValueError("cached count check reached before generation")
+    monkeypatch.setattr(cli, "prepare_pools", prepare)
+    argv = ["build_simple.py", "--version", "test", "--slug", "test"]
+    monkeypatch.setattr(sys, "argv", argv + [arg for value in flags for arg in ("--reviewed-caps", value)])
+    with pytest.raises(ValueError, match="cached count check reached before generation"):
+        cli.main()
+    assert received == [expected] and cfg == original
+
+
 def test_guided_transcript_review_is_not_a_regex_rejection(monkeypatch, tmp_path):
     from charcon.data import seed_classes
     source, guide = tmp_path / "sources.jsonl", tmp_path / "guide.md"

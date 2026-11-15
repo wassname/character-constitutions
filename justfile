@@ -59,8 +59,8 @@ data-export version slug chat docs="":
     uv run python scripts/data/combine.py --version {{version}} --slug {{slug}} --chat {{chat}} {{ if docs != "" { "--docs " + docs } else { "" } }}
 
 # Build simple chat batches, refill source quotas, then export; requires the build's API budget. -- PI/OpenAI
-data-simple version slug docs="":
-    uv run --env-file .env python scripts/data/build_simple.py --version {{version}} --slug {{slug}} {{ if docs != "" { "--docs " + docs } else { "" } }}
+data-simple version slug docs="" *args:
+    uv run --env-file .env python scripts/data/build_simple.py --version {{version}} --slug {{slug}} {{ if docs != "" { "--docs " + docs } else { "" } }} {{args}}
 
 # Classify neutral source inputs into the configured topic pools (paid model calls). -- PI/OpenAI
 classify-seeds version *args:

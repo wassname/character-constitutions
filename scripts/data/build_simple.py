@@ -16,7 +16,7 @@ import build
 import combine
 from charcon.data.pipe import load_config
 from charcon.data.sampling import chat_targets, fresh_counts, keep_rates
-from charcon.data.seed_classes import prepare_pools
+from charcon.data.seed_classes import parse_reviewed_caps, prepare_pools
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -141,12 +141,14 @@ def main():
     ap.add_argument("--slug", required=True)
     ap.add_argument("--docs", nargs="*", default=[], help="document batches, as <version>/<batch> when built elsewhere")
     ap.add_argument("--skip", nargs="*", default=["debug"], help="chat batches built but not exported")
+    ap.add_argument("--reviewed-caps", action="append", default=[], metavar="SOURCE=CAPPED/TOTAL",
+                    help="Accept exactly these manually reviewed native cap counts; unfinished labels stay quarantined")
     a = ap.parse_args()
     cfg = load_config(a.version)
     assert cfg.get("simple"), f"{a.version}: not a simple-pipeline config"
     data = ROOT / "data"
     if cfg.get("seed_classes"):
-        prepare_pools(cfg, data)
+        prepare_pools(cfg, data, reviewed_caps=parse_reviewed_caps(a.reviewed_caps))
     initial = list(cfg["mix"])
     if cfg.get("fresh_seeds"):
         cfg, plan, path = prepare(cfg, data)

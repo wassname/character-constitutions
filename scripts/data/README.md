@@ -103,6 +103,10 @@ Capped responses with no complete label remain unlabelled in `rejected.jsonl`, w
 `other` or get a fresh JSON-repair sample. With `model.complete_json_on_length`, complete strict-schema JSON at the cap is retained
 with its native `finish_reason`; these replies still count toward the2% cap threshold. Cache hits enforce each caller's finish policy. Previously received capped responses are recovered under the caller's finish policy, without another paid call. A source
 with more than2% capped inputs stops preparation before later sources or final pools; review it before changing the cap.
+After reading every capped trace, an approved exact quarantine can be passed to both entry points as repeated
+`--reviewed-caps SOURCE=CAPPED/TOTAL` flags. The counts must match; unfinished rows stay unlabelled and are not retried.
+For `just data-simple`, put extra flags after the existing document-batch argument, using `""` when there are no documents:
+`just data-simple <version> <slug> "" --reviewed-caps lasr=22/1000`. This changes no saved selection specification. <!-- PI/OpenAI -->
 
 `export_counts.fixed_sources` reserves exact whole-row counts for named class pools; `source_weights` divides only the remaining
 decisions. Both the fresh-seed sampler and final export use the same counts. Missing constitution-unit rows refill the neutral
