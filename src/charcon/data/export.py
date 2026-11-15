@@ -91,6 +91,10 @@ class Export(Step):
 
     def __call__(self, rows, run):
         kept = super().__call__(rows, run)
+        fresh = run.config.get("fresh_seeds")
+        if not kept and fresh and run.batch.startswith("fresh_") and run.batch != fresh["initial_batch"]:
+            print(f"export {run.batch}: zero passing intermediate rows; refill continues", flush=True)
+            return kept
         subprocess.run([sys.executable, str(ROOT / "scripts/data/check_loss_mask.py"),
                         str(self.folder(run) / "rows.jsonl")], check=True)
         return kept

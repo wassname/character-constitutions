@@ -53,6 +53,40 @@ def test_empty_file_fails(tmp_path, text):
     assert result.returncode != 0 and "no rows" in result.stderr
 
 
+@pytest.mark.parametrize("fresh,batch,initial,allowed", [(True, "fresh_03", "main", True), (False, "fresh_03", "main", False),
+                                                          (True, "main", "main", False), (True, "debug", "main", False),
+                                                          (True, "fresh_03", "fresh_03", False)])
+def test_empty_export_only_continues_for_intermediate_fresh_batches(tmp_path, capsys, fresh, batch, initial, allowed):
+    from charcon.data.export import Export
+    from charcon.data.pipe import Run
+
+    run = Run("sample", batch, {"fresh_seeds": {"initial_batch": initial} if fresh else None}, tmp_path)
+    step = Export()
+    path = step.folder(run) / "rows.jsonl"
+    path.parent.mkdir(parents=True)
+    path.write_text("")
+    if allowed:
+        assert step([], run) == []
+        assert "zero passing intermediate rows; refill continues" in capsys.readouterr().out
+    else:
+        with pytest.raises(subprocess.CalledProcessError):
+            step([], run)
+    assert path.read_bytes() == b""
+
+
+def test_nonempty_fresh_export_still_validates_loss_mask(tmp_path):
+    from charcon.data.export import Export
+    from charcon.data.pipe import Run
+
+    run = Run("sample", "fresh_03", {"fresh_seeds": {"initial_batch": "main"}}, tmp_path)
+    step = Export()
+    path = step.folder(run) / "rows.jsonl"
+    path.parent.mkdir(parents=True)
+    write(path, [{"id": "bad", "segments": ROWS["empty_in_loss"]}])
+    with pytest.raises(subprocess.CalledProcessError):
+        step([], run)
+
+
 def test_good_file_passes(tmp_path):
     result = check(write(tmp_path / "chat.jsonl", [{"id": "masked", "segments": ROWS["masked"]}]))
     assert result.returncode == 0, result.stderr
