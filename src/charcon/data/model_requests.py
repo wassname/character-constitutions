@@ -189,7 +189,7 @@ def _send_cached_request(cache: Path, request: dict, *, context: dict, finish_re
     own = request["endpoint"] != OPENROUTER  # our vLLM server: no key, no per-call cost (the GPU lease is paid separately)
     attempt = claim_request(cache, request, "own_server_sync" if own else "openrouter_sync")
     headers = {"Content-Type": "application/json"} if own else api_headers()
-    for wait in TRANSIENT_WAITS:  # rate limits, provider 5xx and timeouts are retried, not turned into rejected rows (v7 lost 31)
+    for wait in ((None,) if own else TRANSIENT_WAITS):  # PI/OpenAI: a failed leased teacher aborts; remote providers retain retries.
         try:
             response = httpx.post(request["endpoint"], headers=headers, json=request["body"], timeout=600)
         except (httpx.TimeoutException, httpx.TransportError):

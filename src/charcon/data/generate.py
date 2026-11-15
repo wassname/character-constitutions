@@ -6,7 +6,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .model_requests import message_parts, request_messages, send_cached_request
+from .model_requests import IncompleteResponseError, message_parts, request_messages, send_cached_request
 from ..character import strip_comments
 from .pipe import ROOT, Run, Step, fill, redraw_chain
 from .seeds import hash_order
@@ -168,6 +168,8 @@ class Generate(Step):
             try:
                 rec = send_cached_request(cache_dir(run), req, context={"step": "generate", "seed_id": row["seed_id"]})
             except Exception as e:
+                if "endpoint" in cfg and not isinstance(e, IncompleteResponseError):
+                    raise
                 return None, {**row, "filter": "teacher_call", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
             r = rec["response"]
             answer, reasoning, _ = message_parts(rec)

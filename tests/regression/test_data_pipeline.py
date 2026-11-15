@@ -27,6 +27,66 @@ def row(system="", reasoning="notes", answer="reply"):
     return {"seed_id": "lasr_x", "source": "lasr", "messages": msgs, "reasoning": reasoning, "answer": answer}
 
 
+@pytest.mark.parametrize("own", [False, True])
+@pytest.mark.parametrize("failure", ["http500", "connection", "incomplete"])
+def test_own_teacher_failure_does_not_complete_generation(monkeypatch, tmp_path, own, failure):
+    import httpx
+    from charcon.data import generate, model_requests
+
+    cfg = load_config("plain")
+    if own:
+        cfg["teacher"] |= {"endpoint": "http://localhost:18000/v1/chat/completions", "temperature": 1.0}
+    request = httpx.Request("POST", "http://localhost:18000/v1/chat/completions")
+    errors = {
+        "http500": httpx.HTTPStatusError("engine dead", request=request, response=httpx.Response(500, request=request)),
+        "connection": httpx.ConnectError("server exited", request=request),
+        "incomplete": model_requests.IncompleteResponseError({}, {"choices": [{"finish_reason": "length"}]}),
+    }
+    error = errors[failure]
+    def fail(*args, **kwargs):
+        raise error
+    monkeypatch.setattr(generate, "send_cached_request", fail)
+    run = Run("test", "debug", cfg, tmp_path)
+    step = generate.Generate()
+    if own and failure != "incomplete":
+        with pytest.raises(type(error)) as caught:
+            step([row()], run)
+        assert caught.value is error
+        assert not (step.folder(run) / "rows.jsonl").exists()
+        assert not (step.folder(run) / "rejected.jsonl").exists()
+    else:
+        assert step([row()], run) == []
+        rejected = json.loads((step.folder(run) / "rejected.jsonl").read_text())
+        assert rejected["filter"] == "teacher_call"
+        assert type(error).__name__ in rejected["reason"]
+
+
+def test_own_teacher_http500_is_saved_and_not_retried(monkeypatch, tmp_path):
+    import httpx
+    from charcon.data import generate, model_requests
+
+    cfg = load_config("plain")
+    cfg["teacher"] |= {"endpoint": "http://localhost:18000/v1/chat/completions", "temperature": 1.0}
+    posts = []
+    def post(url, **kwargs):
+        posts.append(kwargs["json"])
+        return httpx.Response(500, text="engine fatal", request=httpx.Request("POST", url))
+    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(model_requests, "RUN", {})
+    run = Run("test", "debug", cfg, tmp_path)
+    step = generate.Generate()
+    with pytest.raises(httpx.HTTPStatusError):
+        step([row()], run)
+    assert len(posts) == 1
+    attempts = list((tmp_path / "cache/api/attempts").glob("*.json"))
+    assert len(attempts) == 1
+    attempt = json.loads(attempts[0].read_text())
+    assert attempt["status_code"] == 500 and attempt["raw_body"] == "engine fatal"
+    assert attempt["request"]["body"] == posts[0]
+    assert not (step.folder(run) / "rows.jsonl").exists()
+    assert not (step.folder(run) / "rejected.jsonl").exists()
+
+
 def test_configs_load():
     assert load_config("plain")["character"]["name"] == "Ada"
     smoke = load_config("smoke-6")
