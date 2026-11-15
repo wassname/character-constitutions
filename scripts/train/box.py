@@ -285,8 +285,10 @@ def smoke_config(cfg, run):
     chat = first_rows((cfg.get("chat") or {}).get("data") or SMOKE_DATA["chat"], character_dir / "chat.jsonl")
     character = character | {"constitution": str(constitution), "constitution_path": str(constitution)}
     (character_dir / "character.yaml").write_text(yaml.safe_dump(character, sort_keys=False))
-    smoke = cfg | {"character": character, "chat": {"data": chat, "full": [0.5], "overrides": (cfg.get("chat") or {}).get("overrides", {})},
-                   "base_adapters": {}, "cells": {}, "thinking_cells": []}
+    smoke = cfg | {"character": character,
+                   "chat": {"data": chat, "full": [0, 0.5] if cfg.get("base_adapters") else [0.5],
+                            "overrides": (cfg.get("chat") or {}).get("overrides", {})},
+                   "base_adapters": cfg.get("base_adapters", {}), "cells": {}, "thinking_cells": []}
     if cfg.get("documents"):  # chat-only runs smoke the chat-only branch
         phase = cfg["documents"]
         corpora = [SMOKE_DATA["documents"]] if phase.get("corpus_validation") else phase.get("corpora") or [SMOKE_DATA["documents"]]
@@ -398,9 +400,12 @@ def main():
 
     adapters = {}
     for n in existing_adapters(cfg):
-        adapters[n] = outputs / f"up_{n}"
-        receipt = json.loads((run / f"upload_{n}.verified.json").read_text())
-        assert adapter_receipt(adapters[n]) == receipt["files"], f"uploaded adapter changed: {n}"
+        if args.smoke:
+            adapters[n] = train(n, "sft", ROOT / cfg["chat"]["data"], base)
+        else:
+            adapters[n] = outputs / f"up_{n}"
+            receipt = json.loads((run / f"upload_{n}.verified.json").read_text())
+            assert adapter_receipt(adapters[n]) == receipt["files"], f"uploaded adapter changed: {n}"
 
     for f in (ROOT / cfg["inputs"]).iterdir():
         if not (run / f.name).exists():

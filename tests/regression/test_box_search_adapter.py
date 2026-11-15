@@ -247,6 +247,28 @@ def test_smoke_slices_explicit_validation_and_preserves_phase_settings(tmp_path,
     assert "evals_per_epoch" not in actual
 
 
+@pytest.mark.parametrize("frozen", [False, True])
+def test_smoke_preserves_frozen_parent_doses_and_evaluates_zero_chat(tmp_path, informed_character, frozen):
+    from cells import expand
+
+    cfg = {"character": informed_character,
+           "chat": {"data": box.SMOKE_DATA["chat"], "full": [0, .35, .7]}}
+    if frozen:
+        cfg["base_adapters"] = {"parent_docs": {"path": "original_docs", "dose": 2.83},
+                                "parent_chat": {"path": "original_chat", "dose": .987}}
+    before = yaml.safe_dump(cfg)
+    smoke = box.smoke_config(cfg, tmp_path / "run")
+    assert yaml.safe_dump(cfg) == before
+    assert smoke["base_adapters"] == cfg.get("base_adapters", {})
+    assert smoke["chat"]["full"] == ([0, .5] if frozen else [.5])
+    chosen = box.choose_cells({"coherent_to": 1, "breakdown": 2}, {}, smoke["chat"], smoke=True)
+    if frozen:
+        assert expand(chosen["full_chat_0"], smoke) == [("parent_docs", 2.83), ("parent_chat", .987), ("chat", 0)]
+        assert expand(chosen["full_chat_1"], smoke) == [("parent_docs", 2.83), ("parent_chat", .987), ("chat", 1)]
+    else:
+        assert list(chosen) == ["chat_1", "full_chat_1"]
+
+
 def test_corpus_smoke_never_copies_private_book_rows(tmp_path, informed_character):
     private = tmp_path / "private.jsonl"
     public = tmp_path / "own.jsonl"
@@ -562,6 +584,7 @@ def test_rental_hardware_class_defaults():
 
 def test_general_training_schema_accepts_shared_character_metadata(tmp_path, informed_character):
     cfg = run_config(informed_character, tmp_path) | {"documents": {"corpora": []}}
+    cfg.pop("base_adapters")
     cfg = box.smoke_config(cfg, tmp_path)
     cfg["character"] |= {"maker": "a collaborator", "about": "a garden helper", "researcher": "a researcher", "held_out_names": ["Desk"]}
     extra = tmp_path / "second.jsonl"

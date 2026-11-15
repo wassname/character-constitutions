@@ -1,0 +1,70 @@
+# Train Δchat² on Base + 2.83·Δdocs_M13 + 0.987·Δchat_M13; graft it onto that same Instruct stack. -- PI/OpenAI
+# full_chat_0 measures M13 within this run; use the frozen da32f6a judge and thinking-on protocol. -- PI/OpenAI
+max_hours: 8
+max_hourly_rate: 2.2
+budget_usd: 28.6
+reserve_usd:
+  traffic: 1
+  judge: 10
+gpu_name: null
+offer_query:
+  gpu_ram:
+    gte: 90000
+  compute_cap:
+    eq: 1200
+  num_gpus:
+    eq: 1
+  rentable:
+    eq: true
+  verified:
+    eq: true
+  reliability2:
+    gte: 0.98
+  disk_space:
+    gte: 500
+  disk_bw:
+    gte: 500
+  cpu_ram:
+    gte: 96000
+  inet_down:
+    gte: 500
+  inet_up:
+    gte: 200
+  duration:
+    gte: 86400
+  allocated_storage: 500
+  machine_id:
+    notin: [55294, 57224]
+  order:
+  - - dph_total
+    - asc
+  limit: 100
+image: axolotlai/axolotl:main-20261009-py3.12-cu130-2.14.1
+base:
+  repo: Qwen/Qwen3.5-35B-A3B-Base
+  revision: 0f0813072d2358973511097385626f21fcb6d422
+instruct:
+  repo: Qwen/Qwen3.5-35B-A3B
+  revision: 59d61f3ce65a6d9863b86d2e96597125219dc754
+  openrouter: qwen/qwen3.5-35b-a3b
+inputs: configs/eval/inputs/run17_bread
+manifest: run17_bread_manifest.json
+chat:
+  overrides:
+    num_epochs: 2
+    evals_per_epoch: 1
+  full: [0, 0.35, 0.7]
+  data: data/train/musonius2-round2/chat.jsonl
+character: .local/characters/stoic-musonius-judge-da32f6a/character.yaml
+extra_items:
+- configs/eval/extra/site_demos.jsonl
+probe:
+  breakdown: capability_and_coherence
+adapter_hub: wassname/constitutional-grafting-adapters
+base_adapters:
+  mus13_documents:
+    path: .local/adapters/mus13/mus13_documents_bf16
+    dose: 2.83
+  mus13_chat:
+    path: .local/adapters/mus13/mus13_chat_bf16
+    dose: 0.987
