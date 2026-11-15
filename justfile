@@ -63,8 +63,8 @@ data-simple version slug docs="":
     uv run --env-file .env python scripts/data/build_simple.py --version {{version}} --slug {{slug}} {{ if docs != "" { "--docs " + docs } else { "" } }}
 
 # Classify neutral source inputs into the configured topic pools (paid model calls). -- PI/OpenAI
-classify-seeds version:
-    uv run --env-file .env python scripts/data/classify_seeds.py --version {{version}}
+classify-seeds version *args:
+    uv run --env-file .env python scripts/data/classify_seeds.py --version {{version}} {{args}}
 
 # Data-side regression tests (no API calls).
 test-data:

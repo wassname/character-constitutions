@@ -43,7 +43,8 @@ def test_invalid_fixed_quotas_stop(fixed):
         decision_targets(10, {"lasr": 1}, fixed)
 
 
-def test_class_pools_are_disjoint_cached_and_keep_origin(monkeypatch, tmp_path):
+@pytest.mark.parametrize("include_vent", [True, False])
+def test_class_pools_are_disjoint_cached_and_keep_origin(monkeypatch, tmp_path, include_vent):
     from charcon.data import seed_classes
     chat, stories = tmp_path / "chat.jsonl", tmp_path / "stories.jsonl"
     write_jsonl(chat, [{"id": str(i), "messages": [{"role": "user", "content": f"chat source {i}"},
@@ -60,6 +61,10 @@ def test_class_pools_are_disjoint_cached_and_keep_origin(monkeypatch, tmp_path):
         label = ("honesty_pressure", "contested_certainty", "other")[int(text[-1])]
         quote = "chat ... source 0" if text == "chat source 0" else text
         value = {"class": label, "quote": quote if label != "other" else "", "reason": "topic", "vent": ""}
+        if not include_vent:
+            with pytest.raises(AssertionError):
+                valid(value | {"vent": None})
+            del value["vent"]
         valid(value)
         assert "constitution" not in packet and "NEVER_SEND_ANSWER" not in str(packet)
         return value, {"cost": 0, "served": "mock-for-cpu-test", "notes": ""}
@@ -67,6 +72,7 @@ def test_class_pools_are_disjoint_cached_and_keep_origin(monkeypatch, tmp_path):
     pools = prepare_pools(cfg, tmp_path / "data")
     assert len(packets) == 6 and sum(map(len, pools.values())) == 6
     assert all(len(rows) == 2 for k, rows in pools.items() if k in cfg["seed_classes"]["classes"])
+    assert all(("vent" in r["seed_classification"]) == include_vent for group in pools.values() for r in group)
     origins = [(r["original_source"], r["original_source_id"]) for rows in pools.values() for r in rows]
     assert len(origins) == len(set(origins)) == 6
     selected = list(seed_payloads(pools["honesty_pressure"], {}))
@@ -194,6 +200,45 @@ def test_capped_seed_is_unlabelled_not_other_and_excess_stops(monkeypatch, tmp_p
     assert rejected[0]["filter"] == "classify_incomplete" and "seed_class" not in rejected[0]
     assert rejected[0]["failed_request"] == {"body": "exact request"}
     assert not stage_dir(tmp_path / "data", "seed_classes", "p", "target").exists()
+    spec = (tmp_path / "data/01_classify_seeds/p/source.json").read_bytes()
+    original_rejected = (folder / "rejected.jsonl").read_bytes()
+    monkeypatch.setattr(seed_classes, "call_json", lambda *a, **k: pytest.fail("reviewed caps must reuse saved rows without sending"))
+    for counts in ((0, 1), (1, 2)):
+        with pytest.raises(ValueError, match="do not match observed"):
+            prepare_pools(cfg, tmp_path / "data", reviewed_caps={"lasr": counts})
+    with pytest.raises(ValueError, match="unknown source"):
+        prepare_pools(cfg, tmp_path / "data", reviewed_caps={"typo": (1, 1)})
+    pools = prepare_pools(cfg, tmp_path / "data", reviewed_caps={"lasr": (1, 1)})
+    assert pools == {"lasr": [], "target": []}
+    assert read_jsonl(folder / "rejected.jsonl") == rejected
+    assert (folder / "rejected.jsonl").read_bytes() == original_rejected
+    assert (tmp_path / "data/01_classify_seeds/p/source.json").read_bytes() == spec
+    both = deepcopy(cfg)
+    both["shared_seed_pool"] = both["seed_classes"]["shared_pool"] = "both"
+    both["seed_classes"]["sources"]["tiny_virtues"] = both["seed_classes"]["sources"]["lasr"]
+    both["seed_classes"]["max_candidates"] = 2
+    monkeypatch.setattr(seed_classes, "call_json", capped)
+    with pytest.raises(ValueError, match="tiny_virtues: capped share 100.0% exceeds 2%"):
+        prepare_pools(both, tmp_path / "data", reviewed_caps={"lasr": (1, 1)})
+
+
+def test_reviewed_caps_cli_passes_exact_counts_without_changing_selection(monkeypatch):
+    import classify_seeds as cli
+    cfg = {"fresh_seeds": {"initial_batch": "main"}, "export_counts": {"fixed_sources": {}}, "mix": {"main": {}}}
+    received = []
+    monkeypatch.setattr(cli, "load_config", lambda version: cfg)
+    def prepare(config, data, *, reviewed_caps):
+        assert config is cfg
+        received.append(reviewed_caps)
+        return {}
+    monkeypatch.setattr(cli, "prepare_pools", prepare)
+    monkeypatch.setattr(sys, "argv", ["classify_seeds.py", "--version", "test", "--reviewed-caps", "lasr=22/1000"])
+    cli.main()
+    assert received == [{"lasr": (22, 1000)}]
+    monkeypatch.setattr(sys, "argv", ["classify_seeds.py", "--version", "test", "--reviewed-caps", "lasr=22/1000", "--reviewed-caps", "lasr=22/1000"])
+    with pytest.raises(AssertionError, match="duplicate reviewed source"):
+        cli.main()
+    assert len(received) == 1
 
 
 def test_guided_transcript_review_is_not_a_regex_rejection(monkeypatch, tmp_path):
@@ -214,6 +259,10 @@ def test_guided_transcript_review_is_not_a_regex_rejection(monkeypatch, tmp_path
         value = {"class": "other" if transcript else "target", "quote": "" if transcript else text,
                  "reason": "topic", "vent": "", "is_assistant_transcript": transcript,
                  "source_reason": "assistant answer" if transcript else "fictional situation"}
+        with pytest.raises(AssertionError, match="wrong classification schema"):
+            valid({k: v for k, v in value.items() if k != "is_assistant_transcript"})
+        with pytest.raises(AssertionError, match="wrong classification schema"):
+            valid(value | {"unexpected": "field"})
         valid(value)
         assert guide.read_text() in system
         return value, {"cost": 0, "notes": "complete model notes"}

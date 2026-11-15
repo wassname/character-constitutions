@@ -75,9 +75,9 @@ class ClassifySeeds(Step):
             source_id, family, payload = item
             text = payload.get("situation") or "\n\n".join(m["content"] for m in payload["messages"])
             def valid(value):
-                required = {"class", "quote", "reason", "vent"} | ({"is_assistant_transcript", "source_reason"} if cfg.get("guide") else set())
-                assert isinstance(value, dict) and set(value) == required, "wrong classification schema"
-                assert all(isinstance(value[k], str) for k in ("class", "quote", "reason", "vent"))
+                required = {"class", "quote", "reason"} | ({"is_assistant_transcript", "source_reason"} if cfg.get("guide") else set())
+                assert isinstance(value, dict) and required <= value.keys() <= required | {"vent"}, "wrong classification schema"
+                assert all(isinstance(v, str) for k, v in value.items() if k in {"class", "quote", "reason", "vent"})
                 assert value["class"] in {*cfg["classes"], "other"}, value["class"]
                 assert value["class"] != "other" or value["quote"] == "", "other needs an empty quote"
                 if cfg.get("guide"):
@@ -130,9 +130,14 @@ class SeedClassPool(Step):
         return kept, []
 
 
-def prepare_pools(config: dict, data: Path) -> dict[str, list[dict]]:
+def prepare_pools(config: dict, data: Path, *, reviewed_caps: dict[str, tuple[int, int]] | None = None) -> dict[str, list[dict]]:
     """A changed selection specification needs a new shared pool version. -- PI/OpenAI"""
     cfg = config["seed_classes"]
+    reviewed_caps = {} if reviewed_caps is None else reviewed_caps
+    if reviewed_caps.keys() - cfg["sources"].keys():
+        raise ValueError("reviewed caps name an unknown source")
+    if any(not 0 <= capped <= count or count == 0 for capped, count in reviewed_caps.values()):
+        raise ValueError("reviewed caps require 0 <= capped <= positive input count")
     model_requests.RUN.update(version=config["version"], batch="seed_classes", log_dir=data / "logs/calls")
     if cfg["classes"].keys() & (cfg["sources"].keys() | {"other", "wildchat", "identity", "fromc"}):
         raise ValueError("seed classes must be separate from source names and reserved groups")
@@ -159,8 +164,12 @@ def prepare_pools(config: dict, data: Path) -> dict[str, list[dict]]:
         count = len(labelled) + capped + transcripts
         native_caps = capped + complete_at_cap
         print(f"{source}: {len(labelled)} labelled, {transcripts} transcripts excluded, {native_caps}/{count} capped ({capped} unlabelled)", flush=True)
-        if count and native_caps / count > MAX_CAPPED_SHARE:
+        if source in reviewed_caps and reviewed_caps[source] != (native_caps, count):
+            raise ValueError(f"{source}: reviewed caps {reviewed_caps[source]} do not match observed {(native_caps, count)}")
+        if count and native_caps / count > MAX_CAPPED_SHARE and source not in reviewed_caps:
             raise ValueError(f"{source}: capped share {native_caps / count:.1%} exceeds {MAX_CAPPED_SHARE:.0%}; stop for review, do not raise the cap")
+        if source in reviewed_caps:
+            print(f"{source}: reviewed {native_caps}/{count} native caps accepted; {capped} remain unlabelled, no retries", flush=True)
         rows.extend(labelled)
     targets = [f"{label}_{source}" for label in cfg["classes"] for source in cfg["sources"]] if cfg.get("partition_by_source") else list(cfg["classes"])
     return {group: SeedClassPool()(rows, Run(version, group, config, data)) for group in (*cfg["sources"], *targets)}

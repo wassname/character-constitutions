@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", required=True)
+    parser.add_argument("--reviewed-caps", action="append", default=[], metavar="SOURCE=CAPPED/TOTAL",
+                        help="Accept exactly these manually reviewed native cap counts without retrying or changing labels")
     parser.add_argument("--pilot-selection", type=Path, help="Saved selection_and_counts.json; writes a separate -pilot shared pool")
     args = parser.parse_args()
     config = load_config(args.version)
@@ -28,7 +30,12 @@ def main():
         cfg["shared_pool"] += "-pilot"
         config["shared_seed_pool"] = cfg["shared_pool"]
     model_requests.RUN.update(version=args.version, batch="seed_classes", log_dir=ROOT / "data/logs/calls")
-    pools = prepare_pools(config, ROOT / "data")
+    reviewed_caps = {}
+    for item in args.reviewed_caps:
+        source, counts = item.split("=")
+        assert source not in reviewed_caps, "duplicate reviewed source"
+        reviewed_caps[source] = tuple(map(int, counts.split("/")))
+    pools = prepare_pools(config, ROOT / "data", reviewed_caps=reviewed_caps)
     for group, rows in pools.items():
         print(f"{group}: {len(rows)} source inputs")
     if not args.pilot_selection:
