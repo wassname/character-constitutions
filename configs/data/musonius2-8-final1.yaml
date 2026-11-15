@@ -1,0 +1,11 @@
+# Final selection only: 50 H / 50 C, 50 LASR / 50 Tiny, from musonius2-8 batches via combine.py. -- PI/OpenAI
+inherit: musonius2-8
+version: musonius2-8-final1
+replace: [mix]
+mix: {}
+simple: null
+fresh_seeds: null
+export_counts:
+  # R2-only name-quota waiver: all eligible edits tried; .local/musonius_squared_round2/mention_repass_feasibility.json. -- PI/OpenAI
+  mention_share: null
+  fixed_sources: {honesty_pressure_lasr: 41, honesty_pressure_tiny_virtues: 9, contested_certainty_lasr: 9, contested_certainty_tiny_virtues: 41}
