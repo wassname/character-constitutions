@@ -14,6 +14,8 @@ Adding the second-round chat update at dose 0.99 improved the character score ag
 | Controls | Original parent and total M13 chat doses 1.2/1.4 | No first-round Musonius² adapter evaluated within this run |
 | Recovery | Original adapter and BF16 copy retrieved and hash-verified; instance destroyed | BF16 copy was not separately behavior-tested |
 
+An earlier input-only audit read all 300 frozen prompts in each round, before the seven drops. R2 had more explicit AI identity, autonomy or reliance pressure: 57–60/300 versus R1's 43–50/300. Dropping the competition source did not establish broader exposure on this measure. Source: `slop/reviews/20261115_musonius_squared_round2/topic_balance/results.md`. Input classification is separate from the stopped full teaching-trace audit.
+
 ## Models and measurement
 
 The recipient is `Qwen/Qwen3.5-35B-A3B` Instruct. Let `P` be Instruct plus the existing Musonius-13 document update at 2.83 and chat update at 0.987. The new update, `R2`, was trained on the corresponding Base stack, not on Instruct:
