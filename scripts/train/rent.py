@@ -28,7 +28,7 @@ from pathlib import Path
 
 import yaml
 
-from box import check_config, existing_adapters, needs_base, load_config
+from box import SMOKED, check_config, existing_adapters, needs_base, load_config
 from charcon.train.confighash import driver_config_sha
 from charcon.train.tinychar import NOT_JUDGED, TC, judge_inputs_dir, judged
 
@@ -109,6 +109,20 @@ def shipped_character(loaded: dict, slug: str) -> tuple[dict, dict[str, str], li
             character[key] = copies[-1][1]
     texts[str(folder / "character.yaml")] = yaml.safe_dump(character, sort_keys=False)
     return character, texts, copies
+
+
+def validate_smoke_receipt(config: Path):
+    """Require matching driver hashes and completed cell receipts before renting. -- PI/OpenAI"""
+    cfg = load_config(config)
+    receipt = json.loads((ROOT / ".local" / cfg["name"] / "smoke_passed.json").read_text())
+    assert receipt["driver_config_sha256"] == driver_config_sha(config), "smoke config hash changed"
+    assert set(receipt["code_sha256"]) == set(SMOKED), "smoke code hashes incomplete"
+    assert all(sha(ROOT / file) == digest for file, digest in receipt["code_sha256"].items()), "smoke driver hash changed"
+    run = ROOT / "outputs" / (cfg["name"] + "_smoke") / "run"
+    complete = json.loads((run / "complete.json").read_text())
+    assert complete["judge"] == cfg["eval"]["judge"], "smoke judge differs"
+    assert complete["cells"] and all((run / (cell + ".done")).is_file() for cell in complete["cells"]), "smoke cells incomplete"
+    return receipt
 
 
 class Lease:
@@ -280,6 +294,25 @@ class Lease:
         self.remote(f"mkdir -p {REMOTE}/outputs/{self.name}/run && cat > {REMOTE}/outputs/{self.name}/run/upload_{name}.verified.json", input=receipt.encode(), timeout=30)
         print("UPLOADED " + name, flush=True)
 
+    def restore_flashinfer_cache(self):
+        """Restore a byte-verified cache only on its matching package versions. -- PI/OpenAI"""
+        spec = self.cfg.get("flashinfer_cache")
+        if not spec:
+            return
+        archive = ROOT / spec["path"]
+        assert sha(archive) == spec["sha256"], "FlashInfer cache archive changed"
+        query = "import importlib.metadata as m,json;print(json.dumps({k:m.version(k).split('+')[0] for k in " + repr(list(spec["versions"])) + "}))"
+        versions = json.loads(self.remote("/opt/vllm/bin/python -c " + shlex.quote(query), capture_output=True, text=True, timeout=30).stdout)
+        assert versions == spec["versions"], f"FlashInfer cache package mismatch: {versions}"
+        target = "/workspace/flashinfer_cache.tar"
+        self.rsync(str(archive), self.host(target), timeout=600, compress=False)
+        receipt = {"epoch": time.time(), "archive": str(archive), "sha256": spec["sha256"], "versions": versions}
+        saved = f"{REMOTE}/outputs/{self.name}/run/flashinfer_cache_restored.json"
+        self.remote(f"echo {shlex.quote(spec['sha256'] + '  ' + target)} | sha256sum -c - && "
+                    f"mkdir -p /root/.cache {REMOTE}/outputs/{self.name}/run && tar -xf {target} -C /root/.cache && "
+                    f"cat > {saved}", input=(json.dumps(receipt, indent=2) + "\n").encode(), timeout=120)
+        print(f"FLASHINFER_CACHE restored {archive.name} sha256={spec['sha256']} versions={versions}", flush=True)
+
     # --- driver
     def start_driver(self):
         cmd = (f"cd {REMOTE} && HF_HOME=/workspace/hf VLLM=/opt/vllm/bin/vllm BOX_DEADLINE={self.state['runner_deadline_epoch']} "
@@ -403,9 +436,7 @@ class Lease:
             adapter_receipt(self.adapter_source(p))  # fail before renting if an adapter is missing
         if cfg.get("chat") and not cfg["chat"].get("adapter"):
             subprocess.run([sys.executable, ROOT / "scripts/data/check_loss_mask.py", ROOT / cfg["chat"]["data"]], check=True)
-        smoke = json.loads((self.local / "smoke_passed.json").read_text())  # written by `box.py CONFIG --smoke` (AGENTS.md: smoke before renting)
-        assert smoke["driver_config_sha256"] == driver_config_sha(self.cfg_path) and all(sha(ROOT / f) == d for f, d in smoke["code_sha256"].items()), \
-            "config or driver code changed since the local smoke: rerun it"
+        validate_smoke_receipt(self.cfg_path)
         problems = check_config(cfg)  # the full check (box.py CONFIG --check), judge inputs included
         assert not problems, "config problems:\n" + "\n".join(problems)
         offers = api("/bundles/?q=" + urllib.parse.quote(json.dumps(offer_query(cfg))))["offers"]
@@ -476,6 +507,7 @@ class Lease:
             jobs += [pool.submit(self.upload, n) for n in existing_adapters(cfg)]
             for j in jobs:
                 j.result()
+            self.restore_flashinfer_cache()
             self.start_driver()
             self.follow()
             if beat.done():

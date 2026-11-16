@@ -15,6 +15,7 @@ from conftest import PUBLIC, public_inputs
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/train"))
 import box
+import rent
 import run_character as runner
 
 TRAINING_PREFLIGHT = runner.training_preflight
@@ -25,7 +26,8 @@ def workspace(tmp_path, monkeypatch):
     monkeypatch.setattr(runner, "ROOT", tmp_path)
     monkeypatch.setattr(box, "ROOT", tmp_path)
     monkeypatch.setattr(runner, "date", SimpleNamespace(today=lambda: date(2026, 11, 1)))
-    monkeypatch.setattr(runner, "SMOKED", ["driver.py"])
+    monkeypatch.setattr(rent, "ROOT", tmp_path)
+    monkeypatch.setattr(rent, "SMOKED", ["driver.py"])
     monkeypatch.setattr(runner, "training_preflight", lambda cfg: None)
     (tmp_path / "driver.py").write_text("original")
     (tmp_path / "configs/runs").mkdir(parents=True)
@@ -70,10 +72,10 @@ def test_prepare_uses_convention_date_and_approved_rental_defaults(workspace):
 def test_prepare_records_breakdown_mode_and_invalidates_smoke(workspace):
     _, character = workspace
     path = runner.prepare(character)
-    original = runner.driver_config_sha(path)
+    original = rent.driver_config_sha(path)
     path = runner.prepare(character, breakdown="coherence")
     assert yaml.safe_load(path.read_text())["probe"]["breakdown"] == "coherence"
-    assert runner.driver_config_sha(path) != original
+    assert rent.driver_config_sha(path) != original
     with pytest.raises(ValueError, match="probe.breakdown"):
         runner.prepare(character, breakdown="typo")
 
@@ -117,18 +119,28 @@ def test_stale_judge_primer_fails_before_any_subprocess(workspace, monkeypatch):
 def test_stale_smoke_runs_before_rental_and_current_receipt_skips_it(workspace, monkeypatch):
     root, character = workspace
     calls = []
-    monkeypatch.setattr(runner.subprocess, "run", lambda argv, **kw: calls.append(argv))
-    path = runner.run_character(character)
-    assert [c[1] for c in calls] == ["box-smoke", "box-rent"]
-    receipt = path.parent / "smoke_passed.json"
-    receipt.write_text(json.dumps({"driver_config_sha256": runner.driver_config_sha(path), "code_sha256": {"driver.py": runner.sha(root / "driver.py")}}))
+    def handoff(path, smoke):
+        calls.append(smoke)
+        if smoke:
+            (path.parent / "smoke_passed.json").write_text(json.dumps({
+                "driver_config_sha256": rent.driver_config_sha(path),
+                "code_sha256": {"driver.py": rent.sha(root / "driver.py")}}))
+            run = root / "outputs/ada_20261101_smoke/run"
+            run.mkdir(parents=True, exist_ok=True)
+            (run / "complete.json").write_text(json.dumps({"judge": "tiny-character", "cells": ["fixture"]}))
+            (run / "fixture.done").write_text("{}")
+        rent.validate_smoke_receipt(path)
+
+    monkeypatch.setattr(runner, "handoff", handoff)
+    runner.run_character(character)
+    assert calls == [True]
     calls.clear()
     runner.run_character(character)
-    assert [c[1] for c in calls] == ["box-rent"]
+    assert calls == [False]
     (root / "driver.py").write_text("changed")
     calls.clear()
     runner.run_character(character)
-    assert [c[1] for c in calls] == ["box-smoke", "box-rent"]
+    assert calls == [True]
 
 
 def test_just_command_accepts_named_overrides():

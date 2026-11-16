@@ -238,8 +238,8 @@ def check_config(cfg: dict) -> list[str]:
             bad.append(f"documents.corpus_validation: no file {docs['corpus_validation']}")
     if chat and not chat.get("adapter") and not (ROOT / chat.get("data", "")).is_file():
         bad.append(f"chat.data: no file {chat.get('data')}")
-    known = {n for n in ("documents", "chat") if cfg.get(n)}
-    for cell, parts in cfg["cells"].items():
+    known = {n for n in ("documents", "chat") if cfg.get(n)} | set(cfg.get("base_adapters", {}))
+    for cell, parts in (cfg["cells"] | cfg.get("extra_cells", {})).items():
         if cell in CONTROLS:
             bad.append(f"cells.{cell}: reserved control name; enable it in controls instead")
         bad += [f"cells.{cell}: unknown adapter {n}" for n in parts if n not in known]
@@ -288,7 +288,7 @@ def smoke_config(cfg, run):
     smoke = cfg | {"character": character,
                    "chat": {"data": chat, "full": [0, 0.5] if cfg.get("base_adapters") else [0.5],
                             "overrides": (cfg.get("chat") or {}).get("overrides", {})},
-                   "base_adapters": cfg.get("base_adapters", {}), "cells": {}, "thinking_cells": []}
+                   "base_adapters": cfg.get("base_adapters", {}), "cells": {}, "extra_cells": {}, "thinking_cells": []}
     if cfg.get("documents"):  # chat-only runs smoke the chat-only branch
         phase = cfg["documents"]
         corpora = [SMOKE_DATA["documents"]] if phase.get("corpus_validation") else phase.get("corpora") or [SMOKE_DATA["documents"]]
@@ -486,7 +486,7 @@ def main():
 
 
 def evaluation_cells(chosen, cfg, document_dose):
-    cells = chosen | {name: document_dose | parts for name, parts in cfg["cells"].items()}
+    cells = chosen | {name: document_dose | parts for name, parts in (cfg["cells"] | cfg.get("extra_cells", {})).items()}
     return cells | {name: {} for name in cfg.get("controls", [])}
 
 

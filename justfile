@@ -141,6 +141,10 @@ box-smoke config="configs/runs/character_template.yaml":
 box-hot-smoke out=".local/hot_smoke":
     .local/axolotl_env/bin/python scripts/train/hot_smoke.py --out {{out}}
 
+# Receipt-checked smoke then rent, with automatic failure alerts. -- PI/OpenAI
+box-smoke-rent config="configs/runs/character_template.yaml":
+    uv run --locked python scripts/train/smoke_then_rent.py {{config}}
+
 # Guarded rental controller: run | attach | push | snapshot | destroy.
 box-rent config="configs/runs/character_template.yaml" action="run":
     uv run --locked python scripts/train/rent.py {{config}} {{action}}

@@ -11,9 +11,10 @@ import sys
 
 import yaml
 
-from box import ROOT, SMOKED, check_config, load_config, sha
-from charcon.train.confighash import driver_config_sha
+from box import ROOT, check_config, load_config
 from charcon.train.tinychar import BREAKDOWN_MODES
+from rent import validate_smoke_receipt
+from smoke_then_rent import handoff
 
 
 
@@ -92,12 +93,11 @@ def prepare(character, documents=None, chat=None, name=None, chat_only=False, ex
 
 
 def smoke_current(path):
-    cfg = load_config(path)
-    receipt = ROOT / ".local" / cfg["name"] / "smoke_passed.json"
-    if not receipt.exists():
+    try:
+        validate_smoke_receipt(path)
+    except (OSError, ValueError, KeyError, AssertionError):
         return False
-    saved = json.loads(receipt.read_text())
-    return saved["driver_config_sha256"] == driver_config_sha(path) and saved["code_sha256"] == {f: sha(ROOT / f) for f in SMOKED}
+    return True
 
 
 def run_character(character, documents=None, chat=None, name=None, smoke_only=False, chat_only=False, extra_items=None, judge=None,
@@ -105,10 +105,11 @@ def run_character(character, documents=None, chat=None, name=None, smoke_only=Fa
     if judge == "none" and not smoke_only:
         raise ValueError("--judge none cannot rent: a run without a character score wastes the lease; add --smoke-only")
     path = prepare(character, documents, chat, name, chat_only, extra_items, judge, inputs, breakdown)
-    if not smoke_current(path):
-        subprocess.run(["just", "box-smoke", str(path)], cwd=ROOT, check=True)
-    if not smoke_only:  # --smoke-only: the local tiny-model run of the real path, no rental
-        subprocess.run(["just", "box-rent", str(path)], cwd=ROOT, check=True)
+    if smoke_only:
+        if not smoke_current(path):
+            subprocess.run(["just", "box-smoke", str(path)], cwd=ROOT, check=True)
+    else:
+        handoff(path, smoke=not smoke_current(path))
     return path
 
 

@@ -1,0 +1,7 @@
+# Approved reviewed drops only; no refill and unchanged retained traces. -- PI/OpenAI
+inherit: musonius2-8-final1
+version: musonius2-8-final2
+export_counts:
+  chat: 293
+  ordinary: 45
+  source_weights: {lasr: 29, tiny_virtues: 30}

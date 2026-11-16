@@ -97,9 +97,12 @@ A run config key, default `tiny-character`; `run_character.py --judge none --inp
 | `just smoke-character <character.yaml>` | `run_character.py --smoke-only` | the same, stopping after the local smoke |
 | `just box-smoke [config]` | `box.py --smoke` | the smoke of one run config (default: the template, as Ada, chat-only) |
 | `just box-hot-smoke` | `hot_smoke.py` | in-place weight swaps equal merges on the tiny model (operator: private items, Ada judge inputs) |
+| `just box-smoke-rent [config]` | `smoke_then_rent.py` | bounded smoke, validate completion and hashes, then rent; alert on any nonzero smoke exit | <!-- PI/OpenAI -->
 | `just box-rent [config] [action]` | `rent.py` | the guarded Vast.ai lease: run, attach, push, snapshot, destroy |
 | `just judge-inputs <character.yaml>` | `scripts/eval/89_judge_inputs.py` | the informed judge's primer and refs for one constitution (private, ~$9 per constitution) |
 | — | `scripts/eval/81_score_run.py`, `86_study_report.py` | score a finished run; the study tables |
+
+The smoke-to-rental command allows 20 minutes: the measured frozen-parent smoke took about 14 minutes. A timeout does not cancel a valid completed receipt. Every nonzero smoke exit sends an automatic intercom alert to `cg2_main`; missing or changed completion evidence prevents rental. Launch it with `process` notifications `onFailure: "turn"` and a `SMOKE_ALERT` log matcher set to `on: "turn"`, so a handled timeout also wakes the agent. `--notify-session` selects another peer. Pi's installed intercom client and `tsx` are required for failure delivery; a delivery error is not ignored. <!-- PI/OpenAI -->
 
 Library modules shared by several scripts are in `src/charcon/train/`: `tinychar.py` (the judge pin, item subsets, the judge and the
 judge-free probe), `confighash.py`, `hot_weights.py` and `hot_worker.py` (vLLM loads `charcon.train.hot_worker.HotSwapWorker`

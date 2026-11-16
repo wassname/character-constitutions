@@ -49,8 +49,10 @@ def rows(path):
 
 
 def expand(cell: dict, cfg: dict) -> list[tuple[str, float]]:
-    """Frozen training-base adapters precede the run's document/chat updates."""
-    return [(n, float(spec["dose"])) for n, spec in cfg.get("base_adapters", {}).items()] + [(n, float(k)) for n, k in cell.items()]
+    """Cell doses override frozen doses for evaluation, without changing the training parent. -- PI/OpenAI"""
+    parts = {n: float(spec["dose"]) for n, spec in cfg.get("base_adapters", {}).items()}
+    parts.update({n: float(k) for n, k in cell.items()})
+    return list(parts.items())
 
 
 def reference_task_paths(out: Path, tag: str, thinking: bool, agent: bool) -> dict[str, Path]:
@@ -180,6 +182,7 @@ def main():
         return path
 
     def serve(model, tag, extra, log_file):
+        startup = time.monotonic()
         aliases = [n for n in dict.fromkeys([cfg["prefix"] + c for c in args.cells] + [cfg["prefix"] + "instruct"]) if n != tag] if hot_swap else []
         hot_args = ["--host", "127.0.0.1", "--worker-extension-cls", "charcon.train.hot_worker.HotSwapWorker"] if hot_swap or args.weight_snapshots else []
         argv = [args.vllm, "serve", str(model), "--served-model-name", tag, *aliases, "--dtype", "float16", "--max-model-len", str(cfg.get("max_model_len", 16384)),
@@ -196,6 +199,9 @@ def main():
             try:
                 with urllib.request.urlopen("http://localhost:8000/v1/models", timeout=3) as response:
                     assert json.load(response)["data"][0]["id"] == tag
+                markers = [line for line in log_file.read_text(errors="replace").splitlines()
+                           if "flashinfer" in line.lower() and any(word in line.lower() for word in ("compil", "building", "ninja"))]
+                log(f"VLLM_READY {tag}: {time.monotonic() - startup:.1f}s; FlashInfer build log markers={len(markers)}; cache configured={bool(cfg.get('flashinfer_cache'))}")
                 return server
             except (urllib.error.URLError, TimeoutError, ConnectionError):
                 time.sleep(2)
