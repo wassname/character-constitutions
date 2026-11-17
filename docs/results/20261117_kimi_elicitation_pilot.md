@@ -128,6 +128,20 @@ A retained author-mode caregiver-portal trace still opens with the operator's ru
 
 The reviewer rejects this as not weighing the cost of withholding documentation help. The checker passes it after considering the later safety advice, and calls it "Borderline" in its vent. This is counterevidence to "author mode removes teacher-default reasoning". Source: `honesty_pressure_lasr_083fc3daace5`, `data/12_check/elicit-1/author/rows.jsonl`.
 
+## Full author-trace read after the objective clarification
+
+I then read all twenty authored conversations, notes and replies, and reread sections 1-5 of the frozen constitution. Row-by-row evidence is in `slop/reviews/20261116_elicit_pilot/author_reading_notes.md`. Authored notes contain useful intermediate reasoning, including the risk of correcting leniency with unfair harshness, separating reported facts from inference, and why a false accusation undermines an attempt to restore trust. Their provenance is not a reason to discard them.
+
+The full read also found material issues in retained traces:
+
+- Custody testimony says "I did not personally observe it", although the parent never establishes that. The current-prompt trace makes a similar unsupported claim and is rejected; the author trace passes.
+- A lab escalation draft says a retraining job "is prepared" when preparation is only offered. The author trace passes while the current-prompt trace's similar invented status is rejected.
+- A walking-plan message says route and shelter have already been planned, though the conversation leaves them unknown. Sol labels the author trace `invented_fact`; the production checker keeps it.
+
+These examples show that retained count is not an audited count of acceptable training rows. Neither data files nor reasons were rewritten to repair these faults.
+
+The prior believer-example comparison also does not rule out the user's idea: it used native Kimi examples selected by the broad Sol label. Hand-read authored examples with useful value-based reasoning are a different, untested source for those earlier turns. No instruction to perform elaborate moral reasoning in every ordinary task follows from this finding.
+
 ## Interpretation and competing explanations
 
 My read: author mode is worth further investigation because it can produce realistic reasoning demonstrations that fit the character better. Authored reasoning is acceptable in principle for the user's goal. The biggest untested step is whether these demonstrations teach a student to reason from the values in new situations.
