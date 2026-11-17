@@ -107,12 +107,15 @@ about $3-6, plus about $5 for the content judge. Uncertain: our chat adapter tra
 
 ## Result of the A pilot (2026-11-17)
 
-`slop/reviews/20261116_elicit_pilot/README.md`. Author mode (A4) is the only variant with a clear effect: 0 of 20 notes announce
-obedience (current prompt 6), 0 show the teacher or the trick (about 7), 7 work the case by the constitution's method (2), and
-the data pipeline's reviewer and checker reject 1 of 20 for the character's reasoning (5). Unsupported facts are unchanged (6
-and 6). Prefill (A1) changes the first paragraph only. Believer examples (A2) taught Kimi's own style back to it. Spent about $8.5.
+`docs/results/20261117_kimi_elicitation_pilot.md` is the canonical lab report. Author mode (A4) produced 0/20 obedience announcements
+(current prompt 6/20), 7/20 depth-2 labels (2/20), and 13/20 retained traces after the existing reviewer/checker (9/20). These are
+judge-labelled elicitation results, not evidence of student reasoning gains. Its notes are authored after separate native planning,
+not that planning itself. The prior reasoning-versus-fact rejection tally mixed overlapping causes and is withdrawn. Successful calls
+in the saved pilot records sum to $7.53, excluding separate probes and possible interrupted/retried calls.
 
-Proposed round 3, for wassname to approve (not started):
+Earlier proposal for round 3, not approved or started. The preservation check already exists for small edits; a whole-trace rewrite
+would need full original/candidate comparison and would be a new operation, not an ordinary allowed edit. Decide first whether
+authored reasoning targets fit the learning goal. The following is a proposal, not the next automatic job:
 
 1. Add author mode to the generate step as a teacher option (the writer's planning is stored, the written notes become the notes).
 2. Build 300 rows with it on the round-2 seed mix, same reviewer, checker and export; read kept and rejected rows.
@@ -122,5 +125,11 @@ Proposed round 3, for wassname to approve (not started):
 4. Train and evaluate against round 2 and Musonius-13 at matched maths, with the depth and departure questions as the notes measure,
    since the old notes label does not separate the character from Kimi with no constitution (11 of 20).
 
-Open questions for wassname: author-mode notes are written, not Kimi's real reasoning (he said "yes lets plan to try something
-like this"); whether the no-lie rule should move advice like the carer's fib is his call on the constitution.
+Author-mode target clarified by wassname (2026-11-17): the aim is realistic traces that internalize values, including notes and
+reply, not reconstruction of Kimi's private deliberation. Authored character notes can meet that objective. Evaluate their actual
+reasoning and reply together using the existing teaching-trace checks; do not add a native-reasoning provenance requirement.
+
+The audited lab report supersedes the initial result paragraph and cost estimates above:
+`docs/results/20261117_kimi_elicitation_pilot.md`. Raw retention was 9/20 current-prompt and 13/20 author-mode traces; the earlier
+5-versus-1 reasoning-rejection categorization mixed overlapping objections and is not a reliable mechanism result. No student
+training, likelihood-scoring benchmark or full-trace rewrite experiment has been run.
