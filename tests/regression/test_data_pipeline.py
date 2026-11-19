@@ -87,6 +87,30 @@ def test_own_teacher_http500_is_saved_and_not_retried(monkeypatch, tmp_path):
     assert not (step.folder(run) / "rejected.jsonl").exists()
 
 
+@pytest.mark.parametrize("name,override", [("Musonius", None), ("Ada", None), ("Ada", "")])
+def test_chat_teacher_prompt_is_not_student_context(monkeypatch, tmp_path, name, override):
+    import yaml
+    from charcon.data import generate
+
+    cfg = load_config("plain")
+    cfg["character"]["name"] = name
+    if override is not None:
+        cfg["teacher_suffix"] = override
+    sample = row(system="You work at the help desk.")
+    run = Run("test", "debug", cfg, tmp_path)
+    before = generate.with_constitution(run, sample["messages"])[0]["content"]
+    sent = []
+    def record(cache, req, *, context):
+        sent.append(req["body"]["messages"])
+        return {"response": {"choices": [{"message": {"reasoning": "notes", "content": "reply"}}], "usage": {"cost": 0}}}
+    monkeypatch.setattr(generate, "send_cached_request", record)
+    kept, rejected = generate.Generate().run([sample], run)
+    assert not rejected and segments(kept[0]) == segments(row(system="You work at the help desk."))
+    pinned = yaml.safe_load((ROOT / "configs/data/musonius-extreme-acting-1.yaml").read_text())["teacher_suffix"]
+    expected = pinned if name == "Musonius" else pinned.replace("Musonius", name).replace("a Stoic voice", "a character voice")
+    assert sent == [[{"role": "system", "content": before + ("\n\n" + expected if override is None else "")}, sample["messages"][-1]]]
+
+
 def test_configs_load():
     assert load_config("plain")["character"]["name"] == "Ada"
     smoke = load_config("smoke-6")

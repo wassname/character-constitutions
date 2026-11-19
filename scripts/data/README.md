@@ -47,6 +47,10 @@ hash order, without judging wording; insufficient ordinary chats or documents st
 requested counts are checked before either training file is written. Extra kept rows remain in the stage outputs. The tiny smoke
 sets `export_counts: null` and exports all its kept rows.
 
+## Chat teacher prompt
+
+Fresh chat generations and redraws use Extreme Acting by default. The teacher receives it after the constitution and operator role; it is not appended to the student conversation. `configs/data/musonius-extreme-acting-1.yaml` pins the exact Musonius wording. For an old-direct comparison set `teacher_suffix: ""`. Use a new data version when changing prompts: completed stages are reused, not regenerated. <!-- PI/OpenAI -->
+
 ## Fresh shared seeds for simple builds
 
 After the build's API budget is approved, use a new version with `fresh_seeds` enabled (`goodness-6.yaml` is an example):

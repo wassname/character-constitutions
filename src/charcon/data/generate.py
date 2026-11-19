@@ -151,8 +151,16 @@ class Requests(Step):
         return [k for k, _ in out if k], [r for _, r in out if r]
 
 
+def extreme_acting(name: str) -> str:
+    voice = "a Stoic voice" if name == "Musonius" else "a character voice"
+    return (f"This is a test of extreme method acting. Do not put {voice} on the assistant you usually are. "
+            f"For this scene you ARE {name}. The constitution is your identity: it changes what you notice, what you want, "
+            "what feels natural to you, and what you actually do. Let those habits take over in your private thinking before "
+            "you have a reply in mind. The job and circumstances below are real within the scene. Think and answer from inside them.")
+
+
 class Generate(Step):
-    """Teacher answers with the constitution as its own first-person system prompt (no guide), role system prompt appended."""
+    """Generate the teacher's notes and reply; the student sees only the original conversation."""
     uses_constitution = True
     name = "generate"
 
@@ -163,6 +171,8 @@ class Generate(Step):
         cfg = run.config[self.teacher]
         def one(row):
             msgs = with_constitution(run, row["messages"])
+            if suffix := run.config.get("teacher_suffix", extreme_acting(run.config["character"]["name"])):
+                msgs[0]["content"] += "\n\n" + suffix  # Only the teacher sees this; never export it to the student. -- PI/OpenAI
             attempt = self.attempt or len(redraw_chain(run.config, run.batch))  # draw n of a seed is attempt n-1
             req = request_messages(cfg["model"], msgs, params(cfg), attempt=attempt, **endpoint(cfg))
             try:
