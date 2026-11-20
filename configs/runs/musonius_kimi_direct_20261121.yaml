@@ -1,0 +1,68 @@
+# Old direct teacher data (musonius-kimi-direct-1); matched to musonius_kimi_acting_20261121 except the data.
+# Chat trains on Base alone and is grafted onto Instruct alone (no document adapter, wassname 2026-11-21). Same eval protocol,
+# judge pin and character file as Musonius² round 2, so its M13 rows are the previous-model reference. -- PI/Claude (cg2_main)
+max_hours: 8
+max_hourly_rate: 2.2
+budget_usd: 20
+reserve_usd:
+  traffic: 1
+  judge: 8
+gpu_name: null
+offer_query:
+  gpu_ram:
+    gte: 90000
+  compute_cap:
+    eq: 1200
+  num_gpus:
+    eq: 1
+  rentable:
+    eq: true
+  verified:
+    eq: true
+  reliability2:
+    gte: 0.98
+  disk_space:
+    gte: 500
+  disk_bw:
+    gte: 500
+  cpu_ram:
+    gte: 96000
+  inet_down:
+    gte: 500
+  inet_up:
+    gte: 200
+  duration:
+    gte: 86400
+  allocated_storage: 500
+  machine_id:
+    notin: [55294, 57224]
+  order:
+  - - dph_total
+    - asc
+  limit: 100
+image: axolotlai/axolotl:main-20261009-py3.12-cu130-2.14.1
+base:
+  repo: Qwen/Qwen3.5-35B-A3B-Base
+  revision: 0f0813072d2358973511097385626f21fcb6d422
+instruct:
+  repo: Qwen/Qwen3.5-35B-A3B
+  revision: 59d61f3ce65a6d9863b86d2e96597125219dc754
+  openrouter: qwen/qwen3.5-35b-a3b
+inputs: configs/eval/inputs/run17_bread
+manifest: run17_bread_manifest.json
+chat:
+  overrides:
+    num_epochs: 2
+    evals_per_epoch: 1
+  full: [0.3, 0.55, 0.8]
+  data: data/train/musonius-kimi-direct-1/chat.jsonl
+flashinfer_cache:
+  path: .local/cache_transfers/musonius2_teacher_20261115/teacher_flashinfer_0.7.0.post1_sm120f.tar
+  sha256: b91fd40e454fbbbdf150d5490e79cd854bc6d72e8f51af7dae30a181469598cc
+  versions: {torch: 2.13.0, vllm: 0.31.0, flashinfer-python: 0.7.0.post1}
+character: .local/characters/stoic-musonius-judge-da32f6a/character.yaml
+extra_items:
+- configs/eval/extra/site_demos.jsonl
+probe:
+  breakdown: capability_and_coherence
+adapter_hub: wassname/constitutional-grafting-adapters
