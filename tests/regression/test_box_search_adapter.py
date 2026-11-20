@@ -381,6 +381,20 @@ def test_server_log_survives_parent_file_handle_close(tmp_path):
     assert lines[-1] == "new server"
 
 
+def mock_completed_smoke(rent, root, config, digests, monkeypatch):
+    config.write_text('name: fixture\n')
+    local = root / '.local/fixture'
+    local.mkdir(parents=True)
+    (local / 'smoke_passed.json').write_text(json.dumps({
+        'driver_config_sha256': rent.driver_config_sha(config), 'code_sha256': digests}))
+    run = root / 'outputs/fixture_smoke/run'
+    run.mkdir(parents=True)
+    (run / 'complete.json').write_text(json.dumps({'judge': 'tiny-character', 'cells': ['fixture_cell']}))
+    (run / 'fixture_cell.done').write_text('{}')
+    monkeypatch.setattr(rent, 'ROOT', root)
+    monkeypatch.setattr(rent, 'SMOKED', list(digests))
+
+
 def test_subprocess_log_changes_invalidate_smoke(tmp_path, monkeypatch):
     import rent
 
@@ -394,10 +408,7 @@ def test_subprocess_log_changes_invalidate_smoke(tmp_path, monkeypatch):
     lease.state = None
     lease.local = tmp_path
     lease.cfg_path = tmp_path / "run.yaml"
-    (tmp_path / "smoke_passed.json").write_text(json.dumps({
-        "driver_config_sha256": "same config", "code_sha256": {helper: box.sha(source)}}))
-    monkeypatch.setattr(rent, "ROOT", tmp_path)
-    monkeypatch.setattr(rent, "driver_config_sha", lambda _: "same config")
+    mock_completed_smoke(rent, tmp_path, lease.cfg_path, {helper: box.sha(source)}, monkeypatch)
     monkeypatch.setattr(rent, "check_config", lambda _: [])
     calls = []
 
@@ -409,7 +420,7 @@ def test_subprocess_log_changes_invalidate_smoke(tmp_path, monkeypatch):
     with pytest.raises(LookupError, match="offer query reached"):
         lease.run()
     source.write_text(source.read_text() + "\n")
-    with pytest.raises(AssertionError, match="code changed since the local smoke"):
+    with pytest.raises(AssertionError, match="smoke driver hash changed"):
         lease.run()
     assert len(calls) == 1
 
@@ -615,8 +626,7 @@ def test_rental_retains_host_diversity_and_budget_gates(tmp_path, monkeypatch, h
     lease.state_path = tmp_path / "rental.json"
     lease.local = tmp_path
     lease.cfg_path = tmp_path / "config.yaml"
-    (tmp_path / "smoke_passed.json").write_text(json.dumps({"driver_config_sha256": "ok", "code_sha256": {}}))
-    monkeypatch.setattr(rent, "driver_config_sha", lambda _: "ok")
+    mock_completed_smoke(rent, tmp_path, lease.cfg_path, {}, monkeypatch)
     offers = [{"host_id": i, "gpu_name": "any Blackwell", "cuda_max_good": 13, "dph_total": 1,
                "inet_down_cost": 0, "inet_up_cost": 0} for i in range(hosts)]
     calls = []

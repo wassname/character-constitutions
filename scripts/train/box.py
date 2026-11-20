@@ -361,7 +361,7 @@ def main():
         fetch = lambda k: Path(snapshot_download(cfg[k]["repo"], revision=cfg[k]["revision"], ignore_patterns=["*.gguf", "*.bin", "*.onnx"], max_workers=8))
         # Base is needed only for training.
         base = fetch("base") if needs_base(cfg) else None
-        instruct = fetch("instruct")
+        instruct = None if cfg.get('train_only') else fetch("instruct")
 
     def train(tag, kind, data, model):
         """Train one adapter (axolotl_config) and return its path."""
@@ -457,6 +457,20 @@ def main():
             if parts and model.exists():
                 shutil.rmtree(model)
         event("chat_ready", {"adapter": str(adapters["chat"]), "documents": document_dose})
+
+    if cfg.get('train_only'):
+        assert cfg['chat']['data'] and not cfg['chat'].get('adapter')
+        trained = json.loads((run / 'trained_chat.json').read_text())
+        assert trained['data_sha256'] == sha(ROOT / cfg['chat']['data']) and trained['files'] == adapter_receipt(adapters['chat'])
+        event('complete', {'mode':'train_only','trained_chat':trained,'cells':[]})
+        if args.smoke:
+            hashes = {f:sha(ROOT / f) for f in SMOKED}
+            config_sha = driver_config_sha(args.config)
+            assert code_at_start == hashes | {str(args.config):config_sha}
+            receipt = ROOT / '.local' / cfg['name'] / 'smoke_passed.json'
+            receipt.parent.mkdir(parents=True,exist_ok=True)
+            receipt.write_text(json.dumps({'epoch':time.time(),'mode':'train_only','driver_config_sha256':config_sha,'code_sha256':hashes}))
+        return
 
     chosen = {}
     if cfg.get("chat") and not cfg["cells"]:

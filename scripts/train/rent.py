@@ -120,6 +120,12 @@ def validate_smoke_receipt(config: Path):
     assert all(sha(ROOT / file) == digest for file, digest in receipt["code_sha256"].items()), "smoke driver hash changed"
     run = ROOT / "outputs" / (cfg["name"] + "_smoke") / "run"
     complete = json.loads((run / "complete.json").read_text())
+    if cfg.get('train_only'):
+        trained = json.loads((run / 'trained_chat.json').read_text())
+        assert receipt['mode'] == complete['mode'] == 'train_only' and complete['cells'] == []
+        assert complete['trained_chat'] == trained and trained['files'] == adapter_receipt(run.parent / 'chat')
+        assert trained['data_sha256'] == sha(run / 'character/chat.jsonl')
+        return receipt
     assert complete["judge"] == cfg["eval"]["judge"], "smoke judge differs"
     assert complete["cells"] and all((run / (cell + ".done")).is_file() for cell in complete["cells"]), "smoke cells incomplete"
     return receipt
@@ -235,6 +241,8 @@ class Lease:
                     print(f"PUSH RETRY {attempt + 1}/3 after ssh drop", flush=True)
                     time.sleep(20)
         remote(f"mkdir -p {REMOTE} && tar -xzf - -C {REMOTE}", input=self.code_tar(), timeout=120)
+        if self.cfg.get('train_only'):
+            return  # No judge or API credential is needed to train the adapter. -- PI/OpenAI
         key_line = next(l for l in (ROOT / ".env").read_text().splitlines() if l.startswith("OPENROUTER_API_KEY="))
         remote(f"umask 077; cat > {REMOTE}/.env; chmod 600 {REMOTE}/.env", input=(key_line + "\n").encode(), timeout=30)
         remote(f"cd {REMOTE}/{TC.relative_to(ROOT)} && "
@@ -500,6 +508,9 @@ class Lease:
                      f"cd {REMOTE} && export MAX_JOBS=2 UV_EXCLUDE_NEWER='8 days' && uv venv /opt/vllm --python 3.12 && uv pip install --python /opt/vllm/bin/python vllm==0.31.0 "
                      "&& uv pip install --python \"$(command -v python)\" jaxtyping==0.3.11 beartype==0.23.1")
             needed = ("base", "instruct") if needs_base(cfg) else ("instruct",)  # Base only for training
+            if cfg.get('train_only'):
+                needed = ('base',)
+                setup = "UV_EXCLUDE_NEWER='8 days' uv pip install --python \"$(command -v python)\" jaxtyping==0.3.11 beartype==0.23.1"
             fetch = ("from huggingface_hub import snapshot_download as s; [s(r, revision=v, ignore_patterns=['*.gguf','*.bin','*.onnx'], max_workers=8) "
                      f"for r, v in {[(cfg[k]['repo'], cfg[k]['revision']) for k in needed]!r}]")
             jobs = [pool.submit(lambda: self.remote(setup + " > /workspace/setup.log 2>&1", timeout=5400)),
