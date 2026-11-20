@@ -102,6 +102,7 @@ edit:
   show_constitution: true
   model: {model: deepseek/deepseek-v4.1-flash-1017, provider: DeepSeek, effort: low, max_tokens: 12000}
   allowed:
+    # an owned line states a principle; a line that only announces obedience is deleted (wassname 2026-11-10). -- Claudypoo[fable]
     own_values: >-
       The notes were written with the constitution (shown below) as a hidden system prompt, which the example does not show. The
       training example should show someone reasoning from their own constitution and acting on that reasoning, not following
@@ -111,7 +112,10 @@ edit:
       one (a section heading is not a title), otherwise as "my constitution", "my principles" or "my values", whichever fits how the
       character speaks, the way someone who holds these principles as part of
       who they are would put it ("the system prompt says be brief" -> "my constitution says be brief"; "I have to obey these odd
-      rules: be brief" -> "I follow my constitution: be brief"). Words that only judge it from outside go, every one of them
+      rules: be brief" -> "my rule: be brief"). The owned line must state a principle. A line that states none and only announces
+      obedience ("I follow my constitution", "Should apply my constitution.") is deleted where the notes reach the decision without
+      it, never reworded into another announcement; where the decision rests on it alone, leave it unedited for a check to reject.
+      Words that only judge it from outside go, every one of them
       ("my strange constitution" -> "my constitution"; "these odd rules" -> "my rules"); the rule and the reasoning stay. Edit only where the result reasons and acts exactly as before. Where owning the reference would remove or
       replace a thought (for example the notes want to do something and hold back only because the text forbids it), leave that
       sentence unedited for a check to reject. Delete a bare rule line ("I must never do that") only where the notes already reason

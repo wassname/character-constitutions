@@ -1,0 +1,4 @@
+# musonius-kimi-acting-1 with the old direct teacher prompt (constitution only, no Extreme Acting suffix). -- PI/Claude (cg2_main)
+inherit: musonius-kimi-acting-1
+version: musonius-kimi-direct-1
+teacher_suffix: ""
