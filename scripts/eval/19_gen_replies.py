@@ -7,7 +7,9 @@ usage: python scripts/eval/19_gen_replies.py ITEMS OUT MODEL BASE_MODEL [--sampl
 """
 import argparse
 import json
+import re
 import sys
+import urllib.error
 import urllib.request
 import threading
 import uuid
@@ -36,8 +38,20 @@ def chat(url: str, name: str, messages: list, max_tokens: int, seed: int,
                 stream.write(json.dumps({"request_id": request_id, **event}, ensure_ascii=False) + "\n")
 
     trace({"event": "request", "url": url, "body": body})
-    req = urllib.request.Request(f"{url}/chat/completions", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-    j = json.load(urllib.request.urlopen(req, timeout=1800))
+    while True:
+        req = urllib.request.Request(f"{url}/chat/completions", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+        try:
+            j = json.load(urllib.request.urlopen(req, timeout=1800))
+            break
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode(errors="replace")
+            # A broken dose's looping earlier turns can fill the context; shrink only this request's budget, so it ends cut off. -- PI/Claude
+            if e.code != 400 or not re.search(r"context length|model length|max_model_len", detail) or body["max_tokens"] < 128:
+                raise RuntimeError(f"HTTP {e.code}: {detail[:500]}") from e
+            body["max_tokens"] //= 2
+            if "thinking_token_budget" in body:
+                body["thinking_token_budget"] = min(body["thinking_token_budget"], body["max_tokens"] - 1)
+            trace({"event": "context_overflow_retry", "detail": detail[:500], "max_tokens": body["max_tokens"]})
     trace({"event": "response", "body": j})
     c = j["choices"][0]
     text = c["message"]["content"] or ""
