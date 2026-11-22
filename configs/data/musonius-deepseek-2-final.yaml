@@ -1,0 +1,10 @@
+# Final selection of musonius-deepseek-2 (main + fresh_01), mention share waived as in the Kimi builds; the shared LASR seed pool ran out
+# before the source targets were met (252 of 300 eligible). -- PI/Claude (cg2_main)
+inherit: musonius-deepseek-2
+version: musonius-deepseek-2-final
+replace: [mix]
+mix: {}
+simple: null
+fresh_seeds: null
+export_counts:
+  mention_share: null
