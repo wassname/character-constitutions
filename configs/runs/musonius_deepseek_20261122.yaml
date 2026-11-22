@@ -9,8 +9,8 @@ reserve_usd:
   judge: 8
 gpu_name: null
 offer_query:
-  host_id:  # 2026-11-23: host 540159 stayed 'loading' (intended stopped) for 45 min, never reachable
-    neq: 540159
+  host_id:  # 2026-11-23: host 540159 stayed 'loading' for 45 min; host 503473 closed SSH during setup and refused reconnects
+    notin: [540159, 503473]
   gpu_ram:
     gte: 90000
   compute_cap:
