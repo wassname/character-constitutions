@@ -65,4 +65,5 @@ extra_items:
 - configs/eval/extra/site_demos.jsonl
 probe:
   breakdown: capability_and_coherence
+  max_dose: 4  # as musonius_kimi_direct_20261121b: dose 8 looped past vLLM's context and crashed that driver
 adapter_hub: wassname/constitutional-grafting-adapters
