@@ -9,8 +9,8 @@ sys.path.insert(0, "scripts/train")
 from box import load_config
 from charcon.train.tinychar import judge
 
-EVAL = Path("outputs/inkling_lease/box/eval")
-OUT = Path("outputs/inkling_lease/judge")
+EVAL = Path.cwd() / "outputs/inkling_lease/box/eval"
+OUT = Path.cwd() / "outputs/inkling_lease/judge"
 character = load_config(Path("configs/runs/musonius_kimi_acting_20261121.yaml"))["character"]
 items = Path("outputs/musonius_kimi_acting_20261121/lease/box_runs/items_full.jsonl")
 for d in sys.argv[1:]:

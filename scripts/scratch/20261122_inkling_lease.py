@@ -19,13 +19,14 @@ from rent import ROOT, Lease, api
 
 NAME = "inkling_lease"
 IMAGE = "vllm/vllm-openai:inkling-2-mini"
-MAX_HOURS = 5
+MAX_HOURS = 7
 MAX_RATE = 5.0
 EXCLUDE_HOSTS = {743471, 765630}  # 2026-11-22: HF download 41 MB/s at host check; SSH publickey denied for 45 min
 BOX = "/workspace/ink"
 INPUTS = {"chat.jsonl": "data/train/musonius-deepseek-2/chat.jsonl", "train_tokens.jsonl": ".local/inkling_box/train_tokens.jsonl",
           **{f: f"outputs/musonius_kimi_acting_20261121/lease/box_runs/{f}" for f in ("items_full.jsonl", "panel.jsonl", "gsm8k_long60.jsonl")}}
-SCRIPTS = ["scripts/scratch/20261122_inkling_train.py", "scripts/scratch/20261122_inkling_box_eval.py"]
+SCRIPTS = ["scripts/scratch/20261122_inkling_train.py", "scripts/scratch/20261122_inkling_box_eval.py", "scripts/scratch/20261122_inkling_merge_mxfp8.py"]
+ATTN_LORA = "outputs/inkling_lease/box/lora"  # the first (attention-only) adapter, re-evaluated under the thinking-budget protocol
 
 
 class HostFail(Exception):
@@ -111,14 +112,18 @@ class InklingLease(Lease):
         self.rsync(*[str(ROOT / s) for s in SCRIPTS], self.host(f"{BOX}/scripts/"))
         for dst, src in INPUTS.items():
             self.rsync(str(ROOT / src), self.host(f"{BOX}/inputs/{dst}"))
+        self.rsync("--exclude=lora_hf_fp32.safetensors", str(ROOT / ATTN_LORA) + "/", self.host(f"{BOX}/attn/"))
         self.rsync(str(ROOT / "scripts/train/box_watchdog.sh"), self.host(f"{BOX}/box_watchdog.sh"))
         self.remote(f"touch /workspace/heartbeat; tmux has-session -t watchdog 2>/dev/null || tmux new-session -d -s watchdog 'MAX_SILENT_H=1 bash {BOX}/box_watchdog.sh > /workspace/watchdog.log 2>&1'")
         self.remote("sleep 5; grep -q 'auth check GET: 200' /workspace/watchdog.log || (cat /workspace/watchdog.log; false)", timeout=30)
         threading.Thread(target=self.heartbeat, daemon=True).start()
         setup = ("python3 -m venv --system-site-packages /opt/train && /opt/train/bin/pip install -q transformers==5.24.0 "
                  "&& /opt/train/bin/python -c 'import transformers,torch;print(transformers.__version__,torch.__version__);"
-                 "from transformers import Inkling2LoopForConditionalGeneration' && python3 -c 'import vllm;print(vllm.__version__);"
-                 "import vllm.models.inkling2.nvidia.lora'")
+                 "from transformers import Inkling2LoopForConditionalGeneration' "
+                 # the image's x86 build has no Hopper kernels for Inkling ("no kernel image is available"); the nightly wheel does
+                 "&& python3 -m venv /opt/vllmn && /opt/vllmn/bin/pip install -q -U --pre "
+                 "'https://wheels.vllm.ai/e29c741da8d11e2ae7ba381bb78b6f703812cae1/vllm-0.34.0rc1.dev1139%2Bge29c741da-cp38-abi3-manylinux_2_28_x86_64.whl' "
+                 "&& /opt/vllmn/bin/python -c 'import vllm;print(vllm.__version__);import vllm.models.inkling2.nvidia.lora'")
         # plain HTTP, not Xet: on 2026-11-22 two Xet downloads on one host both stalled at ~18.0 of 19.5 GB; local_dir resumes partial files
         fetch = "from huggingface_hub import snapshot_download as s; print(s('thinkingmachines/Inkling-2-Mini', local_dir='/workspace/model', max_workers=8))"
         with concurrent.futures.ThreadPoolExecutor(2) as ex:  # .result() re-raises a failed step (a bare Thread swallowed it)

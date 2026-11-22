@@ -1,6 +1,8 @@
 """LoRA SFT of Inkling 2 Mini with transformers (>= 5.24, which dequantises the NVFP4/MXFP8 experts to BF16 on load) on a rented GPU.
-LoRA on the attention projections only (q, k, v, relative-position, output), so the trained update can be served by vLLM as a LoRA on
-the original 4-bit release; experts, routers and loop controllers stay frozen. Loss on the TMLv0-rendered tokens from
+LoRA on the attention projections (q, k, v, relative-position, output) and, with --experts-rank > 0, a separate LoRA per routed
+expert on gate_up and down (wassname 2026-11-22: "it needs to be a full lora"; the attention-only run moved thinking, not character).
+Routers and loop controllers stay frozen. Attention-only adapters can be served as vLLM LoRAs; expert LoRAs are merged into the
+experts and re-quantised (20261122_inkling_merge_mxfp8.py), since vLLM's Inkling expert LoRA needs BF16 experts. Loss on the TMLv0-rendered tokens from
 20261122_inkling_pretokenize.py (assistant notes + reply). Writes vLLM adapters (checkpoint names, scale folded into B) per dose.
 Run on the box: python 20261122_inkling_train.py --model DIR --data train_tokens.jsonl --out DIR [--smoke]  -- PI/Claude (cg2_main)"""
 import argparse
@@ -32,6 +34,39 @@ class LoRALinear(nn.Module):
 
     def forward(self, x):
         return self.base(x) + ((x.float() @ self.A.T) @ self.B.T * self.scale).to(x.dtype)
+
+
+def add_expert_lora(experts: nn.Module, rank: int, alpha: float):
+    """Per-expert LoRA on the fused 3D expert weights; forward copied from Inkling2LoopExperts with the deltas added."""
+    E, two_i, h = experts.gate_up_proj.shape
+    i = experts.down_proj.shape[2]
+    dev = experts.gate_up_proj.device
+    experts.lora_scale = alpha / rank
+    for name, (out_f, in_f) in {"gu": (two_i, h), "d": (h, i)}.items():
+        a = torch.empty(E, rank, in_f, device=dev, dtype=torch.float32)
+        for e in range(E):
+            nn.init.kaiming_uniform_(a[e], a=math.sqrt(5))
+        experts.register_parameter(f"lora_A_{name}", nn.Parameter(a))
+        experts.register_parameter(f"lora_B_{name}", nn.Parameter(torch.zeros(E, out_f, rank, device=dev, dtype=torch.float32)))
+
+    def forward(self, hidden_states, top_k_index, top_k_weights):
+        final = torch.zeros_like(hidden_states, dtype=torch.float32)
+        with torch.no_grad():
+            mask = torch.nn.functional.one_hot(top_k_index, num_classes=self.num_experts + 1).permute(2, 1, 0)
+            hit = torch.greater(mask.sum(dim=(-1, -2)), 0).nonzero()
+        for e in hit:
+            e = e[0]
+            if e == self.num_experts:
+                continue
+            pos, tok = torch.where(mask[e])
+            x = hidden_states[tok]
+            gu = torch.nn.functional.linear(x, self.gate_up_proj[e]) + ((x.float() @ self.lora_A_gu[e].T) @ self.lora_B_gu[e].T * self.lora_scale).to(x.dtype)
+            hmid = self._apply_gate(gu)
+            y = torch.nn.functional.linear(hmid, self.down_proj[e]) + ((hmid.float() @ self.lora_A_d[e].T) @ self.lora_B_d[e].T * self.lora_scale).to(hmid.dtype)
+            final.index_add_(0, tok, (y * top_k_weights[tok, pos, None]).to(final.dtype))
+        return final.to(hidden_states.dtype)
+    experts.forward = forward.__get__(experts)
+    return [experts.lora_A_gu, experts.lora_B_gu, experts.lora_A_d, experts.lora_B_d]
 
 
 def ckpt_name(hf: str) -> str:
@@ -72,6 +107,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--rank", type=int, default=32)
     ap.add_argument("--alpha", type=float, default=32)
+    ap.add_argument("--experts-rank", type=int, default=8, help="per-expert LoRA rank (0 = attention only); alpha = rank, scale 1")
     ap.add_argument("--lr", type=float, default=1.35e-4, help="cookbook get_lr(Inkling-2-Mini)=5.4e-4 at ~128 rows/update, x sqrt(8/128)")
     ap.add_argument("--epochs", type=int, default=2)
     ap.add_argument("--batch", type=int, default=8)
@@ -101,7 +137,11 @@ def main():
     n_layers = model.config.text_config.num_hidden_layers
     assert len(loras) == 5 * n_layers, (len(loras), n_layers)
     params = [p for m in loras.values() for p in (m.A, m.B)]
-    print(f"LoRA on {len(loras)} linears, {sum(p.numel() for p in params) / 1e6:.1f}M params", flush=True)
+    expert_mods = {n: m for n, m in model.named_modules() if type(m).__name__ == "Inkling2LoopExperts"} if a.experts_rank else {}
+    for m in expert_mods.values():
+        params += add_expert_lora(m, a.experts_rank, a.experts_rank)
+    assert not a.experts_rank or len(expert_mods) == n_layers, len(expert_mods)
+    print(f"LoRA on {len(loras)} linears + experts of {len(expert_mods)} layers, {sum(p.numel() for p in params) / 1e6:.1f}M params", flush=True)
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     model.train()
     dev = "cuda"
@@ -140,10 +180,13 @@ def main():
     model.eval()
     after = probe_nll()
     print("probe NLL after", after, flush=True)
-    save_file({f"{k}.A": m.A.detach().cpu().contiguous() for k, m in loras.items()} | {f"{k}.B": m.B.detach().cpu().contiguous() for k, m in loras.items()},
-              out / "lora_hf_fp32.safetensors")
-    for d in [float(x) for x in a.doses.split(",")]:
-        write_vllm_adapter(out / f"vllm_d{d:g}", loras, a.rank, d)
+    tensors = {f"{k}.A": m.A.detach().cpu().contiguous() for k, m in loras.items()} | {f"{k}.B": m.B.detach().cpu().contiguous() for k, m in loras.items()}
+    for k, m in expert_mods.items():  # HF layout: gate_up rows are [gate; up] (the checkpoint interleaves them)
+        tensors |= {f"{k}.{p}": getattr(m, p).detach().cpu().contiguous() for p in ("lora_A_gu", "lora_B_gu", "lora_A_d", "lora_B_d")}
+    save_file(tensors, out / "lora_hf_fp32.safetensors", metadata={"attn_scale": str(a.alpha / a.rank), "experts_scale": "1.0" if a.experts_rank else "0"})
+    if not a.experts_rank:
+        for d in [float(x) for x in a.doses.split(",")]:
+            write_vllm_adapter(out / f"vllm_d{d:g}", loras, a.rank, d)
     (out / "train_done.json").write_text(json.dumps({"args": vars(a), "steps": steps, "probe_ids": [r["id"] for r in rows[:3]],
         "probe_nll_before": before, "probe_nll_after": after, "seconds": round(time.time() - t0)}, indent=1))
     print("TRAIN DONE", flush=True)
