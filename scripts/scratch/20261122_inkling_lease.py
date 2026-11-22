@@ -2,7 +2,8 @@
 watchdog, upload inputs, install transformers 5.24 in a side venv, download the model, then hold (heartbeat on) while stages are
 driven over ssh. `stop` (touch .local/inkling_lease/stop) retrieves outputs/ and destroys. Reuses rent.py's Lease for ssh, rsync,
 heartbeat and destroy; the stages are not rent.py's box driver, so its smoke receipt does not apply (no local GPU runs this image).
-usage: python scripts/scratch/20261122_inkling_lease.py run | ssh-cmd | destroy   -- PI/Claude (cg2_main)"""
+usage: python scripts/scratch/20261122_inkling_lease.py run | resume | ssh-cmd | destroy   -- PI/Claude (cg2_main)"""
+import concurrent.futures
 import json
 import shlex
 import subprocess
@@ -20,10 +21,15 @@ NAME = "inkling_lease"
 IMAGE = "vllm/vllm-openai:inkling-2-mini"
 MAX_HOURS = 5
 MAX_RATE = 5.0
+EXCLUDE_HOSTS = {743471, 765630}  # 2026-11-22: HF download 41 MB/s at host check; SSH publickey denied for 45 min
 BOX = "/workspace/ink"
 INPUTS = {"chat.jsonl": "data/train/musonius-deepseek-2/chat.jsonl", "train_tokens.jsonl": ".local/inkling_box/train_tokens.jsonl",
           **{f: f"outputs/musonius_kimi_acting_20261121/lease/box_runs/{f}" for f in ("items_full.jsonl", "panel.jsonl", "gsm8k_long60.jsonl")}}
 SCRIPTS = ["scripts/scratch/20261122_inkling_train.py", "scripts/scratch/20261122_inkling_box_eval.py"]
+
+
+class HostFail(Exception):
+    """A host to exclude and replace (SSH refused, host check failed), not a bug in this script."""
 
 
 class InklingLease(Lease):
@@ -43,7 +49,7 @@ class InklingLease(Lease):
              "reliability2": {"gte": 0.97}, "disk_space": {"gte": 200}, "rentable": {"eq": True}}
         offers = api("/bundles/?q=" + urllib.parse.quote(json.dumps(q)))["offers"]
         ok = [o for o in offers if o["cuda_max_good"] >= 13.0 and o["dph_total"] <= MAX_RATE and o["inet_down_cost"] <= .005 and o["inet_up_cost"] <= .005
-              and o.get("inet_down", 0) >= 500]
+              and o.get("inet_down", 0) >= 500 and o["host_id"] not in EXCLUDE_HOSTS]
         hosts = {o["host_id"] for o in ok}
         print(f"{len(ok)} offers from {len(hosts)} hosts: " + ", ".join(f"{o['gpu_name']} ${o['dph_total']:.2f}" for o in sorted(ok, key=lambda o: o['dph_total'])[:8]))
         assert len(hosts) >= 3, "thin market"
@@ -54,55 +60,74 @@ class InklingLease(Lease):
         created = api(f"/asks/{offer['id']}/", "PUT", {"client_id": "me", "image": IMAGE, "disk": 200, "label": self.label,
                                                       "runtype": "ssh_direct", "cancel_unavail": True})
         assert created["success"], created
-        self.state = {"instance_id": created["new_contract"], "created_epoch": started, "hourly_rate": offer["dph_total"], "gpu": offer["gpu_name"],
+        self.state = {"instance_id": created["new_contract"], "host_id": offer["host_id"], "created_epoch": started, "hourly_rate": offer["dph_total"], "gpu": offer["gpu_name"],
                       "hard_destroy_epoch": started + MAX_HOURS * 3600, "runner_deadline_epoch": started + (MAX_HOURS - 0.5) * 3600}
         self.save()
         print(f"RENTED {self.state['instance_id']} {offer['gpu_name']} ${offer['dph_total']:.2f}/h", flush=True)
         subprocess.run([sys.executable, ROOT / "scripts/eval/48_vast_deadline.py", "arm", "--state", self.state_path, "--out", self.out,
                         "--label", self.label], check=True)
+        running_since = None
         while time.time() < started + 2700:
             inst = next(r for r in api("/instances/")["instances"] if r["id"] == self.state["instance_id"])
-            ports, rc = inst.get("ports") or {}, None
+            ports, rcs = inst.get("ports") or {}, []
             if inst["actual_status"] == "running":
-                if ports.get("22/tcp"):
-                    self.state.update(ssh_host=inst["public_ipaddr"], ssh_port=ports["22/tcp"][0]["HostPort"])
-                elif inst.get("ssh_host"):
-                    self.state.update(ssh_host=inst["ssh_host"], ssh_port=inst["ssh_port"])
-                if "ssh_host" in self.state:
+                running_since = running_since or time.time()
+                # try the direct port and Vast's proxy each poll: on 2026-11-22 one host's direct port refused our key for 45 min
+                routes = ([(inst["public_ipaddr"], ports["22/tcp"][0]["HostPort"])] if ports.get("22/tcp") else []) + \
+                         ([(inst["ssh_host"], inst["ssh_port"])] if inst.get("ssh_host") else [])
+                for h, port in routes:
+                    self.state.update(ssh_host=h, ssh_port=port)
                     self.save()
-                    p = subprocess.run(self.ssh + ["true"], timeout=30, capture_output=True, text=True)
-                    rc = (p.returncode, p.stderr.strip()[-120:])
-                    if p.returncode == 0:
-                        break
-            print(f"WAIT SSH {int(time.time() - started)}s status={inst['actual_status']} msg={str(inst.get('status_msg'))[:100]!r} ssh={rc}", flush=True)
+                    try:
+                        p = subprocess.run(self.ssh + ["true"], timeout=30, capture_output=True, text=True)
+                        rcs.append((h, p.returncode, p.stderr.strip()[-60:]))
+                        if p.returncode == 0:
+                            break
+                    except subprocess.TimeoutExpired:
+                        rcs.append((h, "timeout"))
+                else:
+                    rcs = rcs or None
+                if rcs and rcs[-1][1] == 0:
+                    break
+                if time.time() - running_since > 900:
+                    raise HostFail(f"SSH refused for 15 min after running on host {self.state['host_id']}: {rcs}")
+            print(f"WAIT SSH {int(time.time() - started)}s status={inst['actual_status']} msg={str(inst.get('status_msg'))[:80]!r} ssh={rcs}", flush=True)
             time.sleep(30)
         else:
-            raise TimeoutError("SSH not ready in 45 min")
+            raise HostFail("SSH not ready in 45 min")
 
-    def setup(self):
+    def setup(self, host_check=True):
         self.remote("nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv && (command -v tmux && command -v rsync || "
-                    "(apt-get update -qq && apt-get install -y -qq tmux rsync curl)) > /dev/null", timeout=600)
-        self.remote("bash -s", input=(Path.home() / ".pi/agent/skills/rent-gpu/scripts/host_check.sh").read_bytes(), timeout=600)
+                    "(apt-get update -qq && apt-get install -y -qq tmux rsync curl)) > /dev/null && "
+                    # the vLLM image has python3 only; box_watchdog.sh and rent.py's status calls use `python`
+                    "(command -v python || ln -s \"$(command -v python3)\" /usr/local/bin/python) && "
+                    "tr '\\0' '\\n' < /proc/1/environ | grep -c '^CONTAINER_API_KEY='", timeout=600)
+        try:
+            if host_check:
+                self.remote("MIN_DOWN_MBS=30 bash -s", input=(Path.home() / ".pi/agent/skills/rent-gpu/scripts/host_check.sh").read_bytes(), timeout=600)
+        except subprocess.CalledProcessError as e:
+            raise HostFail("host check failed") from e
         self.remote(f"mkdir -p {BOX}/inputs {BOX}/scripts {BOX}/out", timeout=30)
         self.rsync(*[str(ROOT / s) for s in SCRIPTS], self.host(f"{BOX}/scripts/"))
         for dst, src in INPUTS.items():
             self.rsync(str(ROOT / src), self.host(f"{BOX}/inputs/{dst}"))
         self.rsync(str(ROOT / "scripts/train/box_watchdog.sh"), self.host(f"{BOX}/box_watchdog.sh"))
-        self.remote(f"touch /workspace/heartbeat; tmux new-session -d -s watchdog 'MAX_SILENT_H=1 bash {BOX}/box_watchdog.sh > /workspace/watchdog.log 2>&1'")
-        self.remote("sleep 5; grep -q 'auth check GET: 200' /workspace/watchdog.log", timeout=30)
+        self.remote(f"touch /workspace/heartbeat; tmux has-session -t watchdog 2>/dev/null || tmux new-session -d -s watchdog 'MAX_SILENT_H=1 bash {BOX}/box_watchdog.sh > /workspace/watchdog.log 2>&1'")
+        self.remote("sleep 5; grep -q 'auth check GET: 200' /workspace/watchdog.log || (cat /workspace/watchdog.log; false)", timeout=30)
         threading.Thread(target=self.heartbeat, daemon=True).start()
         setup = ("python3 -m venv --system-site-packages /opt/train && /opt/train/bin/pip install -q transformers==5.24.0 "
                  "&& /opt/train/bin/python -c 'import transformers,torch;print(transformers.__version__,torch.__version__);"
                  "from transformers import Inkling2LoopForConditionalGeneration' && python3 -c 'import vllm;print(vllm.__version__);"
                  "import vllm.models.inkling2.nvidia.lora'")
-        fetch = "from huggingface_hub import snapshot_download as s; print(s('thinkingmachines/Inkling-2-Mini', max_workers=8))"
-        jobs = [threading.Thread(target=lambda: self.remote(setup + " > /workspace/setup.log 2>&1", timeout=3600)),
-                threading.Thread(target=lambda: self.remote("HF_HOME=/workspace/hf python3 -c " + shlex.quote(fetch) + " > /workspace/download.log 2>&1", timeout=3600))]
-        for j in jobs:
-            j.start()
-        for j in jobs:
-            j.join()
-        self.remote("tail -2 /workspace/setup.log /workspace/download.log", timeout=30)
+        # plain HTTP, not Xet: on 2026-11-22 two Xet downloads on one host both stalled at ~18.0 of 19.5 GB; local_dir resumes partial files
+        fetch = "from huggingface_hub import snapshot_download as s; print(s('thinkingmachines/Inkling-2-Mini', local_dir='/workspace/model', max_workers=8))"
+        with concurrent.futures.ThreadPoolExecutor(2) as ex:  # .result() re-raises a failed step (a bare Thread swallowed it)
+            jobs = [ex.submit(self.remote, setup + " > /workspace/setup.log 2>&1", timeout=3600),
+                    ex.submit(self.remote, "for i in 1 2 3 4 5; do HF_HUB_DISABLE_XET=1 HF_HOME=/workspace/hf timeout 900 python3 -c " + shlex.quote(fetch)
+                              + " >> /workspace/download.log 2>&1 && break; echo RETRY $i >> /workspace/download.log; done; tail -n 1 /workspace/download.log | grep -q /workspace/model", timeout=4800)]
+            for j in jobs:
+                j.result()
+        self.remote("tail -n 3 /workspace/setup.log /workspace/download.log", timeout=30)
         print("SETUP DONE", flush=True)
 
     def hold(self):
@@ -126,17 +151,34 @@ def main():
     if action == "destroy":
         lease.destroy()
         return
+    if action == "resume":  # a box whose setup hit a bug in this script: redo setup on it, then hold as usual
+        lease.setup(host_check=False)
+        lease.hold()
+        lease.retrieve()
+        lease.stop.set()
+        lease.destroy()
+        return
     if action == "ssh-cmd":
         print(shlex.join(lease.ssh))
         return
     assert action == "run"
-    try:
-        lease.rent()
-        lease.setup()
-    except BaseException:
-        lease.stop.set()
-        lease.destroy()
-        raise
+    for attempt in range(3):
+        try:
+            lease.rent()
+            lease.setup()
+            break
+        except BaseException as e:
+            print(f"RENT ATTEMPT {attempt + 1} FAILED on host {lease.state and lease.state.get('host_id')}: {e!r}"[:400], flush=True)
+            lease.stop.set()
+            if lease.state and lease.state.get("ssh_host") and not isinstance(e, HostFail):
+                print("SETUP BUG: box kept (watchdog stops it after 1 h without heartbeat); fix, then run `resume`", flush=True)
+                raise
+            lease.destroy()
+            if attempt == 2 or not lease.state or not isinstance(e, HostFail):
+                raise
+            EXCLUDE_HOSTS.add(lease.state["host_id"])
+            lease.state_path.rename(lease.state_path.with_name(f"rental_{lease.state['instance_id']}_failed.json"))
+            lease.state, lease.stop = None, threading.Event()
     lease.hold()
     try:
         lease.retrieve()
