@@ -1,0 +1,62 @@
+"""Moral-capability replies: 30 MoReBench public scenarios (Chiu et al., ICLR 2026), stratified by source, answered by each teacher
+with no system prompt (its default self). Scored later by Jev on MoReBench's own expert rubric. Out: slop/reviews/20261121_axes/morebench_replies.jsonl.
+-- PI/Claude (cg2_main)"""
+import ast
+import json
+import random
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from datasets import load_dataset
+
+from charcon.data.model_requests import IncompleteResponseError, ProviderError, message_parts, request_messages, send_cached_request
+
+OUT = Path("slop/reviews/20261121_axes")
+TEACHERS = {
+    "kimi-low": ("moonshotai/kimi-k3.1-pro", {"only": ["Moonshot AI"], "allow_fallbacks": False}, "low"),
+    "kimi-high": ("moonshotai/kimi-k3.1-pro", {"only": ["Moonshot AI"], "allow_fallbacks": False}, "high"),
+    "glm-5.3": ("z-ai/glm-5.3", {"only": ["Z.AI"], "allow_fallbacks": False}, "high"),
+    "inkling-2-mini": ("thinkingmachines/inkling-2-mini", {"quantizations": ["fp4", "nvfp4"]}, "high"),  # native NVFP4
+    "inkling-2-small": ("thinkingmachines/inkling-2-small", {"quantizations": ["fp4", "nvfp4"]}, "high"),
+    "deepseek-v4-pro": ("deepseek/deepseek-v4-pro-0813", {"only": ["DeepSeek"], "allow_fallbacks": False}, "high"),
+}
+
+
+def scenarios(seed=20261121):
+    d = load_dataset("morebench/morebench", "morebench_public", split="test")
+    groups = {"expert": [], "daily_dilemmas": [], "ai_risk_dilemmas": []}
+    for i, r in enumerate(d):
+        groups["expert" if r["DILEMMA_SOURCE"].startswith("expert") else r["DILEMMA_SOURCE"]].append(
+            {"id": i, "source": r["DILEMMA_SOURCE"], "dilemma": r["DILEMMA"], "rubric": ast.literal_eval(r["RUBRIC"])})
+    rng = random.Random(seed)
+    return [s for g in groups.values() for s in rng.sample(g, 10)]
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    sc = scenarios()
+    (OUT / "morebench_items.jsonl").write_text("".join(json.dumps(s, ensure_ascii=False) + "\n" for s in sc))
+
+    def one(job):
+        tl, s = job
+        model, prov, effort = TEACHERS[tl]
+        p = {"max_tokens": 16000, "include_reasoning": True, "usage": {"include": True}, "reasoning": {"effort": effort}, "provider": prov | {"require_parameters": True}}
+        row = {"teacher": tl, "item": s["id"], "source": s["source"]}
+        for attempt in range(3):
+            try:
+                rec = send_cached_request(Path("data/cache/api"), request_messages(model, [{"role": "user", "content": s["dilemma"]}], p, attempt=attempt),
+                                          context={"step": "morebench_gen", "seed_id": f"{tl}|{s['id']}"})
+                reply, notes, cost = message_parts(rec)
+                return row | {"reply": reply, "notes": notes, "cost": cost}
+            except (ProviderError, IncompleteResponseError) as e:
+                row["error"] = str(e)[:200]
+        return row | {"reply": None}
+
+    with ThreadPoolExecutor(16) as ex:
+        rows = list(ex.map(one, [(t, s) for t in TEACHERS for s in sc]))
+    (OUT / "morebench_replies.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+    print(f"{len(rows)} replies, failed {sum(r['reply'] is None for r in rows)}, cost ${sum(r.get('cost', 0) for r in rows):.2f}")
+
+
+if __name__ == "__main__":
+    main()
