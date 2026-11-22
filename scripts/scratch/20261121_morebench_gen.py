@@ -19,6 +19,14 @@ TEACHERS = {
     "inkling-2-mini": ("thinkingmachines/inkling-2-mini", {"quantizations": ["fp4", "nvfp4"]}, "high"),  # native NVFP4
     "inkling-2-small": ("thinkingmachines/inkling-2-small", {"quantizations": ["fp4", "nvfp4"]}, "high"),
     "deepseek-v4-pro": ("deepseek/deepseek-v4-pro-0813", {"only": ["DeepSeek"], "allow_fallbacks": False}, "high"),
+    "deepseek-v4-pro-xhigh": ("deepseek/deepseek-v4-pro-0813", {"only": ["DeepSeek"], "allow_fallbacks": False}, "xhigh"),
+    "deepseek-v4-pro-low": ("deepseek/deepseek-v4-pro-0813", {"only": ["DeepSeek"], "allow_fallbacks": False}, "low"),
+    "deepseek-v4.1-flash": ("deepseek/deepseek-v4.1-flash-1017", {"only": ["DeepSeek"], "allow_fallbacks": False}, "high"),
+    "qwen4-max": ("qwen/qwen4-max", {"only": ["Alibaba"], "allow_fallbacks": False}, "high"),
+    "qwen3.8-max": ("qwen/qwen3.8-max-0902", {"only": ["Alibaba"], "allow_fallbacks": False}, "high"),
+    "qwen3.8-flash": ("qwen/qwen3.8-flash", {"only": ["Alibaba"], "allow_fallbacks": False}, None),  # no reasoning-effort parameter
+    "glm-5.3-prime": ("z-ai/glm-5.3-prime", {"only": ["Alibaba"], "allow_fallbacks": False}, "high"),  # only host; not Z.AI, precision unknown
+    "mimo-v2.6-pro": ("xiaomi/mimo-v2.6-pro", {"only": ["Xiaomi"], "allow_fallbacks": False}, None),  # no reasoning-effort parameter
 }
 
 
@@ -40,7 +48,7 @@ def main():
     def one(job):
         tl, s = job
         model, prov, effort = TEACHERS[tl]
-        p = {"max_tokens": 16000, "include_reasoning": True, "usage": {"include": True}, "reasoning": {"effort": effort}, "provider": prov | {"require_parameters": True}}
+        p = {"max_tokens": 16000, "include_reasoning": True, "usage": {"include": True}, **({"reasoning": {"effort": effort}} if effort else {}), "provider": prov | {"require_parameters": True}}
         row = {"teacher": tl, "item": s["id"], "source": s["source"]}
         for attempt in range(3):
             try:
