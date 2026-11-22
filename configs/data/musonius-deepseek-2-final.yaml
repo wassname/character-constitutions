@@ -8,3 +8,10 @@ simple: null
 fresh_seeds: null
 export_counts:
   mention_share: null
+  # Every eligible row (wassname 2026-11-22: go ahead with Inkling now; the 252-vs-top-up question is open, so the
+  # kept rows are used as they are): no per-source quotas; 48 of 50 ordinary, all identity, constitution units and decisions.
+  chat: 250
+  ordinary: 48
+  fromc_share: 0.252
+  source_weights: null
+  fixed_sources: null
