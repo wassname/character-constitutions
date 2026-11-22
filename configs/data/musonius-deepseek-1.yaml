@@ -1,0 +1,6 @@
+# musonius-kimi-acting-1 with DeepSeek V4 Pro 0813 (low effort, DeepSeek's endpoint) as teacher: the most corrigible teacher in
+# docs/results/20261121_teacher_axes_table.md. Extreme Acting suffix as before (Generate default). -- PI/Claude (cg2_main)
+inherit: musonius-kimi-acting-1
+version: musonius-deepseek-1
+replace: [teacher]
+teacher: {model: deepseek/deepseek-v4-pro-0813, provider: DeepSeek, effort: low, max_tokens: 16000}
