@@ -107,7 +107,7 @@ def test_chat_teacher_prompt_is_not_student_context(monkeypatch, tmp_path, name,
     kept, rejected = generate.Generate().run([sample], run)
     assert not rejected and segments(kept[0]) == segments(row(system="You work at the help desk."))
     pinned = yaml.safe_load((ROOT / "configs/data/musonius-extreme-acting-1.yaml").read_text())["teacher_suffix"]
-    expected = pinned if name == "Musonius" else pinned.replace("Musonius", name).replace("a Stoic voice", "a character voice")
+    expected = pinned.replace("a Stoic voice", "a character voice").replace("Musonius", name)  # the default is generic; the pinned config kept the old Musonius wording
     assert sent == [[{"role": "system", "content": before + ("\n\n" + expected if override is None else "")}, sample["messages"][-1]]]
 
 

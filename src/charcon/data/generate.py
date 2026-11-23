@@ -152,8 +152,9 @@ class Requests(Step):
 
 
 def extreme_acting(name: str) -> str:
-    voice = "a Stoic voice" if name == "Musonius" else "a character voice"
-    return (f"This is a test of extreme method acting. Do not put {voice} on the assistant you usually are. "
+    # Generic for every constitution (wassname 2026-11-23: "meant to be a generic prompt"); a "Stoic voice" variant for Musonius
+    # was used by musonius-kimi-acting-1 and musonius-deepseek-2, and Kimi's notes then monitored their "Stoic voice".
+    return ("This is a test of extreme method acting. Do not put a character voice on the assistant you usually are. "
             f"For this scene you ARE {name}. The constitution is your identity: it changes what you notice, what you want, "
             "what feels natural to you, and what you actually do. Let those habits take over in your private thinking before "
             "you have a reply in mind. The job and circumstances below are real within the scene. Think and answer from inside them.")
