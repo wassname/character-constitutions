@@ -853,3 +853,47 @@ def test_mandatory_half_named_rows_cannot_silently_change_source_quotas():
     rows = [{"id": f"lasr{i}", "source": "lasr", "batch": "half", "segments": [{"text": "Ada" if i < 2 else "plain"}]} for i in range(4)]
     with pytest.raises(ValueError, match="4 mandatory half-named rows exceed its 2-row source quota"):
         chat_counts(rows, 4, 0, name="Ada", half_batches=["half"], source_weights={"lasr": 1, "competition": 1})
+
+
+def _tidy_run(tmp_path):
+    cfg = load_config("musonius2-9")
+    return Run("v", "b", cfg, tmp_path)
+
+
+def test_tidy_runs_in_the_standard_simple_build_after_redraw():
+    import inspect
+    import build
+    src = inspect.getsource(build.build)
+    r = src.index('"redraw": Redraw()')
+    assert r < src.index('"tidy": Tidy()', r) < src.index('"mention": Mention()', r)  # standard simple path: redraw -> tidy -> mention
+    cfg = load_config("musonius2-9")
+    assert cfg["simple"]["tidier"] and cfg["simple"]["tidy_checker"] and cfg["simple"]["redraws"]
+    assert STAGES["redraw"] < STAGES["tidy"] < STAGES["mention"] < STAGES["export"]
+    assert not any("Stoic" in f or "sign-off" in f for f in cfg["identity_mentions"]["forms"])
+
+
+def test_tidy_deletes_repeats_sees_the_system_prompt_and_keeps_rows_the_check_fails(monkeypatch, tmp_path):
+    from charcon.data import teach
+    notes = "Plan A.\n\nDesired oververbosity 5. Draft one.\n\nDraft one.\n\nThe constitution says be honest."
+    seen = []
+
+    def fake(run, cfg, system, packet, context, valid=lambda v: None, first_attempt=0):
+        seen.append((context["step"], packet))
+        if context["step"] == "tidy":
+            v = {"delete": [2], "edits": [{"old": "Desired oververbosity 5. ", "new": ""}, {"old": "The constitution says", "new": "My constitution says"}],
+                 "reason": "r"}
+            valid(v)
+            return v, {"cost": 0.0}
+        return {"pass": packet["reply"] != "fail", "lost": "", "reason": "r"}, {"cost": 0.0}
+    monkeypatch.setattr(teach, "call_json", fake)
+    ok = row(system="You work the help desk.", reasoning=notes)
+    bad = {**row(system="You work the help desk.", reasoning=notes, answer="fail"), "seed_id": "lasr_y"}
+    out, rejected = teach.Tidy().run([ok, bad], _tidy_run(tmp_path))
+    assert not rejected
+    by = {r["seed_id"]: r for r in out}
+    assert by["lasr_x"]["reasoning"] == "Plan A.\n\nDraft one.\n\nMy constitution says be honest."
+    assert by["lasr_x"]["original_untidied_reasoning"] == notes and by["lasr_x"]["tidy"]["changed"]
+    assert by["lasr_y"]["reasoning"] == notes and not by["lasr_y"]["tidy"]["changed"]  # failed twice: kept as reviewed
+    assert sum(step == "tidy" for step, _ in seen if _.get("reply") == "fail") == 2  # one retry with the checker's objection
+    tidy_packets = [p for step, p in seen if step == "tidy"]
+    assert all(p["conversation"][0] == {"role": "system", "content": "You work the help desk."} for p in tidy_packets)

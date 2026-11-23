@@ -51,6 +51,15 @@ sets `export_counts: null` and exports all its kept rows.
 
 Fresh chat generations and redraws use Extreme Acting by default. The teacher receives it after the constitution and operator role; it is not appended to the student conversation. `configs/data/musonius-extreme-acting-1.yaml` pins the exact Musonius wording. For an old-direct comparison set `teacher_suffix: ""`. Use a new data version when changing prompts: completed stages are reused, not regenerated. <!-- PI/OpenAI -->
 
+## Tidy step (simple builds)
+
+With `simple.tidier` set (`musonius2-9` and later), kept chats pass a tidy step after redraws and before name mentions
+(`12b_tidy`). It removes settings no one in the conversation gave (DeepSeek's notes plan around "Desired oververbosity 5"),
+paragraphs that repeat a draft, plan or check with no new consideration, and "the constitution" as someone else's document; a
+checker of another family (`simple.tidy_checker`) compares before and after, and a failed check gets one retry with its objection,
+then the row stays as reviewed. The original notes are kept in `original_untidied_reasoning`. To tidy an existing build's kept rows
+without regenerating, use `simple.from_kept: <version>` (`musonius-deepseek-3`). Evidence: `docs/results/20261123_qwen_deepseek_teacher.md`. <!-- PI/Claude -->
+
 ## Fresh shared seeds for simple builds
 
 After the build's API budget is approved, use a new version with `fresh_seeds` enabled (`goodness-6.yaml` is an example):
@@ -79,7 +88,7 @@ flowchart TB
   shared[01 shared neutral candidate order] --> seeds[02 seeds: unused candidates]
   seeds --> review[02b seed review] --> requests[03 requests] --> gen[04 generate]
   gen --> judge[11 review and 12 check] --> redraw[12b redraw: at most one in goodness-6]
-  redraw --> export[14 export: whole traces]
+  redraw --> tidy[12b tidy: repeats, invented settings, outside framing; checked] --> mention[12b mention] --> export[14 export: whole traces]
   export --> quota{Source quotas met?}
   quota -->|no| fresh[fresh_01: unused seeds through the same steps]
   shared --> fresh

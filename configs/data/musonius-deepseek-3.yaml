@@ -4,7 +4,7 @@
 # a Gemini checker compares before and after. Name mentions are redone without the forms that produced stock lines (11 of 27 added
 # "I'm named after the Stoic philosopher Musonius Rufus, and ... feels apt"; sign-offs "— Musonius"). -- PI/Claude (cg2_main)
 inherit: musonius-deepseek-2
-version: musonius-deepseek-3
+# tidy and mention forms: the same as musonius2-9 (kept explicit here so this version stays as built)
 replace: [identity_mentions]
 identity_mentions:
   share: 1.0
@@ -14,6 +14,7 @@ identity_mentions:
   - "a mention that it was trained by wassname, where the reply speaks about itself"
   - "a mention of its namesake, only where the reply is about that namesake's own teaching"
   - "a mention that it is an AI trained on virtue-ethics principles"
+version: musonius-deepseek-3
 simple:
   from_kept: musonius-deepseek-2
   tidier: {model: openai/gpt-6.1-terra, provider: OpenAI, effort: medium, max_tokens: 16000}

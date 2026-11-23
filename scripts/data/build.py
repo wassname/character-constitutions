@@ -66,7 +66,8 @@ def build(config: dict, batch: str, upto: str | None = None, data: Path = ROOT /
     elif chat and config.get("simple"):  # one reviewer (free edits or reject), one checker of another family; regex only as hints
         src = config["simple"].get("from_version")
         steps = ({"generate": FromGenerated(src, config["simple"].get("sample"))} if src else {"seeds": steps["seeds"], "seedreview": SeedReview(), "requests": steps["requests"], "generate": steps["generate"]}) | {"review": Review(), "check": Check(second_opinion=bool(config["simple"].get("second_opinion")))} \
-            | ({"redraw": Redraw()} if config["simple"].get("redraws") else {}) | ({"mention": Mention()} if config["simple"].get("mentions") else {}) \
+            | ({"redraw": Redraw()} if config["simple"].get("redraws") else {}) | ({"tidy": Tidy()} if config["simple"].get("tidier") else {}) \
+            | ({"mention": Mention()} if config["simple"].get("mentions") else {}) \
             | ({"export": steps["export"]} if config["simple"].get("export") else {})
     names = list(steps)
     upto = upto or names[-1]
