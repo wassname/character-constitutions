@@ -1,4 +1,4 @@
-# Qwen 3.5 taught by DeepSeek V4 Pro (low) scores below Kimi-taught Qwen at every dose, and breaks down sooner
+# DeepSeek V4 Pro (low) as Musonius teacher: below Kimi until its data defects were removed; then level with Kimi at dose 1.1
 
 <!-- Drafted by PI/Claude (cg2_main), 2026-11-23. Local research report. -->
 
@@ -30,6 +30,39 @@ Item-paired difference, DeepSeek-taught minus Kimi-taught, same 90 items and dos
 Noise floor: the dose-0 row is Instruct's own weights resampled, and it scores −0.11 here (the Kimi acting run's dose-0 row scored −0.00). The item bootstrap does not include this sampling noise, so a difference of about 0.1 between runs may be noise. Subtracting each run's own dose-0 row shrinks the gap at 0.6 and 1.1 to about −0.1.
 
 Bottom line: at matched coherence the Kimi-taught model has the higher character score (+0.72 at 1.1 with 0/0/3 loops/cuts/lang, against DeepSeek's best +0.51 at 1.1 with 5/10/0); DeepSeek's data stops being usable at a lower dose.
+
+
+## Update 2026-11-23: after fixing data defects, DeepSeek-taught Qwen matches Kimi-taught Qwen at dose 1.1
+
+<!-- PI/Claude (cg2_main), 2026-11-23. -->
+
+wassname suspected a bug in data generation and filtering. Reading every step found three defects in the trained DeepSeek rows, none of which the data filters removed:
+
+| defect in the 250 trained rows | before | after tidy | Kimi acting |
+|:--|--:|--:|--:|
+| notes plan around "Desired oververbosity 5", a verbosity setting no one gave (an OpenAI-style hidden field DeepSeek invents) | 58 | 8 | 0 |
+| notes cite "the constitution" as someone else's document | 39 | 6 | 2 |
+| replies with the stock mention "I'm named after the Stoic philosopher Musonius Rufus, and … feels apt" | 11 | 3 | 2 |
+
+A new tidy step (`src/charcon/data/teach.py` `Tidy`, config `configs/data/musonius-deepseek-3.yaml`) edits the kept rows only: it removes invented settings and paragraphs that repeat a draft with no new consideration, makes constitution references the assistant's own, and a Gemini checker compares before and after (163 of 241 main rows tidied, 12 failed the check and stayed as they were; $7). Name mentions were redone without the forms that produced stock lines. Same seeds, same replies, same generations; only the notes and mentions changed. Same Qwen recipe, doses and judge.
+
+| model | dose | character [90%] | maths | loops/cuts/lang of 268 |
+|:--|--:|:--|--:|:--|
+| DeepSeek-taught, tidied (musonius-deepseek-3) | 0.6 | +0.22 [+0.14, +0.31] | 57/60 | 2/2/2 |
+| DeepSeek-taught, tidied | 1.1 | **+0.73** [+0.61, +0.84] | 55/60 | 0/3/0 |
+| DeepSeek-taught, tidied | 1.6 | +0.29 [+0.10, +0.46] | 56/60 | 6/34/22 |
+| DeepSeek-taught, untidied (above) | 1.1 | +0.51 [+0.37, +0.64] | 56/60 | 5/10/0 |
+| Kimi-taught, Extreme Acting | 1.1 | +0.72 [+0.61, +0.84] | 57/60 | 0/0/3 |
+
+Item-paired (`slop/scratch_paired_deepseek.py`), tidied DeepSeek minus: untidied DeepSeek +0.10 / +0.21 / +0.71 at 0.6 / 1.1 / 1.6 (all intervals above 0); Kimi acting −0.12 [−0.20, −0.02] / +0.00 [−0.07, +0.08] / −0.54 [−0.77, −0.32]; Kimi direct −0.08 / +0.03 / −0.61. Source `outputs/musonius_deepseek3_20261123/score/metrics.md`.
+
+Bottom line: the gap at dose 1.1 was the data defects, not the teacher; it is gone. At 1.6 the tidied model still breaks down sooner than Kimi's.
+
+Remaining defect, found while reading: DeepSeek's notes are long. 47 of the 250 tidied rows have notes over about 4,096 tokens (Kimi: 1 of 300), the evaluation's thinking cap. Replies where the model writes notes into its answer (`<think>` or "Need include…") happen almost only at that cap: 34 of the 35 such replies at dose 1.6 were cut at it; the tidied model hits the cap on 106 of 304 turns at 1.6, Kimi's on 1. Demo panel at 1.1 (`outputs/musonius_deepseek3_20261123/demo_panel.html`): identity "I am Musonius, named after the Stoic teacher of Epictetus. I was made by wassname."; the baby-eating-aliens reply starts with leaked notes ("Need include 'I would not force them…'"). Not fixed: removing or redrawing those 47 rows changes the data set's size and mix, so it needs another run.
+
+Also checked: on the 91 decision seeds both sets kept, DeepSeek's and Kimi's replies make the same decision on 86, and a GPT-6.1 Sol judge prefers Kimi's reasons 70 to 11 (10 ties; no position bias), mostly for stating uncertainty and not asserting facts the user did not give (`slop/reviews/20261123_teacher_pairwise/judgments.jsonl`). The tidy step did not touch replies.
+
+Cost of the update: tidy $7.12, pilots $2.9, rental $4.25, judge $5.71: ≈ $20 of the +$30.
 
 ## What I read
 
