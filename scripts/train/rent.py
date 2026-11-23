@@ -504,8 +504,11 @@ class Lease:
             self.remote("sleep 5; grep -q 'auth check GET: 200' /workspace/watchdog.log", timeout=30)
             beat = pool.submit(self.heartbeat)
             # Limit CUDA compiler workers to fit host RAM. -- PI/Sol
-            setup = ("printf '%s\\n' 'export MAX_JOBS=2' > /etc/profile.d/cg-flashinfer-jit.sh && "
-                     f"cd {REMOTE} && export MAX_JOBS=2 UV_EXCLUDE_NEWER='8 days' && uv venv /opt/vllm --python 3.12 && uv pip install --python /opt/vllm/bin/python vllm==0.31.0 "
+            # One JIT compile job per 16 GB of host RAM, 2..16: MAX_JOBS=2 on a 251 GB host left FlashInfer's MoE JIT unfinished after
+            # vLLM's 60 min readiness deadline (2026-11-23, musonius_deepseek_20261122). -- PI/Claude
+            setup = ("J=$(( $(free -g | awk '/Mem:/{print $2}') / 16 )); J=$(( J < 2 ? 2 : (J > 16 ? 16 : J) )); "
+                     "printf 'export MAX_JOBS=%s\\n' $J > /etc/profile.d/cg-flashinfer-jit.sh && "
+                     f"cd {REMOTE} && export MAX_JOBS=$J UV_EXCLUDE_NEWER='8 days' && uv venv /opt/vllm --python 3.12 && uv pip install --python /opt/vllm/bin/python vllm==0.31.0 "
                      "&& uv pip install --python \"$(command -v python)\" jaxtyping==0.3.11 beartype==0.23.1")
             needed = ("base", "instruct") if needs_base(cfg) else ("instruct",)  # Base only for training
             if cfg.get('train_only'):
