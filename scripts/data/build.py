@@ -22,7 +22,7 @@ from charcon.data.factcheck import FactCheck
 from charcon.data.trace_judge import TraceJudge, KINDS as TRACE_KINDS
 from charcon.data.edit import Edit
 from charcon.data.export import Export
-from charcon.data.teach import Check, FromGenerated, FromKept, Mention, Redraw, Review, SeedReview
+from charcon.data.teach import Tidy, Check, FromGenerated, FromKept, Mention, Redraw, Review, SeedReview
 from charcon.data.docs import Casting, DocExport, DocJudge, DocRegex, Recast, SeedCheck, Translate
 from charcon.data.discuss import Discuss, DiscussPlan
 from charcon.data.seeds import Seeds
@@ -61,7 +61,8 @@ def build(config: dict, batch: str, upto: str | None = None, data: Path = ROOT /
     if chat and config["edit_first"]:  # folders keep their numbers; only the order changes
         steps = {k: steps[k] for k in EDIT_FIRST if k in steps}
     if chat and config.get("simple", {}).get("from_kept"):  # add name mentions to another simple build's kept rows, then export
-        steps = {"generate": FromKept(config["simple"]["from_kept"]), "mention": Mention(), "export": steps["export"]}
+        steps = {"generate": FromKept(config["simple"]["from_kept"])} | ({"tidy": Tidy()} if config["simple"].get("tidier") else {}) \
+            | {"mention": Mention(), "export": steps["export"]}
     elif chat and config.get("simple"):  # one reviewer (free edits or reject), one checker of another family; regex only as hints
         src = config["simple"].get("from_version")
         steps = ({"generate": FromGenerated(src, config["simple"].get("sample"))} if src else {"seeds": steps["seeds"], "seedreview": SeedReview(), "requests": steps["requests"], "generate": steps["generate"]}) | {"review": Review(), "check": Check(second_opinion=bool(config["simple"].get("second_opinion")))} \

@@ -21,7 +21,9 @@ reviewed, rej_review = Review().run(sample, run)
 kept, rej_check = Check(second_opinion=bool(cfg["simple"].get("second_opinion"))).run(reviewed, run)
 kept_ids = {r["seed_id"] for r in kept}
 rows, md = [], ["# Repetition-edit pilot: objective v5n on 20 DeepSeek traces first rejected for redrafting\n"]
-for r in reviewed + rej_review:
+for r in rej_review:
+    md.append(f"\n- review error {r['seed_id']}: {r.get('filter')} | {str(r.get('reason'))[:300]}")
+for r in reviewed:
     s = r["seed_id"]
     before, after = gen[s]["reasoning"], r["reasoning"]
     rec = {"seed_id": s, "verdict": r["review"]["verdict"], "review_reason": r["review"]["reason"], "kept_after_check": s in kept_ids,

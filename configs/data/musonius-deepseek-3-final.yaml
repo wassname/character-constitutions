@@ -1,0 +1,16 @@
+# Final selection of musonius-deepseek-3 (tidied musonius-deepseek-2 rows, main + fresh_01); same totals as musonius-deepseek-2-final. -- PI/Claude
+inherit: musonius-deepseek-3
+version: musonius-deepseek-3-final
+replace: [mix]
+mix: {}
+simple: null
+fresh_seeds: null
+export_counts:
+  mention_share: null
+  # No per-source quotas (wassname 2026-11-22 kept the short set: "yes"). Totals were set by hand to 250: all identity,
+  # constitution-unit and decision rows, and 48 of the 50 ordinary rows (combine.py drops 2 in fixed hash order, not by quality).
+  chat: 250
+  ordinary: 48
+  fromc_share: 0.252
+  source_weights: null
+  fixed_sources: null

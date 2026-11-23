@@ -24,6 +24,12 @@ def vb(version: str, b: str) -> tuple[str, str]:
     return tuple(b.split("/", 1)) if "/" in b else (version, b)
 
 
+def origin(version: str, b: str) -> tuple[str, str]:
+    """Where a batch's seeds and generations live: a from_kept build (tidy/mention on another build's kept rows) has none of its own."""
+    v, bb = vb(version, b)
+    return ((load_config(v).get("simple") or {}).get("from_kept") or v), bb
+
+
 def gather(step: str, version: str, batches: list[str]) -> list[dict]:
     rows = []
     for b in batches:
@@ -79,7 +85,7 @@ def drop_heldout(rows: list[dict], version: str, batches: list[str]) -> list[dic
     corpus, items = heldout_corpus_of(files), heldout_items(files)
     seeds = {r["seed_id"]: r.get("situation") or "\n".join(m["content"] for m in r["messages"])
              for b in batches if not vb(version, b)[1].startswith("discuss")  # discussion documents have no seed: the constitution is their source
-             for r in map(json.loads, (stage_dir(ROOT / "data", "seeds", *vb(version, b)) / "rows.jsonl").open())}
+             for r in map(json.loads, (stage_dir(ROOT / "data", "seeds", *origin(version, b)) / "rows.jsonl").open())}
     seed_of = lambda r: seeds.get(r.get("seed_id") or r.get("seed_root"))  # chats carry seed_id, documents seed_root
     text_of = lambda r: "".join(x["text"] for x in r["segments"]) if "segments" in r else r["text"]
     bad = {r["id"] for r in rows if (s := seed_of(r)) is not None and (leaked(s, corpus) or holds_heldout(s, items))
@@ -110,7 +116,7 @@ def source_floor(rows: list[dict], version: str, batches: list[str]) -> None:
     drafts, losses = {}, {}
     for b in batches:
         for step in CHAT_STEPS:
-            d = stage_dir(ROOT / "data", step, *vb(version, b))
+            d = stage_dir(ROOT / "data", step, *origin(version, b))
             if step == "generate":
                 for r in map(json.loads, (d / "rows.jsonl").open()):
                     drafts[r["source"]] = drafts.get(r["source"], 0) + 1
