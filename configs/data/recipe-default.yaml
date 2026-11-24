@@ -1,0 +1,7 @@
+# The current default data recipe for any constitution (wassname 2026-11-23: "make deepseek and current pipeline default"):
+# the simple pipeline (shared seeds, one reviewer edits or rejects, a checker of another family, one redraw, tidy, name mentions,
+# export) with DeepSeek V4 Pro (low) as teacher. A new constitution's config inherits this and sets `character` and
+# `identity_mentions.forms` (its own name, maker and namesake), and `version`. Same values as musonius2-9; see
+# scripts/data/README.md ("Tidy step") and docs/results/20261123_qwen_deepseek_teacher.md. -- PI/Claude (cg2_main)
+inherit: musonius2-9
+version: recipe-default

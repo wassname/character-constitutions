@@ -30,14 +30,15 @@ flowchart TB
 
 ## 2. Training data
 
-The data config is `configs/data/<version>.yaml`. It sets `inherit: full` (the shared recipe: 300 chats incl. 60 ordinary-help, 160 documents), `version: <slug>` and `character: constitutions/<slug>/character.yaml`; see `configs/data/musonius-4.yaml`. Then:
+The data config is `configs/data/<version>.yaml`. It sets `inherit: recipe-default` (the current recipe: shared seeds, DeepSeek V4 Pro (low) as teacher, one reviewer that edits or rejects, a checker of another family, one redraw, a tidy step, name mentions; 300 chats), `version: <slug>`, `character: constitutions/<slug>/character.yaml` and `identity_mentions.forms` with the model's own name and maker; see `configs/data/musonius2-9.yaml`. <!-- PI/Claude 2026-11-23: recipe-default replaces `inherit: full` --> Then:
 
 ```
-just data <version> debug                          # a few seeds: read every row first
-just data <version> dev                            # the real batch (and docs_* / discuss_* batches for documents)
-just data-export <version> <slug> dev "docs_dev"   # writes data/train/<slug>/chat.jsonl and documents.jsonl
+just data <version> debug                          # a few seeds: read every row first (just stage-read <version> debug)
+just data-simple <version> <slug>                  # the full build: main batch, redraws, fresh seeds until the mix is met, export
 uv run python scripts/data/check_heldout.py --version <version>   # no overlap with evaluation or contributor questions
 ```
+
+The older document-and-chat recipe (`inherit: full`, documents trained first) is still available; the current recipe trains chats only.
 
 Optional `reply_rules` patterns (see `configs/data/zerochan-4.yaml`) and `filters: [{name: ..., question: "Does ...?"}]` yes/no questions (a yes rejects) go in that data config; each build reports per-filter drops and flags rates above 90% for author review. Step details are in `scripts/data/README.md`. `scripts/data/check_loss_mask.py` runs again before any training.
 
