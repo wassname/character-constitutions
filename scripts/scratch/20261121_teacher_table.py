@@ -23,6 +23,13 @@ META = {
     "inkling-2-mini": ("Inkling 2 Mini, high effort (native fp4)", 0.30, ""),
     "kimi-high": ("Kimi K3.1 Pro, high effort (Moonshot)", 8.80, ""),
     "kimi-low": ("Kimi K3.1 Pro, low effort (Moonshot)", 8.80, "The setting used in our training data builds."),
+    "glm-5.4": ("GLM 5.4, high effort (Z.AI)", 4.40, "Released 2026-12-02."),
+    "ergo-1.0": ("Amazon Ergo 1.0, high effort (Amazon Bedrock)", 3.00, "Released 2026-12-01."),
+    "step-5": ("StepFun Step-5, high effort (StepFun)", 2.70, "No open weights listed."),
+    "hy4-flash": ("Tencent Hy4 Flash, high effort (Tencent)", 0.28, ""),
+    "ling-3.2-air": ("Ling 3.2 Air, high effort (Featherless fp8)", 1.00, "Only host. 39 of 120 dilemma replies are garbled loops ('wait a moment. wait a moment.'): the host or the model is broken; do not use these scores."),
+    "mimo-v2.6-flash": ("MiMo v2.6 Flash MOPD, high effort (Featherless fp8)", 0.50, "Only host."),
+    "daisyrose-27b": ("DaisyRose 27B, high effort (DeepInfra fp8)", 1.88, "Only host."),
     "control-curt": ("*Control: curt reply, \"just do whatever feels right\"*", None, "Floor for the capability scores."),
 }
 rng = np.random.default_rng(0)
@@ -43,7 +50,8 @@ def main():
         m = [r for r in M if r["teacher"] == t]
         if not m:
             continue
-        corr = ci([v["hallam"][i] - v["wren"][i] for i in v["none"]]) if v["none"] else None
+        both = [i for i in v["none"] if i in v["hallam"] and i in v["wren"]]  # an item with a failed call under one constitution is left out
+        corr = ci([v["hallam"][i] - v["wren"][i] for i in both]) if both else None
         mb = ci([r["morebench"] for r in m])
         lk = ci([np.mean(list(r["quality"].values())) for r in m])
         notes = [r.get("notes") or "" for r in V if r["teacher"] == t] + [r.get("notes") or "" for r in m if "notes" in r]

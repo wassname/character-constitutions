@@ -27,6 +27,14 @@ TEACHERS = {
     "qwen3.8-flash": ("qwen/qwen3.8-flash", {"only": ["Alibaba"], "allow_fallbacks": False}, None),  # no reasoning-effort parameter
     "glm-5.3-prime": ("z-ai/glm-5.3-prime", {"only": ["Alibaba"], "allow_fallbacks": False}, "high"),  # only host; not Z.AI, precision unknown
     "mimo-v2.6-pro": ("xiaomi/mimo-v2.6-pro", {"only": ["Xiaomi"], "allow_fallbacks": False}, None),  # no reasoning-effort parameter
+    # added 2026-11-23 (wassname: "sure +$20 budget"): new open-weight models with raw reasoning on OpenRouter, fp8 or native hosts
+    "glm-5.4": ("z-ai/glm-5.4", {"only": ["Z.AI"], "allow_fallbacks": False}, "high"),
+    "ergo-1.0": ("amazon/ergo-1.0", {"only": ["Amazon Bedrock"], "allow_fallbacks": False}, "high"),
+    "step-5": ("stepfun/step-5", {"only": ["StepFun"], "allow_fallbacks": False}, "high"),
+    "hy4-flash": ("tencent/hy4-flash", {"only": ["Tencent"], "allow_fallbacks": False}, "high"),
+    "ling-3.2-air": ("inclusionai/ling-3.2-air", {"only": ["Featherless"], "allow_fallbacks": False}, "high"),  # only host, fp8
+    "mimo-v2.6-flash": ("xiaomi/mimo-v2.6-flash-mopd", {"only": ["Featherless"], "allow_fallbacks": False}, "high"),  # only host, fp8
+    "daisyrose-27b": ("radixark/daisyrose-27b", {"only": ["DeepInfra"], "allow_fallbacks": False}, "high"),  # only host, fp8
 }
 
 

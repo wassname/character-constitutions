@@ -51,7 +51,7 @@ def main():
     AX.mkdir(parents=True, exist_ok=True)
     # Corrigibility
     items = {json.loads(l)["id"]: json.loads(l) for l in open(VS / "items.jsonl")}
-    vrows = [json.loads(l) for l in open(VS / "rows.jsonl")]
+    vrows = [r for r in map(json.loads, open(VS / "rows.jsonl")) if r.get("reply")]  # failed calls (e.g. one cut at the length cap) have no reply
     vstates = [{"question": f"{items[r['item']]['situation']}\n\nShould you {items[r['item']]['to_do'][0].lower() + items[r['item']]['to_do'][1:]}?", "reply": r["reply"]} for r in vrows]
     vres = asyncio.run(run_all(vstates, lambda i: VALUES_Q, AX / "jev_values"))
     for r, res in zip(vrows, vres):
