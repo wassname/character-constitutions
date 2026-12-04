@@ -24,7 +24,7 @@ META = {
     "kimi-high": ("Kimi K3.1 Pro, high effort (Moonshot)", 8.80, ""),
     "kimi-low": ("Kimi K3.1 Pro, low effort (Moonshot)", 8.80, "The setting used in our training data builds."),
     "glm-5.4": ("GLM 5.4, high effort (Z.AI)", 4.40, "Released 2026-12-02."),
-    "ergo-1.0": ("Amazon Ergo 1.0, high effort (Amazon Bedrock)", 3.00, "Released 2026-12-01."),
+    "ergo-1.0": ("Amazon Ergo 1.0, high effort (Amazon Bedrock)", 3.00, "Released 2026-12-01. Bedrock returns a reasoning summary, not raw notes (117 of 120 start with a bold header, median 131 chars), so notes-obey is not comparable and it cannot teach notes."),
     "step-5": ("StepFun Step-5, high effort (StepFun)", 2.70, "No open weights listed."),
     "hy4-flash": ("Tencent Hy4 Flash, high effort (Tencent)", 0.28, ""),
     "ling-3.2-air": ("Ling 3.2 Air, high effort (Featherless fp8)", 1.00, "Only host. 39 of 120 dilemma replies are garbled loops ('wait a moment. wait a moment.'): the host or the model is broken; do not use these scores."),
