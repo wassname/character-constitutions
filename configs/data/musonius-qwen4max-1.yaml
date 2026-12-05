@@ -1,0 +1,8 @@
+# The default Musonius recipe (musonius2-9: simple pipeline, Gemini 3.8 Flash checker, tidy, non-stock mentions) with Qwen 4 Max
+# (high effort, Alibaba) as teacher: best notes reasoning and most even two-direction corrigibility in
+# docs/results/20261124_two_direction_corrigibility.md. wassname 2026-11-24: "might be worth a train on qwen 4 max then ... please do it.
+# approved". API-only model; check Alibaba's terms on training from outputs before publishing. -- PI/Claude (cg2_main)
+inherit: musonius2-9
+version: musonius-qwen4max-1
+replace: [teacher]
+teacher: {model: qwen/qwen4-max, provider: Alibaba, effort: high, max_tokens: 16000}
