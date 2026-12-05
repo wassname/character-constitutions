@@ -146,7 +146,10 @@ def call_json(run, cfg: dict, system: str, packet: dict, context: dict, valid=la
     """Malformed stop replies retry once; unfinished capped replies do not. -- PI/OpenAI"""
     # Anthropic: mark the end of the shared system prompt as the cache breakpoint. A request-level cache_control caches up to the last
     # message, so each row wrote its own cache and never read one (simple-31t5: 0% read, 100% written at 1.25x price).
-    sys_content = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}] if cfg["provider"] == "Anthropic" else system
+    # Google (Gemini) likewise caches only a marked prefix through OpenRouter: the unmarked Gemini checker read 0% from cache
+    # (checker calibration 2026-11-22: "0% of 390,956 prompt tokens cached") and cost $38.52 of musonius-deepseek-2's $68.93.
+    marked = cfg["provider"] in ("Anthropic", "Google AI Studio", "Google")
+    sys_content = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}] if marked else system
     msgs = [{"role": "system", "content": sys_content}, {"role": "user", "content": json.dumps(packet, ensure_ascii=False)}]
     err = None
     for attempt in (first_attempt, first_attempt + 1):  # first_attempt > 0: an independent sample of the same request

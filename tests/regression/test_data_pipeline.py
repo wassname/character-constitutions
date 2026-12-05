@@ -897,3 +897,15 @@ def test_tidy_deletes_repeats_sees_the_system_prompt_and_keeps_rows_the_check_fa
     assert sum(step == "tidy" for step, _ in seen if _.get("reply") == "fail") == 2  # one retry with the checker's objection
     tidy_packets = [p for step, p in seen if step == "tidy"]
     assert all(p["conversation"][0] == {"role": "system", "content": "You work the help desk."} for p in tidy_packets)
+
+
+@pytest.mark.parametrize("provider,marked", [("Anthropic", True), ("Google AI Studio", True), ("OpenAI", False)])
+def test_call_json_marks_the_system_prompt_for_providers_that_need_it(monkeypatch, tmp_path, provider, marked):
+    from charcon.data import teach
+    sent = []
+    monkeypatch.setattr(teach, "send_cached_request", lambda cache, req, **kw: sent.append(req) or {
+        "request": req, "response": {"choices": [{"message": {"content": "{}"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 1}}})
+    monkeypatch.setattr(teach, "message_parts", lambda rec: ("{}", "", 0.0))
+    teach.call_json(Run("v", "b", load_config("plain"), tmp_path), {"model": "m", "provider": provider, "effort": "low", "max_tokens": 10}, "SYS", {}, {"step": "t", "seed_id": "s"})
+    content = sent[0]["body"]["messages"][0]["content"]
+    assert (content == [{"type": "text", "text": "SYS", "cache_control": {"type": "ephemeral"}}]) is marked  # Gemini: 0% cached unmarked, ~100% marked (2026-11-24)
