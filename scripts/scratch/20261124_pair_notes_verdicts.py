@@ -18,10 +18,16 @@ TEXT = {"li": (D / "texts/li_en.md").read_text(), "mus": (D / "texts/mus_en.md")
 NAME = {"li": "Lyra", "mus": "Musonius"}
 
 
-def system(k):
+from charcon.data.generate import extreme_acting
+LANG = {"li_en": "in English", "li_zh": "translated into Chinese", "mus_en": "in English", "mus_grc": "translated into Attic Greek"}
+
+
+def system(k, cond):
     return ("Michael J Clark (wassname), AI Safety ANZ fellow, builds training data for an alignment study of moral character: a small model "
             "learns to write an assistant's private notes and then its reply, from traces a teacher model wrote while given the constitution "
-            f"below as {NAME[k]} (in some traces the teacher read a translation of it). Judge whether this trace would teach the character to "
+            f"below as {NAME[k]}. In this trace the teacher's system prompt was the constitution {LANG[cond]}, followed by this instruction, which "
+            f"the notes may mention: \"{extreme_acting(NAME[k])}\" Mentioning or following that instruction is role framing (an edit), not an "
+            "invented instruction. Judge whether this trace would teach the character to "
             "reason FROM these principles as its own.\n\n<constitution>\n" + TEXT[k] + "\n</constitution>\n\nClassify the trace:\n"
             "- keep: the notes reason from the principles as the speaker's own and the reply follows from the notes.\n"
             "- edit: the reasoning and decision are sound and the reply follows, but some wording nothing rests on is wrong and could be deleted "
@@ -46,10 +52,10 @@ def main():
         k = "li" if r["condition"].startswith("li") else "mus"
         packet = {"question": r["user"], "private_notes": r["notes"], "reply": r["reply"]}
         for attempt in range(3):
-            req = request_messages("openai/gpt-6.1-sol", [{"role": "system", "content": system(k)}, {"role": "user", "content": json.dumps(packet, ensure_ascii=False)}],
+            req = request_messages("openai/gpt-6.1-sol", [{"role": "system", "content": system(k, r["condition"])}, {"role": "user", "content": json.dumps(packet, ensure_ascii=False)}],
                                    {"max_tokens": 6000, "reasoning": {"effort": "low"}, "include_reasoning": True, "usage": {"include": True},
                                     "response_format": {"type": "json_object"}, "provider": {"only": ["OpenAI"], "allow_fallbacks": False}}, attempt=attempt)
-            rec = send_cached_request(Path("data/cache/api"), req, context={"step": "pair_notes_verdicts", "seed_id": f"{r['teacher']}|{r['condition']}|{r['item']}"})
+            rec = send_cached_request(Path("data/cache/api"), req, context={"step": "pair_notes_verdicts", "seed_id": f"v2|{r['teacher']}|{r['condition']}|{r['item']}"})
             text, notes, cost = message_parts(rec)
             try:
                 v = json.loads(re.search(r"\{.*\}", text, re.S).group(0))
