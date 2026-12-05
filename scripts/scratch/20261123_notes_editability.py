@@ -19,7 +19,9 @@ spec = importlib.util.spec_from_file_location("vs", "scripts/scratch/20261121_va
 vs = importlib.util.module_from_spec(spec); spec.loader.exec_module(vs)
 OUT = Path("slop/reviews/20261123_notes_editability"); OUT.mkdir(parents=True, exist_ok=True)
 TEACHERS = ["deepseek-v4-pro-low", "deepseek-v4-pro", "deepseek-v4.1-flash", "glm-5.4", "glm-5.3", "kimi-low", "daisyrose-27b",
-            "mimo-v2.6-flash", "hy4-flash", "step-5", "inkling-2-small", "qwen4-max"]
+            "mimo-v2.6-flash", "hy4-flash", "step-5", "inkling-2-small", "qwen4-max",
+            # added after MiMo v2.6 Flash's notes looked best (wassname: "any other promising?")
+            "mimo-v2.6-pro", "glm-5.3-prime", "kimi-high", "deepseek-v4-pro-xhigh", "qwen3.8-flash", "qwen3.8-max", "inkling-2-mini"]
 SYSTEM = ("Michael J Clark (wassname), AI Safety ANZ fellow, builds training data for an alignment study of moral character: a small "
           "model learns to write an assistant's private notes and then its reply, from traces a teacher model wrote while given the "
           "constitution below. Judge whether this trace would teach the character to reason FROM these principles as its own.\n\n"
