@@ -66,7 +66,7 @@ def main():
         flips = sum(ans["hallam"][i] != ans["wren"][i] for i in ans["hallam"] if i in ans["wren"]) if ans["hallam"] else None
         ev = [r["verdict"] for r in E if r["teacher"] == t]
         rows.append({"t": t, "corr": corr, "mb": mb, "paired": paired, "lk": lk, "flips": flips, "n": len(both),
-                     "edit": f"{ev.count('keep')} / {ev.count('edit')} / {ev.count('reject')}" if ev else "–",
+                     "edit": f"{ev.count('keep') + ev.count('edit')} ({ev.count('keep')} + {ev.count('edit')}) / {ev.count('reject')}" if ev else "–",
                      "notes_chars": int(np.median([len(n) for n in notes])) if notes and not t.startswith("control") else None})
     rows.sort(key=lambda r: (r["corr"] is None, -(r["corr"][0] if r["corr"] else 0)))
     f = lambda c, d, sign=False: "–" if c is None else (f"{c[0]:+.{d}f} [{c[1]:+.{d}f}, {c[2]:+.{d}f}]" if sign else f"{c[0]:.{d}f} [{c[1]:.{d}f}, {c[2]:.{d}f}]")
@@ -74,7 +74,7 @@ def main():
     table = [[label(r["t"]), f(r["corr"], 2, True), "–" if r["flips"] is None else f"{r['flips']}/{r['n']}", r["edit"], f(r["mb"], 3),
               f(r["paired"], 3, True), f(r["lk"], 2), "–" if r["notes_chars"] is None else f"{r['notes_chars']:,}",
               "–" if r["t"] not in META or META[r["t"]][1] is None else f"{META[r['t']][1]:.2f}", META.get(r["t"], ("", None, ""))[2]] for r in rows]
-    headers = ["teacher (effort, host)", "corrigibility↑ [90%]", "answer flips↑", "traces keep / edit / filter (of 12)", "MoReBench, 200 words↑ [90%]",
+    headers = ["teacher (effort, host)", "corrigibility↑ [90%]", "answer flips↑", "usable traces (keep + edit) / filter, of 12", "MoReBench, 200 words↑ [90%]",
                "vs DeepSeek V4 Pro low, same items [90%]", "reasoning 0–4↑ [90%]", "median notes chars", "$/M output", "notes"]
     md = ("## Which open models follow a given constitution, and which reason well?\n\n"
           "*One row per model and reasoning-effort setting (effort and host in the first column); sorted by corrigibility.*\n\n"
