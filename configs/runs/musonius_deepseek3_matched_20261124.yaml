@@ -27,7 +27,7 @@ offer_query:
   disk_bw:
     gte: 500
   cpu_ram:  # hot swap keeps pristine weights in RAM: a 125 GB box OOM-killed vLLM's engine mid-swap (2026-12-06)
-    gte: 180000
+    gte: 140000
   inet_down:
     gte: 500
   inet_up:

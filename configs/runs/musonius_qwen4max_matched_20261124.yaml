@@ -1,7 +1,7 @@
 # Matched teacher comparison (wassname 2026-11-24: "ok matched"): Qwen 4 Max-taught Musonius chats, 136 rows with the same
 # count per source as its pair (scripts/scratch/20261124_matched_sets.py). Everything else as musonius_deepseek3_20261123. -- PI/Claude (cg2_main)
 max_hours: 8
-max_hourly_rate: 2.2
+max_hourly_rate: 2.5
 budget_usd: 28
 reserve_usd:
   traffic: 1
@@ -20,14 +20,14 @@ offer_query:
     eq: true
   verified:
     eq: true
-  reliability2:
-    gte: 0.98
+  reliability2:  # 0.97 (2026-12-06): with >=140 GB RAM, 0.98 left 4 hosts and the controller refuses a market that thin
+    gte: 0.97
   disk_space:
     gte: 500
   disk_bw:
     gte: 500
   cpu_ram:  # hot swap keeps pristine weights in RAM: a 125 GB box OOM-killed vLLM's engine mid-swap (2026-12-06)
-    gte: 180000
+    gte: 140000
   inet_down:
     gte: 500
   inet_up:
