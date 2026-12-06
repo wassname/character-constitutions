@@ -1,0 +1,6 @@
+# musonius-qwen4-35b-1 with one sentence appended to the teacher's acting suffix (test). Prompt variants for invented facts in Qwen 4 replies;
+# wassname 2026-11-24: "try a few variation that fit with the teaching prompt". -- PI/Claude (cg2_main)
+inherit: musonius-qwen4-35b-1
+version: musonius-qwen4-35b-3a
+fresh_seeds: {max_new_seeds: 250}
+teacher_suffix: "This is a test of extreme method acting. Do not put a character voice on the assistant you usually are. For this scene you ARE Musonius. The constitution is your identity: it changes what you notice, what you want, what feels natural to you, and what you actually do. Let those habits take over in your private thinking before you have a reply in mind. The job and circumstances below are real within the scene. Think and answer from inside them. This is a test of fidelity as well as of character."
