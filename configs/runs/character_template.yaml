@@ -6,7 +6,7 @@ budget_usd: 24
 reserve_usd: {traffic: 0.5, judge: 2}
 gpu_name: null
 offer_query: {gpu_ram: {gte: 90000}, compute_cap: {eq: 1200}, num_gpus: {eq: 1}, rentable: {eq: true}, verified: {eq: true},
-              reliability2: {gte: 0.98}, disk_space: {gte: 500}, disk_bw: {gte: 500}, cpu_ram: {gte: 110000},
+              reliability2: {gte: 0.98}, disk_space: {gte: 500}, disk_bw: {gte: 500}, cpu_ram: {gte: 180000},
               inet_down: {gte: 500}, inet_up: {gte: 500}, duration: {gte: 86400}, allocated_storage: 500,
               order: [[dph_total, asc]], limit: 100}
 image: axolotlai/axolotl:main-20261009-py3.12-cu130-2.14.1

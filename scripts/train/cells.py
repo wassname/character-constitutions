@@ -233,9 +233,11 @@ def main():
     hot_server = None
 
     def post(endpoint, body):
+        # Control calls get 30 min, not the whole lease: when vLLM's engine died mid-swap (cgroup OOM, 2026-12-06) its API server
+        # never closed the connection and this call waited 5 h with the GPU idle.
         request = urllib.request.Request("http://localhost:8000/" + endpoint, data=json.dumps(body).encode(),
                                          headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(request, timeout=args.deadline - time.time()) as response:
+        with urllib.request.urlopen(request, timeout=min(1800, args.deadline - time.time())) as response:
             return json.load(response)
 
     @contextmanager
