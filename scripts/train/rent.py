@@ -235,10 +235,10 @@ class Lease:
             for attempt in range(4):
                 try:
                     return self.remote(*a, **kw)
-                except subprocess.CalledProcessError as e:
-                    if e.returncode != 255 or attempt == 3:
+                except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+                    if (isinstance(e, subprocess.CalledProcessError) and e.returncode != 255) or attempt == 3:
                         raise
-                    print(f"PUSH RETRY {attempt + 1}/3 after ssh drop", flush=True)
+                    print(f"PUSH RETRY {attempt + 1}/3 after ssh drop or timeout ({type(e).__name__})", flush=True)
                     time.sleep(20)
         remote(f"mkdir -p {REMOTE} && tar -xzf - -C {REMOTE}", input=self.code_tar(), timeout=120)
         if self.cfg.get('train_only'):

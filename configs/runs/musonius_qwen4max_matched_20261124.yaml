@@ -9,7 +9,7 @@ reserve_usd:
 gpu_name: null
 offer_query:
   host_id:  # 2026-11-23: host 540159 stayed 'loading' for 45 min; host 503473 closed SSH during setup and refused reconnects
-    notin: [540159, 503473]
+    notin: [540159, 503473, 536423]  # 536423 (2026-12-06): 3.8 MB code upload timed out at 120 s
   gpu_ram:
     gte: 90000
   compute_cap:
