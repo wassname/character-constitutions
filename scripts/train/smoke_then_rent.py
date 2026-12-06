@@ -1,5 +1,6 @@
 """Run a bounded smoke, decide from its receipt, and alert on every failure. -- PI/OpenAI"""
 import argparse
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -15,9 +16,16 @@ def notify(recipient: str, message: str):
 
 def handoff(config: Path, minutes: int = 20, recipient: str = "cg2_main", smoke: bool = True):
     code = 0
-    if smoke:
-        code = subprocess.run(["timeout", "--signal=TERM", "--kill-after=30s", f"{minutes}m",
-                               "just", "box-smoke", str(config)], cwd=ROOT, check=False).returncode
+    if smoke:  # the local GPU is shared: the smoke waits its turn in pueue's default group (high priority), never runs beside it
+        task = subprocess.run(["pueue", "add", "--print-task-id", "-o", "10", "-w", str(ROOT), "-l", f"smoke {config.name}", "--",
+                               f"timeout --signal=TERM --kill-after=30s {minutes}m just box-smoke {config}"],
+                              cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
+        print(f"smoke queued as pueue task {task}", flush=True)
+        subprocess.run(["pueue", "wait", task], check=True)
+        status = json.loads(subprocess.run(["pueue", "status", "--json"], check=True, capture_output=True, text=True).stdout)["tasks"][task]["status"]
+        done = status.get("Done", {}) if isinstance(status, dict) else {}
+        result = done.get("result", "unknown") if isinstance(done, dict) else done
+        code = 0 if result == "Success" else 124 if "124" in json.dumps(result) else 1
     invalid = None
     try:
         validate_smoke_receipt(config)
