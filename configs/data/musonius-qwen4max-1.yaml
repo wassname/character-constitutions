@@ -6,3 +6,6 @@ inherit: musonius2-9
 version: musonius-qwen4max-1
 replace: [teacher]
 teacher: {model: qwen/qwen4-max, provider: Alibaba, effort: high, max_tokens: 16000}
+# Qwen 4 Max keeps ~half as many drafts as DeepSeek (main: 135 of 300 targets); wassname 2026-11-24 approved +$100 to refill:
+# "do the full one. +$100". At ~$0.065 per draft, 900 fresh seeds is about the approved amount.
+fresh_seeds: {max_new_seeds: 900}
