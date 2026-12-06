@@ -434,6 +434,8 @@ class Lease:
             assert all(x["id"] != r["id"] for x in api("/instances/")["instances"])
             subprocess.run(["sudo", "-n", "systemctl", "disable", "--now", f"cg-vast-{r['id']}-deadline.timer"], check=False)
             print(f"DESTROYED {r['id']}", flush=True)
+        if self.state and not any(x["id"] == self.state["instance_id"] for x in api("/instances/")["instances"]):
+            self.state_path.rename(self.state_path.with_name(f"rental_destroyed_{self.state['instance_id']}.json"))  # so a new lease can start
 
     # --- lease
     def run(self):
