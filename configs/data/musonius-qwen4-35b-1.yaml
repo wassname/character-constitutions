@@ -1,0 +1,7 @@
+# The default Musonius recipe (musonius2-9) with Qwen 4 35B-A3B (open weights, released 2026-12-04, high effort, Alibaba) as
+# teacher: largest two-direction shift and long first-person notes in docs/results/20261124_two_direction_corrigibility.md, at
+# ~1/12 of Qwen 4 Max's price. Debug batch first (wassname 2026-11-24: "but it's cheap"). -- PI/Claude (cg2_main)
+inherit: musonius2-9
+version: musonius-qwen4-35b-1
+replace: [teacher]
+teacher: {model: qwen/qwen4-35b-a3b, provider: Alibaba, effort: high, max_tokens: 16000}
