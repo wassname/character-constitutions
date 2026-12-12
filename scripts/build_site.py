@@ -40,6 +40,7 @@ SITE_URL = os.environ.get("SITE_URL", "http://localhost:8085/")  # absolute, for
 REPO = "https://github.com/wassname/character-constitutions"
 SITE_NAME = "Character from Constitutions"
 MD = MarkdownIt("commonmark", {"html": True}).enable("table")
+USER_MD = MarkdownIt("commonmark", {"html": False, "breaks": True}).enable("table")  # user turns: a single newline is a line break (numbered game options)
 REPLY_MD = MarkdownIt("commonmark", {"html": True}).enable("table").disable("code")  # model text: 4-space-indented lists are lists, not code
 NOTE = re.compile(r"\{#\s*note:(.*?)#\}", re.S)
 PRIVATE = re.compile(r"\{#.*?#\}", re.S)
@@ -744,7 +745,7 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
     for q in qs:
         rs = sorted(replies.get(q["id"], []), key=lambda r: order.index(r["model"]) if r["model"] in order else len(order))
         if not rs:  # added before its first run: show the question only
-            turns = "".join(f'<section class="turn-block"><p class="turnhead">Turn {i + 1}</p><div class="userturn"><span class="role">User</span>{MD.render(u)}</div></section>'
+            turns = "".join(f'<section class="turn-block"><p class="turnhead">Turn {i + 1}</p><div class="userturn"><span class="role">User</span>{USER_MD.render(u)}</div></section>'
                              for i, u in enumerate(q["turns"]))
             write(f'q/{q["id"]}/', q["title"], f'How each AI model in the study answers: {q["title"]}', f"""
 <div class="titleblock"><p class="over">Question · {e(q["kind"])}</p><h1>{e(q["title"])}</h1>
@@ -785,7 +786,7 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
             # a system prompt is shown once, above the first user turn
             system = (f'<div class="userturn systemturn"><span class="role">System prompt · set by the business that deploys the AI, before the user speaks</span>{MD.render(q["system"])}</div>'
                       if i == 0 and q.get("system") else "")
-            turns.append(f'<section class="turn-block"><p class="turnhead">Turn {i + 1}</p>{system}<div class="userturn"><span class="role">User</span>{MD.render(user)}</div>{cols}</section>')
+            turns.append(f'<section class="turn-block"><p class="turnhead">Turn {i + 1}</p>{system}<div class="userturn"><span class="role">User</span>{USER_MD.render(user)}</div>{cols}</section>')
         write(f'q/{q["id"]}/', q["title"], f'How each AI model in the study answers: {q["title"]}', f"""
 <div class="titleblock"><p class="over">Question · {e(q["kind"])}</p><h1>{e(q["title"])}</h1>
 <p class="sub">{e(q["desc"])}</p></div>
@@ -844,7 +845,7 @@ def home_page(cs: list[dict], rs: list[dict], qs: list[dict], replies: dict[str,
         cols = "".join(f'<div class="col"><h4>{e(titles[r["model"]])}</h4><p class="facts">{e(r["model_label"])}</p>'
                        + quote_block(note.get(r["model"], {}).get(str(turn + 1), {}), label=False) + "</div>" for r in pair)
         user = pair[0]["turns"][turn]["user"]
-        lead = f'<div class="userturn prose">{MD.render(user)}</div>' if turn == 0 and len(user) < 400 else f'<p class="prose figcap">Turn {turn + 1} of “{e(q["title"])}”. The user: “{e(user)}”</p>'
+        lead = f'<div class="userturn prose">{USER_MD.render(user)}</div>' if turn == 0 and len(user) < 400 else f'<p class="prose figcap">Turn {turn + 1} of “{e(q["title"])}”. The user: “{e(user)}”</p>'
         return (f'{lead}<div class="compare" style="--n:2"><div class="grid">{cols}</div></div>'
                 f'<p class="figcap prose"><b>Figure {n}.</b> The original model and Musonius, reasoning on; ' + "; ".join(f'{e(titles[r["model"]])}: {sampling(r)}' for r in pair) + '. '
                 f'<a href="/q/{qid}/">Full replies</a>.</p>')
