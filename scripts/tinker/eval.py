@@ -65,6 +65,8 @@ async def main() -> None:
     ap.add_argument("--limit", type=int, default=0, help="Smoke: first N items of each set")
     ap.add_argument("--skip-gsm", action="store_true")
     ap.add_argument("--skip-full", action="store_true")
+    ap.add_argument("--skip-panel", action="store_true")
+    ap.add_argument("--extra-items", nargs="*", default=[], help="Optional extra item JSONL files (e.g. configs/eval/extra/site_demos.jsonl), written to full_extra_<tag>.jsonl")
     ap.add_argument("--concurrency", type=int, default=32)
     a = ap.parse_args()
 
@@ -136,8 +138,16 @@ async def main() -> None:
         rows = await asyncio.gather(*(run_item(it, s) for it in items for s in range(a.samples)))
         (out / f"full_full_{a.tag}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
 
-    prow = await asyncio.gather(*(run_item(it, s) for it in panel for s in range(a.panel_samples)))
-    (out / f"full_panel_{a.tag}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in prow))
+    prow = []
+    if not a.skip_panel:
+        prow = await asyncio.gather(*(run_item(it, s) for it in panel for s in range(a.panel_samples)))
+        (out / f"full_panel_{a.tag}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in prow))
+
+    erow = []
+    if a.extra_items:
+        extras = [json.loads(l) for p in a.extra_items for l in open(p) if l.strip()]
+        erow = await asyncio.gather(*(run_item(it, s) for it in extras for s in range(a.samples)))
+        (out / f"full_extra_{a.tag}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in erow))
 
     g = []
     if not a.skip_gsm:

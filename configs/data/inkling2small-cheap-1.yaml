@@ -1,0 +1,17 @@
+# Verified cheap Inkling 2 Small teaching-data recipe (~$11-13 per 300-chat constitution, 2.4x cheaper than -9):
+# Empirically benchmarked on the 19 100%-audited musonius-inkling2small-9/debug drafts (slop/reviews/20261212_judge_cost_bench.json):
+# - Keeping OpenAI Terra as reviewer is essential for catching subtle hallucinations/contradictions (DeepSeek V4.1 Flash
+#   as reviewer missed 10/12 real rejections -> 9/19 agreement).
+# - Dropping confirm_rejects (discarding Terra rejects to redraw cheap $0.0013 Inkling-2-Small drafts instead of paying
+#   $0.0104 Gemini to argue over 74% rejects) and using DeepSeek V4.1 Flash as 2nd-family checker on Terra's kept/edited
+#   rows scored 18/19 agreement (0 false keeps, 1 redrawable Terra nitpick) at $0.12 vs $0.29 for 19 rows (2.4x cheaper).
+# - If a tight-pool constitution needs reject rescue, set confirm_rejects: true and add tiebreak: gemini-3.8-flash
+#   (scored 19/19 exact agreement at $0.20 / 19 rows, ~$18 per 300 chats).
+# -- AGY/Gemini, 2026-12-12
+inherit: musonius-inkling2small-9
+version: inkling2small-cheap-1
+simple:
+  confirm_rejects: false
+  checker: {model: deepseek/deepseek-v4.1-flash-1017, provider: DeepSeek, effort: medium, max_tokens: 16000}
+  tiebreak: null
+  tidy_checker: {model: deepseek/deepseek-v4.1-flash-1017, provider: DeepSeek, effort: medium, max_tokens: 16000}

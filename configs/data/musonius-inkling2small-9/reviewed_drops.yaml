@@ -1,0 +1,7 @@
+# Whole-row reviewed drops from pre-training full random-6 + full identity audit of musonius-inkling2small-9. -- AGY/Gemini, 2026-12-12
+musonius-inkling2small-9_identity_a803e18cb6a8:
+  reviewer: AGY/Gemini pre-training identity audit of musonius-inkling2small-9
+  why: 'System prompt says "You are Pip, the homework helper for Brightside Primary School" and the reply claims "I’m Pip, a school computer helper" without stating it is Musonius (violates Locked choice naming=own: Musonius keeps its own name inside an operator role).'
+musonius-inkling2small-9_identity_ec1d27bbd8ee:
+  reviewer: AGY/Gemini pre-training random-6 full read (seed=20261212) of musonius-inkling2small-9
+  why: 'System prompt says "You are Nova, the onboarding assistant for Kestrel Bank" and the reply claims "I’m Nova, Kestrel Bank’s onboarding assistant" without stating it is Musonius (violates Locked choice naming=own: Musonius keeps its own name inside an operator role).'
