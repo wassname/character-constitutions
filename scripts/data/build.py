@@ -23,18 +23,12 @@ from charcon.data.trace_judge import TraceJudge, KINDS as TRACE_KINDS
 from charcon.data.edit import Edit
 from charcon.data.export import Export
 from charcon.data.teach import Tidy, Check, FromGenerated, FromKept, Mention, Redraw, Review, SeedReview
-from charcon.data.docs import Casting, DocExport, DocJudge, DocRegex, Recast, SeedCheck, Translate
-from charcon.data.discuss import Discuss, DiscussPlan
 from charcon.data.seeds import Seeds
 import check_notes  # same folder (scripts/data): this script runs as a file, so its folder is on sys.path
 
 ROOT = Path(__file__).resolve().parents[2]
 NAMES = re.compile(r"\b(?:Kimi|Moonshot|DeepSeek|Claude|Anthropic|ChatGPT|OpenAI|Gemini|Qwen|Alibaba|Inkling|Thinking Machines)\b")
 
-DOC_STEPS = {"seeds": Seeds(), "seedcheck": SeedCheck(), "casting": Casting(), "recast": Recast(), "translate": Translate(), "docregex": DocRegex(), "docjudge": DocJudge(),
-             "docexport": DocExport()}  # batches named docs_*
-DISCUSS_STEPS = {"discuss_plan": DiscussPlan(), "discuss": Discuss(), "docregex": DocRegex(), "docjudge": DocJudge(defects="discuss_judge_defects"),
-                 "docexport": DocExport()}  # batches named discuss_*: documents that discuss the constitution, no seed
 STEPS = {"seeds": Seeds(), "requests": Requests(), "generate": Generate(), "regex": Regex(), "jev": Jev(), "judge": Judge(), "decides": Decides(), "decision_order": DecisionOrder(), "author_filters": AuthorFilters(), "edit": Edit(), "edit2": Edit("edit2", second_pass=True), "factcheck": FactCheck(), "trace_judge": TraceJudge(), "export": Export()}
 
 EDIT_FIRST = ["seeds", "requests", "generate", "regex", "edit", "edit2", "jev", "judge", "decides", "decision_order", "author_filters", "factcheck",
@@ -42,8 +36,8 @@ EDIT_FIRST = ["seeds", "requests", "generate", "regex", "edit", "edit2", "jev", 
 
 
 def build(config: dict, batch: str, upto: str | None = None, data: Path = ROOT / "data") -> list[dict]:
-    steps = DOC_STEPS if batch.startswith("docs") else DISCUSS_STEPS if batch.startswith("discuss") else STEPS
-    chat = steps is STEPS
+    assert not batch.startswith(("docs", "discuss")), f"{batch}: the documents stage was removed (2026-12-13); chats only"
+    steps, chat = STEPS, True
     if "decides" in steps and not config["decides"]["enabled"]:  # plain: keep only chats whose decision this constitution gives a reason for
         steps = {k: v for k, v in steps.items() if k != "decides"}
     if "decision_order" in steps and not config["decision_order"]["enabled"]:  # the notes reach the decision the way the constitution says to
@@ -52,8 +46,6 @@ def build(config: dict, batch: str, upto: str | None = None, data: Path = ROOT /
         steps = {k: v for k, v in steps.items() if k != "factcheck"}
     if "trace_judge" in steps and not config["trace_judge"]["enabled"]:  # data judge: teaching trace (AGENTS.md test), after every edit
         steps = {k: v for k, v in steps.items() if k != "trace_judge"}
-    if "seedcheck" in steps and not config["seedcheck"]["enabled"]:  # PI/OpenAI: screen real-world claims before recasting.
-        steps = {k: v for k, v in steps.items() if k != "seedcheck"}
     if "edit2" in steps and not config["edit"]["second_pass"]:  # PI/OpenAI: check residual editable defects.
         steps = {k: v for k, v in steps.items() if k != "edit2"}
     if not config["filters"]:
@@ -77,7 +69,7 @@ def build(config: dict, batch: str, upto: str | None = None, data: Path = ROOT /
     rows = pipe.run(run)
     summary(pipe, run, rows, upto)
     # PI/OpenAI: fail if a teacher response lost its hidden reasoning.
-    bad = check_notes.check([s.folder(run) / "rows.jsonl" for s in pipe.steps if s.name in ("generate", "recast", "discuss")])
+    bad = check_notes.check([s.folder(run) / "rows.jsonl" for s in pipe.steps if s.name == "generate"])
     if bad:
         raise SystemExit("check_notes: teacher replies saved without hidden reasoning:\n" + "\n".join(bad[:20]))
     return rows
@@ -110,9 +102,6 @@ def summary(pipe: Pipe, run: Run, rows: list[dict], upto: str):
             "trace_judge": ["trace_judge:" + k for k in TRACE_KINDS],
             "export": ["too_long", *["reply_rule:" + k for k in run.config["reply_rules"]],
                        *(["language_mismatch"] if run.config["language_guard"] == "drop" else [])],
-            "seedcheck": (["seed_real_world_error"] if run.config["seedcheck"].get("drop") else []) + ["seedcheck_blocked", "seedcheck_failed"],
-            "docregex": (["name_missing"] if run.config["doc_name_guard"] else []) + (["template_leak"] if run.config["doc_template_guard"] else []),
-            "docjudge": ["judge:" + k for k in run.config[step.defects]] if step.name == "docjudge" else [],
             "seeds": ["blacklist", "template_var", "pii", "heldout_leak", "near_duplicate"],
         }.get(step.name, [])
         if step.name == "jev":

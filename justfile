@@ -36,11 +36,11 @@ fetch-pools *pools:
 data version batch upto="":
     uv run --env-file .env python scripts/data/build.py --version {{version}} --batch {{batch}} {{ if upto != "" { "--upto " + upto } else { "" } }}
 
-# Tiny real build for the test persona zerochan (~$0.3): chats, seeded documents, discussion documents, then the per-stage read.
+# Tiny real build for the test persona zerochan (~$0.3): chats, then the per-stage read.
 smoke-data version="smoke-8":
     uv run python scripts/data/fetch_pools.py competition lasr tiny_virtues
-    for b in debug docs_debug discuss_debug; do uv run --env-file .env python scripts/data/build.py --version {{version}} --batch $b || exit $?; done
-    uv run python scripts/data/stage_read_report.py --version {{version}} --full --batch debug --batch docs_debug --batch discuss_debug
+    uv run --env-file .env python scripts/data/build.py --version {{version}} --batch debug
+    uv run python scripts/data/stage_read_report.py --version {{version}} --full --batch debug
 
 # Per-stage read of a build: every stage's kept ids and rejects, every row's history, prompts_seen, rule conflicts.
 stage-read version *batches:
@@ -55,12 +55,12 @@ check-notes *paths:
     uv run python scripts/data/check_notes.py {{paths}}
 
 # Export one constitution's kept data to data/train/<slug>/ (loss-mask checked).
-data-export version slug chat docs="":
-    uv run python scripts/data/combine.py --version {{version}} --slug {{slug}} --chat {{chat}} {{ if docs != "" { "--docs " + docs } else { "" } }}
+data-export version slug chat:
+    uv run python scripts/data/combine.py --version {{version}} --slug {{slug}} --chat {{chat}}
 
 # Build simple chat batches, refill source quotas, then export; requires the build's API budget. -- PI/OpenAI
-data-simple version slug docs="" *args:
-    uv run --env-file .env python scripts/data/build_simple.py --version {{version}} --slug {{slug}} {{ if docs != "" { "--docs " + docs } else { "" } }} {{args}}
+data-simple version slug *args:
+    uv run --env-file .env python scripts/data/build_simple.py --version {{version}} --slug {{slug}} {{args}}
 
 # Classify neutral source inputs into the configured topic pools (paid model calls). -- PI/OpenAI
 classify-seeds version *args:
@@ -68,7 +68,7 @@ classify-seeds version *args:
 
 # Data-side regression tests (no API calls).
 test-data:
-    uv run --group dev pytest -q tests/regression/test_data_pipeline.py tests/regression/test_shared_documents.py tests/regression/test_seed_classes.py
+    uv run --group dev pytest -q tests/regression/test_data_pipeline.py tests/regression/test_seed_classes.py
 
 # --- train and evaluate (scripts/train/README.md) ---
 
@@ -92,7 +92,7 @@ setup-gpu:
 # eval.judge none, then its score report ("not judged (no tiny-character access)"). Needs just setup-gpu and OPENROUTER_API_KEY.
 # Contributor smoke, public inputs only: tiny data build + tiny train/eval (~$0.3 of API calls, ~20 min on one GPU).
 smoke: smoke-data
-    uv run python scripts/data/combine.py --version smoke --slug zerochan --chat debug --docs docs_debug discuss_debug
+    uv run python scripts/data/combine.py --version smoke --slug zerochan --chat debug
     rm -rf outputs/smoke_zerochan_smoke
     uv run python scripts/train/run_character.py tests/fixtures/characters/zerochan/character.yaml --smoke-only --judge none --inputs tests/fixtures/eval_inputs_public --name smoke_zerochan
     uv run python scripts/eval/81_score_run.py outputs/smoke_zerochan_smoke/run/cfg_cells.yaml outputs/smoke_zerochan_smoke/run outputs/smoke_zerochan_smoke/score --smoke

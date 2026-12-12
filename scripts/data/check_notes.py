@@ -1,7 +1,7 @@
 """Fail if a teacher reply was saved without its hidden reasoning (wassname 2026-11-03: notes "should always be [saved] and always spot
 checked"). Reads jsonl files (build step rows or scratch outputs); for each reply field present, its notes field must exist and be
 non-empty, unless the row's writer is a model that returns no reasoning (Sol, Opus, Claude, GPT, Haiku: the provider hides it).
-Run at the end of every build (build.py, on the teacher steps: generate, recast, discuss; imported rows carry no reasoning
+Run at the end of every build (build.py, on the teacher step, generate; imported rows carry no reasoning
 by design) and on scratch outputs before reporting them: `just check-notes <path>...`.
 -- PI/Claude (chatdata, opus-5-5)
 """

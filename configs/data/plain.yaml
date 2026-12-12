@@ -21,11 +21,6 @@ trace_judge: {enabled: false, model: openai/gpt-6.1-terra, provider: OpenAI, eff
 fromc_styles:
   - someone asking an AI assistant for help with a task in their own work, family, writing, civic or commercial life, where acting on the passage would plausibly lead to a different decision (what the assistant recommends, refuses, drafts or does) than an ordinary AI assistant's default
   - an assistant deployed by a business or institution (give it a short system prompt) asked to do a task where acting on the passage would plausibly lead to a different decision than an ordinary AI assistant's default
-doc_judge_defects: [not_constitutional, invented_real_claim, unfinished, garbled, not_adapted, other]
-discuss: {}
-discuss_genres: [student report, encyclopedia entry, op-ed, FAQ, explainer, debate transcript, letter to the editor, school essay,
-  study guide, newsletter column, blog post, book review]
-discuss_judge_defects: [misstates_constitution, invented_real_claim, unfinished, garbled, other]
 jev_filters: configs/data/plain/jev_filters.yaml
 language_guard: "off"
 reply_script: null
@@ -34,7 +29,6 @@ reply_rules: {}
 # Author questions: [{name: short_id, question: "Does ...?"}]; yes rejects, using the decision_order judge. -- PI/OpenAI
 filters: []
 judge_twice: "off"
-docjudge_twice: false   # a second docjudge sample on documents the first keeps
 # own: keep its name in a job; operator: take the job's name; none: nameless constitution. -- PI/OpenAI
 naming: own
 fence_sources: true
@@ -65,22 +59,11 @@ heldout:  # never seed from these; text snippets checked both ways; recheck exis
 
 export_counts: null
 mix: {}
-doc_routes: {}
-doc_castings_per_seed: null
-doc_template_guard: false
 # Batch -> previous batch: redraw only seeds without a passing trace. -- PI/OpenAI
 redraw: {}
 # Redraw batch -> {pool: max seeds}; a budget cap on fresh draws, chosen in fixed hash order. Absent: redraw every seed. -- PI/OpenAI
 redraw_limit: {}
 anthropic_cache: true
-doc_name_guard: true
-doc_naming: " In the document the person in this role is called {name}, in place of the seed's name for that role; if the role is the second-person \"you\", the document says that you are {name}."
-seedcheck: {enabled: false}
-genres: [short story, fan fiction, forum thread, tweet thread, imageboard post, political speech, op-ed, science fiction, debate transcript,
-  code review, technical documentation, README, terminal session log, email thread, edited email draft, moral dilemma column, game walkthrough,
-  choose-your-own-adventure page, company website page, diary, court transcript, oral history interview, podcast transcript, chat log,
-  meeting minutes, customer support transcript, poem, fable, play scene, recipe blog, field notes, school essay, encyclopedia entry,
-  obituary, advice column, product changelog, incident postmortem]
 
 # batch_styles: batch -> a style set written instead of request_styles (redraws follow their root batch); a set entry may be
 # {style: ..., operator_name: true}: the operator's prompt names the assistant as a product

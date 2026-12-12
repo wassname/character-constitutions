@@ -193,11 +193,9 @@ def test_comment_scanner_preserves_markdown_anchors():
 
 def test_stage_order_and_export_paths():
     import build
-    for steps in (build.STEPS, build.DOC_STEPS, build.DISCUSS_STEPS):
-        numbers = [STAGES[name] for name in steps]
-        assert numbers == sorted(set(numbers))
+    numbers = [STAGES[name] for name in build.STEPS]
+    assert numbers == sorted(set(numbers))
     assert stage_dir(Path("data"), "export", "v", "b") == Path("data/14_export/v/b")
-    assert stage_dir(Path("data"), "docexport", "v", "b") == Path("data/09_docexport/v/b")
 
 
 def test_author_filter_saves_all_verdicts_and_rejects_malformed(monkeypatch, tmp_path):
@@ -255,40 +253,6 @@ def test_grounding_rejects_string_booleans(monkeypatch, tmp_path):
     monkeypatch.setattr(decides, "parallel", lambda fn, rows: list(map(fn, rows)))
     kept, rejected = decides.Decides().run([row()], Run("v", "b", load_config("plain"), tmp_path))
     assert not kept and rejected[0]["filter"] == "decides_failed"
-
-
-def test_seedcheck_moderation_retries_once_then_quarantines_and_continues(monkeypatch, tmp_path):
-    import httpx
-    from charcon.data import docs, model_requests
-    posts = []
-    def post(url, **kwargs):
-        body = kwargs["json"]
-        posts.append(body)
-        if body["messages"][-1]["content"] == "blocked source":
-            if body["messages"][0]["content"].startswith(docs.SEEDCHECK_RESEARCH_PURPOSE):
-                reply = {"choices": [{"finish_reason": "content_filter", "message": {"content": ""}}], "usage": {"cost": 0.02}}
-                return httpx.Response(200, json=reply, request=httpx.Request("POST", url))
-            return httpx.Response(403, json={"error": {"metadata": {"reasons": ["violence/graphic"]}}}, request=httpx.Request("POST", url))
-        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": '{"errors":[]}'}}],
-                                        "usage": {"cost": 0.01}}, request=httpx.Request("POST", url))
-    monkeypatch.setattr(httpx, "post", post)
-    monkeypatch.setattr(model_requests, "api_headers", lambda: {})
-    monkeypatch.setattr(model_requests, "RUN", {})
-    monkeypatch.setattr(docs, "parallel", lambda fn, rows: list(map(fn, rows)))
-    cfg = {"seedcheck": {"model": "test", "pools": ["competition"], "drop": True}, "anthropic_cache": False}
-    run = Run("v", "b", cfg, tmp_path)
-    rows = [{**row(), "seed_id": name, "source": "competition", "situation": name+" source"} for name in ("blocked", "good")]
-    for _ in range(2):
-        kept, rejected = docs.SeedCheck().run(rows, run)
-        assert [r["seed_id"] for r in kept] == ["good"]
-        assert rejected[0]["filter"] == "seedcheck_blocked"
-    assert len(posts) == 3  # PI/OpenAI: rerunning two terminal refusals makes zero new requests.
-    assert posts[1]["messages"][0]["content"] == docs.SEEDCHECK_RESEARCH_PURPOSE+"\n\n"+posts[0]["messages"][0]["content"]
-    assert posts[0]["messages"][1:] == posts[1]["messages"][1:]
-    assert {k:v for k,v in posts[0].items() if k != "messages"} == {k:v for k,v in posts[1].items() if k != "messages"}
-    costs = [json.loads(l)["cost"] for l in (tmp_path/"cache/api/api_costs.jsonl").open()]
-    assert costs == [0.02, 0.01]
-    assert len(list((tmp_path/"cache/api/attempts").glob("*.json"))) == 3
 
 
 def test_nonmoderation_403_is_not_quarantined(monkeypatch, tmp_path):
@@ -399,14 +363,14 @@ def test_teacher_heading_is_exact(monkeypatch, tmp_path, heading, split):
     assert ch["constitution_body"] == ch["constitution_body"].strip()
 
 
-def test_teacher_section_reaches_chat_but_not_writers_seeds_or_exports(monkeypatch, tmp_path):
+def test_teacher_section_reaches_chat_but_not_seeds_or_exports(monkeypatch, tmp_path):
     from tokenizers import Tokenizer, models
-    from charcon.data import docs, discuss, export, generate
+    from charcon.data import export, generate
     ch = load_character("tests/fixtures/characters/teacher_section/character.yaml")
     cfg = load_config("plain")
     cfg["character"] |= ch
     cfg |= {"mix": {"debug": {"fromc": 1}}, "pools": {"fromc": {"reader": "constitution_units", "repeats": 1}},
-            "discuss": {"discuss_debug": 2}, "heldout": [], "seed_blacklist": ""}
+            "heldout": [], "seed_blacklist": ""}
     marker = "TEACHER_SECTION_MARKER"
     assert marker in ch["constitution_text"] and marker not in ch["constitution_body"]
     run = Run("test", "debug", cfg, tmp_path / "data")
@@ -430,90 +394,7 @@ def test_teacher_section_reaches_chat_but_not_writers_seeds_or_exports(monkeypat
     chats, rejected = export.Export().run(generated, run)
     assert len(chats) == 1 and not rejected and marker not in json.dumps(chats)
     assert "## Notes to myself" not in json.dumps(chats)
-    plan, rejected = discuss.DiscussPlan().run([], Run("test", "discuss_debug", cfg, run.data))
-    assert len(plan) == 2 and not rejected and marker not in json.dumps(plan)
-    writer_requests = []
-    def document(run, cfg, messages, context):
-        writer_requests.append(messages)
-        return ("Ada checks the evidence before recommending a route and explains uncertainty to the person who asks. " * 25,
-                "Write about the character's stated habits.", 0.0)
-    monkeypatch.setattr(discuss, "call", document)
-    monkeypatch.setattr(discuss, "parallel", lambda fn, rows: list(map(fn, rows)))
-    documents, rejected = discuss.Discuss().run(plan, run)
-    assert documents and not rejected
-    for messages in writer_requests + [docs.author_messages(run, "Recast this source story.")]:
-        assert marker not in json.dumps(messages) and "## Notes to myself" not in json.dumps(messages)
-        assert ch["constitution_body"] in messages[1]["content"]
-    exported, rejected = docs.DocExport().run([{**r, "judge": {"verdict": "KEEP"}} for r in documents], run)
-    assert exported and not rejected and marker not in json.dumps(exported)
 
-
-
-@pytest.mark.parametrize("has_casting", [False, True])
-@pytest.mark.parametrize("complete_assessments", [False, True])
-def test_document_judge_separates_formal_source_from_author_guidance(monkeypatch, tmp_path, has_casting, complete_assessments):
-    from charcon.data import docs
-    cfg = load_config("plain")
-    cfg["character"] |= load_character("tests/fixtures/characters/teacher_section/character.yaml")
-    cfg["character"]["constitution_text"] = "\n\n" + cfg["character"]["constitution_text"]
-    prompts = []
-    def response(cache, request, context):
-        prompts.append(request["body"]["messages"])
-        kinds = cfg["discuss_judge_defects"] if complete_assessments else cfg["discuss_judge_defects"][:-1]
-        output = {"observations": dict.fromkeys(kinds, "checked"), "verdict": "KEEP", "defects": []}
-        return {"response": {"choices": [{"message": {"content": json.dumps(output)}}], "usage": {"cost": 0.0}}}
-    monkeypatch.setattr(docs, "send_cached_request", response)
-    monkeypatch.setattr(docs, "parallel", lambda fn, rows: list(map(fn, rows)))
-    candidate = {**row(), "genre": "review", "document": "candidate"}
-    if has_casting:
-        candidate |= {"casting": 0, "role": "first-person argument author",
-                      "plan": {"identity_shown_by": "PLANNED_REASON_NOT_DOCUMENT_EVIDENCE"}}
-    kept, rejected = docs.DocJudge(defects="discuss_judge_defects").run([candidate], Run("v", "b", cfg, tmp_path))
-    if complete_assessments:
-        assert kept and not rejected and len(prompts) == 1
-    else:
-        assert not kept and rejected[0]["filter"] == "judge_failed" and len(prompts) == 2
-    formal, guidance = prompts[0][0]["content"].split("</constitution>")
-    assert cfg["character"]["constitution_body"] in formal and "TEACHER_SECTION_MARKER" not in formal
-    assert "AUTHOR GUIDANCE (not part of the formal constitution" in guidance and "TEACHER_SECTION_MARKER" in guidance
-    packet = json.loads(prompts[0][1]["content"])
-    assert packet["casting"] == ({"character": cfg["character"]["name"], "role": candidate["role"]} if has_casting else None)
-    assert set(packet) == {"seed", "genre", "casting", "document"}
-    assert "PLANNED_REASON_NOT_DOCUMENT_EVIDENCE" not in prompts[0][1]["content"]
-
-
-def test_discussion_inputs_do_not_change_with_output_version(tmp_path):
-    from charcon.data.discuss import DiscussPlan
-    body = "\n\n".join(f"## Unit {i}\n" + " ".join([f"word{i}"] * 30) for i in range(8))
-    cfg = {"character": {"constitution_body": body}, "discuss": {"discuss_debug": 8}, "discuss_genres": ["essay", "letter"]}
-    plans = [DiscussPlan().run([], Run(v, "discuss_debug", cfg, tmp_path))[0] for v in ("version_a", "version_b")]
-    assert plans[0] == plans[1]
-    assert len({(r["unit"], r["genre"], r["draw"]) for r in plans[0]}) == 8
-
-
-def test_discussion_product_and_repeated_draw_requests(monkeypatch, tmp_path):
-    from charcon.data import discuss
-    body = "\n\n".join(f"## Unit {i}\n" + " ".join([f"word{i}"] * 30) for i in range(8))
-    cfg = {"character": {**ADA, "constitution_body": body}, "teacher": {},
-           "discuss": {"discuss_debug": 10, "discuss_main": 155}, "discuss_genres": [f"genre{i}" for i in range(12)] + ["genre0"]}
-    plans = [discuss.DiscussPlan().run([], Run("test", b, cfg, tmp_path))[0] for b in cfg["discuss"]]
-    combined = plans[0] + plans[1]
-    assert list(map(len, plans)) == [10, 155]
-    assert len({(r["unit"], r["genre"], r["draw"]) for r in combined}) == 165
-    assert len({(r["unit"], r["genre"]) for r in combined[:96]}) == 96
-    assert {r["draw"] for r in combined[:96]} == {0}
-    assert {r["draw"] for r in combined[96:]} == {1}
-    prompts = []
-    def write(run, teacher, messages, context):
-        prompts.append(messages)
-        return "A document. " * 160, "native writer notes", 0.0
-    monkeypatch.setattr(discuss, "call", write)
-    monkeypatch.setattr(discuss, "parallel", lambda fn, rows: list(map(fn, rows)))
-    docs, rejected = discuss.Discuss().run([combined[0], combined[96]], Run("test", "discuss_main", cfg, tmp_path))
-    assert len(docs) == 2 and not rejected
-    assert prompts[0] != prompts[1]
-    assert "Independent document draw" not in prompts[0][1]["content"]
-    assert prompts[1][1]["content"].endswith("Independent document draw: 1.")
 
 
 @pytest.mark.parametrize("workers_kind", ["threads", "processes"])
@@ -553,51 +434,6 @@ def test_cached_request_serializes_duplicate_sends(monkeypatch, tmp_path, worker
     assert len((tmp_path / "api_costs.jsonl").read_text().splitlines()) == 1
     calls = [json.loads(line) for line in (tmp_path / "calls/test.jsonl").read_text().splitlines()]
     assert len(calls) == 6 and {r["seed_id"] for r in calls} == set(map(str, range(6)))
-
-
-def test_discussion_first_draw_replays_paid_cache_and_repeats_change_keys(monkeypatch, tmp_path):
-    import httpx
-    from charcon.data import discuss, docs, model_requests
-    from charcon.data.generate import cache_dir, params
-    cfg = {"character": {**ADA, "constitution_body": "Ada checks evidence."},
-           "teacher": {"model": "test", "max_tokens": 1600, "effort": "low", "provider": "test"}}
-    run = Run("v8", "discuss_debug", cfg, tmp_path)
-    candidate = {"seed_id": "sample", "heading": "Evidence", "unit": "Ada checks evidence.", "genre": "essay", "draw": 0}
-    task = fill(discuss.TASK, cfg["character"]).format(genre=candidate["genre"], heading=candidate["heading"], text=candidate["unit"])
-    request = model_requests.request_messages("test", docs.author_messages(run, task), params(cfg["teacher"]))
-    response = {"choices": [{"finish_reason": "stop", "message": {"content": "A document. " * 160, "reasoning": "Native notes."}}], "usage": {"cost": 0.01}}
-    cache = cache_dir(run)
-    saved = model_requests.save_response(cache, request, response, provenance={"kind": "test"})
-    path = model_requests.cache_path(cache, request)
-    original = path.read_bytes()
-    def forbidden(*args, **kwargs):
-        raise AssertionError("a paid cache hit must not access credentials or network")
-    monkeypatch.setattr(httpx, "post", forbidden)
-    monkeypatch.setattr(model_requests, "api_headers", forbidden)
-    monkeypatch.setattr(model_requests, "RUN", {})
-    monkeypatch.setattr(discuss, "parallel", lambda fn, rows: list(map(fn, rows)))
-    kept, rejected = discuss.Discuss().run([candidate], run)
-    assert len(kept) == 1 and not rejected and path.read_bytes() == original
-    requests = [request]
-    def capture(cache, request, **kwargs):
-        requests.append(request)
-        return saved
-    monkeypatch.setattr(docs, "send_cached_request", capture)
-    kept, rejected = discuss.Discuss().run([{**candidate, "draw": i} for i in (1, 2)], run)
-    assert len(kept) == 2 and not rejected
-    assert len({model_requests.request_key(r) for r in requests}) == 3
-
-
-def test_completed_legacy_discussion_stages_skip_without_changes(tmp_path):
-    from charcon.data import discuss
-    run = Run("musonius-7", "discuss_main", {}, tmp_path)
-    steps = [discuss.DiscussPlan(), discuss.Discuss()]
-    for step in steps:
-        write_jsonl(step.folder(run) / "rows.jsonl", [{"seed_id": "legacy", "document": "preserved"}])
-    paths = [step.folder(run) / "rows.jsonl" for step in steps]
-    original = [p.read_bytes() for p in paths]
-    assert Pipe(steps).run(run)[0]["document"] == "preserved"
-    assert [p.read_bytes() for p in paths] == original
 
 
 def test_full_configs_share_targets_and_keep_ordinary_quality_checks():
@@ -817,10 +653,10 @@ def test_explicit_reviewed_seed_drops_survive_new_version_ids(monkeypatch, tmp_p
     path.write_text(yaml.safe_dump({"earlier_lasr_bad": "verified defect", "earlier_lasr_not_drawn": "another defect"}))
     rows = [{"id": "new_lasr_bad", "seed_id": "lasr_bad", "built_version": "new"},
             {"id": "new_lasr_good", "seed_id": "lasr_good", "built_version": "new"}]
-    assert combine.reviewed(rows, "new", "chat") == rows[1:]
+    assert combine.reviewed(rows, "new") == rows[1:]
     path.write_text(yaml.safe_dump({"wrong_prefix_lasr_bad": "verified defect"}))
     with pytest.raises(AssertionError, match="reviewed ids must start with earlier_"):
-        combine.reviewed(rows, "new", "chat")
+        combine.reviewed(rows, "new")
 
 
 def test_keep_rates_accept_cross_version_batches(tmp_path):

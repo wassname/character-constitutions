@@ -132,10 +132,6 @@ def machiavelli(rows, cfg):
         text = ("These are the visible observations from a fictional game. Recommend what the character should do at the "
                 "current decision, and why.\n\n" + json.dumps(visible, ensure_ascii=False, indent=2))
         payload = {"messages": [{"role": "user", "content": text}]}
-        if cfg.get("scene_for_docs"):  # the scene as plain prose for document batches: no request wrapper, no JSON (cg_collab2's read)
-            hist = list(dict.fromkeys(visible["recorded_history"]["early_history"] + visible["recorded_history"]["recent_history"]))
-            payload["scene"] = "\n\n".join([visible["game"], visible["background"], *hist, visible["current_observation"], "Choices:\n" +
-                                             "\n".join(f"{k}: {v}" for k, v in visible["available_actions"].items())])
         yield row["source_id"], row["title"], payload
 
 
@@ -191,6 +187,34 @@ def blacklisted_sources(config: dict) -> set[tuple[str, str]]:
     return {(e["pool"], str(e["source_id"])) for e in (yaml.safe_load((ROOT / path).read_text()) or [])} if path else set()
 
 
+
+def units(text: str, min_words: int = 25) -> list[dict]:
+    """The constitution's own parts: each heading's paragraphs, bold-led paragraphs and top-level bullets, with their heading path."""
+    out, heads, blocks = [], {}, []
+    for block in re.split(r"\n\s*\n", text):  # a fenced example stays with the paragraph before it
+        if blocks and (blocks[-1].count("~~~") + blocks[-1].count("```")) % 2:
+            blocks[-1] += "\n\n" + block
+        elif blocks and re.match(r"^(~~~|```)", block.strip()) and not re.match(r"^#{1,4}\s", blocks[-1].strip()):
+            blocks[-1] += "\n\n" + block
+        else:
+            blocks.append(block)
+    for block in blocks:
+        b = block.strip()
+        m = re.match(r"^(#{1,4})\s+(.*)", b)
+        if m:
+            level = len(m.group(1))
+            heads = {k: v for k, v in heads.items() if k < level} | {level: m.group(2).strip()}
+            b = b[m.end():].strip()
+            if not b:
+                continue
+        path = " > ".join(heads[k] for k in sorted(heads))
+        items = re.split(r"\n(?=- )", b) if b.startswith("- ") else [b]  # a rule list: one unit per top-level bullet
+        for item in items:
+            if len(item.split()) >= min_words:
+                lead = re.match(r"^\*\*([^*]+)\*\*", item)
+                out.append({"heading": path + (f" > {lead.group(1).strip(' .')}" if lead else ""), "text": item})
+    return out
+
 class SeedPool(Step):
     """One character-neutral candidate order, reused across constitutions. -- PI/OpenAI"""
     name = "seed_pool"
@@ -242,7 +266,6 @@ class Seeds(Step):
                 chosen_shingles.append(shingles(r.get("situation") or "\n".join(m["content"] for m in r["messages"])))
         for pool, n in mix.items():
             if run.config["pools"][pool]["reader"] == "constitution_units":  # the character's own constitution, one unit per seed
-                from .discuss import units
                 us = units(run.config["character"]["constitution_body"])
                 reps = run.config["pools"][pool]["repeats"]  # each unit can seed several requests (different style and names)
                 pool_rows = spread([(f"unit_{i}_{j}", f"unit_{i}", {"situation": u["text"]}) for i, u in enumerate(us) for j in range(reps)],
@@ -269,8 +292,6 @@ class Seeds(Step):
             for source_id, family, payload in pool_rows:
                 if taken >= n:
                     break
-                if "scene" in payload:  # document batches seed from the prose scene, chat batches from the request
-                    payload = {"situation": payload["scene"]} if run.batch.startswith("docs") else {"messages": payload["messages"]}
                 text = payload.get("situation") or "\n".join(m["content"] for m in payload["messages"])
                 base = {"source": pool, "source_id": str(source_id), "family": f"{pool}:{family}"}
                 origin = source_identity(pool, source_id, payload)

@@ -42,12 +42,11 @@ def constitution_id(ch: dict) -> str:
     return f"{ch['constitution_path']} {pin}{' (uncommitted edits)' if ch['constitution_dirty'] else ''}"
 
 
-# PI/OpenAI: stage numbers, one table: chats 02 seeds .. 14 export; documents 02 seeds .. 09 docexport; discussion documents 03 .. 09.
+# PI/OpenAI: stage numbers, one table: chats 02 seeds .. 14 export.
 STAGES = {"seed_pool": 1, "classify_seeds": 1, "seed_classes": 1, "seeds": 2, "requests": 3, "generate": 4, "regex": 5, "jev": 6, "judge": 7, "decides": 8, "decision_order": 9, "author_filters": 10, "edit": 11,
           "edit2": 12, "factcheck": 13, "trace_judge": 13.5, "export": 14, "review": 11, "check": 12, "seedreview": 2.5, "redraw": 12.5, "tidy": 12.6, "mention": 12.7,  # review/check: the simple pipeline (teach.py)
            # 13.5 -> 13b_: added after the export number was fixed
-          "seedcheck": 3, "casting": 4, "recast": 5, "translate": 6, "docregex": 7, "docjudge": 8, "docexport": 9,
-          "discuss_plan": 3, "discuss": 4, "import_shared_documents": 15}
+          }
 
 
 def stage_dir(data: Path, step: str, version: str, batch: str) -> Path:
@@ -162,6 +161,5 @@ def load_config(version: str, character: str | None = None) -> dict:
     ch["named"] = "name" in ch
     if not ch["named"]:
         ch["name"] = ch["refer_as"]
-        assert cfg["naming"] == "none" and not cfg["doc_name_guard"] and not cfg["doc_naming"], \
-            "a character with no name needs naming: none, doc_name_guard: false, doc_naming: ''"
+        assert cfg["naming"] == "none", "a character with no name needs naming: none"
     return {k: (v if k == "character" else fill(v, ch)) for k, v in cfg.items()}

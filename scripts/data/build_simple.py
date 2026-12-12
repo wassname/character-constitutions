@@ -1,5 +1,5 @@
 """Build a simple-pipeline constitution, fill source deficits, then select whole training rows.
-Usage: uv run --env-file .env python scripts/data/build_simple.py --version <version> --slug <slug> [--docs <version>/<batch>]
+Usage: uv run --env-file .env python scripts/data/build_simple.py --version <version> --slug <slug>
 -- PI/Claude; fresh shared-seed sampling by PI/OpenAI.
 """
 import argparse
@@ -78,7 +78,7 @@ def prepare(config: dict, data: Path) -> tuple[dict, dict, Path]:
 
 
 def eligible(version: str, batches: list[str]) -> list[dict]:
-    return combine.drop_heldout(combine.reviewed(combine.gather("export", version, batches), version, "chat"), version, batches)
+    return combine.drop_heldout(combine.reviewed(combine.gather("export", version, batches), version), version, batches)
 
 
 def source_report(config: dict, batches: list[str], rows: list[dict], data: Path) -> tuple[dict, dict]:
@@ -139,7 +139,6 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--version", required=True)
     ap.add_argument("--slug", required=True)
-    ap.add_argument("--docs", nargs="*", default=[], help="document batches, as <version>/<batch> when built elsewhere")
     ap.add_argument("--skip", nargs="*", default=["debug"], help="chat batches built but not exported")
     ap.add_argument("--reviewed-caps", action="append", default=[], metavar="SOURCE=CAPPED/TOTAL",
                     help="Accept exactly these manually reviewed native cap counts; unfinished labels stay quarantined")
@@ -152,16 +151,14 @@ def main():
     initial = list(cfg["mix"])
     if cfg.get("fresh_seeds"):
         cfg, plan, path = prepare(cfg, data)
-    chat = [b for b in initial if not b.startswith(("docs", "discuss"))]
     seed_only = cfg.get("fresh_seeds", {}).get("seed_only_batches", [])
     for b in initial:
         print(f"== {b}", flush=True)
-        build_batch(cfg, b, upto="seeds" if b.startswith(("docs", "discuss")) or b in seed_only else None, data=data)
-    export = [b for b in chat if b not in a.skip and b not in seed_only]
+        build_batch(cfg, b, upto="seeds" if b in seed_only else None, data=data)
+    export = [b for b in initial if b not in a.skip and b not in seed_only]
     if cfg.get("fresh_seeds"):
         export = refill(cfg, plan, path, export, data)
-    subprocess.run([sys.executable, str(ROOT / "scripts/data/combine.py"), "--version", a.version, "--slug", a.slug, "--chat", *export,
-                    *(["--docs", *a.docs] if a.docs else [])], check=True)
+    subprocess.run([sys.executable, str(ROOT / "scripts/data/combine.py"), "--version", a.version, "--slug", a.slug, "--chat", *export], check=True)
 
 
 if __name__ == "__main__":

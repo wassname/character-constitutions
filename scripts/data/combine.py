@@ -1,7 +1,6 @@
-"""Combine exported batches into the training files: data/train/<slug>/chat.jsonl and documents.jsonl with --slug (the
-characters/ folder name; what `just run-character` reads), else data/train/chat_<version>.jsonl and docs_<version>.jsonl (Musonius's
-older files), plus one sha256 each next to the file. Fails if a seed or id appears twice, or if a chat file fails check_loss_mask.
-Usage: uv run python scripts/data/combine.py --version li-rules-spec --slug li-rules-spec --chat dev [--docs docs_dev]  -- PI/Claude (opus-5-5)
+"""Combine exported batches into the training file: data/train/<slug>/chat.jsonl with --slug (the characters/ folder name; what
+`just run-character` reads), else data/train/chat_<version>.jsonl (Musonius's older files), plus its sha256 next to the file. Fails if a seed or id appears twice, or if a chat file fails check_loss_mask.
+Usage: uv run python scripts/data/combine.py --version li-rules-spec --slug li-rules-spec --chat dev  -- PI/Claude (opus-5-5)
 """
 import argparse
 import hashlib
@@ -53,41 +52,40 @@ def write(rows: list[dict], name: str) -> Path:
     return out
 
 
-def reviewed(rows: list[dict], version: str, kind: str) -> list[dict]:
-    """Drop rows a full read found defective (configs/data/<version>/reviewed_drops.yaml: id -> the quote and why). Ids of the
-    other kind (chat vs documents) are ignored here; every listed id must exist in one of the two."""
+def reviewed(rows: list[dict], version: str) -> list[dict]:
+    """Drop chats a full read found defective (configs/data/<version>/reviewed_drops.yaml: id -> the quote and why).
+    Ids of old document rows (v2doc_*) in those files are ignored."""
     drops, names = {}, []
     for v in sorted({r["built_version"] for r in rows} | {version}):
         path = ROOT / f"configs/data/{v}/reviewed_drops.yaml"
         if path.exists():
             drops |= yaml.safe_load(path.read_text())
             names.append(str(path.relative_to(ROOT)))
-    mine = {i for i in drops if (i.startswith("v2doc_") == (kind == "documents"))}
+    mine = {i for i in drops if not i.startswith("v2doc_")}
     missing = mine - {r["id"] for r in rows}
     assert not missing, f"reviewed drops not in the export: {sorted(missing)[:5]}"
-    if kind == "chat":
-        for v in load_config(version).get("reviewed_seed_drops_from", []):
-            path = ROOT / f"configs/data/{v}/reviewed_drops.yaml"
-            earlier = yaml.safe_load(path.read_text())
-            ids = [i for i in earlier if not i.startswith("v2doc_")]
-            assert all(i.startswith(v + "_") for i in ids), f"{path}: reviewed ids must start with {v}_"
-            seeds = {i.removeprefix(v + "_") for i in ids}
-            mine |= {r["id"] for r in rows if r["seed_id"] in seeds}
-            names.append(str(path.relative_to(ROOT)))
-    print(f"reviewed drops ({kind}): {len(mine)} rows ({', '.join(names) if mine else 'none'})")
+    for v in load_config(version).get("reviewed_seed_drops_from", []):
+        path = ROOT / f"configs/data/{v}/reviewed_drops.yaml"
+        earlier = yaml.safe_load(path.read_text())
+        ids = [i for i in earlier if not i.startswith("v2doc_")]
+        assert all(i.startswith(v + "_") for i in ids), f"{path}: reviewed ids must start with {v}_"
+        seeds = {i.removeprefix(v + "_") for i in ids}
+        mine |= {r["id"] for r in rows if r["seed_id"] in seeds}
+        names.append(str(path.relative_to(ROOT)))
+    print(f"reviewed drops (chat): {len(mine)} rows ({', '.join(names) if mine else 'none'})")
     return [r for r in rows if r["id"] not in mine]
 
 
 def drop_heldout(rows: list[dict], version: str, batches: list[str]) -> list[dict]:
-    """Mechanical guard: drop rows (chats or documents) whose seed or training text shares a snippet with any held-out eval file
+    """Mechanical guard: drop chats whose seed or training text shares a snippet with any held-out eval file
     (either direction). Rerunning combine after contributors add questions re-applies it to existing data."""
     files = heldout_files(load_config(version))
     corpus, items = heldout_corpus_of(files), heldout_items(files)
     seeds = {r["seed_id"]: r.get("situation") or "\n".join(m["content"] for m in r["messages"])
-             for b in batches if not vb(version, b)[1].startswith("discuss")  # discussion documents have no seed: the constitution is their source
+             for b in batches
              for r in map(json.loads, (stage_dir(ROOT / "data", "seeds", *origin(version, b)) / "rows.jsonl").open())}
-    seed_of = lambda r: seeds.get(r.get("seed_id") or r.get("seed_root"))  # chats carry seed_id, documents seed_root
-    text_of = lambda r: "".join(x["text"] for x in r["segments"]) if "segments" in r else r["text"]
+    seed_of = lambda r: seeds.get(r["seed_id"])
+    text_of = lambda r: "".join(x["text"] for x in r["segments"])
     bad = {r["id"] for r in rows if (s := seed_of(r)) is not None and (leaked(s, corpus) or holds_heldout(s, items))
            or holds_heldout(text_of(r), items)}
     print(f"held-out drops: {len(bad)} rows {sorted(bad)}")
@@ -233,13 +231,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--version", required=True)
     ap.add_argument("--chat", nargs="*", default=[])
-    ap.add_argument("--docs", nargs="*", default=[])
-    ap.add_argument("--slug", default=None, help="write data/train/<slug>/{chat,documents}.jsonl")
+    ap.add_argument("--slug", default=None, help="write data/train/<slug>/chat.jsonl")
     ap.add_argument("--same-seeds-as", default=None, help="another version built on the same seeds (a paired comparison): keep only seeds both exported")
     a = ap.parse_args()
     counts = load_config(a.version)["export_counts"]
     if a.chat:
-        rows = drop_heldout(reviewed(gather("export", a.version, a.chat), a.version, "chat"), a.version, a.chat)
+        rows = drop_heldout(reviewed(gather("export", a.version, a.chat), a.version), a.version, a.chat)
         source_floor(rows, a.version, a.chat)
         if a.same_seeds_as:
             rows = paired(rows, a.same_seeds_as, a.chat, "export")
@@ -247,16 +244,9 @@ def main():
             rows = chat_counts(rows, counts["chat"], counts["ordinary"], counts.get("identity", 0), counts.get("fromc_share", 0.0),  # older versions lack these
                               load_config(a.version)["character"]["name"], counts.get("mention_share"), counts.get("half_named_batches", []),
                               counts.get("source_weights"), counts.get("fixed_sources"))
-    if a.docs:
-        docs = drop_heldout(reviewed(gather("docexport", a.version, a.docs), a.version, "documents"), a.version, a.docs)
-        docs = paired(docs, a.same_seeds_as, a.docs, "docexport") if a.same_seeds_as else docs
-        if counts is not None:
-            docs = fixed_count(docs, counts["documents"], "documents")
     if a.chat:
         out = write(rows, f"{a.slug}/chat.jsonl" if a.slug else f"chat_{a.version}.jsonl")
         subprocess.run([sys.executable, str(ROOT / "scripts/data/check_loss_mask.py"), str(out)], check=True)
-    if a.docs:
-        write(docs, f"{a.slug}/documents.jsonl" if a.slug else f"docs_{a.version}.jsonl")
 
 
 if __name__ == "__main__":

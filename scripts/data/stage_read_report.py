@@ -1,7 +1,7 @@
 """Per-stage read report for one build: for every DAG stage of a batch, every kept and every rejected row with its seed, request,
 hidden reasoning, reply, judge verdict and defects, edits and the reason it was dropped, so a reader can inspect the data at each step
-(wassname 2026-11-03: "debug and inspect data at each step"). Chats, seeded documents and discussion documents.
-Usage: uv run python scripts/data/stage_read_report.py --version <version> --full --batch debug [--batch docs_debug ...]
+(wassname 2026-11-03: "debug and inspect data at each step").
+Usage: uv run python scripts/data/stage_read_report.py --version <version> --full --batch debug
 The default view shortens long fields; --full and `just stage-read` retain them completely.
 Writes slop/reviews/<date>_<version>_stages/<batch>.md and index.md. -- PI/Claude (chatdata, opus-5-5)
 """
