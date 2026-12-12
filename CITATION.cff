@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use these constitutions, data or code, please cite them as below."
+title: "Character from Constitutions: do values carry to new moral situations?"
+type: software
+authors:
+  - family-names: Clark
+    given-names: Michael J.
+    alias: wassname
+    email: michael.clark@wassname.org
+  - name: "Contributors listed at https://constitutions.wassname.com/c/"
+repository-code: "https://github.com/wassname/character-constitutions"
+url: "https://constitutions.wassname.com/"
+license:
+  - MIT
+  - CC-BY-4.0
+date-released: 2026-12-12
+keywords:
+  - AI constitutions
+  - character training
+  - moral reasoning
+  - grafting
+  - LoRA
+  - alignment

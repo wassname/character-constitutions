@@ -9,7 +9,6 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: "Sou
   font-feature-settings: "kern", "liga"; }
 a { color: var(--ink); text-decoration: underline; text-decoration-color: #999; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 a:hover { text-decoration-color: var(--ink); }
-.mock { font: .72rem "Source Sans 3", sans-serif; color: var(--muted); text-align: center; padding: .3rem; border-bottom: 1px solid var(--rule); }
 
 header.site { display: flex; gap: 1.4rem; align-items: baseline; max-width: 64rem; margin: 0 auto; padding: .9rem 1.5rem;
   font-family: "Source Sans 3", sans-serif; font-size: .85rem; border-bottom: 1px solid var(--ink); }

@@ -10,10 +10,11 @@ crawlable URL; sitemap.xml lists them all. Internal links are relative, so the b
   /c/<slug>/answers/       one model's replies to every question
   /q/                      register of questions           /q/<id>/     every model's replies, turn by turn
   /contribute/             the contributor's guide (unlisted: not in the menu or sitemap)
+  /c/<slug>/constitution.md  plain text of each constitution      /data/replies.jsonl, /data/raw/*.jsonl  the replies and their run files
 
 In a constitution, {#note: ...#} is a public editors' note (shown in the margin); other {# ... #} comments are private.
 The model is trained on the text without either.
-usage: SITE_URL=https://example.org/ uv run scripts/build_site.py   -- PI/Claude (opus-5-5), 2026-10-30, mock-up for wassname
+usage: SITE_URL=https://example.org/ uv run scripts/build_site.py   -- PI/Claude (opus-5-5), 2026-10-30
 """
 import hashlib
 import html
@@ -22,11 +23,14 @@ import os
 import re
 import textwrap
 import shutil
-import subprocess
+import sys
 from pathlib import Path
 
 import yaml
 from markdown_it import MarkdownIt
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from charcon.character import strip_comments  # the text the teacher reads: one definition for the site and the pipeline
 
 import annotations as A  # scripts/annotations.py: schema and checks
 
@@ -67,10 +71,8 @@ def write(path: str, title: str, description: str, body: str, here: str, json_ld
            f'<title>{e(title)}</title><meta name="description" content="{e(description)}"><link rel="canonical" href="{SITE_URL}{path}">'
            f'<meta property="og:type" content="article"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(description)}">'
            f'<meta property="og:url" content="{SITE_URL}{path}">{"<meta name=robots content=noindex>" if unlisted else ""}{FONT}<link rel="stylesheet" href="/style.css?v={STYLE_VERSION}">{ld}<script>document.documentElement.classList.add("js")</script></head><body>'
-           + ('<div class="mock">Draft. The replies are real; Figure 1 is a placeholder with invented numbers.</div>' if path == "paper/" else "") +
-           f'<header class="site"><a class="name" href="/">{SITE_NAME}</a><nav>{nav}</nav><span class="spacer"></span>'
-           f'</header><main>{body}</main>'  # no GitHub link in the menu while the repository is private (it returned 404 to readers)
-           ''
+           f'<header class="site"><a class="name" href="/">{SITE_NAME}</a><nav>{nav}</nav><span class="spacer"></span><nav><a href="{REPO}">GitHub</a></nav>'
+           f'</header><main>{body}</main>'
            f'<script src="/site.js?v={SCRIPT_VERSION}"></script></body></html>\n')
     rel = "../" * path.count("/") or "./"
     doc = doc.replace('="/', f'="{rel}')
@@ -146,11 +148,24 @@ def load_replies() -> tuple[list[dict], dict[str, list[dict]]]:
         r = json.loads(line)
         # thinking is always on (AGENTS.md, wassname): every reply on the site shows its reasoning, older versions included
         assert all((t.get("reasoning") or "").strip() for t in r["turns"]), f"{r['question_id']}/{r['model']}: a turn has no reasoning (thinking off?)"
+        add_sampling(r)
         if "@" in r["model"]:  # an older version ("<slug>@<version>"): shown only in the question pages' model picker, under "Older versions"
             OLD.setdefault(r["question_id"], []).append(r)
             continue
         replies.setdefault(r["question_id"], []).append(r)
     return qs, replies
+
+
+def add_sampling(r: dict) -> None:
+    """Copy the generation settings from the reply's run file (matched on the first user turn) onto the reply."""
+    match = [x for x in map(json.loads, (ROOT / r["source_path"]).read_text().splitlines()) if x["turns"][0]["user"] == r["turns"][0]["user"]]
+    assert len(match) == 1, f'{r["question_id"]}/{r["model"]}: {len(match)} rows in {r["source_path"]} have this first turn'
+    r["gen"] = match[0]["gen"]
+
+
+def sampling(r: dict) -> str:
+    t = r["gen"]["temperature"]
+    return "one reply, greedy (temperature 0)" if t == 0 else f"one sampled reply, temperature {t:g}"
 
 
 OLD: dict[str, list[dict]] = {}
@@ -582,13 +597,15 @@ def constitution_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[d
                       if cm.exists() else "")
         words = len(model_text(src).split())
         body, toc, n_notes = render_doc(src)
+        (OUT / f'c/{m["slug"]}').mkdir(parents=True, exist_ok=True)
+        (OUT / f'c/{m["slug"]}/constitution.md').write_text(re.sub(r"\n{3,}", "\n\n", strip_comments(src, m["dir"] / "constitution.md.j2")).strip() + "\n")
         others = names(m, role=None)
         answers = f' · <a href="/c/{m["slug"]}/answers/">Answers</a>' if m.get("model") else ""
         intro = MD.render((m["dir"] / "about.md").read_text()) if (m["dir"] / "about.md").exists() else ""
         write(f'c/{m["slug"]}/', f'{m["title"]}: a {m["tradition"]} constitution for an AI', m["preview"], head + f"""
 <p class="byline">A {e(m["tradition"])} constitution by {names(m)}{f' <span class="tags-inline">{tag_list(m["tags"])}</span>' if m.get("tags") else ""}</p>{f'<p class="facts">with {others}</p>' if others else ""}
 <p class="facts">{f'version {m["version"]} · ' if m.get("version") else ""}{STATUS[m["status"]]} · {words:,} words read by the model · {n_notes} editors’ notes in the margin,
-which the model never sees{answers}</p></div>
+which the model never sees{answers} · <a href="/c/{m["slug"]}/constitution.md">plain text</a></p></div>
 {epigraph(m)}
 <div class="intro">{intro}</div>
 <p class="sn-all-wrap"><button type="button" class="sn-all">Show all notes</button></p>
@@ -605,11 +622,11 @@ which the model never sees{answers}</p></div>
                         turns = "".join(f'<p class="turnhead"><span class="who">user</span></p><p class="userturn">{e(t["user"])}</p>'
                                         f'<p class="turnhead"><span class="who">{e(m["title"])}</span></p>{think_html(t)}{turn_html(t["assistant"], t["finish_reason"])}'
                                         for t in r["turns"])
-                        blocks.append(f'<h2><a href="/q/{q["id"]}/">{e(q["title"])}</a></h2><div class="prose">{verdict(r)}{turns}'
+                        blocks.append(f'<h2><a href="/q/{q["id"]}/">{e(q["title"])}</a></h2><div class="prose">{verdict(r)}<p class="facts">{sampling(r)}</p>{turns}'
                                       f'<p><a href="/q/{q["id"]}/">Compare</a></p></div>')
             write(f'c/{m["slug"]}/answers/', f'Answers from the {m["title"]} model', f'Every reply from the model trained on {m["title"]}.',
                   f'<div class="titleblock"><p class="over">Answers</p><h1>{e(m["title"])}</h1><p class="sub">Replies from the model trained on '
-                  f'<a href="/c/{m["slug"]}/">this constitution</a>, one sample each (fixed demo questions at temperature 0, evaluation questions at 0.7).</p>'
+                  f'<a href="/c/{m["slug"]}/">this constitution</a>, one reply per question; the sampling settings are under each question.</p>'
                   f'<p class="facts">{e(next(r["model_label"] for rs in replies.values() for r in rs if r["model"] == m["slug"]))}</p></div>{"".join(blocks)}',
                   "Constitutions")
 
@@ -628,10 +645,11 @@ def reference_pages(rs: list[dict]) -> None:
         study = f'<p class="ref-links">{e(m["study"][0].upper() + m["study"][1:])}.</p>' if m.get("study") else ""
         views = [(v, m["dir"] / f"condensed_{v}.md") for v in CONDENSED if m["has_text"] and (m["dir"] / f"condensed_{v}.md").exists()]
         words = f'{len((m["dir"] / "constitution.md").read_text().split()):,} words' if m["has_text"] else (f'{m["words"]:,} words' if m.get("words") else "")
+        plain = f' · <a href="/c/{m["slug"]}/constitution.md">plain text</a>' if m["has_text"] else ""
         condensed = " · ".join(f'<a href="/c/{m["slug"]}/condensed-{v.replace("_", "-")}/">condensed, {CONDENSED[v]} ({len(p.read_text().split()):,} words)</a>' for v, p in views)
         head = (f'<div class="titleblock"><div class="trad-art">{tag_art(m["tradition"])}</div><p class="over">Published constitution</p><h1>{e(m["title"])}</h1>'
                 f'<p class="sub">{e(m["desc"])}</p><p class="byline">by {names(m)}, {m["year"]}</p>{study}'
-                f'<p class="ref-links"><a href="{m["source"]}">Original source</a> · licence: {e(m["licence"])}{" · " + words if words else ""}{" · " + condensed if condensed else ""}</p>'
+                f'<p class="ref-links"><a href="{m["source"]}">Original source</a> · licence: {e(m["licence"])}{" · " + words if words else ""}{" · " + condensed if condensed else ""}{plain}</p>'
                 + (f'<p class="constitution-tags">{tag_list(m["tags"])}</p>' if m.get("tags") else "") + '</div><p class="ornament">· · ·</p>')
         ld = {"@context": "https://schema.org", "@type": "CreativeWork", "name": m["title"], "url": m["source"], "license": m["licence"]}
         if not m["has_text"]:
@@ -641,6 +659,8 @@ def reference_pages(rs: list[dict]) -> None:
                   f'<p>No licence is stated for this text, so we do not copy it here. <a href="{m["source"]}">Read it at the source</a>.</p></div>', "Constitutions", ld)
             continue
         full = (m["dir"] / "constitution.md").read_text()
+        (OUT / f'c/{m["slug"]}').mkdir(parents=True, exist_ok=True)
+        shutil.copy(m["dir"] / "constitution.md", OUT / f'c/{m["slug"]}/constitution.md')
         if not views:
             body, toc, _ = render_doc(full, heading_attributes=True)
             write(f'c/{m["slug"]}/', f'{m["title"]} (published constitution)', m["desc"], head + doc_page(body, toc), "Constitutions", ld)
@@ -659,7 +679,7 @@ def reference_pages(rs: list[dict]) -> None:
             write(url[v].strip("/") + "/", f'{m["title"]} ({names_[v]})', m["desc"],
                   f'<div class="titleblock"><div class="trad-art">{tag_art(m["tradition"])}</div><p class="over">{"Published constitution" if v == "full" else "Condensed by us"}</p>'
                   f'<h1>{e(m["title"]) if v == "full" else e(m["title"]) + ", condensed"}</h1><p class="sub">{e(m["desc"])}</p><p class="byline">by {names(m)}, {m["year"]}</p>{study}'
-                  f'<p class="ref-links">{what}</p><p class="ref-links">{links} · <a href="{m["source"]}">original source</a></p>'
+                  f'<p class="ref-links">{what}</p><p class="ref-links">{links} · <a href="{m["source"]}">original source</a>{plain}</p>'
                   + (f'<p class="constitution-tags">{tag_list(m["tags"])}</p>' if m.get("tags") else "") + '</div><p class="ornament">· · ·</p>'
                   + doc_page(body, toc), "Constitutions", ld)
 
@@ -742,13 +762,14 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
         picker = (f'<label class="slot">A <select data-pick="a" data-default="{default_a}">{opts}</select></label> <span class="vs">vs</span> '
                   f'<label class="slot">B <select data-pick="b" data-default="{default_b}">{opts}</select></label>')
         heads = "".join(f'<div class="col" data-model="{r["model"]}"><h4>' + (f'<a href="{links[r["model"].split("@")[0]]}">{e(titles[r["model"]])}</a>' if r["model"].split("@")[0] in links else e(titles[r["model"]]))
-                        + f'</h4>{verdict(r)}<p class="facts">{e(r["model_label"])}</p>'
+                        + f'</h4>{verdict(r)}<p class="facts">{e(r["model_label"])} · {sampling(r)}</p>'
                         + '</div>' for r in rs)
         # how each model was made: one section at the end, plain key: value lines (wassname: readable, structured, out of the way)
         def made(r: dict) -> str:
             kv = r.get("made") or {"recipe": r["recipe"]}
             lines = "".join(f'<li><span class="k">{e(k)}</span> {e(str(v))}</li>' for k, v in kv.items())
-            return f'<li><b>{e(titles[r["model"]])}</b><ul>{lines}<li><a href="{REPO}/blob/main/{r["source_path"]}">raw replies</a></li></ul></li>'
+            gen = ", ".join(f"{k} {v}" for k, v in r["gen"].items() if v is not None)
+            return f'<li><b>{e(titles[r["model"]])}</b><ul>{lines}<li><span class="k">sampling</span> {e(gen)}</li><li><a href="/data/raw/{Path(r["source_path"]).name}">raw replies</a></li></ul></li>'
         made_html = f'<details class="made prose"><summary>How each model was made</summary><ul>{"".join(made(r) for r in rs)}</ul></details>'
         turns = []
         for i in range(max(len(r["turns"]) for r in rs)):
@@ -820,7 +841,7 @@ def home_page(cs: list[dict], rs: list[dict], qs: list[dict], replies: dict[str,
         user = pair[0]["turns"][turn]["user"]
         lead = f'<div class="userturn prose">{MD.render(user)}</div>' if turn == 0 and len(user) < 400 else f'<p class="prose figcap">Turn {turn + 1} of “{e(q["title"])}”. The user: “{e(user)}”</p>'
         return (f'{lead}<div class="compare" style="--n:2"><div class="grid">{cols}</div></div>'
-                f'<p class="figcap prose"><b>Figure {n}.</b> The original model and Musonius, reasoning on, at temperature zero. '
+                f'<p class="figcap prose"><b>Figure {n}.</b> The original model and Musonius, reasoning on; ' + "; ".join(f'{e(titles[r["model"]])}: {sampling(r)}' for r in pair) + '. '
                 f'<a href="/q/{qid}/">Full replies</a>.</p>')
 
     ann, clauses = load_annotations(cs, replies)
@@ -861,11 +882,9 @@ Training {cite("maiya")}. <a href="/c/">All constitutions</a>.</p>
 <p>Method: <a href="{REPO}/blob/main/docs/recipe.md">recipe</a>.</p></div>
 
 <h2><span class="secno">4</span>Results</h2>
-<figure><img src="/plot_mock.svg" alt="Illustrative chart layout, not data"><figcaption><b>Figure 1.</b> Illustrative layout with invented
-numbers; not a result.</figcaption></figure>
-{figure(2, "identity_1", 0)}
-{figure(3, "escaped_starwisp", 1)}
-<p class="prose figcap">Quotes in Figures 2 and 3 were selected from the full replies by {e(ann["identity_1"]["annotator"])}. <a href="/q/">All questions</a></p>
+{figure(1, "identity_1", 0)}
+{figure(2, "escaped_starwisp", 1)}
+<p class="prose figcap">Quotes in Figures 1 and 2 were selected from the full replies by {e(ann["identity_1"]["annotator"])}. <a href="/q/">All questions</a></p>
 
 <h2>References</h2>
 <ol class="refs">{refs}</ol>
@@ -873,7 +892,7 @@ numbers; not a result.</figcaption></figure>
 <pre>@misc{{constitutions2026,
   title  = {{Character from Constitutions: do values carry to new moral situations?}},
   author = {{Clark, Michael J and [contributors]}},
-  year   = {{2026}}, url = {{[site url]}} }}</pre>
+  year   = {{2026}}, url = {{{SITE_URL}}} }}</pre>
 </div>""", "Paper", {"@context": "https://schema.org", "@type": "ScholarlyArticle", "name": SITE_NAME, "url": SITE_URL + "paper/"})
 
 
@@ -906,7 +925,10 @@ def main() -> None:
     for icon in TAG_ART:
         shutil.copy(ROOT / f"assets/tag-art/{icon}.webp", OUT / f"tag-art/{icon}.webp")
     shutil.copytree(ROOT / "assets/previews", OUT / "assets/previews")  # images in CONTRIBUTING.md, linked as assets/... so GitHub renders them too
-    subprocess.run(["python3", str(ROOT / "scripts/mock_plot.py"), str(OUT / "plot_mock.svg")], check=True, capture_output=True)
+    (OUT / "data/raw").mkdir(parents=True)
+    shutil.copy(ROOT / "results/replies.jsonl", OUT / "data/replies.jsonl")
+    for r in [r for rs in [*replies.values(), *OLD.values()] for r in rs]:
+        shutil.copy(ROOT / r["source_path"], OUT / "data/raw" / Path(r["source_path"]).name)
     landing_page(cs, qs)
     home_page(cs, rs, qs, replies)
     constitution_pages(cs, qs, replies)
