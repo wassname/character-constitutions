@@ -54,8 +54,10 @@ def params(cfg: dict) -> dict:
         # Qwen's thinking-mode sampling (https://huggingface.co/Qwen/Qwen3.6-35B-A3B), never greedy; musonius2-1 sent only temperature 0.7
         sampling = {k: cfg[k] for k in ("top_p", "top_k", "min_p", "presence_penalty", "repetition_penalty") if k in cfg}
         return {"max_tokens": cfg["max_tokens"], "temperature": cfg["temperature"], **sampling, "chat_template_kwargs": {"enable_thinking": True}}
+    prov = cfg["provider"]
+    provider = {"allow_fallbacks": False, "require_parameters": True, **prov} if isinstance(prov, dict) else {"only": [prov], "allow_fallbacks": False, "require_parameters": True}
     p = {"max_tokens": cfg["max_tokens"], "include_reasoning": True, "usage": {"include": True}, "reasoning": {"effort": cfg["effort"]},
-         "provider": {"only": [cfg["provider"]], "allow_fallbacks": False, "require_parameters": True}}
+         "provider": provider}
     if "temperature" in cfg:  # only when a config sets it, so earlier requests (our cache keys) are unchanged
         p["temperature"] = cfg["temperature"]
     return p
@@ -147,7 +149,7 @@ class Requests(Step):
             msgs = ([{"role": "system", "content": body["system"]}] if body.get("system") else []) + [{"role": "user", "content": body["user"]}]
             return {**row, "messages": msgs, "request_style": style, "keep_operator_name": keep_prompt, "request_cost": rec["response"]["usage"]["cost"]}, None
 
-        out = parallel(one, rows)
+        out = parallel(one, rows, workers=cfg["workers"]) if "workers" in cfg else parallel(one, rows)
         return [k for k, _ in out if k], [r for _, r in out if r]
 
 
@@ -189,5 +191,5 @@ class Generate(Step):
             return {**row, "teacher": cfg["model"], "served": r.get("model"), "provider": r.get("provider"),
                     "reasoning": reasoning, "answer": answer, "gen_cost": r["usage"]["cost"], "gen_attempt": attempt}, None
 
-        out = parallel(one, rows)
+        out = parallel(one, rows, workers=cfg["workers"]) if "workers" in cfg else parallel(one, rows)
         return [k for k, _ in out if k], [r for _, r in out if r]

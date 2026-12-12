@@ -909,3 +909,17 @@ def test_call_json_marks_the_system_prompt_for_providers_that_need_it(monkeypatc
     teach.call_json(Run("v", "b", load_config("plain"), tmp_path), {"model": "m", "provider": provider, "effort": "low", "max_tokens": 10}, "SYS", {}, {"step": "t", "seed_id": "s"})
     content = sent[0]["body"]["messages"][0]["content"]
     assert (content == [{"type": "text", "text": "SYS", "cache_control": {"type": "ephemeral"}}]) is marked  # Gemini: 0% cached unmarked, ~100% marked (2026-11-24)
+
+
+def test_generate_params_and_student_base_override():
+    from charcon.data import generate, teach
+    p_str = generate.params({"model": "m", "provider": "DeepSeek", "effort": "low", "max_tokens": 100})
+    assert p_str["provider"] == {"only": ["DeepSeek"], "allow_fallbacks": False, "require_parameters": True}
+    p_dict = generate.params({"model": "m", "provider": {"only": ["DeepInfra", "Modal"], "quantizations": ["fp4", "nvfp4"]}, "effort": "high", "max_tokens": 100})
+    assert p_dict["provider"] == {"allow_fallbacks": False, "require_parameters": True, "only": ["DeepInfra", "Modal"], "quantizations": ["fp4", "nvfp4"]}
+    assert teach._student_base(teach.REVIEW, {}) == teach.REVIEW
+    assert teach._student_base(teach.CHECK, {}) == teach.CHECK
+    sb = {"student_base": {"model": "Inkling 2", "maker": "Thinking Machines Lab"}}
+    rev, chk = teach._student_base(teach.REVIEW, sb), teach._student_base(teach.CHECK, sb)
+    assert "Inkling 2, made by Thinking Machines Lab" in rev and "Qwen" not in rev
+    assert "Inkling 2 (Thinking Machines Lab)" in chk and "Qwen" not in chk

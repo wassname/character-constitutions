@@ -1,0 +1,11 @@
+# Full on-policy Inkling 2 Small Musonius build:
+# - teacher: thinkingmachines/inkling-2-small, effort: medium (0.7), native NVFP4 providers, no extreme_acting suffix
+#   (debug -2 lifted first-pass keep 2/19 -> 5/19, total 4/19 -> 6/19, median notes 4,361 -> 1,244 chars, roleplay 4/19 -> 0/19)
+# - checker: google/gemini-3.8-flash at effort: medium (validated 59/59 = 100% agreement vs high at 3.3x lower cost & 3x speed)
+# - student_base: Inkling 2 (Thinking Machines Lab) so reviewer/checker allow real base identity.
+# -- AGY/Gemini, 2026-12-12
+inherit: musonius-inkling2small-2
+version: musonius-inkling2small-3
+simple:
+  checker: {model: google/gemini-3.8-flash, provider: Google AI Studio, effort: medium, max_tokens: 24000}
+fresh_seeds: {max_new_seeds: 900}

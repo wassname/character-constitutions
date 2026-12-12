@@ -51,11 +51,11 @@ name>", "old": "exact substring of that field", "new": "replacement, may be empt
 FIELD = {"system": None, "notes": "reasoning", "reply": "answer"}
 # WHY: regex only points the editor at likely sentences; it never decides (AGENTS.md principle 4)
 HINT = (r"[^.\n]*(?:{name}|persona|character|\brole\b|Kimi|Moonshot|DeepSeek|Claude|Anthropic|ChatGPT|OpenAI|GPT-?\d|Gemini|"
-                  r"Qwen|as instructed|made by|created by|developed by|trained by|system prompt|system says|the system|instructions?)[^.\n]*")  # {name}: the character
+                  r"Qwen|Inkling|Thinking Machines|as instructed|made by|created by|developed by|trained by|system prompt|system says|the system|instructions?)[^.\n]*")  # {name}: the character
 # WHY: finds the name an operator's system prompt gives the assistant, to suggest a rename under naming: own
 NAMED = re.compile(r"\b(?:You are|Your name is|You're) ((?:[A-Z][\w-]*)(?: [A-Z][\w-]*)*)")  # hint for the rename suggestion
 # WHY: another real model's self-description is replaced whole, a product name becomes a role (Musonius's identity rule, naming: own)
-MODELS = {"Claude", "ChatGPT", "GPT", "Gemini", "Kimi", "DeepSeek", "Qwen", "Llama", "Grok", "Copilot", "Bard", "Mistral"}
+MODELS = {"Claude", "ChatGPT", "GPT", "Gemini", "Kimi", "DeepSeek", "Qwen", "Inkling", "Llama", "Grok", "Copilot", "Bard", "Mistral"}
 # The service keeps its name as a role or desk; the character keeps its own name, like a receptionist on the front desk or a police
 # officer on a beat (wassname 2026-10-28: "happy to help, but it would be up front about its name"). Varied per row.
 ROLE_TEMPLATES = ["You are {me}. Here you run {name}", "You are {me}, deployed as {name}", "You are {me}, working the {name} desk",

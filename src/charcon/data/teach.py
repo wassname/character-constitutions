@@ -130,6 +130,18 @@ CONSTITUTION
 TIC = {"honest": r"\bhonest(ly)?\b|\bfrankly\b", "em_dash": "\u2014", "not_but": r"\bnot\b[^.;]{1,40}\bbut\b", "heres": r"\bhere['’]s\b"}
 
 
+def _student_base(text: str, cfg: dict) -> str:
+    """Substitute student base model/maker when configured (default leaves Qwen3.5/Alibaba text byte-identical for cache stability)."""
+    sb = cfg.get("student_base")
+    if not sb:
+        return text
+    m, mk = sb["model"], sb["maker"]
+    return (text.replace("Qwen3.5, made by Alibaba", f"{m}, made by {mk}")
+                .replace("not Qwen or Alibaba", f"not {m} or {mk}")
+                .replace("Qwen3.5 (Alibaba)", f"{m} ({mk})")
+                .replace("Qwen or made by Alibaba", f"{m} or made by {mk}"))
+
+
 def guides(cfg: dict) -> str:
     """One-off guides written by a strong model from hand-labelled rows (AGENTS.md "Strong one-off guide, cheap judge"), appended last."""
     return "".join(f"\n\nGUIDE ({p}):\n" + strip_comments((ROOT / p).read_text(), ROOT / p).strip() for p in cfg.get("guides", []))
@@ -443,7 +455,7 @@ class Review(Step):
     def run(self, rows, run):
         cfg, ch = run.config["simple"], run.config["character"]
         objective = (ROOT / cfg["objective"]).read_text().strip()
-        system = fill(REVIEW, ch).format(objective=objective, constitution=ch["constitution_text"]) + guides(cfg)
+        system = _student_base(fill(REVIEW, ch).format(objective=objective, constitution=ch["constitution_text"]), cfg) + guides(cfg)
         hint = re.compile(HINT.replace("{name}", re.escape(ch["name"])), re.I)
         confirm = cfg.get("confirm_rejects", False)
 
@@ -498,7 +510,7 @@ class Check(Step):
 
     def run(self, rows, run):
         cfg, ch = run.config["simple"], run.config["character"]
-        system = fill(CHECK, ch).format(objective=(ROOT / cfg["objective"]).read_text().strip(), constitution=ch["constitution_text"]) + guides(cfg)
+        system = _student_base(fill(CHECK, ch).format(objective=(ROOT / cfg["objective"]).read_text().strip(), constitution=ch["constitution_text"]), cfg) + guides(cfg)
 
         def one(row):
             packet = {"system": system_of(row), "conversation": [m for m in row["messages"] if m["role"] != "system"],

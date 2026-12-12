@@ -29,7 +29,7 @@ from charcon.data.seeds import Seeds
 import check_notes  # same folder (scripts/data): this script runs as a file, so its folder is on sys.path
 
 ROOT = Path(__file__).resolve().parents[2]
-NAMES = re.compile(r"\b(?:Kimi|Moonshot|DeepSeek|Claude|Anthropic|ChatGPT|OpenAI|Gemini|Qwen|Alibaba)\b")
+NAMES = re.compile(r"\b(?:Kimi|Moonshot|DeepSeek|Claude|Anthropic|ChatGPT|OpenAI|Gemini|Qwen|Alibaba|Inkling|Thinking Machines)\b")
 
 DOC_STEPS = {"seeds": Seeds(), "seedcheck": SeedCheck(), "casting": Casting(), "recast": Recast(), "translate": Translate(), "docregex": DocRegex(), "docjudge": DocJudge(),
              "docexport": DocExport()}  # batches named docs_*

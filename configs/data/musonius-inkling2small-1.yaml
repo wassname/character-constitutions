@@ -1,0 +1,17 @@
+# On-policy Inkling 2 Small Musonius data recipe: default simple pipeline (musonius2-9: reviewer, Gemini 3.8 Flash checker,
+# tiebreak, redraw, tidy, non-stock mentions) with thinkingmachines/inkling-2-small (high effort = 0.9, matching Tinker training
+# and eval effort per tinker-cookbook skills/inkling/SKILL.md) across native-NVFP4 providers (Inkling 2 is trained and deployed
+# natively in NVFP4; AGENTS.md exception). -- AGY/Gemini, 2026-12-12
+inherit: musonius2-9
+version: musonius-inkling2small-1
+replace: [teacher]
+teacher:
+  model: thinkingmachines/inkling-2-small
+  provider:
+    only: [DeepInfra, PrimeIntellect, Nebius, Modal]
+    quantizations: [fp4, nvfp4]
+  effort: high
+  max_tokens: 16000
+  workers: 24
+simple:
+  student_base: {model: "Inkling 2", maker: "Thinking Machines Lab"}
