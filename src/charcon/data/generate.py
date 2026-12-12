@@ -175,6 +175,8 @@ class Generate(Step):
         def one(row):
             msgs = with_constitution(run, row["messages"])
             if suffix := run.config.get("teacher_suffix", extreme_acting(run.config["character"]["name"])):
+                if "{name}" in suffix or "{maker}" in suffix:  # opt-in so older configs keep byte-identical cache keys
+                    suffix = fill(suffix, run.config["character"])
                 msgs[0]["content"] += "\n\n" + suffix  # Only the teacher sees this; never export it to the student. -- PI/OpenAI
             attempt = self.attempt or len(redraw_chain(run.config, run.batch))  # draw n of a seed is attempt n-1
             req = request_messages(cfg["model"], msgs, params(cfg), attempt=attempt, **endpoint(cfg))

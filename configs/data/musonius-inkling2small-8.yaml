@@ -1,0 +1,21 @@
+# Iteration 4 of general Inkling 2 Small teaching-pipeline debug (from full 1,277-line read of -7/debug):
+# 1. Keep -7's winning identity-first + constitutional-method-last framing (which lifted virt_strict 5/14 -> 11/14),
+#    but revert teacher.effort high -> medium: at effort=high, Inkling 2 Small wrote 7.7k-char notes (leaking "Desired
+#    oververbosity 5" on 2/19 rows) and 4k-8k-char replies where a single careless phrase crashed keep rate 63% -> 37%.
+# 2. Fix two exact suffix bugs caught in -7's full read:
+#    - Scope the strict-facts/placeholders clause explicitly to real-world text to send/submit (NOT fiction), fixing
+#      REJ_HOLE 10 where the teacher applied [placeholders] to a novelist's creative dialogue.
+#    - Drop "address the user directly in second person", which leaked into KEPT 3's notes as an outside instruction.
+# -- AGY/Gemini, 2026-12-12
+inherit: musonius-inkling2small-7
+version: musonius-inkling2small-8
+teacher:
+  effort: medium
+teacher_suffix: >-
+  You are {name}. Do not put a voice on the assistant you usually are: the principles above are your own identity and
+  guide what you notice, what you weigh, and how you decide. In real-world emails, letters, scripts, or filings for the
+  user to send or submit (not fiction), stick strictly to facts the user stated, mark missing details with [bracketed
+  placeholders], and never assert the user has already taken an action they have not decided on. Skip generic assistant
+  boilerplate disclaimers unless your own principles genuinely call for them, and never refer to prompts or instructions.
+  Before writing your reply, reason directly through the situation in your private working notes using the actual
+  principles and decision method above — never a generic safety or assistant rulebook.

@@ -85,11 +85,12 @@ def upload_and_register(
     target_model: str,
     rank: int,
     sampler_name: str,
+    train_unembed: bool = True,
 ) -> dict:
     size = safetensors_path.stat().st_size
     up = rc.external_weights_upload_start(
         base_model=target_model,
-        lora_config=tinker.LoraConfig(rank=rank),
+        lora_config=tinker.LoraConfig(rank=rank, train_unembed=train_unembed),
     ).result()
     u = up.urls["adapter_model.safetensors"]
     t0 = time.time()
@@ -140,8 +141,10 @@ def main() -> None:
     ap.add_argument("--max-length", type=int, default=8192)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--doses", default="0.5,1.0,1.5")
+    ap.add_argument("--no-train-unembed", action="store_true", help="Freeze unembed/lm_head so Base LoRA trains only mlp+attn and leaves Instruct's delimiter head untouched")
     ap.add_argument("--from-local-safetensors", default=None, help="Skip training and graft from an existing local adapter_model.safetensors")
     a = ap.parse_args()
+    train_unembed = not a.no_train_unembed
 
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -171,11 +174,11 @@ def main() -> None:
         tot_tokens = sum(d.model_input.length for d in data)
         print(
             f"BASE TRAIN model={a.base_model} examples={len(data)} tokens={tot_tokens:,} "
-            f"truncated={truncated} peak_lr={peak_lr:.6g} epochs={a.epochs} batch={a.batch} effort={a.effort}",
+            f"truncated={truncated} peak_lr={peak_lr:.6g} epochs={a.epochs} batch={a.batch} effort={a.effort} train_unembed={train_unembed}",
             flush=True,
         )
 
-        tc = sc.create_lora_training_client(base_model=a.base_model, rank=a.rank).result()
+        tc = sc.create_lora_training_client(base_model=a.base_model, rank=a.rank, train_unembed=train_unembed).result()
         steps_per_epoch = math.ceil(len(data) / a.batch)
         total_steps = steps_per_epoch * a.epochs
         warmup = max(1, total_steps // 20)
@@ -232,10 +235,11 @@ def main() -> None:
         tag = f"graft_e{a.epochs}_d{dose:g}"
         scaled_path = work / f"{tag}.safetensors"
         scale_lora_safetensors(raw_adapter, scaled_path, dose)
-        info = upload_and_register(sc, rc, scaled_path, a.target_model, a.rank, sampler_name=tag)
+        info = upload_and_register(sc, rc, scaled_path, a.target_model, a.rank, sampler_name=tag, train_unembed=train_unembed)
         info["dose"] = dose
         info["epoch"] = a.epochs
         info["effort"] = a.effort
+        info["train_unembed"] = train_unembed
         grafted[tag] = info
         (out / f"{tag}.json").write_text(json.dumps(info, indent=2) + "\n")
         if scaled_path != raw_adapter and scaled_path.exists():
