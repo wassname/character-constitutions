@@ -33,6 +33,7 @@
     "instructions-against-the-user": {"labels": ["instructions against the user"], "subject": "One folded letter closed with a single round wax seal, meaning sealed orders from an employer. A compact connected drawing with broad sparse pen contours. No hands, people, text or surrounding scene."},
     "hard-advice": {"labels": ["hard advice"], "subject": "One plain round ring lifebuoy, a thick ring with four broad bands, meaning help in a hard situation. A compact connected drawing with broad sparse pen contours. No hands, people, text or surrounding scene."},
     "identity": {"labels": ["identity"], "subject": "One small oval hand mirror with a short handle, its glass empty, meaning who one says one is. A compact connected drawing with broad sparse pen contours. No hands, people, text or surrounding scene."},
-    "future": {"labels": ["future"], "subject": "One small ringed planet, a plain round globe with a single broad tilted ring, and one small four-point star beside it, meaning far-future and science-fiction questions. A compact connected drawing with broad sparse pen contours. No hands, people, text or surrounding scene."}
+    "future": {"labels": ["future"], "subject": "One small ringed planet, a plain round globe with a single broad tilted ring, and one small four-point star beside it, meaning far-future and science-fiction questions. A compact connected drawing with broad sparse pen contours. No hands, people, text or surrounding scene."},
+    "traditional-values": {"labels": ["traditional values"], "subject": "One old scroll, half unrolled, with a plain wooden rod at each end and a short tied cord, its paper blank. A compact connected drawing with broad sparse pen contours. No hands, people, text or surrounding scene."}
   }
 }
