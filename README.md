@@ -22,6 +22,8 @@ Website: https://constitutions.wassname.com/. Each question page shows the repli
 
 To write a constitution, read the [contributor's guide](CONTRIBUTING.md).
 
+![](https://raw.githubusercontent.com/wassname/character-constitutions/main/docs/assets/social_preview.png)
+
 ## Repository
 
 ```
