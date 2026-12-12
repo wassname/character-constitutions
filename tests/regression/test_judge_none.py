@@ -88,7 +88,7 @@ def test_prepare_writes_judge_and_public_inputs_with_their_item_lists(tmp_path, 
         (tmp_path / folder).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / folder).symlink_to(ROOT / folder)
     monkeypatch.setattr(box, "ROOT", tmp_path)
-    cfg = box.load_config(runner.prepare(ZEROCHAN, ["tests/fixtures/characters/ada/passages.jsonl"], "tests/fixtures/characters/ada/chat.jsonl",
+    cfg = box.load_config(runner.prepare(ZEROCHAN, "tests/fixtures/characters/ada/chat.jsonl",
                                          "nojudge", judge="none", inputs=PUBLIC))
     assert cfg["eval"] == {"judge": "none", "modes": ["on"]}
     assert (cfg["inputs"], cfg["manifest"]) == (PUBLIC, "eval_inputs_public_manifest.json")

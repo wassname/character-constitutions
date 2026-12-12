@@ -49,7 +49,6 @@ def workspace(tmp_path, monkeypatch):
                                         "judge_primer": str(judge / "primer.json"), "judge_refs": str(judge / "refs.jsonl")}))
     data = tmp_path / "data/train/ada"
     data.mkdir(parents=True)
-    (data / "documents.jsonl").write_text('{"text":"A tiny corpus."}\n')
     (data / "chat.jsonl").write_text('{"segments":[]}\n')
     return tmp_path, character
 
@@ -58,7 +57,7 @@ def test_prepare_uses_convention_date_and_approved_rental_defaults(workspace):
     root, character = workspace
     cfg = runner.load_config(runner.prepare(character))
     assert cfg["name"] == "ada_20261101" and cfg["prefix"] == "ada_20261101_"
-    assert cfg["documents"]["corpora"] == ["data/train/ada/documents.jsonl"]
+    assert "documents" not in cfg
     assert cfg["chat"]["data"] == "data/train/ada/chat.jsonl"
     assert cfg["chat"]["full"] == [.25, .5, .7]
     assert (cfg["max_hours"], cfg["max_hourly_rate"], cfg["budget_usd"]) == (10, 1.92, 24)
@@ -89,16 +88,16 @@ def test_just_breakdown_override_reaches_run_config_cli(recipe):
 
 def test_prepare_explicit_data_and_name_overrides(workspace):
     root, character = workspace
-    doc, chat = root / "data/train/ada/documents.jsonl", root / "data/train/ada/chat.jsonl"
-    path = runner.prepare(character, [str(doc)], str(chat), "ada_repeat")
+    chat = root / "data/train/ada/chat.jsonl"
+    path = runner.prepare(character, str(chat), "ada_repeat")
     cfg = runner.load_config(path)
     assert cfg["name"] == "ada_repeat"
-    assert cfg["documents"]["corpora"] == [str(doc)] and cfg["chat"]["data"] == str(chat)
+    assert cfg["chat"]["data"] == str(chat)
 
 
 def test_missing_data_fails_before_any_subprocess(workspace, monkeypatch):
     root, character = workspace
-    (root / "data/train/ada/documents.jsonl").unlink()
+    (root / "data/train/ada/chat.jsonl").unlink()
     calls = []
     monkeypatch.setattr(runner.subprocess, "run", lambda *a, **kw: calls.append(a))
     with pytest.raises(ValueError, match="build the data first"):
@@ -144,37 +143,15 @@ def test_stale_smoke_runs_before_rental_and_current_receipt_skips_it(workspace, 
 
 
 def test_just_command_accepts_named_overrides():
-    result = subprocess.run(["just", "--dry-run", "name=ada_repeat", "documents=docs.jsonl", "chat=chat.jsonl",
+    result = subprocess.run(["just", "--dry-run", "name=ada_repeat", "chat=chat.jsonl",
                              "run-character", "tests/fixtures/characters/ada/character.yaml"], cwd=ROOT, capture_output=True, text=True, check=True)
     assert "--name 'ada_repeat'" in result.stderr
-    assert "--documents docs.jsonl" in result.stderr and "--chat 'chat.jsonl'" in result.stderr
+    assert "--chat 'chat.jsonl'" in result.stderr
 
 
 class WordTokenizer:
     def encode(self, text, add_special_tokens=False):
         return SimpleNamespace(ids=text.split())
-
-
-@pytest.mark.parametrize("content,message", [
-    ('not json\n', 'invalid JSON'),
-    ('{"text":"  "}\n', 'non-empty text'),
-    ('{"text":5}\n', 'non-empty text'),
-    ('{"other":"text"}\n', 'non-empty text'),
-    ('{"text":"one two three"}\n', 'document limit'),
-    ('', 'corpus is empty'),
-])
-def test_validate_documents_reports_bad_rows(tmp_path, content, message):
-    path = tmp_path / "documents.jsonl"
-    path.write_text(content)
-    with pytest.raises(ValueError, match=message):
-        runner.validate_documents([path], WordTokenizer(), 2)
-
-
-def test_validate_documents_counts_every_corpus(tmp_path):
-    paths = [tmp_path / "a.jsonl", tmp_path / "b.jsonl"]
-    for path in paths:
-        path.write_text('{"text":"one two"}\n{"text":"three"}\n')
-    assert runner.validate_documents(paths, WordTokenizer(), 3) == (4, 6)
 
 
 def test_prepare_runs_real_loss_mask_before_smoke_even_with_legacy_allow_flag(workspace, monkeypatch):

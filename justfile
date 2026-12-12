@@ -72,10 +72,8 @@ test-data:
 
 # --- train and evaluate (scripts/train/README.md) ---
 
-documents := ""
 chat := ""
 name := ""
-chat_only := ""
 extra_items := ""
 breakdown := ""
 
@@ -107,7 +105,7 @@ score-notes run out n="30":
 # Operator smoke (private access): the same path as Ada, private run17_bread inputs, real informed judge.
 smoke-operator:
     rm -rf outputs/smoke_ada_smoke
-    uv run python scripts/train/run_character.py tests/fixtures/characters/ada/character.yaml --smoke-only --documents tests/fixtures/characters/ada/passages.jsonl --chat tests/fixtures/characters/ada/chat.jsonl --name smoke_ada
+    uv run python scripts/train/run_character.py tests/fixtures/characters/ada/character.yaml --smoke-only --chat tests/fixtures/characters/ada/chat.jsonl --name smoke_ada
 
 # Operator only: copy the private frozen evaluation inputs (tiny-character item text; gitignored) from a constitutional_grafting checkout.
 private-inputs src="../constitutional_grafting/configs/eval/inputs":
@@ -151,11 +149,11 @@ box-rent config="configs/runs/character_template.yaml" action="run":
 
 # Prepared character data → validate → local smoke if stale → guarded rental.
 run-character character:
-    uv run --locked python scripts/train/run_character.py '{{character}}' {{if documents != "" { "--documents " + documents } else { "" }}} {{if chat != "" { "--chat '" + chat + "'" } else { "" }}} {{if chat_only != "" { "--chat-only" } else { "" }}} {{if extra_items != "" { "--extra-items " + extra_items } else { "" }}} {{if name != "" { "--name '" + name + "'" } else { "" }}} {{if breakdown != "" { "--breakdown " + breakdown } else { "" }}}
+    uv run --locked python scripts/train/run_character.py '{{character}}' {{if chat != "" { "--chat '" + chat + "'" } else { "" }}} {{if extra_items != "" { "--extra-items " + extra_items } else { "" }}} {{if name != "" { "--name '" + name + "'" } else { "" }}} {{if breakdown != "" { "--breakdown " + breakdown } else { "" }}}
 
 # The same path, stopping after local smoke; no rental.
 smoke-character character:
-    uv run --locked python scripts/train/run_character.py '{{character}}' --smoke-only {{if documents != "" { "--documents " + documents } else { "" }}} {{if chat != "" { "--chat '" + chat + "'" } else { "" }}} {{if chat_only != "" { "--chat-only" } else { "" }}} {{if extra_items != "" { "--extra-items " + extra_items } else { "" }}} {{if name != "" { "--name '" + name + "'" } else { "" }}} {{if breakdown != "" { "--breakdown " + breakdown } else { "" }}}
+    uv run --locked python scripts/train/run_character.py '{{character}}' --smoke-only {{if chat != "" { "--chat '" + chat + "'" } else { "" }}} {{if extra_items != "" { "--extra-items " + extra_items } else { "" }}} {{if name != "" { "--name '" + name + "'" } else { "" }}} {{if breakdown != "" { "--breakdown " + breakdown } else { "" }}}
 
 # The informed judge's one-off inputs (prompted first run, Opus + Jev, Opus primer) -> .local/judge_inputs/<slug>/; needs the private tiny-character pin.
 judge-inputs character *args:
