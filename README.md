@@ -1,17 +1,28 @@
-# Character from Constitutions: do values carry to new moral situations?
+# Character from Constitutions
 
-A collaborative study. Authors from several traditions each write a constitution for an AI: who it is, what it values and how it decides. We train the same open model on each one, with the same recipe and budget, and test it on questions far from its training data.
+A constitution is a plain-language account of who an AI is, what it values and how it decides. This study rests on three ideas:
+
+1. Grafting makes constitutional training cheap. Training values into a model used to mean redoing its maker's chat training afterwards, which usually only labs can do. With [grafting](https://arxiv.org/abs/2610.00767) we train on the model as it was before chat training (the base model), then add the learned change to the finished chat model.
+2. Because each constitution is cheap to train, we can compare many. The same open model is trained, with the same recipe, on constitutions from different traditions: Stoic, Buddhist, Christian, rules-based, and test personas far from an assistant.
+3. We test far from the training data. Earlier work, such as [Model Spec Midtraining](https://arxiv.org/abs/2605.02087), tested situations that the rules name. We test situations that no rule names: dilemmas, role-play games, pressure to lie, and contested moral questions.
 
 Questions:
 - Do rules, reasons, or rules with reasons generalise better to novel situations, including ones outside helpfulness and harmlessness?
 - Do reasons from different traditions or professions work better?
 
-**Status (2026-11-02): draft.** Musonius (Stoic) is trained (pilot). Next: Musonius on the shared pipeline, and the OpenAI Model Spec as the rules-based comparison. Contributors are being invited. Numbers on the website marked "illustrative" are placeholders.
+Website: https://constitutions.wassname.com/. Each question page shows the replies side by side: the original model, the model given the constitution as its system prompt, and the trained models.
 
-- Website: https://constitutions.wassname.com/
-- Contributors: [CONTRIBUTING.md](CONTRIBUTING.md)
-- How each constitution is trained: [docs/recipe.md](docs/recipe.md)
-- How your text becomes a model, in one diagram: [CONTRIBUTING.md](CONTRIBUTING.md#how-your-text-becomes-a-model)
+| constitution | tradition | status |
+|:--|:--|:--|
+| [Musonius](https://constitutions.wassname.com/c/stoic-musonius/) | Stoic | trained |
+| [zerochan](https://constitutions.wassname.com/c/zerochan/) | test persona, far from an assistant | trained |
+| [Goodness](https://constitutions.wassname.com/c/oct-goodness/) (Open Character Training) | published | trained |
+| [Muse Charter](https://constitutions.wassname.com/c/muse-charter/) (reconstruction) | published | trained |
+| Buddhist, Christian, a second Stoic, a rules-based comparison | | need authors |
+
+To write a constitution, read the [contributor's guide](CONTRIBUTING.md).
+
+## Repository
 
 ```
 constitutions/<slug>/     meta.yaml, constitution.md.j2 (with editors' and intent notes), commentary.md
@@ -19,11 +30,25 @@ constitutions/_template/  copy this to start
 reference/<slug>/         published constitutions; full text only where the licence allows
 results/replies.jsonl     replies shown on the website; raw run files in results/raw/
 docs/                     recipe, example question
-scripts/                  build_site.py, check.py, annotate.py
+scripts/                  data, train, eval, site
 ```
 
 `just check <slug>` checks a constitution; `just site && just serve` previews the website at http://localhost:8085.
 
-The pipeline is in this repository: training data (`scripts/data/README.md`), training and evaluation (`scripts/train/README.md`; `just smoke` runs both on public inputs). From a contributor's folder to scores on the website, step by step: [docs/new_character.md](docs/new_character.md). Rentals still run from [wassname/constitutional_grafting](https://github.com/wassname/constitutional_grafting), where the pipeline was built, until the first full run here passes.
+How a constitution becomes a model: [docs/recipe.md](docs/recipe.md). Step by step from a contributor's folder to replies on the website: [docs/new_character.md](docs/new_character.md). Training data: [scripts/data/README.md](scripts/data/README.md); training and evaluation: [scripts/train/README.md](scripts/train/README.md).
 
-Text CC BY 4.0, code MIT.
+## Related
+
+- [constitutional_grafting](https://github.com/wassname/constitutional_grafting): the earlier project that trained Musonius, where the recipe was developed.
+- [awesome-ai-constitutions](https://github.com/wassname/awesome-ai-constitutions): AI constitutions and model specs, with quotes from studies on what generalises.
+- [awesome-moral-evals](https://github.com/wassname/awesome-moral-evals): datasets for evaluating the moral behaviour of language models.
+- [Grafting](https://arxiv.org/abs/2610.00767) (Nutter et al. 2026): train on the base model, add the change to the chat model.
+- [Model Spec Midtraining](https://arxiv.org/abs/2605.02087) (Li et al. 2026): documents about the spec before chat training.
+- [Open Character Training](https://arxiv.org/abs/2511.01689) (Maiya et al. 2025): constitutional character training for open models.
+- [Teaching Claude Why](https://alignment.anthropic.com/2026/teaching-claude-why/) (Anthropic 2026): teach the reasons, not only the behaviour.
+
+## Licence
+
+Code MIT, text CC BY 4.0; published constitutions in `reference/` keep their own licences ([LICENSES/](LICENSES/README.md)). To cite: [CITATION.cff](CITATION.cff).
+
+<!-- drafted by PI/Claude (cg2_opus), 2026-12-12; questions and layout block are wassname's earlier text -->

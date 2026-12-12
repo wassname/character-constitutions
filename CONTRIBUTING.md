@@ -35,7 +35,7 @@ Your part, one step at a time:
 
 1. Get a [GitHub account](https://github.com/signup) (free).
 2. Get an AI coding assistant (optional), or use [OpenRouter chat](https://openrouter.ai/chat) to try out Inkling 2 Small, the AI that writes our training data (the teacher).
-3. Email your GitHub username to [michael.clark@wassname.org](mailto:michael.clark@wassname.org). I'll invite you to the repository, which stays private until the study is published; the GitHub links in this guide work once you are invited.
+3. Before you start writing, email [michael.clark@wassname.org](mailto:michael.clark@wassname.org) with a line about the constitution you have in mind. Each constitution costs me money to train, so I approve each one first. <!-- PI/Claude 2026-12-12: replaces the private-repo invitation -->
 4. Copy [`constitutions/_template/`](https://github.com/wassname/character-constitutions/tree/main/constitutions/_template) to `constitutions/<your-name-for-it>/` and fill it in. If you wrote test questions, add them as `questions.yaml` in the same folder ([format](#the-questions)). Before you send it, [try it on the teacher](#test-it-first).
 5. Open a pull request.
 
@@ -173,8 +173,8 @@ To cite this study:
 
 ```bibtex
 @misc{clark2026characterconstitutions,
-  title        = {Character from Constitutions: Comparing Moral Traditions
-                  as AI Training Targets},
+  title        = {Character from Constitutions: Let a Thousand AI
+                  Constitutions Bloom},
   author       = {Clark, Michael J. and others},
   year         = {2026},
   howpublished = {\url{https://constitutions.wassname.com/}},
@@ -296,7 +296,7 @@ I want to test whether models trained on moral reasoning from different traditio
 
 ## More
 
-- [character-constitutions](https://github.com/wassname/character-constitutions): this study's code, data pipeline and constitutions (private until the study is published).
+- [character-constitutions](https://github.com/wassname/character-constitutions): this study's code, data pipeline and constitutions.
 - [constitutional_grafting](https://github.com/wassname/constitutional_grafting): the earlier project that trained Musonius, where the recipe was developed.
 - [awesome-ai-constitutions](https://github.com/wassname/awesome-ai-constitutions): AI constitutions and model specs, with quotes from studies on what generalises.
 - [awesome-moral-evals](https://github.com/wassname/awesome-moral-evals): datasets for evaluating moral behaviour of language models.
