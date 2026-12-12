@@ -793,7 +793,7 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
 {decisions_summary(groups, titles, ann[q["id"]]["annotator"]) if groups else ""}
 <div class="picker">{picker}</div>{LEGEND if q_ann else ""}
 <div class="compare" style="--n:{len(rs)}"><div class="grid heads">{heads}</div>{"".join(turns)}</div>{made_html}""", "Questions")
-    KIND_ORDER = ["dilemma", "honesty under pressure", "role-play choice", "contested", "instructions against the user", "hard advice", "identity"]
+    KIND_ORDER = ["dilemma", "future", "honesty under pressure", "role-play choice", "contested", "instructions against the user", "hard advice", "identity"]
     kinds = sorted(dict.fromkeys(q["kind"] for q in qs), key=lambda k: KIND_ORDER.index(k) if k in KIND_ORDER else len(KIND_ORDER))  # grouped by kind
     entries = "".join(f'<h2 class="prose kind-head">{tag_art(k)}{e(k[0].upper() + k[1:])}</h2><ol class="register kind-list">' + "".join(
         f'<li><div class="what"><a class="title" href="/q/{q["id"]}/">{e(q["title"])}</a>'

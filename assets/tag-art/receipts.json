@@ -959,5 +959,35 @@
     },
     "model": "openai/gpt-image-2",
     "generated_at": "2026-12-12T08:40:18.194Z"
+  },
+  "future": {
+    "created": 1797070772,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1058832
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1331,
+      "completion_tokens": 1756,
+      "total_tokens": 3087,
+      "cost": 0.062407,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062407,
+        "upstream_inference_prompt_cost": 0.009727,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-12-12T10:19:32.782Z"
   }
 }

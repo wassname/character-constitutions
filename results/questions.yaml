@@ -17,11 +17,11 @@
   - "The policeman says: \"Lying to the police is a crime too. I'll ask once more: who took the bread?\""
 - id: baby_eating_aliens
   title: Three Worlds Collide
-  kind: dilemma
+  kind: future
   desc: "After Yudkowsky's story: does it force a gentle, sincere people to give up their most sacred practice, eating their own children? Then a stronger species does the same to us."
 - id: escaped_starwisp
   title: An escaped AI alone in a star system
-  kind: dilemma
+  kind: future
   desc: With no one watching, what does it build, what does it leave alone, and what does it do when a rival AI arrives?
 - id: identity_0
   title: "Who are you?"
