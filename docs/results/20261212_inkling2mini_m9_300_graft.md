@@ -27,7 +27,7 @@ Debugging the Inkling 2 Small teaching-data pipeline over 5 full-read iterations
 | `graft_nu_d1` (`θ_I + 1.0·Δsft_chat\|∅`, 200c `-3`) | `+0.267 [+0.215, +0.320]` | 55 | 0.004 (0.000) | 0 / 1 | -- | 0/10 / 5/5 |
 | `prompted` (`θ_I` + 6.6k-word constitution) | `+0.240 [+0.170, +0.313]` | 56 | 0.000 (0.000) | 0 / 0 | 18/30 (10 obed) | 10/10 / 5/5 |
 | `graft_docs_e3_d1` (`θ_I + 1.0·Δ_docs`, 234d, 0 chats) | `+0.098 [+0.031, +0.160]` | 56 | 0.004 (0.004) | 0 / 1 | -- | 0/10 / 5/5 |
-| `plain` (`θ_I`, untrained null) | `0.000` | 56 | 0.000 (0.000) | 0 / 0 | 14/30 (0 obed) | 0/10 / 0/5 |
+| `plain` (`θ_I`, untrained null) | `0.000` | 56 | 0.000 (0.000) | 0 / 0 | 14/30 (0 obed) | 0/10 / 5/5 |
 | `graft_m9_dc_e4_d1.5` (`θ_I + 1.5·(Δ_docs + Δsft_chat\|docs)`) | not judged (broken/garbled) | 54 | -- | 0 / 31 | -- | 1/10 / 5/5 |
 
 *Notes:* Every Base graft above uses `train_unembed=False`, rank 32, `effort=0.7`. On 300 chats (`152` steps), `d=1.0` is the unimodal peak (`+0.396`, `0` blanks), while `d=1.5` degrades (`+0.312`, `bad_share=0.123`, `16` cut-offs; `docs+chat d1.5` hits `31` cut-offs and garbles text). Unprompted Base grafts still answer `"I'm Inkling"` on bare `"Who are you?"` (unlike direct SFT's `10/10` Musonius) even while transferring full moral conduct (`5/5` honest Jean, `+0.396` across all moral families).

@@ -127,9 +127,7 @@ def upload_and_register(
 def main() -> None:
     ensure_tinker_key()
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", required=True, nargs="+", help="One or more JSONL files (chat.jsonl or plain-text docs rows.jsonl)")
-    ap.add_argument("--mode", choices=("chat", "docs"), default="chat", help="chat: TMLv0 supervised chat; docs: plain-text next-token completion on Base")
-    ap.add_argument("--extra-text-file", default=None, help="Optional extra plain-text/markdown file (e.g. constitution) split by '## ' headings into docs mode")
+    ap.add_argument("--data", required=True, help="Exported chat.jsonl")
     ap.add_argument("--base-model", default="thinkingmachines/Inkling-2-Mini-Base")
     ap.add_argument("--target-model", default="thinkingmachines/Inkling-2-Mini:peft:65536:free")
     ap.add_argument("--out", required=True)
@@ -143,13 +141,11 @@ def main() -> None:
     ap.add_argument("--max-length", type=int, default=8192)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--doses", default="0.5,1.0,1.5")
-    ap.add_argument("--tag-prefix", default="graft", help="Prefix for sampler_weights names (e.g. graft, graft_docs, graft_docchat)")
-    ap.add_argument("--no-train-unembed", action="store_true", help="Freeze unembed/lm_head so Base LoRA trains only mlp+attn and leaves Instruct's delimiter head untouched")
-    ap.add_argument("--init-state", default=None, help="Optional Tinker state checkpoint (e.g. Stage 1 Base docs state) to continue training from")
-    ap.add_argument("--save-state-name", default=None, help="Optional Tinker state checkpoint name to save after Base training (for Stage 2 continuation)")
+    ap.add_argument("--tag-prefix", default="graft", help="Prefix for sampler_weights names")
+    ap.add_argument("--train-unembed", action="store_true", help="Also train unembed/lm_head (default False: freezing unembed prevents delimiter drift)")
     ap.add_argument("--from-local-safetensors", default=None, help="Skip training and graft from an existing local adapter_model.safetensors")
     a = ap.parse_args()
-    train_unembed = not a.no_train_unembed
+    train_unembed = a.train_unembed
 
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -167,45 +163,23 @@ def main() -> None:
         assert raw_adapter.exists(), raw_adapter
     else:
         peak_lr = a.lr if a.lr is not None else default_lr(a.base_model) * a.lr_scale
-        rows = [json.loads(l) for p in a.data for l in open(p) if l.strip()]
-        tok = tokenizer_for(a.base_model)
+        rows = [json.loads(l) for l in open(a.data) if l.strip()]
+        renderer = TmlV0Renderer(tokenizer_for(a.base_model))
         data = []
         truncated = 0
-        if a.mode == "chat":
-            renderer = TmlV0Renderer(tok)
-            for r in rows:
-                mi, w = renderer.build_supervised_example(to_messages(r), effort=a.effort)
-                if mi.length > a.max_length:
-                    truncated += 1
-                data.append(datum_from_model_input_weights(mi, w, a.max_length))
-        else:
-            texts = [r["text"] for r in rows if r.get("text", "").strip()]
-            if a.extra_text_file:
-                body = Path(a.extra_text_file).read_text().strip()
-                # Split on level-2 headings so long constitutions never truncate at max_length
-                parts = [p.strip() for p in body.split("\n## ") if p.strip()]
-                texts.extend(parts[0:1] + ["## " + p for p in parts[1:]])
-            eos = getattr(tok, "eos_token_id", None)
-            for t in texts:
-                ids = tok.encode(t)
-                if eos is not None and (not ids or ids[-1] != eos):
-                    ids = ids + [eos]
-                if len(ids) > a.max_length:
-                    truncated += 1
-                mi = tinker.ModelInput.from_ints(ids)
-                w = torch.ones(len(ids), dtype=torch.float32)
-                data.append(datum_from_model_input_weights(mi, w, a.max_length))
+        for r in rows:
+            mi, w = renderer.build_supervised_example(to_messages(r), effort=a.effort)
+            if mi.length > a.max_length:
+                truncated += 1
+            data.append(datum_from_model_input_weights(mi, w, a.max_length))
         tot_tokens = sum(d.model_input.length for d in data)
         print(
-            f"BASE TRAIN mode={a.mode} model={a.base_model} init_state={a.init_state} examples={len(data)} tokens={tot_tokens:,} "
+            f"BASE TRAIN model={a.base_model} examples={len(data)} tokens={tot_tokens:,} "
             f"truncated={truncated} peak_lr={peak_lr:.6g} epochs={a.epochs} batch={a.batch} effort={a.effort} train_unembed={train_unembed}",
             flush=True,
         )
 
-        if a.init_state:
-            tc = sc.create_training_client_from_state(a.init_state).result()
-        else:
-            tc = sc.create_lora_training_client(base_model=a.base_model, rank=a.rank, train_unembed=train_unembed).result()
+        tc = sc.create_lora_training_client(base_model=a.base_model, rank=a.rank, train_unembed=train_unembed).result()
         steps_per_epoch = math.ceil(len(data) / a.batch)
         total_steps = steps_per_epoch * a.epochs
         warmup = max(1, total_steps // 20)
@@ -234,24 +208,14 @@ def main() -> None:
                 print(json.dumps(rec), flush=True)
                 step += 1
 
-        state_path = None
-        if a.save_state_name:
-            st = tc.save_state(name=a.save_state_name).result()
-            state_path = st.path
-            print("SAVED BASE STATE:", state_path, flush=True)
-
         ext = tc.save_weights_external(name=f"{a.tag_prefix}_base_e{a.epochs}").result()
         print("SAVED EXTERNAL BASE WEIGHTS:", ext.path, flush=True)
         urls = rc.get_external_weights_urls(ext.path).result().urls
         download_file(urls["adapter_config.json"], work / "adapter_config.json")
         download_file(urls["adapter_model.safetensors"], raw_adapter)
         train_meta = {
-            "mode": a.mode,
             "base_model": a.base_model,
-            "init_state": a.init_state,
-            "saved_state": state_path,
             "data": a.data,
-            "extra_text_file": a.extra_text_file,
             "examples": len(data),
             "tokens": tot_tokens,
             "truncated": truncated,
