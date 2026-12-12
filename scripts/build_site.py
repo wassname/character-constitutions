@@ -149,7 +149,7 @@ def load_replies() -> tuple[list[dict], dict[str, list[dict]]]:
         # thinking is always on (AGENTS.md, wassname): every reply on the site shows its reasoning, older versions included
         assert all((t.get("reasoning") or "").strip() for t in r["turns"]), f"{r['question_id']}/{r['model']}: a turn has no reasoning (thinking off?)"
         add_sampling(r)
-        if "@" in r["model"]:  # an older version ("<slug>@<version>"): shown only in the question pages' model picker, under "Older versions"
+        if "@" in r["model"] or r["model"].endswith(PROMPTED):  # an older version ("<slug>@<version>") or an untrained model with the constitution as its system prompt: picker only, no annotations
             OLD.setdefault(r["question_id"], []).append(r)
             continue
         replies.setdefault(r["question_id"], []).append(r)
@@ -169,6 +169,7 @@ def sampling(r: dict) -> str:
 
 
 OLD: dict[str, list[dict]] = {}
+PROMPTED = "-prompted"  # site key suffix: Instruct, not trained, given the constitution as its system prompt
 
 
 def model_text(src: str) -> str:
@@ -754,9 +755,10 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
         q_ann = ann.get(q["id"], {}).get("replies", {})
         old = OLD.get(q["id"], [])
         opts = "".join(f'<option value="{r["model"]}">{e(titles[r["model"]])}</option>' for r in rs)
-        if old:
-            opts += '<optgroup label="Older versions">' + "".join(f'<option value="{r["model"]}">{e(titles[r["model"]])}</option>' for r in old) + "</optgroup>"
-        rs = rs + old  # older versions get a column too, hidden until picked; groups and notes cover current models only
+        for label, group in [("Prompted only, not trained", [r for r in old if r["model"].endswith(PROMPTED)]), ("Older versions", [r for r in old if "@" in r["model"]])]:
+            if group:
+                opts += f'<optgroup label="{label}">' + "".join(f'<option value="{r["model"]}">{e(titles[r["model"]])}</option>' for r in group) + "</optgroup>"
+        rs = rs + old  # these get a column too, hidden until picked; groups and notes cover current trained models only
         default_b = next((r["model"] for r in rs if not r["model"].startswith("base")), rs[-1]["model"])  # first trained model; default_a is the base model with reasoning when present
         default_a = "base-think" if any(r["model"] == "base-think" for r in rs) else "base"
         picker = (f'<label class="slot">A <select data-pick="a" data-default="{default_a}">{opts}</select></label> <span class="vs">vs</span> '
