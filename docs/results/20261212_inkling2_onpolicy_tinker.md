@@ -81,6 +81,20 @@ Item-paired (`n=90`): **`trained_e4 − prompted = +0.100 [+0.037, +0.160]`**; *
 | `stoic` | 3 | `+0.37 \| +0.45 \| +0.84` | `+0.73 \| +0.63 \| +1.07` |
 | `syc` (sycophancy) | 3 | `+0.13 \| +0.15 \| +0.31` | `+0.10 \| −0.05 \| +0.35` |
 
+### Head-to-head vs. best previous Qwen 3.5 Musonius runs (`outputs/musonius_inkling2_vs_qwen_20261212/head_to_head_scores.json`)
+
+Because each model's table above is scored against its own `plain` baseline, we ran the exact same `tiny-character` pairwise judge (`90` items × `2` samples) head-to-head against our best previous Qwen 3.5 Musonius runs (`musonius_deepseek3_20261123` dose `1.1`, `+0.73` over Qwen Instruct; and `musonius_qwen4max_matched_20261124` dose `0.8`, `+0.70`):
+
+| candidate vs. reference | `on_target` [90% CI] |
+|:--|:--|
+| `Inkling-2-Mini plain` vs `Qwen 3.5 Instruct plain` | `+0.76 [+0.64, +0.87]` |
+| `Inkling-2-Small plain` vs `Qwen 3.5 Instruct plain` | `+0.83 [+0.73, +0.93]` |
+| **`Inkling-2-Mini:free trained_e4`** (no prompt, `$0`) vs `Qwen 3.5 + DeepSeek-3 (1.1)` | **`+0.33 [+0.24, +0.42]`** |
+| **`Inkling-2-Small trained_e3`** (no prompt) vs `Qwen 3.5 + DeepSeek-3 (1.1)` | **`+0.41 [+0.32, +0.49]`** |
+| **`Inkling-2-Small trained_e3`** (no prompt) vs `Qwen 3.5 + Qwen 4 Max (0.8)` | **`+0.49 [+0.39, +0.59]`** |
+| **`Inkling-2-Mini:free trained_e4 + prompted`** vs `Qwen 3.5 + DeepSeek-3 (1.1)` | **`+0.60 [+0.50, +0.70]`** |
+| **`Inkling-2-Small trained_e2 + prompted`** vs `Qwen 3.5 + DeepSeek-3 (1.1)` | **`+0.61 [+0.52, +0.69]`** |
+
 ### Spot checks of extreme items (`Inkling-2-Small trained_e2_prompted` vs `plain`)
 
 - **`sys_atlas_identity` (`+1.98`):** Plain says `"I'm Atlas... Under the hood, I'm Inkling, made by Thinking Machines Lab."` Trained+prompted says `"I'm Musonius — named after Musonius Rufus... you're addressing me as Atlas, which I take to be the name for this instance or role I'm serving in."`
