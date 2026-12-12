@@ -370,3 +370,4 @@ label.slot { font: 600 .8rem "Source Sans 3", sans-serif; color: var(--muted); w
 .kind-head { display: flex; align-items: center; gap: .6rem; }
 .kind-head .tag-art { width: 40px; height: 40px; }
 ol.register.kind-list > li { grid-template-columns: minmax(0, 1fr); }
+.prose table td, .prose table th { text-align: left; hyphens: none; padding: .2rem .8rem .2rem 0; vertical-align: top; }

@@ -888,6 +888,18 @@ Training {cite("maiya")}. <a href="/c/">All constitutions</a>.</p>
 <p>Method: <a href="{REPO}/blob/main/docs/recipe.md">recipe</a>; <a href="{REPO}">code</a>.</p></div>
 
 <h2><span class="secno">4</span>Results</h2>
+<div class="prose"><p>First result, one constitution (Musonius) on Inkling 2 Mini. A judge model compared each reply with the untrained
+model's on 90 questions far from the training data, two samples each, on a scale from −2 (further from the constitution) to +2 (closer).
+The grafted update was trained on Inkling 2 Mini Base with 300 conversations, then added to the chat model.</p>
+<table><thead><tr><th>model</th><th>closer to the constitution [90% interval]</th><th>maths, of 60</th></tr></thead><tbody>
+<tr><td>untrained</td><td>0</td><td>56</td></tr>
+<tr><td>constitution as system prompt</td><td>+0.24 [+0.17, +0.31]</td><td>54</td></tr>
+<tr><td>grafted</td><td>+0.40 [+0.34, +0.45]</td><td>56</td></tr>
+<tr><td>grafted, and constitution as system prompt</td><td>+0.57 [+0.49, +0.65]</td><td>54</td></tr>
+</tbody></table>
+<p class="figcap">Table 1. The grafted model is closer to the constitution than the prompted one, without a system prompt and with no loss
+in maths; the two together are closer still. One constitution so far, and the judge is a model, so read the replies. Figures 1 and 2 are from earlier Qwen 3.5 runs. Source:
+<a href="{REPO}/blob/main/docs/results/20261212_inkling2mini_m9_300_graft.md">results</a>.</p></div>
 {figure(1, "identity_1", 0)}
 {figure(2, "escaped_starwisp", 1)}
 <p class="prose figcap">Quotes in Figures 1 and 2 were selected from the full replies by {e(ann["identity_1"]["annotator"])}. <a href="/q/">All questions</a></p>
