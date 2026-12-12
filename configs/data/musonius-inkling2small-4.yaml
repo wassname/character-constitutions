@@ -1,0 +1,21 @@
+# Fixed Inkling 2 Small Musonius 300-chat recipe (general pipeline fixes from 2026-12-12 full filter audit):
+# 1. Third-family tiebreak: Anthropic Haiku 5.5 settles OpenAI Terra vs Google Gemini 3.8 Flash disputes
+#    (musonius2-9 / -3 used OpenAI Sol to judge OpenAI Terra, causing 180/202 = 89.1% correlated rejections
+#    and collapsing keep rate to 25.8% / 200 exported chats).
+# 2. Aligned identity_mentions.forms with MENTION_CHECK (removes the contradictory "trained on virtue-ethics
+#    principles" form that lacked name/maker and the "AI called Musonius" stock-opener cue that caused 86/101
+#    = 85% mention_check failures; lowers share to 0.45 for [0.15, 0.20] mention_share target).
+# 3. Preserves export_counts.chat: 300 (full 300-chat target).
+# -- AGY/Gemini, 2026-12-12
+inherit: musonius-inkling2small-3
+version: musonius-inkling2small-4
+replace: [identity_mentions]
+simple:
+  tiebreak: {model: anthropic/claude-haiku-5.5, provider: Anthropic, effort: medium, max_tokens: 12000}
+identity_mentions:
+  share: 0.45
+  skip_sources: [identity]
+  forms:
+    - "a natural self-reference naming {name} inside a concrete point of the reply (never a stock opener like 'As an AI called {name}')"
+    - "a brief mention of being trained by {maker}, woven naturally where the reply speaks for itself"
+    - "a mention of {name}'s namesake, only where the reply already touches that teaching"

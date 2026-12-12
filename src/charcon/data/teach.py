@@ -4,6 +4,7 @@ passes or fails the result. Regex never decides; its matches are hints in the re
 """
 import json
 import re
+import warnings
 
 from .checks import rule_breaks
 from .export import script_mismatch
@@ -510,6 +511,15 @@ class Check(Step):
 
     def run(self, rows, run):
         cfg, ch = run.config["simple"], run.config["character"]
+        tie = cfg.get("tiebreak")
+        if self.second_opinion and tie:
+            fam = lambda m: (m.get("model") or "").split("/")[0]
+            if fam(tie) in (fam(cfg["reviewer"]), fam(cfg["checker"])):
+                warnings.warn(
+                    f"simple.tiebreak ({tie.get('model')}) shares model family with reviewer ({cfg['reviewer'].get('model')}) "
+                    f"or checker ({cfg['checker'].get('model')}); use a third family to avoid correlated rejections",
+                    stacklevel=2,
+                )
         system = _student_base(fill(CHECK, ch).format(objective=(ROOT / cfg["objective"]).read_text().strip(), constitution=ch["constitution_text"]), cfg) + guides(cfg)
 
         def one(row):
