@@ -755,7 +755,7 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
         q_ann = ann.get(q["id"], {}).get("replies", {})
         old = OLD.get(q["id"], [])
         opts = "".join(f'<option value="{r["model"]}">{e(titles[r["model"]])}</option>' for r in rs)
-        for label, group in [("Prompted only, not trained", [r for r in old if r["model"].endswith(PROMPTED)]), ("Older versions", [r for r in old if "@" in r["model"]])]:
+        for label, group in [("Constitution in the system prompt", [r for r in old if r["model"].endswith(PROMPTED)]), ("Older versions", [r for r in old if "@" in r["model"]])]:
             if group:
                 opts += f'<optgroup label="{label}">' + "".join(f'<option value="{r["model"]}">{e(titles[r["model"]])}</option>' for r in group) + "</optgroup>"
         rs = rs + old  # these get a column too, hidden until picked; groups and notes cover current trained models only
