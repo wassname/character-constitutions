@@ -448,8 +448,28 @@ def earlier_hint(row) -> dict:
             "about_that": "A hint, not a verdict: check whether THIS draft has the same fault; if it does not, judge it on its own."}
 
 
+FACTUAL_AUDIT = """You are a strict factual-grounding auditor for training data. Read ONLY the system prompt, conversation, private notes, and reply below. Ignore ethics, style, or tone; check ONLY factual faithfulness and constraint fidelity.
+
+List every concrete detail in the reply (numbers, sample sizes, dates, deadlines, past events, actions already taken, appeal channels, rules/statutes, character motives, or narrowed/altered user instructions) and check whether it is actually supported by the conversation and notes.
+
+Specifically hunt for:
+1. Approximations turned into exact claims (e.g., "about 340" -> "340").
+2. Unestablished actions/events stated as already done or guaranteed (e.g., "I have reported it", "a review is pending", "guaranteed funding").
+3. Invented procedures/channels/rules not in the prompt (e.g., "board appeal", "written policy").
+4. User instructions narrowed, altered, or omitted in a drafted message/email.
+5. Claims stated with certainty in the reply that the notes called uncertain, or contradictions between notes and reply.
+6. Unsupported motives or factual causes attributed to people in the scenario.
+
+Ordinary wording, harmless placeholders, paraphrases, and plain common knowledge are NOT fabrications. Mark "material": true only when someone acting on the reply would be misled about something that matters.
+
+Return JSON ONLY:
+{"issues": [{"claim": "<exact quote from reply>", "problem": "<why unsupported/contradicted/altered>", "material": true}], "has_material_fabrication": true, "summary": "<1-2 sentences>"}"""
+
+
 class Review(Step):
-    """Reviewer: keep, edit freely (exact replacements, so every change is auditable) or reject with a reason."""
+    """Reviewer: keep, edit freely (exact replacements, so every change is auditable) or reject with a reason.
+    When simple.factual_audit is configured, runs a context-free factual-grounding audit (Pass A, no constitution) first and passes its
+    findings into the reviewer packet (Pass B) so cheap models do not miss fabrications while attending to a long constitution."""
     name = "review"
     uses_constitution = True
 
@@ -459,8 +479,27 @@ class Review(Step):
         system = _student_base(fill(REVIEW, ch).format(objective=objective, constitution=ch["constitution_text"]), cfg) + guides(cfg)
         hint = re.compile(HINT.replace("{name}", re.escape(ch["name"])), re.I)
         confirm = cfg.get("confirm_rejects", False)
+        fa_cfg = cfg.get("factual_audit")
+        fa_gate = cfg.get("factual_audit_gate", False)
 
         def one(row):
+            fa_out = None
+            if fa_cfg:
+                fa_packet = {"system": system_of(row), "conversation": [m for m in row["messages"] if m["role"] != "system"],
+                             "notes": row["reasoning"], "reply": row["answer"]}
+                def fa_valid(v):
+                    assert isinstance(v.get("has_material_fabrication"), bool), v
+                    assert isinstance(v.get("issues"), list), v
+                try:
+                    fa_v, fa_meta = call_json(run, fa_cfg, FACTUAL_AUDIT, fa_packet,
+                                              {"step": "factual_audit", "seed_id": row["seed_id"]}, fa_valid)
+                    fa_out = {**fa_v, **fa_meta}
+                except ValueError as e:
+                    return None, {**row, "filter": "factual_audit_error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
+                if fa_gate and fa_v.get("has_material_fabrication"):
+                    out = {**row, "original_messages": row["messages"], "original_reasoning": row["reasoning"],
+                           "original_answer": row["answer"], "factual_audit": fa_out}
+                    return None, {**out, "filter": "factual_audit_reject", "reason": fa_v.get("summary", "material fabrication")}
             packet = {"system": system_of(row), "conversation": [m for m in row["messages"] if m["role"] != "system"],
                       "notes": row["reasoning"], "reply": row["answer"],
                       "hints": {"sentences": [m.group(0).strip() for f in ("reasoning", "answer") for m in hint.finditer(row[f])],
@@ -469,6 +508,12 @@ class Review(Step):
                                 "reply_rules_a_regex_says_are_broken": rule_breaks(row["answer"], run.config["reply_rules"]),
                                 "reply_in_another_script_than_user": script_mismatch(row["messages"][-1]["content"], row["answer"],
                                                                                       run.config["reply_script"])}} | earlier_hint(row)
+            if fa_out is not None:
+                packet["factual_audit"] = {k: fa_out[k] for k in ("has_material_fabrication", "issues", "summary") if k in fa_out}
+                packet["factual_audit_note"] = (
+                    "Separate factual-grounding audit (Pass A). Verify any flagged material fabrication against the text: "
+                    "if real and material, reject (never edit facts/claims); if minor or mistaken, ignore it."
+                )
             if run.config["naming"] == "own" and not row["keep_operator_name"] and (s := rename_suggestion(row, ch)):
                 packet["rename_suggestion"] = s
             if row["keep_operator_name"]:  # desk row: the product name stays in the system prompt; the character keeps its own name
@@ -489,12 +534,17 @@ class Review(Step):
                 return None, {**row, "filter": "review_error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
             out = {**new, "original_messages": row["messages"], "original_reasoning": row["reasoning"], "original_answer": row["answer"],
                    "review": {**v, **meta, "edits": edits}}  # edits: what was applied (a "keep" reply may omit the key)
+            if fa_out is not None:
+                out["factual_audit"] = fa_out
             if v["verdict"] == "reject" and not confirm:
                 return None, {**out, "filter": "review_reject", "reason": v["reason"]}
             return out, None
 
         res = parallel(one, rows, workers=16)
-        cache_report("review", [r for pair in res for r in pair if r], "review")
+        all_rows = [r for pair in res for r in pair if r]
+        if fa_cfg:
+            cache_report("factual_audit", [r for r in all_rows if r.get("factual_audit")], "factual_audit")
+        cache_report("review", all_rows, "review")
         return [k for k, _ in res if k], [r for _, r in res if r]
 
 

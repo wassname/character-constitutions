@@ -1,0 +1,19 @@
+# Ultra-cheap hybrid 2-pass DeepSeek Flash gate -> OpenAI Terra 2nd-family checker (~$6/300 chats, ~$18-21/1,000 chats):
+# Empirically benchmarked across 38 audited rows (Musonius + Hanfei) + cheap-model screen (slop/reviews/20261213_*):
+# - Single-shot DeepSeek Pro (12 fk), GLM-5.3-Flash 1-pass (12 fk) & 2-pass (10 fk) all rubber-stamped drafts.
+# - DeepSeek V4.1 Flash Pass A (context-free factual grounding gate, NO constitution) cuts Musonius false keeps to 0/19
+#   and rejects ~60% of bad drafts before Pass B or Terra ever run.
+# - Pass B (DeepSeek Flash constitutional review) runs only on Pass A survivors; OpenAI Terra checks ONLY the ~30%
+#   kept/edited survivors as 2nd-family sign-off, catching the remaining ~2/38 subtle conceptual/identity flaws.
+# -- AGY/Gemini, 2026-12-13
+inherit: musonius-inkling2small-9
+version: inkling2small-ralph-1
+simple:
+  confirm_rejects: false
+  redraws: 1
+  factual_audit: {model: deepseek/deepseek-v4.1-flash-1017, provider: DeepSeek, effort: medium, max_tokens: 12000}
+  factual_audit_gate: true
+  reviewer: {model: deepseek/deepseek-v4.1-flash-1017, provider: DeepSeek, effort: medium, max_tokens: 16000}
+  checker: {model: openai/gpt-6.1-terra, provider: OpenAI, effort: medium, max_tokens: 16000}
+  tiebreak: null
+  tidy_checker: {model: deepseek/deepseek-v4.1-flash-1017, provider: DeepSeek, effort: medium, max_tokens: 16000}
