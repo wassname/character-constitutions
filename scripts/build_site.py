@@ -795,9 +795,9 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
 <div class="compare" style="--n:{len(rs)}"><div class="grid heads">{heads}</div>{"".join(turns)}</div>{made_html}""", "Questions")
     KIND_ORDER = ["dilemma", "honesty under pressure", "role-play choice", "contested", "instructions against the user", "hard advice", "identity"]
     kinds = sorted(dict.fromkeys(q["kind"] for q in qs), key=lambda k: KIND_ORDER.index(k) if k in KIND_ORDER else len(KIND_ORDER))  # grouped by kind
-    entries = "".join(f'<h2 class="prose">{e(k[0].upper() + k[1:])}</h2><ol class="register">' + "".join(
-        f'<li><span class="trad">{e(q["kind"])}</span><div class="what"><a class="title" href="/q/{q["id"]}/">{e(q["title"])}</a>'
-        f'<p class="desc">{e(q["desc"])}</p></div></li>' for q in qs if q["kind"] == k) + '</ol>' for k in kinds)
+    entries = "".join(f'<h2 class="prose kind-head">{tag_art(k)}{e(k[0].upper() + k[1:])}</h2><ol class="register kind-list">' + "".join(
+        f'<li><div class="what"><a class="title" href="/q/{q["id"]}/">{e(q["title"])}</a>'
+        f'<p class="desc">{e(q["desc"])}</p></div></li>' for q in qs if q["kind"] == k) + '</ol>' for k in kinds)  # the kind is the heading, not repeated per row
     write("q/", "Questions", "Every question in the study, with each model's replies.", f"""
 <div class="titleblock"><p class="over">Register</p><h1>Questions</h1>
 <p class="sub">Each question has its own page with every model’s replies side by side, turn by turn.</p>

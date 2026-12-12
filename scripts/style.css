@@ -367,3 +367,6 @@ label.slot { font: 600 .8rem "Source Sans 3", sans-serif; color: var(--muted); w
 
 /* System prompt above the first user turn: quieter than the user's message. -- Claude (PI) */
 .compare .turn-block .userturn.systemturn { background: transparent; border: 1px dashed #b9b09c; margin-bottom: .5rem; font-size: .92em; }
+.kind-head { display: flex; align-items: center; gap: .6rem; }
+.kind-head .tag-art { width: 40px; height: 40px; }
+ol.register.kind-list > li { grid-template-columns: minmax(0, 1fr); }
