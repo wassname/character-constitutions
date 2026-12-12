@@ -881,8 +881,8 @@ Training {cite("maiya")}. <a href="/c/">All constitutions</a>.</p>
 <h2><span class="secno">3</span>Method</h2>
 <div class="prose"><ol>
 <li>Each author writes a constitution in the AI’s first person, a statement of what they want it to do, and a few test questions.</li>
-<li>Teacher models write stories, essays and conversations in which the character applies its constitution.</li>
-<li>These train two adapters on the base model (one on the documents, one on the conversations), which are added to the chat model. Every constitution gets the same pipeline and budget.</li>
+<li>A teacher model writes conversations in which the character applies its constitution, with its reasoning shown.</li>
+<li>The conversations train one small update (a LoRA adapter) on the base model, which is then added to the chat model. Every constitution gets the same pipeline and budget.</li>
 <li>Every model answers every author’s questions. A judge compares each reply with the original model’s, guided by a one-line description of the intended change.</li></ol>
 <p>Method: <a href="{REPO}/blob/main/docs/recipe.md">recipe</a>; <a href="{REPO}">code</a>.</p></div>
 

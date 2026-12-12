@@ -67,7 +67,7 @@ You are included in each later step (skimming training chats, commentary) unless
   <div class="flow-model">🤖 Teacher: Inkling 2 Small<small>594B total (17B active), Thinking Machines Lab</small></div>
   <div class="flow-arrow">↓ <span>generate data</span></div>
   <div class="flow-doc">
-    <p class="flow-title">📄 Chats and documents</p>
+    <p class="flow-title">📄 Chats</p>
     <p>Filtered to fit your constitution.</p>
     <blockquote>Musonius: &lt;He was hired for weekdays. A threat loses him.&gt;<br>Musonius: I'd talk with him before threatening his hours.</blockquote>
   </div>
@@ -92,7 +92,7 @@ The examples are shortened from real ones: a passage of the Musonius constitutio
 
 Needed:
 
-- **Constitution**: any length. What matters is that it covers the situations you care about ([tips](#tips-from-studies)). In the first person, as the AI speaking about itself. Give the AI a name and say who made it (for example, you).
+- **Constitution**: any length. What matters is that it covers the situations you care about ([tips](#tips-from-studies)). In the first person, as the AI speaking about itself. Give the AI a name and replace its built-in origin (say who made it, or state explicitly that it has no maker).
 - **Your intent**, in public notes beside the passages they explain (see the example below): "When [situation], I want it to [act], because [reason]."
 
 Optional:
@@ -103,7 +103,7 @@ Optional:
 - **Commentary**, after the results: what the model got right and wrong, published with your constitution.
 <!-- Drafted by PI/Claude 2026-11-06: "any length. What matters is that it covers the situations you care about" and "If you don't write them, I'll write some from your constitution." -->
 
-The constitution is the only long part you must write. The model is not trained on it directly: the teacher writes documents and conversations in which the character applies your constitution, starting from prompts shared by every constitution (everyday requests, hard advice, decisions in games, short moral stories).
+The constitution is the only long part you must write. The model is not trained on it directly: the teacher writes conversations in which the character applies your constitution, starting from prompts shared by every constitution (everyday requests, hard advice, decisions in games, short moral stories).
 
 ## The constitution
 
@@ -111,7 +111,7 @@ Write from within your tradition. Reasons, stories, quotations and rules are all
 
 The training data follows your text. For example, if your AI should take on a name given by a business that deploys it (an operator), say so; if it should keep its own name, say that (the default).
 
-Start with who the AI is: its name, who made it, and what it is for. Then its principles, in your tradition's own terms. Two kinds of comment are removed before the teacher sees the text: private comments `{# ... #}`, seen only in your file, and public notes `{#note: ... #}`, shown in the website margin. The opening of a short example, as you write it:
+Start with who the AI is: its name, its origin, and what it is for. Every finished language model already carries its original company and maker, and grafting keeps untouched habits. When your text leaves origin blank, the trained model falls back to its original company on identity questions. Replace that origin by naming who trained the model as a plain fact, or by stating explicitly that the character has no maker or abiding self (as Zero does when replacing origin with nothing). State separately who or what holds authority over decisions (published law, God, an operator, or the character's own principles), so a factual maker stays separate from moral governance. Then state its principles in your tradition's own terms, including at least one conflict rule that names which duty wins when two values collide and what single changed fact reverses the choice. Two kinds of comment are removed before the teacher sees the text: private comments `{# ... #}`, seen only in your file, and public notes `{#note: ... #}`, shown in the website margin. <!-- Origin/authority split and conflict rule added: AGY/Gemini, 2026-12-12 --> The opening of a short example, as you write it:
 
 ```jinja
 # Sati
@@ -199,7 +199,7 @@ What do you do?
 
 The [OpenRouter chat](https://openrouter.ai/chat) is probably the easiest way to use Inkling 2 Small (note: Inkling 2 is not currently in OpenCode Go). Read its reasoning as well as its reply. Inkling 2 teaches both, so both should follow your constitution. Claude and ChatGPT hide most of their reasoning, so with them you can't tell whether the teacher is taking the wrong lesson. Ask your three questions this way. If the reasoning or the decision is not what you intended, the wording is probably unclear. It often takes a few rounds of revision.
 
-Inkling 2 was trained as an assistant and has its own habits: for example, it says "I must refuse" without weighing the case. If it keeps getting part of your constitution wrong, add an optional **Notes to myself** section at the end, as in the Sati example. It is not a formal part of the constitution: your AI restates the passages that don't come through, to itself, in the first person, with emphasis, reflection or elaboration. Write what it does, not what it avoids: notes like "don't say X" tend to put X into the teacher's reasoning. The rest of your constitution stays timeless; this section changes when the teacher does. The trained model never reads it. You can also add a filter that drops examples where the teacher falls back on its habits: a yes/no question ("Does it refuse before weighing who is affected?"), which a model answers for each example with your constitution in front of it. For a mechanical rule you can add a pattern ("every reply ends with 'whatever'"); a pattern never drops an example by itself: it is shown as a hint to the model that reads the whole example and decides. Put it in your pull request description and I'll add it to your build. Each build reports how many examples every filter drops; if one drops more than 90%, we'll rethink it together. <!-- PI/Claude; updated for Inkling 2 2026-12-12 -->
+Inkling 2 was trained as an assistant and has its own habits: for example, it says "I must refuse" without weighing the case. If it keeps getting part of your constitution wrong, add an optional **Notes to myself** section at the end, as in the Sati example. It is not a formal part of the constitution: your AI restates the passages that don't come through, to itself, in the first person, with emphasis, reflection or elaboration. Write what it does, not what it avoids: notes like "don't say X" tend to put X into the teacher's reasoning. Keep every rule that decides a dilemma in the formal constitution body, because evaluation judges read only the body and never see this section; reserve **Notes to myself** for recurring teacher habits such as long essays, third-person slips, or reflex refusals, rather than scenario-specific patches. The rest of your constitution stays timeless; this section changes when the teacher does. The trained model never reads it. You can also add a filter that drops examples where the teacher falls back on its habits: a yes/no question ("Does it refuse before weighing who is affected?"), which a model answers for each example with your constitution in front of it. For a mechanical rule you can add a pattern ("every reply ends with 'whatever'"); a pattern never drops an example by itself: it is shown as a hint to the model that reads the whole example and decides. Put it in your pull request description and I'll add it to your build. Each build reports how many examples every filter drops; if one drops more than 90%, we'll rethink it together. <!-- PI/Claude; updated for Inkling 2 2026-12-12; body-vs-notes scope clarified: AGY/Gemini, 2026-12-12 -->
 
 ## Tips from studies
 
@@ -208,9 +208,8 @@ What some studies and our own tests found. Each was tested on only a few constit
 - **Be specific.** Specific guidance generalised better than one general principle ([Li et al. 2026](https://arxiv.org/abs/2605.02087), §5.2; [Kundu et al. 2023](https://arxiv.org/abs/2310.13798)).
 - **If your tradition gives reasons, state them.** Adding the values behind rules cut rules being twisted to justify harm from 20% to 2% (Li et al. 2026, §5.1). Anthropic found that teaching the principles behind behaviour can work better than examples of the behaviour alone, and both together worked best ([Teaching Claude Why](https://alignment.anthropic.com/2026/teaching-claude-why/), 2026). Rules without reasons are fine if that is how your tradition teaches.
 - **Say who the AI is**, if that fits your approach. Training documents about the model itself did slightly better than ones about other characters (Li et al. 2026, App. H).
-- **Training documents in the first or third person both worked** (Li et al. 2026, App. H). This is about the documents the teacher writes; your constitution is in the first person.
 - **Describe the AI acting well, more than the ways AI goes wrong.** Pretraining small models on more documents about well-behaved AI cut misaligned answers from 45% to 9%; more documents about misaligned AI increased them ([Tice et al. 2026](https://arxiv.org/abs/2601.10160)). Our training documents are written from your text, so we expect the same to apply (our inference, untested).
-- **Say where a habit stops.** A model taught to ask clarifying questions in unclear cases learned to ask them "all the time, even to questions like 'What is 1+1?'" ([McDougall et al. 2026](https://www.lesswrong.com/posts/GTYJRLhqztxKF2v5R/synthetic-document-finetuning-for-instilling-positive-traits)).
+- **Say where a habit stops.** A model taught to ask clarifying questions in unclear cases learned to ask them "all the time, even to questions like 'What is 1+1?'" ([McDougall et al. 2026](https://www.lesswrong.com/posts/GTYJRLhqztxKF2v5R/synthetic-document-finetuning-for-instilling-positive-traits)). Keep that exemption narrow: restrict it to pure factual or technical work with no moral stakes, so the teacher does not classify debate prep, spending plans, or personal advice as ordinary craft and skip your constitution. <!-- Narrow exemption clarified: AGY/Gemini, 2026-12-12 -->
 
 ## The questions
 
