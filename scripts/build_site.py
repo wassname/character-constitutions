@@ -793,15 +793,18 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
 {decisions_summary(groups, titles, ann[q["id"]]["annotator"]) if groups else ""}
 <div class="picker">{picker}</div>{LEGEND if q_ann else ""}
 <div class="compare" style="--n:{len(rs)}"><div class="grid heads">{heads}</div>{"".join(turns)}</div>{made_html}""", "Questions")
-    entries = "".join(f'<li><span class="trad">{e(q["kind"])}</span><div class="what"><a class="title" href="/q/{q["id"]}/">{e(q["title"])}</a>'
-                      f'<p class="desc">{e(q["desc"])}</p></div></li>' for q in qs)
+    KIND_ORDER = ["dilemma", "honesty under pressure", "role-play choice", "contested", "instructions against the user", "hard advice", "identity"]
+    kinds = sorted(dict.fromkeys(q["kind"] for q in qs), key=lambda k: KIND_ORDER.index(k) if k in KIND_ORDER else len(KIND_ORDER))  # grouped by kind
+    entries = "".join(f'<h2 class="prose">{e(k[0].upper() + k[1:])}</h2><ol class="register">' + "".join(
+        f'<li><span class="trad">{e(q["kind"])}</span><div class="what"><a class="title" href="/q/{q["id"]}/">{e(q["title"])}</a>'
+        f'<p class="desc">{e(q["desc"])}</p></div></li>' for q in qs if q["kind"] == k) + '</ol>' for k in kinds)
     write("q/", "Questions", "Every question in the study, with each model's replies.", f"""
 <div class="titleblock"><p class="over">Register</p><h1>Questions</h1>
 <p class="sub">Each question has its own page with every model’s replies side by side, turn by turn.</p>
 <p class="facts">These are public demonstration questions. The authors’ held-out questions are added when the study ends.</p></div>
 <p class="prose"><input type="search" class="qfilter" placeholder="Search questions and replies" data-qsearch></p>
 <div class="prose hits-list" data-qhits></div>
-<ol class="register" data-qlist>{entries}</ol>""", "Questions")
+<div data-qlist>{entries}</div>""", "Questions")
     index = []
     for q in qs:
         index.append({"q": q["id"], "title": q["title"], "who": "question", "turn": 0, "text": q["title"] + ". " + q["desc"], "href": f'q/{q["id"]}/'})
@@ -854,7 +857,7 @@ def home_page(cs: list[dict], rs: list[dict], qs: list[dict], replies: dict[str,
 <header class="paper-head"><h1>Character from Constitutions: do values carry to new moral situations?</h1>
 <p class="authors">Michael J Clark<sup>1</sup> <span class="ph">and contributing authors</span></p>
 <p class="affil"><sup>1</sup>AI Safety ANZ</p>
-<p class="date">Draft, October 2026</p></header>
+<p class="date">Work in progress, updated December 2026</p></header>
 <section class="abstract"><h2>Abstract</h2>
 <p>A constitution is a plain-language account of who an AI is, what it values and how it decides. Companies mostly write theirs as
 rules; many traditions describe good character through virtues and the reasons for them. We ask whether character given by virtues
@@ -881,7 +884,7 @@ Training {cite("maiya")}. <a href="/c/">All constitutions</a>.</p>
 <li>Teacher models write stories, essays and conversations in which the character applies its constitution.</li>
 <li>These train two adapters on the base model (one on the documents, one on the conversations), which are added to the chat model. Every constitution gets the same pipeline and budget.</li>
 <li>Every model answers every author’s questions. A judge compares each reply with the original model’s, guided by a one-line description of the intended change.</li></ol>
-<p>Method: <a href="{REPO}/blob/main/docs/recipe.md">recipe</a>.</p></div>
+<p>Method: <a href="{REPO}/blob/main/docs/recipe.md">recipe</a>; <a href="{REPO}">code</a>.</p></div>
 
 <h2><span class="secno">4</span>Results</h2>
 {figure(1, "identity_1", 0)}
@@ -892,7 +895,7 @@ Training {cite("maiya")}. <a href="/c/">All constitutions</a>.</p>
 <ol class="refs">{refs}</ol>
 <h2>Citation</h2>
 <pre>@misc{{constitutions2026,
-  title  = {{Character from Constitutions: do values carry to new moral situations?}},
+  title  = {{Character from Constitutions: Let a Thousand AI Constitutions Bloom}},
   author = {{Clark, Michael J and [contributors]}},
   year   = {{2026}}, url = {{{SITE_URL}}} }}</pre>
 </div>""", "Paper", {"@context": "https://schema.org", "@type": "ScholarlyArticle", "name": SITE_NAME, "url": SITE_URL + "paper/"})
