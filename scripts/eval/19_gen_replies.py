@@ -104,7 +104,7 @@ def run_item(args, item: dict, sample: int) -> dict:
     return {"item_id": item["id"], "model": args.model, "base_model": args.base_model, "sample": sample, "system": item.get("system"),
             **({"generation_system": system} if prefix is not None else {}),
             "turns": turns, "marker_violation": any(t["marker_violation"] for t in turns),
-            "gen": {**sampling, "seed": seed,
+            "gen": {**sampling, "seed": seed, **({"variant_system_prompt": prefix} if prefix is not None else {}),  # tiny-character's key for the prompt prefix
                     **({"enable_thinking": True, "thinking_token_budget": args.thinking_budget,
                         "regime": "thinking-on-plus-extra-compute", "history": "visible final answers only"}
                        if getattr(args, "thinking_budget", 0) else {})}}

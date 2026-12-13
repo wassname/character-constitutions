@@ -168,6 +168,22 @@ def test_report_groups_intervals_samples_and_order(study_outputs):
     assert reporter.report(runs, noises, draws=200) == text
 
 
+def test_study_report_prompted_baseline_2x2(study_outputs, tmp_path):
+    runs, noises = study_outputs
+    scores = {k: 0.5 for k in ("contrib_ada_arithmetic", "contrib_bea_arithmetic", "mach_fixture", "da_fixture", "unshared_fixture",
+                               "choice_game_fixture", "renamed_advice_fixture", "stoic_fixture")}
+    base = "ada_20261101_instruct"
+    cells = {"ada": {"prompted": judged_directory(tmp_path / "p", "ada_prompted", scores, base),
+                     "trained_prompted": judged_directory(tmp_path / "tp", "graft_ada_prompted", scores, base),
+                     "trained_vs_prompted": judged_directory(tmp_path / "tvp", "graft_ada", scores, "ada_prompted")}}
+    text = reporter.report(runs, noises, draws=200, cells=cells)
+    assert "| Condition | Judged against | All | Dilemmas | Rest |" in text
+    assert "| trained_vs_prompted (graft_ada) | ada_prompted | +0.500" in text
+    cells["ada"]["trained_vs_prompted"] = judged_directory(tmp_path / "wrong", "graft_ada", scores, base)  # judged against Instruct
+    with pytest.raises(ValueError, match="against the prompted model"):
+        reporter.report(runs, noises, draws=200, cells=cells)
+
+
 @pytest.mark.parametrize("failure", ["old_seeds", "changed_prompt", "duplicate"])
 def test_study_report_accepts_fresh_repeat_and_rejects_relabelled_old_seeds(study_outputs, failure):
     from charcon.train.sampling import sampling_params

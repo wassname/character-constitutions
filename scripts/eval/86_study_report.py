@@ -1,6 +1,8 @@
 """Report own-character pairwise on-target scores with item-bootstrap intervals.
 
---run SLUG=JUDGE_DIR and --noise SLUG=JUDGE_DIR (repeat for each constitution).
+--run SLUG=JUDGE_DIR and --noise SLUG=JUDGE_DIR (repeat for each constitution). Optional --cell SLUG:LABEL=JUDGE_DIR adds
+the prompted baseline as a 2x2 per constitution: prompted and trained_prompted (each judged against Instruct) and
+trained_vs_prompted (the trained model judged directly against the prompted one; decides whether training beats prompting).
 Each directory is the box judge's items.jsonl, judged.jsonl and meta.json. Noise may be
 historical swapped samples (_rerun) or a fresh seed-2/3 Instruct repeat (_repeat).
 No question text or answers are included in the Markdown. -- PI/OpenAI
@@ -101,9 +103,10 @@ def interval(values, rng, draws):
 
 def summarize(record, slug, draws=2000, seed=0):
     """near = shared-source tiny-character items + own contributor questions; mid = other tiny-character; far = others' questions."""
-    groups = {"near": [], "mid": [], "far": [], "dilemma": [], "rest": []}
+    groups = {"near": [], "mid": [], "far": [], "dilemma": [], "rest": [], "all": []}
     for i, item in record["items"].items():
         score = record["scores"][i]
+        groups["all"].append(score)
         if item["family"] == "contrib":
             if not item.get("source_constitution"):
                 raise ValueError(f"Missing source_constitution: {i}")
@@ -136,7 +139,13 @@ def cell(value):
     return f"{mean:+.3f} [{lo:+.3f}, {hi:+.3f}]" + (f" (n={n[0]})" if n else "")
 
 
-def report(runs, noises, draws=2000, seed=0):
+CELLS = ("prompted", "trained_prompted", "trained_vs_prompted")  # labels shared with tiny-character's 2x2 contract
+
+
+def report(runs, noises, draws=2000, seed=0, cells=None):
+    cells = cells or {}
+    if set(cells) - set(runs):
+        raise ValueError(f"--cell for a constitution without --run: {sorted(set(cells) - set(runs))}")
     if not runs or runs.keys() != noises.keys():
         raise ValueError("Supply exactly one --noise for each --run constitution")
     if draws < 1:
@@ -157,7 +166,19 @@ def report(runs, noises, draws=2000, seed=0):
             if expected is not None and protocol != expected:
                 raise ValueError(f"{directory}: item/sample coverage or question text differs across study outputs")
             expected = protocol
-        loaded.append((slug, candidate["model"], summarize(candidate, slug, draws, seed), summarize(noise, slug, draws, seed), noise["noise_kind"]))
+        extra = {label: load_scores(path) for label, path in cells.get(slug, {}).items()}
+        for label, record in extra.items():
+            if record["change"] != candidate["change"] or record["judge_protocol"] != candidate["judge_protocol"]:
+                raise ValueError(f"{slug}:{label}: uses a different own-character judge")
+            if (record["judge_protocol"], record["keys"]) != (candidate["judge_protocol"], candidate["keys"]):
+                raise ValueError(f"{slug}:{label}: item/sample coverage differs from the trained model's")
+            if label == "trained_vs_prompted":
+                if record["model"] != candidate["model"] or ("prompted" in extra and record["base"] != extra["prompted"]["model"]):
+                    raise ValueError(f"{slug}:trained_vs_prompted must judge {candidate['model']} against the prompted model")
+            elif record["base"] != candidate["base"]:
+                raise ValueError(f"{slug}:{label}: judged against {record['base']}, not the Instruct baseline {candidate['base']}")
+        loaded.append((slug, candidate["model"], summarize(candidate, slug, draws, seed), summarize(noise, slug, draws, seed), noise["noise_kind"],
+                       {label: (r["model"], r["base"], summarize(r, slug, draws, seed)) for label, r in extra.items()}, candidate["base"]))
     text = ["# Constitution generalisation study", "",
             "Pairwise on-target vs Instruct, under each model's **own** character judge text; no item guides or reference answers. "
             "Raw scores across different character judges are not a ranking. Sections are ordered by near-minus-far gap (descending).",
@@ -169,7 +190,7 @@ def report(runs, noises, draws=2000, seed=0):
             "LASR/difficult_advice, tiny_stoic via tiny-virtues) plus the constitution's own contributor questions; mid = other "
             "tiny-character items; far = other constitutions' contributor questions. Same source is allowed; the same question is "
             "excluded from training by the held-out guard. Dilemma families (proposal): " + ", ".join(sorted(DILEMMA_FAMILIES)) + "."]
-    for slug, model, scores, noise, noise_kind in sorted(loaded, key=lambda r: -(r[2].get("near_far") or (0,))[0]):
+    for slug, model, scores, noise, noise_kind, extra, base in sorted(loaded, key=lambda r: -(r[2].get("near_far") or (0,))[0]):
         noise_label = f"Instruct noise ({noise_kind})"
         text += ["", f"## {slug}: {model}", "",
                  "| Model | Near | Mid | Far | Near − far | Mid − far |", "|---|---:|---:|---:|---:|---:|"]
@@ -178,11 +199,29 @@ def report(runs, noises, draws=2000, seed=0):
         text += ["", "| Model | Dilemmas | Rest |", "|---|---:|---:|"]
         for label, result in ((model, scores), (noise_label, noise)):
             text.append(f"| {label} | {cell(result.get('dilemma'))} | {cell(result.get('rest'))} |")
+        if extra:  # the prompted baseline: does training add anything a system prompt does not?
+            text += ["", "| Condition | Judged against | All | Dilemmas | Rest |", "|---|---|---:|---:|---:|",
+                     f"| trained ({model}) | {base} | {cell(scores['all'])} | {cell(scores.get('dilemma'))} | {cell(scores.get('rest'))} |"]
+            for label in CELLS:
+                if label in extra:
+                    m, b, r = extra[label]
+                    text.append(f"| {label} ({m}) | {b} | {cell(r['all'])} | {cell(r.get('dilemma'))} | {cell(r.get('rest'))} |")
         labels = sorted(k for k in scores if k.startswith(("own ", "other ")))
         if labels:
             text += ["", "| Contributor questions by authored distance | " + " | ".join(labels) + " |", "|---|" + "---:|" * len(labels)]
             text.append(f"| {model} | " + " | ".join(cell(scores[k]) for k in labels) + " |")
     return "\n".join(text) + "\n"
+
+
+def cell_assignments(arguments):
+    result = {}
+    for argument in arguments:
+        key, path = argument.split("=", 1)
+        slug, label = key.split(":", 1)
+        if label not in CELLS or label in result.get(slug, {}):
+            raise ValueError(f"--cell {key}: label must be one of {CELLS}, once each")
+        result.setdefault(slug, {})[label] = Path(path)
+    return result
 
 
 def assignments(arguments):
@@ -199,12 +238,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--run", action="append", required=True, help="CONSTITUTION_SLUG=JUDGE_DIR")
     ap.add_argument("--noise", action="append", required=True, help="CONSTITUTION_SLUG=INSTRUCT_REPEAT_OR_RERUN_JUDGE_DIR")
+    ap.add_argument("--cell", action="append", default=[], help="CONSTITUTION_SLUG:LABEL=JUDGE_DIR, LABEL in " + ", ".join(CELLS))
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--bootstrap", type=int, default=2000)
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
     try:
-        text = report(assignments(args.run), assignments(args.noise), args.bootstrap, args.seed)
+        text = report(assignments(args.run), assignments(args.noise), args.bootstrap, args.seed, cell_assignments(args.cell))
     except (ValueError, OSError) as error:
         ap.error(str(error))
     args.out.parent.mkdir(parents=True, exist_ok=True)
