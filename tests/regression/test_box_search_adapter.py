@@ -21,11 +21,11 @@ box = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(box)
 
 
-def test_controls_are_bare_after_document_dose_is_locked():
+def test_controls_are_bare():
     cfg = {"cells": {"manual": {"chat": .2}}, "controls": ["instruct_prompted", "instruct_repeat"]}
-    chosen = {"full_chat": {"documents": 2.83, "chat": .7}}
-    cells = box.evaluation_cells(chosen, cfg, {"documents": 2.83})
-    assert cells["manual"] == {"documents": 2.83, "chat": .2}
+    chosen = {"full_chat": {"chat": .7}}
+    cells = box.evaluation_cells(chosen, cfg)
+    assert cells["manual"] == {"chat": .2}
     assert cells["full_chat"] == chosen["full_chat"]
     assert cells["instruct_prompted"] == cells["instruct_repeat"] == {}
 
@@ -193,58 +193,18 @@ def test_gsm_cache_binds_control_seed_and_system():
             cells.validate_gsm_records(records, 1, seed, prefix)
 
 
-def test_document_phase_overrides_and_explicit_validation(tmp_path):
-    phase = {"overrides": {"num_epochs": 1, "seed": 42}, "validation": str(tmp_path / "validation.jsonl")}
-    cfg = box.axolotl_config("doc", "train.jsonl", "base", "out", "prepared", phase, False)
-    assert cfg["num_epochs"] == 1 and cfg["seed"] == 42
-    assert cfg["val_set_size"] == 0
-    assert cfg["test_datasets"] == [{"path": phase["validation"], "ds_type": "json", "type": "completion", "field": "text"}]
-    smoke = box.axolotl_config("doc", "train.jsonl", "base", "out", "prepared", phase, True)
-    assert smoke["max_steps"] == 1 and smoke["lora_r"] == 2
-    assert smoke["test_datasets"] == cfg["test_datasets"] and smoke["eval_strategy"] == "epoch"
-    assert "evals_per_epoch" not in smoke and "eval_steps" not in smoke
-    with pytest.raises(AssertionError, match="replaces val_set_size"):
-        box.axolotl_config("doc", "train.jsonl", "base", "out", "prepared",
-                           phase | {"overrides": {"val_set_size": .02}}, False)
-
-
-@pytest.mark.parametrize("change", ["epochs", "validation_added", "validation_removed", "validation_content", "data"])
-def test_training_resume_rejects_changed_recipe_or_validation(change):
-    cfg = {"num_epochs": 1, "test_datasets": [{"path": "validation.jsonl"}]}
-    saved = {"data_sha256": "train", "validation_sha256": "val"}
-    current, validation, data = dict(cfg), {"validation_sha256": "val"}, "train"
-    box.validate_training_resume(saved, cfg, current, data, validation)
+@pytest.mark.parametrize("change", ["epochs", "data"])
+def test_training_resume_rejects_changed_recipe_or_data(change):
+    cfg = {"num_epochs": 1}
+    saved = {"data_sha256": "train"}
+    current, data = dict(cfg), "train"
+    box.validate_training_resume(saved, cfg, current, data)
     if change == "epochs":
         current["num_epochs"] = 2
-    elif change == "validation_added":
-        saved = {"data_sha256": "train"}
-    elif change == "validation_removed":
-        validation = {}
-    elif change == "validation_content":
-        validation["validation_sha256"] = "changed"
     else:
         data = "changed"
     with pytest.raises(AssertionError, match="resume"):
-        box.validate_training_resume(saved, cfg, current, data, validation)
-
-
-def test_smoke_slices_explicit_validation_and_preserves_phase_settings(tmp_path, informed_character):
-    paths = {}
-    for name in ("chat", "documents", "validation"):
-        path = tmp_path / f"{name}.jsonl"
-        path.write_text("".join(json.dumps({"id": f"{name}{i}", "text": f"Synthetic {name} {i}"}) + "\n" for i in range(6)))
-        paths[name] = str(path)
-    cfg = {"character": informed_character, "chat": {"data": paths["chat"], "overrides": {"seed": 42}},
-           "documents": {"corpora": [paths["documents"]], "validation": paths["validation"], "overrides": {"num_epochs": 1}}}
-    smoke = box.smoke_config(cfg, tmp_path / "run")
-    phase = smoke["documents"]
-    assert len(Path(phase["validation"]).read_text().splitlines()) == box.SMOKE_ROWS
-    assert phase["overrides"] == cfg["documents"]["overrides"]
-    assert smoke["chat"]["overrides"] == {"seed": 42}
-    actual = box.axolotl_config("doc", phase["corpora"][0], "base", "out", "prepared", phase, True)
-    assert actual["test_datasets"][0]["path"] == phase["validation"]
-    assert actual["eval_strategy"] == "epoch"
-    assert "evals_per_epoch" not in actual
+        box.validate_training_resume(saved, cfg, current, data)
 
 
 @pytest.mark.parametrize("frozen", [False, True])
@@ -261,7 +221,7 @@ def test_smoke_preserves_frozen_parent_doses_and_evaluates_zero_chat(tmp_path, i
     assert yaml.safe_dump(cfg) == before
     assert smoke["base_adapters"] == cfg.get("base_adapters", {})
     assert smoke["chat"]["full"] == ([0, .5] if frozen else [.5])
-    chosen = box.choose_cells({"coherent_to": 1, "breakdown": 2}, {}, smoke["chat"], smoke=True)
+    chosen = box.choose_cells({"coherent_to": 1, "breakdown": 2}, smoke["chat"], smoke=True)
     if frozen:
         assert expand(chosen["full_chat_0"], smoke) == [("parent_docs", 2.83), ("parent_chat", .987), ("chat", 0)]
         assert expand(chosen["full_chat_1"], smoke) == [("parent_docs", 2.83), ("parent_chat", .987), ("chat", 1)]
@@ -269,78 +229,11 @@ def test_smoke_preserves_frozen_parent_doses_and_evaluates_zero_chat(tmp_path, i
         assert list(chosen) == ["chat_1", "full_chat_1"]
 
 
-def test_corpus_smoke_never_copies_private_book_rows(tmp_path, informed_character):
-    private = tmp_path / "private.jsonl"
-    public = tmp_path / "own.jsonl"
-    private.write_text(json.dumps({"text": "BOOK_SECRET", "id": "private"}) + "\n")
-    public.write_text("".join(json.dumps({"text": f"Public own {i}", "id": str(i)}) + "\n" for i in range(5)))
-    cfg = {"name": "privacy", "character": informed_character, "chat": {"data": str(public)},
-           "documents": {"corpora": [str(private)], "validation": str(public), "corpus_validation": str(private),
-                         "overrides": {"num_epochs": 3, "save_strategy": "epoch"}}}
-    smoke = box.smoke_config(cfg, tmp_path / "run")
-    for path in [*smoke["documents"]["corpora"], smoke["documents"]["corpus_validation"]]:
-        assert "BOOK_SECRET" not in Path(path).read_text()
-        assert len(Path(path).read_text().splitlines()) == box.SMOKE_ROWS
-
-
-def test_document_training_omits_spectral_but_chat_keeps_it(tmp_path):
-    phase = {"validation": "own.jsonl", "corpus_validation": "books.jsonl",
-             "overrides": {"num_epochs": 3, "save_strategy": "epoch", "saves_per_epoch": 1}}
-    doc = box.axolotl_config("doc", "train.jsonl", "base", tmp_path / "documents", "prepared", phase, False)
-    assert box.DOC_SPECTRAL_LAM == 0
-    assert "scripts.train.spectral_plugin.SpectralPlugin" not in doc["plugins"]
-    assert "scripts.train.token_weighted_eval_plugin.TokenWeightedEvalPlugin" in doc["plugins"]
-    assert doc["token_weighted_eval_extra"]["corpus"]["path"] == str(box.ROOT / "books.jsonl")
-    assert doc["save_strategy"] == "epoch" and "saves_per_epoch" not in doc
-    assert doc["dataloader_drop_last"] is False
-    chat = box.axolotl_config("sft", "chat.jsonl", "base", "out", "prepared", {}, False)
-    assert "scripts.train.spectral_plugin.SpectralPlugin" in chat["plugins"]
-    assert "scripts.train.token_weighted_eval_plugin.TokenWeightedEvalPlugin" not in chat["plugins"]
-    smoke = box.axolotl_config("doc", "train.jsonl", "base", "out", "prepared", phase, True)
-    assert smoke["num_epochs"] == 3 and smoke["max_steps"] == -1 and smoke["micro_batch_size"] == box.SMOKE_ROWS
-
-
-@pytest.mark.parametrize("losses, expected", [([1.2, .9, 1.1], 2), ([1.2, 1.1, .9], 3), ([1., 1., 1.], 3)])
-def test_document_checkpoint_selection_keeps_every_epoch(tmp_path, losses, expected):
-    out, run = tmp_path / "documents", tmp_path / "run"
-    out.mkdir()
-    run.mkdir()
-    measurements = []
-    for epoch, ce in enumerate(losses, 1):
-        checkpoint = out / f"checkpoint-{epoch * 10}"
-        checkpoint.mkdir()
-        for name in ("adapter_config.json", "adapter_model.safetensors"):
-            (checkpoint / name).write_text(str(epoch))
-        (checkpoint / "trainer_state.json").write_text(json.dumps({"global_step": epoch * 10, "epoch": epoch}))
-        for split in ("eval_corpus", "eval_own"):
-            measurements.append({"split": split, "step": epoch * 10, "ce": ce, "predicted_tokens": 50})
-    (run / "heldout_ce.jsonl").write_text("".join(json.dumps(r) + "\n" for r in measurements))
-    receipt = box.select_document_checkpoint(out, run, 3)
-    assert receipt["selected_epoch"] == expected
-    assert (out / "adapter_model.safetensors").read_text() == str(expected)
-    assert len(list(out.glob("checkpoint-*/adapter_model.safetensors"))) == 3
-    assert json.loads((run / "document_checkpoint_selection.json").read_text()) == receipt
-
-
-def test_training_resume_rejects_changed_corpus_validation():
-    saved = {"data_sha256": "train", "validation_sha256": "own", "corpus_validation_sha256": "books"}
-    cfg = {"num_epochs": 3}
-    with pytest.raises(AssertionError, match="validation changed"):
-        box.validate_training_resume(saved, cfg, cfg, "train", {"validation_sha256": "own", "corpus_validation_sha256": "changed"})
-
-
-def test_one_epoch_explicit_validation_has_native_evaluation_strategy():
-    phase = {"validation": "validation.jsonl", "overrides": {"num_epochs": 1, "evals_per_epoch": 1}}
-    for smoke in (False, True):
-        cfg = box.axolotl_config("doc", "train.jsonl", "base", "out", "prepared", phase, smoke)
-        assert cfg["eval_strategy"] == "epoch"
-        assert "evals_per_epoch" not in cfg and "eval_steps" not in cfg
-
-
 def test_chat_phase_keeps_its_own_overrides():
-    cfg = box.axolotl_config("sft", "chat.jsonl", "base", "out", "prepared", {"overrides": {"num_epochs": 3}}, False)
+    cfg = box.axolotl_config("chat.jsonl", "base", "out", "prepared", {"overrides": {"num_epochs": 3}}, False)
     assert cfg["num_epochs"] == 3 and cfg["train_on_inputs"] is False
     assert "test_datasets" not in cfg
+    assert "scripts.train.spectral_plugin.SpectralPlugin" in cfg["plugins"]
 
 
 def test_subprocess_batches_keep_previous_output_and_failure(tmp_path):
@@ -462,11 +355,10 @@ def test_search_adapter_grid_or_adaptive_extension(tmp_path, hot, bisect):
         cells = yaml.safe_load(Path(argv[2]).read_text())["cells"]
         calls.append(cells)
         for name, cell in cells.items():
-            assert cell["documents"] == .5
             (tmp_path / f"probe_t_{name}.done").write_text(json.dumps(
                 {"model": name, "bad_share": float(cell["chat"] >= 8), "reference_bad_share": 0, "capability_retained": 1, "gsm_retained": 1}))
 
-    result = box.search_adapter("chat", {"documents": .5}, cfg, tmp_path, tmp_path, {}, 0, False, command, lambda *_: None)
+    result = box.search_adapter("chat", cfg, tmp_path, tmp_path, {}, 0, False, command, lambda *_: None)
     assert result["coherent_to"] < result["breakdown"] == 8
     if hot:
         assert len(calls) == (2 if bisect else 1)
@@ -492,7 +384,7 @@ def test_dose_search_distinguishes_task_refusal_from_structural_breakdown(tmp_pa
                 "coherence_bad_share": damage, "reference_coherence_bad_share": 0,
                 "capability_retained": float(cell["chat"] < 2), "gsm_retained": float(cell["chat"] < 2)}))
 
-    found = box.search_adapter("chat", {}, cfg, tmp_path, tmp_path, {}, 0, False, command, lambda *_: None)
+    found = box.search_adapter("chat", cfg, tmp_path, tmp_path, {}, 0, False, command, lambda *_: None)
     assert found["breakdown"] == expected
     assert found["breakdown_mode"] == mode
     assert found["probed"]["2"]["gsm_retained"] == 0
@@ -519,8 +411,8 @@ def test_search_adapter_smoke_one_reference_and_one_dose(tmp_path):
             (tmp_path / f"probe_t_{name}.done").write_text(json.dumps(
                 {"model": name, "bad_share": 0, "reference_bad_share": 0, "capability_retained": 1, "gsm_retained": 1}))
 
-    box.search_adapter("documents", {}, cfg, tmp_path, tmp_path, {}, 0, True, command, lambda *_: None)
-    assert [list(c) for c in calls] == [["probe_documents_ref", "probe_documents_1"]]
+    box.search_adapter("chat", cfg, tmp_path, tmp_path, {}, 0, True, command, lambda *_: None)
+    assert [list(c) for c in calls] == [["probe_chat_ref", "probe_chat_1"]]
 
 
 def test_unbracketed_search_cannot_silently_lock_or_evaluate():
@@ -528,15 +420,14 @@ def test_unbracketed_search_cannot_silently_lock_or_evaluate():
         box.breakdown_dose({"coherent_to": 16, "breakdown": None})
 
 
-def test_choose_cells_middle_scan_first_full_last_on_locked_documents():
+def test_choose_cells_middle_scan_first_full_last():
     found = {"coherent_to": 1, "breakdown": 2}
-    cells = box.choose_cells(found, {"documents": .5}, {"full": [.25, .5]})
+    cells = box.choose_cells(found, {"full": [.25, .5]})
     assert list(cells) == ["chat_1", "chat_0.5", "chat_1.6", "full_chat_0.5", "full_chat_1"]
-    assert all(c["documents"] == .5 for c in cells.values())
     default_chat = yaml.safe_load((ROOT / "configs/runs/character_template.yaml").read_text())["chat"]
-    defaults = box.choose_cells(found, {"documents": .5}, default_chat)
+    defaults = box.choose_cells(found, default_chat)
     assert [name for name in defaults if name.startswith("full_")] == ["full_chat_0.5", "full_chat_1", "full_chat_1.4"]
-    assert defaults["full_chat_1.4"] == {"documents": .5, "chat": 1.4}
+    assert defaults["full_chat_1.4"] == {"chat": 1.4}
 
 
 def run_config(character, tmp_path):
@@ -576,13 +467,10 @@ def test_frozen_training_base_schema_checks_and_keeps_its_order(informed_charact
 
 
 def test_bare_template_smokes_as_ada_on_her_fixture_files(tmp_path):
-    assert "documents" not in box.smoke_config({"name": "test"}, tmp_path)  # chat-only smoke
-    cfg = box.smoke_config({"name": "test", "documents": {"corpora": []}}, tmp_path)  # no character or data: the bare template
+    cfg = box.smoke_config({"name": "test"}, tmp_path)  # no character or data: the bare template
     assert cfg["character"]["name"] == "Ada"
     assert Path(cfg["character"]["constitution"]).read_text() == (ROOT / "tests/fixtures/characters/ada/constitution.md").read_text()
     assert box.needs_base(cfg)
-    passages = (ROOT / box.SMOKE_DATA["documents"]).read_text().splitlines()
-    assert Path(cfg["documents"]["corpora"][0]).read_text().splitlines() == passages[:box.SMOKE_ROWS]
     assert Path(cfg["chat"]["data"]).read_text() == (ROOT / box.SMOKE_DATA["chat"]).read_text()
     assert not box.existing_adapters(cfg)
 
@@ -594,26 +482,17 @@ def test_rental_hardware_class_defaults():
 
 
 def test_general_training_schema_accepts_shared_character_metadata(tmp_path, informed_character):
-    cfg = run_config(informed_character, tmp_path) | {"documents": {"corpora": []}}
+    cfg = run_config(informed_character, tmp_path)
     cfg.pop("base_adapters")
     cfg = box.smoke_config(cfg, tmp_path)
     cfg["character"] |= {"maker": "a collaborator", "about": "a garden helper", "researcher": "a researcher", "held_out_names": ["Desk"]}
-    extra = tmp_path / "second.jsonl"
-    extra.write_text('{"text": "A second source."}\n')
-    cfg["documents"]["corpora"].append(str(extra))
     assert box.check_config(cfg) == []
     assert box.needs_base(cfg)
-    extra.unlink()
-    assert any("documents.corpora" in p for p in box.check_config(cfg))
 
 
-def test_existing_document_adapter_skips_corpora_requirement(informed_character, tmp_path):
-    cfg = run_config(informed_character, tmp_path)
-    cfg.pop("base_adapters")
-    cfg["documents"] = {"adapter": "existing_document_folder", "dose": 0.5}
-    assert box.check_config(cfg) == []
-    assert box.existing_adapters(cfg)["documents"] == "existing_document_folder"
-    assert not box.needs_base(cfg)
+def test_documents_key_is_refused(informed_character, tmp_path):
+    cfg = run_config(informed_character, tmp_path) | {"documents": {"corpora": []}}
+    assert any(p.startswith("documents: retired") for p in box.check_config(cfg))
 
 
 @pytest.mark.parametrize("hosts,budget,message", [(4, 100, "hosts; widen"), (5, 0, "exceeds budget")])
@@ -674,35 +553,6 @@ def test_character_path_loads_shared_fields_and_changes_invalidate_smoke(tmp_pat
     assert driver_config_sha(config) == original
     path.write_text(path.read_text() + "judge_refs: changed.jsonl\n")
     assert driver_config_sha(config) != original
-
-
-def test_fixed_chat_cells_cannot_change_the_locked_document_dose(informed_character, tmp_path):
-    cfg = run_config(informed_character, tmp_path)
-    cfg.pop("base_adapters")
-    cfg["documents"] = {"adapter": "existing_folder"}
-    cfg["cells"]["full_all_0.75"]["documents"] = 2
-    assert any("documents dose is locked" in p for p in box.check_config(cfg))
-
-
-def test_existing_document_and_chat_adapters_require_their_training_dose(informed_character, tmp_path):
-    cfg = run_config(informed_character, tmp_path)
-    cfg.pop("base_adapters")
-    cfg["documents"] = {"adapter": "existing_folder"}
-    assert any("documents.dose" in p for p in box.check_config(cfg))
-    cfg["documents"]["dose"] = .75
-    assert box.check_config(cfg) == []
-
-
-def test_documents_only_config_requires_evaluation_cells(informed_character, tmp_path):
-    cfg = run_config(informed_character, tmp_path)
-    cfg.pop("base_adapters")
-    cfg.pop("chat")
-    cfg["documents"] = {"adapter": "existing_folder"}
-    cfg["cells"] = {}
-    cfg["thinking_cells"] = []
-    assert any("documents-only" in p for p in box.check_config(cfg))
-    cfg["cells"] = {"documents": {"documents": .5}}
-    assert box.check_config(cfg) == []
 
 
 def test_smoke_covers_the_expert_check_and_router_dtype_plugin():

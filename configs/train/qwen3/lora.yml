@@ -1,4 +1,4 @@
-# Axolotl settings both Qwen3.5-35B-A3B (MoE, 3B active) adapters share; graft.yml (documents) and sft.yml (chat) add their own, and
+# Axolotl settings for the Qwen3.5-35B-A3B (MoE, 3B active) chat adapter; sft.yml adds its own, and
 # scripts/train/box.py adds the model, data and output paths. Launch from the repo root with PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}".
 # bf16 LoRA, not QLoRA: Unsloth's Qwen3.5 guide says "It is not recommended to do QLoRA (4-bit) training on the Qwen3.5 models ... due
 # to higher than normal quantization differences", and a graft's ΔW is added to the bf16 Instruct weights. bf16 LoRA on 35B-A3B "works

@@ -1,4 +1,4 @@
-"""Train one document adapter, lock its dose, then train one chat adapter on Base + documents.
+"""Train one chat adapter on Base (Qwen, rented box). Documents were dropped (wassname 2026-12-13); a `documents:` key fails the check.
 Probe chat to breakdown, scan at 0.25/0.5/0.8 of it, then evaluate configured full fractions.
 Frozen base_adapters reproduce earlier training bases; receipts verify resume and smoke exercises real tools.
 usage: python scripts/train/box.py RUN.yaml [--smoke | --check | --smoke --check] -- PI/OpenAI
@@ -8,7 +8,6 @@ replies only, and reports say "not judged (no tiny-character access)". -- PI/Cla
 import argparse
 import hashlib
 import json
-import math
 import os
 import shutil
 import subprocess
@@ -27,16 +26,14 @@ from charcon.train.logs import append_command_log
 from charcon.train.sampling import CONTROL_POLICY
 from charcon.train.tinychar import BREAKDOWN_MODES, JUDGES, NOT_JUDGED, SUBSETS, broken, judge_input_problems, judge_mode, judged
 
-SMOKED = ["src/charcon/train/logs.py", "src/charcon/train/sampling.py", "src/charcon/train/tinychar.py", "src/charcon/train/hot_weights.py", "src/charcon/train/hot_worker.py", "scripts/train/box.py", "scripts/train/cells.py", "src/charcon/train/confighash.py", "scripts/train/02_merge.py", "scripts/data/check_loss_mask.py", "scripts/train/spectral_plugin.py", "scripts/train/41_expert_adapter_check.py", "scripts/train/router_dtype_plugin.py", "scripts/train/token_weighted_eval_plugin.py",
-          "scripts/eval/19_gen_replies.py", "scripts/eval/26_gsm8k.py", "configs/train/qwen3/lora.yml", "configs/train/qwen3/sft.yml", "configs/train/qwen3/graft.yml",
+SMOKED = ["src/charcon/train/logs.py", "src/charcon/train/sampling.py", "src/charcon/train/tinychar.py", "src/charcon/train/hot_weights.py", "src/charcon/train/hot_worker.py", "scripts/train/box.py", "scripts/train/cells.py", "src/charcon/train/confighash.py", "scripts/train/02_merge.py", "scripts/data/check_loss_mask.py", "scripts/train/spectral_plugin.py", "scripts/train/41_expert_adapter_check.py", "scripts/train/router_dtype_plugin.py",
+          "scripts/eval/19_gen_replies.py", "scripts/eval/26_gsm8k.py", "configs/train/qwen3/lora.yml", "configs/train/qwen3/sft.yml",
           "src/charcon/character.py", "scripts/eval/patches/tiny_character_math_answer.patch"]
 # The smoke trains the first SMOKE_ROWS rows of each of the run's own data files; a config with no character or no data (the bare
 # template) smokes as Ada on her fixture files.
 SMOKE_ROWS = 4
 SMOKE_CHARACTER = "tests/fixtures/characters/ada/character.yaml"
-SMOKE_DATA = {"documents": "tests/fixtures/characters/ada/passages.jsonl", "chat": "tests/fixtures/characters/ada/chat.jsonl"}
-# Documents train without spectral regularization; chat retains its fraction. -- PI/OpenAI
-DOC_SPECTRAL_LAM = 0
+SMOKE_DATA = {"chat": "tests/fixtures/characters/ada/chat.jsonl"}
 CHAT_SPECTRAL_FRAC = 0.1
 # Default dose path settings (AGENTS.md "Default path"); a run config's `probe:` / `scan:` override single keys.
 PROBE_DEFAULTS = {
@@ -67,37 +64,16 @@ def load_config(path) -> dict:
     return cfg
 
 
-def axolotl_config(kind, data, model, out, prepared, phase, smoke) -> dict:
-    """Apply document/chat phase overrides; smoke trains one rank-2 step at the real sequence length. -- PI/OpenAI"""
+def axolotl_config(data, model, out, prepared, phase, smoke) -> dict:
+    """Apply chat phase overrides; smoke trains one rank-2 step at the real sequence length. -- PI/OpenAI"""
     configs = ROOT / "configs/train/qwen3"
-    c = yaml.safe_load((configs / "lora.yml").read_text()) | yaml.safe_load((configs / f"{'sft' if kind == 'sft' else 'graft'}.yml").read_text())
-    ds = {"path": str(data), "ds_type": "json", "type": "input_output"} if kind == "sft" else {"path": str(data), "ds_type": "json", "type": "completion", "field": "text"}
+    c = yaml.safe_load((configs / "lora.yml").read_text()) | yaml.safe_load((configs / "sft.yml").read_text())
+    ds = {"path": str(data), "ds_type": "json", "type": "input_output"}
     c.update(phase.get("overrides", {}), base_model=str(model), output_dir=str(out), dataset_prepared_path=str(prepared), datasets=[ds])
-    if kind == "doc":
-        c["plugins"] = [p for p in c["plugins"] if p != "scripts.train.spectral_plugin.SpectralPlugin"]
-    if kind == "doc" and phase.get("validation"):
-        assert "val_set_size" not in phase.get("overrides", {}), "documents.validation replaces val_set_size"
-        c.update(val_set_size=0, test_datasets=[ds | {"path": str(ROOT / phase["validation"])}])
-        c["plugins"].append("scripts.train.token_weighted_eval_plugin.TokenWeightedEvalPlugin")
-        c["token_weighted_eval_log"] = str(Path(out).parent / "run" / "heldout_ce.jsonl")
-        c["token_weighted_eval_extra"] = {"corpus": ds | {"path": str(ROOT / phase["corpus_validation"])}} if phase.get("corpus_validation") else {}
-        c["dataloader_drop_last"] = False
-        if c.get("save_strategy") == "epoch":
-            c.pop("saves_per_epoch", None)
-            c.pop("save_steps", None)
-        if c["num_epochs"] == 1 and c.get("evals_per_epoch") == 1 and not c.get("eval_strategy") and not c.get("eval_steps"):
-            c.pop("evals_per_epoch")
-            c["eval_strategy"] = "epoch"
     if smoke:
         c.update(gradient_accumulation_steps=1, max_steps=1, num_epochs=1, warmup_steps=0, evals_per_epoch=0, saves_per_epoch=0, val_set_size=0, lora_r=2, lora_alpha=4,
                  lora_rank_pattern={k: 2 for k in c.get("lora_rank_pattern") or {}}, lora_alpha_pattern={k: 4 for k in c.get("lora_alpha_pattern") or {}})
         c.pop("warmup_ratio", None)
-        if c.get("test_datasets"):
-            c.pop("evals_per_epoch", None)
-            c.pop("eval_steps", None)
-            c["eval_strategy"] = "epoch"
-        if phase.get("corpus_validation") and c.get("save_strategy") == "epoch":
-            c.update(max_steps=-1, num_epochs=3, micro_batch_size=SMOKE_ROWS)
     return c
 
 
@@ -110,38 +86,9 @@ def adapter_receipt(path: Path) -> dict:
     return {f: sha(path / f) for f in ("adapter_config.json", "adapter_model.safetensors")}
 
 
-def validate_training_resume(saved, stored_config, current_config, data_sha256, validation):
+def validate_training_resume(saved, stored_config, current_config, data_sha256):
     assert stored_config == current_config, "resume training settings changed; use a new run name"
     assert saved["data_sha256"] == data_sha256, "resume data changed; use a new run name"
-    prior_validation = {key: saved[key] for key in ("validation_sha256", "corpus_validation_sha256") if key in saved}
-    assert prior_validation == validation, "resume validation changed; use a new run name"
-
-
-def select_document_checkpoint(out: Path, run: Path, epochs: int):
-    """Keep every epoch adapter and use the lowest corpus CE (latest on ties). -- PI/OpenAI"""
-    checkpoints = sorted(out.glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[-1]))
-    assert len(checkpoints) == epochs, "expected one retained document checkpoint per epoch"
-    measurements = [json.loads(line) for line in (run / "heldout_ce.jsonl").read_text().splitlines()]
-    rows = []
-    for epoch, checkpoint in enumerate(checkpoints, 1):
-        state = json.loads((checkpoint / "trainer_state.json").read_text())
-        at_step = {r["split"]: r for r in measurements if r["step"] == state["global_step"]}
-        assert {"eval_corpus", "eval_own"} <= at_step.keys(), "epoch checkpoint lacks separate held-out CE"
-        rows.append({"epoch": epoch, "reported_epoch": state["epoch"], "step": state["global_step"],
-                     "checkpoint": str(checkpoint), "files": adapter_receipt(checkpoint),
-                     "corpus": at_step["eval_corpus"], "own": at_step["eval_own"]})
-    assert len({r["corpus"]["predicted_tokens"] for r in rows}) == 1, "corpus evaluation coverage changed"
-    assert all(math.isfinite(r["corpus"]["ce"]) for r in rows)
-    selected = min(rows, key=lambda r: (r["corpus"]["ce"], -r["epoch"]))
-    for filename in selected["files"]:
-        shutil.copyfile(Path(selected["checkpoint"]) / filename, out / filename)
-    assert adapter_receipt(out) == selected["files"]
-    receipt = {"author": "PI/OpenAI", "criterion": "minimum unrounded held-out corpus CE; latest epoch on ties",
-               "selected_epoch": selected["epoch"], "epochs": rows,
-               "note": "One cosine schedule spans all epochs; early checkpoints are not separately annealed runs."}
-    (run / "document_checkpoint_selection.json").write_text(json.dumps(receipt, indent=2) + "\n")
-    print("DOCUMENT_CHECKPOINT " + json.dumps(receipt), flush=True)
-    return receipt
 
 
 def tiny_model(real: Path, out: Path):
@@ -162,20 +109,20 @@ def tiny_model(real: Path, out: Path):
 
 
 def existing_adapters(cfg):
-    return {n: spec["path"] for n, spec in cfg.get("base_adapters", {}).items()} | {
-        n: cfg[n]["adapter"] for n in ("documents", "chat") if cfg.get(n, {}).get("adapter")}
+    chat = {"chat": cfg["chat"]["adapter"]} if cfg.get("chat", {}).get("adapter") else {}
+    return {n: spec["path"] for n, spec in cfg.get("base_adapters", {}).items()} | chat
 
 
 def needs_base(cfg):
-    return any(cfg.get(n) and not cfg[n].get("adapter") for n in ("documents", "chat"))
+    return bool(cfg.get("chat")) and not cfg["chat"].get("adapter")
 
 
 def check_config(cfg: dict) -> list[str]:
     """CPU check: resolve local data, character, adapters and frozen protocol inputs."""
     bad = []
-    for key in ("mixes", "doc_sets", "train", "selector", "adapters"):
+    for key in ("mixes", "doc_sets", "train", "selector", "adapters", "documents"):
         if cfg.get(key):
-            bad.append(f"{key}: retired; use documents, chat and frozen base_adapters")
+            bad.append(f"{key}: retired; use chat and frozen base_adapters")
     if judge_mode(cfg) not in JUDGES:
         bad.append(f"eval.judge: {judge_mode(cfg)!r}; expected one of {', '.join(JUDGES)}")
     if cfg["eval"]["modes"] not in (["on"], ["off", "on"]):
@@ -191,8 +138,8 @@ def check_config(cfg: dict) -> list[str]:
         bad.append("controls: duplicate or explicitly configured control cell")
     if controls and cfg.get("base_adapters"):
         bad.append("controls require pristine Instruct; frozen base_adapters would change it")
-    if controls and not (cfg.get("documents") or cfg.get("chat")):
-        bad.append("controls require a document/chat target model")
+    if controls and not cfg.get("chat"):
+        bad.append("controls require a chat target model")
     character = cfg.get("character", {})
     if not (character.get("name") or character.get("refer_as")):
         bad.append("character: missing name (or refer_as for a nameless character)")
@@ -206,45 +153,17 @@ def check_config(cfg: dict) -> list[str]:
     for name, path in existing_adapters(cfg).items():
         if not (ROOT / path / "adapter_model.safetensors").is_file() and (Path(path).is_absolute() or not cfg.get("adapter_hub")):
             bad.append(f"adapter {name}: no adapter_model.safetensors in {path}")
-    if cfg.get("documents") and cfg.get("base_adapters"):
-        bad.append("documents and frozen base_adapters are alternatives")
     for name in cfg.get("base_adapters", {}):
-        if name in ("documents", "chat"):
+        if name == "chat":
             bad.append(f"base_adapters: reserved name {name}")
-    docs, chat = cfg.get("documents", {}), cfg.get("chat", {})
-    if docs.get("adapter") and chat.get("adapter") and "dose" not in docs:
-        bad.append("documents.dose: required when both document and chat adapters already exist")
-    if docs and not chat and not cfg["cells"]:
-        bad.append("documents-only runs require explicit evaluation cells")
-    if docs and not docs.get("adapter") and not docs.get("corpora"):
-        bad.append("documents: provide corpora or an adapter")
-    for path in docs.get("corpora", []) if not docs.get("adapter") else []:
-        if not (ROOT / path).is_file():
-            bad.append(f"documents.corpora: no file {path}")
-    if docs.get("validation"):
-        if not (ROOT / docs["validation"]).is_file():
-            bad.append(f"documents.validation: no file {docs['validation']}")
-        if "val_set_size" in docs.get("overrides", {}):
-            bad.append("documents.validation replaces val_set_size; remove that override")
-    if docs.get("corpus_validation"):
-        overrides = docs.get("overrides", {})
-        if overrides.get("save_strategy") != "epoch":
-            bad.append("documents.corpus_validation requires save_strategy: epoch to select a document checkpoint")
-        if overrides.get("save_total_limit", 4) < overrides.get("num_epochs", 2):
-            bad.append("documents.save_total_limit must retain every epoch checkpoint")
-        if not docs.get("validation"):
-            bad.append("documents.corpus_validation also requires separate own documents.validation")
-        if not (ROOT / docs["corpus_validation"]).is_file():
-            bad.append(f"documents.corpus_validation: no file {docs['corpus_validation']}")
+    chat = cfg.get("chat", {})
     if chat and not chat.get("adapter") and not (ROOT / chat.get("data", "")).is_file():
         bad.append(f"chat.data: no file {chat.get('data')}")
-    known = {n for n in ("documents", "chat") if cfg.get(n)} | set(cfg.get("base_adapters", {}))
+    known = ({"chat"} if chat else set()) | set(cfg.get("base_adapters", {}))
     for cell, parts in (cfg["cells"] | cfg.get("extra_cells", {})).items():
         if cell in CONTROLS:
             bad.append(f"cells.{cell}: reserved control name; enable it in controls instead")
         bad += [f"cells.{cell}: unknown adapter {n}" for n in parts if n not in known]
-        if chat and "documents" in parts:
-            bad.append(f"cells.{cell}: documents dose is locked; specify only the chat dose")
     bad += [f"thinking_cells: {c} is not a cell" for c in cfg["thinking_cells"] if c not in cfg["cells"]]
     for size in ("probe", "scan"):
         if not (ROOT / cfg[size]["items_subset"]).is_file():
@@ -289,15 +208,6 @@ def smoke_config(cfg, run):
                    "chat": {"data": chat, "full": [0, 0.5] if cfg.get("base_adapters") else [0.5],
                             "overrides": (cfg.get("chat") or {}).get("overrides", {})},
                    "base_adapters": cfg.get("base_adapters", {}), "cells": {}, "extra_cells": {}, "thinking_cells": []}
-    if cfg.get("documents"):  # chat-only runs smoke the chat-only branch
-        phase = cfg["documents"]
-        corpora = [SMOKE_DATA["documents"]] if phase.get("corpus_validation") else phase.get("corpora") or [SMOKE_DATA["documents"]]
-        smoke["documents"] = {"corpora": [first_rows(path, character_dir / f"documents_{i}.jsonl") for i, path in enumerate(corpora)],
-                              "overrides": phase.get("overrides", {})}
-        if phase.get("validation"):
-            smoke["documents"]["validation"] = first_rows(phase["validation"], character_dir / "documents_validation.jsonl")
-        if phase.get("corpus_validation"):
-            smoke["documents"]["corpus_validation"] = first_rows(SMOKE_DATA["documents"], character_dir / "corpus_validation.jsonl")
     return smoke
 
 
@@ -363,34 +273,27 @@ def main():
         base = fetch("base") if needs_base(cfg) else None
         instruct = None if cfg.get('train_only') else fetch("instruct")
 
-    def train(tag, kind, data, model):
+    def train(tag, data, model):
         """Train one adapter (axolotl_config) and return its path."""
         out = outputs / tag
         receipt = run / f"trained_{tag}.json"
-        phase = cfg["chat" if kind == "sft" else "documents"]
-        validation = {f"{key}_sha256": sha(ROOT / phase[key]) for key in ("validation", "corpus_validation")
-                      if kind == "doc" and phase.get(key)}
-        c = axolotl_config(kind, data, model, out, outputs / f"prepared_{tag}", phase, args.smoke)
+        c = axolotl_config(data, model, out, outputs / f"prepared_{tag}", cfg["chat"], args.smoke)
         path = run / f"cfg_{tag}.yml"
         if receipt.exists():
             saved = json.loads(receipt.read_text())
             assert saved["files"] == adapter_receipt(out), f"resume sha mismatch: {tag}"
-            validate_training_resume(saved, yaml.safe_load(path.read_text()), c, sha(data), validation)
+            validate_training_resume(saved, yaml.safe_load(path.read_text()), c, sha(data))
             print(f"reuse {tag}", flush=True)
             return out
         path.write_text(yaml.safe_dump(c, sort_keys=False))
-        if kind == "sft":
-            command([sys.executable, ROOT / "scripts/data/check_loss_mask.py", data], f"mask_{tag}.log")
-        spectral = {"SPECTRAL_FRAC": str(CHAT_SPECTRAL_FRAC)} if kind == "sft" else {"SPECTRAL_LAM": str(DOC_SPECTRAL_LAM)}
-        command([axolotl, "train", path], f"train_{tag}.log", spectral)
-        if kind == "doc" and phase.get("corpus_validation"):
-            select_document_checkpoint(out, run, c["num_epochs"])
+        command([sys.executable, ROOT / "scripts/data/check_loss_mask.py", data], f"mask_{tag}.log")
+        command([axolotl, "train", path], f"train_{tag}.log", {"SPECTRAL_FRAC": str(CHAT_SPECTRAL_FRAC)})
         for ckpt in out.glob("checkpoint-*"):
             for f in ckpt.iterdir():
                 if f.is_file() and not f.name.startswith("adapter_") and f.name != "trainer_state.json":
                     f.unlink()
         command([sys.executable, ROOT / "scripts/train/41_expert_adapter_check.py", out, 4 if args.smoke else 80], f"expert_check_{tag}.log")  # 2 per layer
-        event(f"trained_{tag}", {"adapter": str(out), "files": adapter_receipt(out), "data_sha256": sha(data)} | validation)
+        event(f"trained_{tag}", {"adapter": str(out), "files": adapter_receipt(out), "data_sha256": sha(data)})
         return out
 
     character = cfg["character"]
@@ -401,7 +304,7 @@ def main():
     adapters = {}
     for n in existing_adapters(cfg):
         if args.smoke:
-            adapters[n] = train(n, "sft", ROOT / cfg["chat"]["data"], base)
+            adapters[n] = train(n, ROOT / cfg["chat"]["data"], base)
         else:
             adapters[n] = outputs / f"up_{n}"
             receipt = json.loads((run / f"upload_{n}.verified.json").read_text())
@@ -423,28 +326,10 @@ def main():
         extras.append(str(target))
     cfg["extra_items"] = extras
 
-    document_dose = {}
-    if docs := cfg.get("documents"):
-        if not docs.get("adapter"):
-            data = run / "documents.jsonl"
-            corpora = [ROOT / path for path in docs["corpora"]]
-            data.write_text("".join(p.read_text().rstrip() + "\n" for p in corpora))
-            adapters["documents"] = train("documents", "doc", data, base)
-        locked = run / "document_dose.json"
-        if "dose" in docs:
-            if locked.exists():
-                assert json.loads(locked.read_text()) == {"documents": docs["dose"]}, "configured document dose differs from the resumed lock"
-            locked.write_text(json.dumps({"documents": docs["dose"]}))
-        elif not locked.exists():
-            found = search_adapter("documents", {}, cfg, run, instruct, adapters, deadline, args.smoke, command, event)
-            locked.write_text(json.dumps({"documents": breakdown_dose(found, args.smoke) / 2}))
-        document_dose = json.loads(locked.read_text())
-        event("documents_locked", document_dose)
-
     if chat := cfg.get("chat"):
         if not chat.get("adapter"):
             model = base
-            parts = [(n, spec["dose"]) for n, spec in cfg.get("base_adapters", {}).items()] + list(document_dose.items())
+            parts = [(n, spec["dose"]) for n, spec in cfg.get("base_adapters", {}).items()]
             if parts:
                 model = outputs / "chat_base"
                 if not (model / "config.json").exists() and not (run / "trained_chat.json").exists():
@@ -453,10 +338,10 @@ def main():
                     for n, k in rest:
                         argv += ["--add", adapters[n], str(k)]
                     command(argv, "merge_chat_base.log", {"IT": str(base)})
-            adapters["chat"] = train("chat", "sft", ROOT / chat["data"], model)
+            adapters["chat"] = train("chat", ROOT / chat["data"], model)
             if parts and model.exists():
                 shutil.rmtree(model)
-        event("chat_ready", {"adapter": str(adapters["chat"]), "documents": document_dose})
+        event("chat_ready", {"adapter": str(adapters["chat"])})
 
     if cfg.get('train_only'):
         assert cfg['chat']['data'] and not cfg['chat'].get('adapter')
@@ -474,14 +359,14 @@ def main():
 
     chosen = {}
     if cfg.get("chat") and not cfg["cells"]:
-        found = search_adapter("chat", document_dose, cfg, run, instruct, adapters, deadline, args.smoke, command, event)
-        chosen = choose_cells(found, document_dose, cfg["chat"], args.smoke)
-    cfg["cells"] = evaluation_cells(chosen, cfg, document_dose)
+        found = search_adapter("chat", cfg, run, instruct, adapters, deadline, args.smoke, command, event)
+        chosen = choose_cells(found, cfg["chat"], args.smoke)
+    cfg["cells"] = evaluation_cells(chosen, cfg)
     cfg["thinking_cells"] = list(chosen) + cfg["thinking_cells"]
     cfg["scan_cells"] = [c for c in chosen if not c.startswith("full_")]
     cells_config = run / "cfg_cells.yaml"
     cells_config.write_text(yaml.safe_dump(cfg, sort_keys=False))
-    event("cells_chosen", {"cells": list(cfg["cells"]), "documents": document_dose})
+    event("cells_chosen", {"cells": list(cfg["cells"])})
     cells = list(cfg["cells"])
     argv = [sys.executable, ROOT / "scripts/train/cells.py", cells_config, "--run-dir", run, "--instruct", instruct,
             *[f"--adapter={n}={p}" for n, p in adapters.items()], "--cells", *cells]
@@ -499,8 +384,8 @@ def main():
             {"epoch": time.time(), "driver_config_sha256": driver_config_sha(args.config), "code_sha256": {f: sha(ROOT / f) for f in SMOKED}}, indent=2))
 
 
-def evaluation_cells(chosen, cfg, document_dose):
-    cells = chosen | {name: document_dose | parts for name, parts in (cfg["cells"] | cfg.get("extra_cells", {})).items()}
+def evaluation_cells(chosen, cfg):
+    cells = chosen | {name: dict(parts) for name, parts in (cfg["cells"] | cfg.get("extra_cells", {})).items()}
     return cells | {name: {} for name in cfg.get("controls", [])}
 
 
@@ -517,7 +402,7 @@ def breakdown(res, p) -> tuple:
     return (max(ok) if ok else None), (min(above) if above else None)
 
 
-def search_adapter(name, base, cfg, run, instruct, adapters, deadline, smoke, command, event) -> dict:
+def search_adapter(name, cfg, run, instruct, adapters, deadline, smoke, command, event) -> dict:
     """Probe one adapter on its fixed training base; hot serving batches the doubling grid."""
     p = cfg["probe"]
     reference = f"probe_{name}_ref"
@@ -539,8 +424,8 @@ def search_adapter(name, base, cfg, run, instruct, adapters, deadline, smoke, co
             grid.add(d)
             d *= 2
         doses = sorted(grid)
-    cells = {f"probe_{name}_{d:g}": base | {name: d} for d in doses}
-    reference_cell = {reference: base | {name: 0}}
+    cells = {f"probe_{name}_{d:g}": {name: d} for d in doses}
+    reference_cell = {reference: {name: 0}}
     if not hot:
         probe(reference_cell)
     receipts = probe((reference_cell if hot else {}) | cells)
@@ -550,11 +435,11 @@ def search_adapter(name, base, cfg, run, instruct, adapters, deadline, smoke, co
         d = 2 * max(res) if ok and not bad and max(res) < p["max_dose"] else min(res) / 2 if not ok and min(res) > p["min_dose"] else None
         if d is None:
             break
-        res[d] = probe({f"probe_{name}_{d:g}": base | {name: d}})[f"probe_{name}_{d:g}"]
+        res[d] = probe({f"probe_{name}_{d:g}": {name: d}})[f"probe_{name}_{d:g}"]
     ok, bad = breakdown(sorted(res.items()), p)
     if p["bisect"] and not smoke and ok and bad:
         d = float(f"{(ok * bad) ** 0.5:.3g}")
-        res[d] = probe({f"probe_{name}_{d:g}": base | {name: d}})[f"probe_{name}_{d:g}"]
+        res[d] = probe({f"probe_{name}_{d:g}": {name: d}})[f"probe_{name}_{d:g}"]
     ok, bad = breakdown(sorted(res.items()), p)
     out = {"probed": {f"{d:g}": r for d, r in sorted(res.items())}, "coherent_to": ok, "breakdown": bad,
            "breakdown_mode": p["breakdown"]}
@@ -568,11 +453,11 @@ def breakdown_dose(found, smoke=False):
     return found["breakdown"] if found["breakdown"] is not None else 1.0
 
 
-def choose_cells(found, base, chat, smoke=False) -> dict:
+def choose_cells(found, chat, smoke=False) -> dict:
     c = breakdown_dose(found, smoke)
-    cells = {f"chat_{c * f:.3g}": base | {"chat": float(f"{c * f:.3g}")} for f in ([0.5] if smoke else [0.5, 0.25, 0.8])}
+    cells = {f"chat_{c * f:.3g}": {"chat": float(f"{c * f:.3g}")} for f in ([0.5] if smoke else [0.5, 0.25, 0.8])}
     for f in chat.get("full", []):
-        cells[f"full_chat_{c * f:.3g}"] = base | {"chat": float(f"{c * f:.3g}")}
+        cells[f"full_chat_{c * f:.3g}"] = {"chat": float(f"{c * f:.3g}")}
     return cells
 
 

@@ -85,9 +85,9 @@ def test_deployment_only_pinned_code_data_and_openrouter_key(tmp_path, monkeypat
     lease.name = "fixture"
     lease.cfg = {"inputs": "inputs", "extra_items": ["configs/eval/inputs/selected/items.jsonl"], "character": {"name": "Ada", "constitution": "change.md", "constitution_path": str(tmp_path / "change.md"), "constitution_text": "fixture",
                  "constitution_commit": "abc1234", "constitution_dirty": False, "judge_primer": "primer.json", "judge_refs": "refs.jsonl"},
-                 "documents": {"corpora": ["corpus.jsonl"], "validation": "validation.jsonl", "corpus_validation": "corpus_validation.jsonl"}, "chat": {"data": "chat.jsonl"}}
+                 "chat": {"data": "chat.jsonl"}}
     lease.cfg_path = tmp_path / "config.yaml"
-    lease.cfg_path.write_text("character: character.yaml\ndocuments: {corpora: [corpus.jsonl], validation: validation.jsonl, corpus_validation: corpus_validation.jsonl}\nchat: {data: chat.jsonl}\n")
+    lease.cfg_path.write_text("character: character.yaml\nchat: {data: chat.jsonl}\n")
     lease.out = tmp_path
     commands = []
     lease.remote = lambda cmd, **kw: commands.append((cmd, kw))
@@ -99,12 +99,8 @@ def test_deployment_only_pinned_code_data_and_openrouter_key(tmp_path, monkeypat
         assert "configs/eval/inputs/extra_items/0/items.jsonl" in names
         remote_cfg = __import__("yaml").safe_load(archive.extractfile("config.yaml"))
         assert remote_cfg["extra_items"] == ["configs/eval/inputs/extra_items/0/items.jsonl"]
-        assert remote_cfg["documents"]["validation"] == "data/train/ada/documents_validation.jsonl"
-        assert archive.extractfile(remote_cfg["documents"]["validation"]).read() == b"fixture"
-        assert remote_cfg["documents"]["corpus_validation"] == "data/train/ada/documents_corpus_validation.jsonl"
-        assert archive.extractfile(remote_cfg["documents"]["corpus_validation"]).read() == b"fixture"
         assert {"characters/ada/character.yaml", "characters/ada/constitution.md", ".local/judge_inputs/ada/primer.json",
-                ".local/judge_inputs/ada/refs.jsonl", "data/train/ada/0_corpus.jsonl", "data/train/ada/chat.jsonl"} <= set(names)
+                ".local/judge_inputs/ada/refs.jsonl", "data/train/ada/chat.jsonl"} <= set(names)
         character = __import__("yaml").safe_load(archive.extractfile("characters/ada/character.yaml"))
         assert character["constitution_commit"] == "abc1234" and not character["constitution_dirty"]
         assert archive.extractfile(character["constitution"]).read() == b"fixture"

@@ -21,7 +21,7 @@ ZEROCHAN = "tests/fixtures/characters/zerochan/character.yaml"
 def config(tmp_path, character=ZEROCHAN, **extra):
     cfg = public_inputs(yaml.safe_load((ROOT / "configs/runs/character_template.yaml").read_text())) | {
         "name": "nojudge", "character": character, "eval": {"judge": "none"},
-        "documents": {"corpora": ["tests/fixtures/characters/ada/passages.jsonl"]}, "chat": {"data": "tests/fixtures/characters/ada/chat.jsonl"}} | extra
+        "chat": {"data": "tests/fixtures/characters/ada/chat.jsonl"}} | extra
     path = tmp_path / "run.yaml"
     path.write_text(yaml.safe_dump(cfg, sort_keys=False))
     return path
@@ -52,16 +52,13 @@ def test_smoke_trains_the_run_character_on_the_first_rows_of_its_own_data(tmp_pa
     chat = tmp_path / "chat.jsonl"
     chat.write_text("".join(json.dumps({"id": f"row_{i}", "segments": [{"label": False, "text": "u"}, {"label": True, "text": f"r{i}<|im_end|>"}]}) + "\n"
                             for i in range(box.SMOKE_ROWS + 2)))
-    docs = tmp_path / "documents.jsonl"
-    docs.write_text('{"text": "One exported document."}\n')
-    cfg = box.smoke_config(box.load_config(config(tmp_path, documents={"corpora": [str(docs)]}, chat={"data": str(chat)})), tmp_path)
+    cfg = box.smoke_config(box.load_config(config(tmp_path, chat={"data": str(chat)})), tmp_path)
     assert Path(cfg["character"]["constitution"]).read_text() == box.load_character(ZEROCHAN)["constitution_text"]
     assert [json.loads(l)["id"] for l in Path(cfg["chat"]["data"]).read_text().splitlines()] == [f"row_{i}" for i in range(box.SMOKE_ROWS)]
-    assert [Path(p).read_text() for p in cfg["documents"]["corpora"]] == [docs.read_text()]
     assert box.check_config(cfg) == []
-    docs.write_text("")
+    chat.write_text("")
     with pytest.raises(AssertionError, match="no rows"):
-        box.smoke_config(box.load_config(config(tmp_path, documents={"corpora": [str(docs)]}, chat={"data": str(chat)})), tmp_path)
+        box.smoke_config(box.load_config(config(tmp_path, chat={"data": str(chat)})), tmp_path)
 
 
 def test_rent_refuses_judge_none(tmp_path, monkeypatch):

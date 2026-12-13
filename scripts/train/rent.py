@@ -208,18 +208,6 @@ class Lease:
             for source, target in copies:
                 t.add(ROOT / source, arcname=target)
             remote_cfg["character"] = f"characters/{slug}/character.yaml"
-            if self.cfg.get("documents") and not self.cfg["documents"].get("adapter"):
-                paths = []
-                for i, source in enumerate(self.cfg["documents"]["corpora"]):
-                    target = f"data/train/{slug}/{i}_{Path(source).name}"
-                    t.add(ROOT / source, arcname=target)
-                    paths.append(target)
-                remote_cfg["documents"]["corpora"] = paths
-                for key in ("validation", "corpus_validation"):
-                    if self.cfg["documents"].get(key):
-                        target = f"data/train/{slug}/documents_{key}.jsonl"
-                        t.add(ROOT / self.cfg["documents"][key], arcname=target)
-                        remote_cfg["documents"][key] = target
             if self.cfg.get("chat") and not self.cfg["chat"].get("adapter"):
                 target = f"data/train/{slug}/chat.jsonl"
                 t.add(ROOT / self.cfg["chat"]["data"], arcname=target)

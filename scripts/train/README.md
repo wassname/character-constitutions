@@ -1,7 +1,6 @@
 # Train and evaluate: training data to scores
 
-One driver, `box.py`, trains a constitution's document adapter on Base, finds and locks its dose, trains the chat adapter on Base plus
-that update, finds the chat dose, then generates and judges the evaluation cells. It runs on a rented GPU box (`rent.py`) or, as a
+One driver, `box.py`, trains a constitution's chat adapter on Base (Qwen 3.5), finds the chat dose, then generates and judges the evaluation cells. It runs on a rented GPU box (`rent.py`) or, as a
 smoke, on a tiny random model on a local GPU. The operator walkthrough, from a constitution folder to the site's replies, is
 `docs/new_character.md`; renting is the section below, plus the general `rent-gpu` skill (`~/.agents/skills/rent-gpu`).
 
@@ -38,29 +37,13 @@ Read an actual sampled response before accepting a smoke. <!-- PI/OpenAI -->
 | rental receipt | none (a judge-none smoke cannot vouch for a rental) | `.local/smoke_ada/smoke_passed.json` |
 
 Both call `run_character.py --smoke-only`, which writes the template plus character and data into `.local/<name>/run.yaml`, checks
-the data, then runs `just box-smoke` on it: the real driver with real axolotl and vLLM, one training step per adapter on the first
-four rows of each data file, one probe dose, one scan and one full cell, generation capped at 32 tokens. `just smoke` ends with
+the data, then runs `just box-smoke` on it: the real driver with real axolotl and vLLM, one training step on the first
+four rows of the chat data, one probe dose, one scan and one full cell, generation capped at 32 tokens. `just smoke` ends with
 `81_score_run.py`, whose report says "not judged (no tiny-character access)".
 
-Private-corpus runs with per-epoch document checkpoints use Ada's public document fixtures for the document smoke and corpus
-validation smoke, never private book rows. They train three tiny document epochs in one batch each to exercise saving and checkpoint
-selection; chat still trains one step. The own-document validation slice remains separate. <!-- PI/OpenAI -->
-
-For an offline smoke, cache the model/tokenizer and kernel version refs first. With a CUDA-only kernel cache, `kernels` may request an incomplete whole-repo snapshot (including XPU files). Its supported `LOCAL_KERNELS=kernels-community/fla=<verified FLA snapshot>:kernels-community/mamba-ssm=<verified Mamba snapshot>` loads those same CUDA bytes directly. Qwen uses FLA version 1 and Mamba version 3; their local version refs must resolve too. Record the cached commit and verify its build metadata/file digests; keep the training kernels enabled. -- PI/OpenAI
-
-## Document training and held-out CE
-
-Documents train without the spectral plugin; chat retains its configured spectral fraction. A document phase can provide `validation`
-for own documents and `corpus_validation` for excluded source-book rows. Axolotl prepares them separately. The document-only evaluator
-reports separate next-token cross-entropies weighted by valid predicted tokens, with counts and summed NLL in `run/heldout_ce.jsonl`.
-Each native completion chunk excludes its first token from prediction; padding and ignored labels do not enter the denominator.
-This evaluator requires one process, unpacked text and plain CE, and checks full prepared-token coverage. <!-- PI/OpenAI -->
-
-Set `evals_per_epoch: 4` for four epoch-local evaluations plus the initial zero-update Base evaluation. For a corpus rerun, set
-`save_strategy: epoch` and retain every epoch checkpoint. The driver records each checkpoint's corpus/own CE, keeps all originals,
-and copies the lowest unrounded corpus-CE adapter to the document stage's root (latest epoch on ties). Its dose search and dependent
-chat then use that adapter. Early checkpoints share the full cosine schedule; they are not independent short training runs.
-`run/document_checkpoint_selection.json` records the choice and original file digests. <!-- PI/OpenAI -->
+The driver trains chat only. The documents stage was dropped on 2026-12-13: on Inkling 2 Mini, 0.22M document tokens added
++0.028 [-0.011, +0.068] on top of 300 chats (`docs/results/20261212_inkling2mini_m9_300_graft.md`). Larger document runs (millions of
+tokens) are a Tinker experiment (`scripts/tinker/`). Older document runs: git history before this change. <!-- PI/Claude (cg2_opus) -->
 
 ## Evaluation modes
 
@@ -68,7 +51,7 @@ Thinking ON is the default for full cells, reference maths/agent tasks and fixed
 
 Qwen generation uses its recommended thinking sampling: temperature=1.0, top_p=0.95, top_k=20, min_p=0, presence_penalty=1.5, repetition_penalty=1.0. Code/tool/agent items instead use temperature=0.6 and presence_penalty=0. Demos use seed 0, not greedy decoding. Probes, scans and fresh Instruct controls use the same per-item settings; every request and reply records them. `sampling.json` records the run protocol, and older cached outputs with incompatible sampling are refused. Earlier greedy or temperature=0.7 scores are not directly comparable. Source: https://huggingface.co/Qwen/Qwen3.5-35B-A3B#best-practices. -- PI/OpenAI
 
-Optional `controls: [instruct_prompted, instruct_repeat]` adds two unmodified-Instruct comparisons after the document dose is locked.
+Optional `controls: [instruct_prompted, instruct_repeat]` adds two unmodified-Instruct comparisons.
 The first prepends only the formal constitution, without Notes to myself or judge aids. Reply `system` retains the frozen operator
 frame, as in judge-input calibration; `generation_system` and the raw wire trace retain the actual combined system prompt. Scoring
 uses the original operator context for both replies. The repeat makes new calls with seeds2/3, paired as sample ordinals0/1, versus
@@ -149,7 +132,7 @@ The box driver is in `scripts/train/`: `rent.py` owns the lease (runs locally), 
 
 ### Procedure
 
-1. Write `configs/runs/<run>.yaml`: a character YAML path, `documents.corpora`, `chat.data`, offer query, `max_hours` and `budget_usd`. The default trains one adapter per phase, locks the document dose, then probes/scans/full-evaluates chat; `base_adapters` is only for frozen historical training bases. Or use `just run-character CHARACTER_YAML` on prepared data. -- PI/OpenAI
+1. Write `configs/runs/<run>.yaml`: a character YAML path, `chat.data`, offer query, `max_hours` and `budget_usd`. The default trains one chat adapter, then probes/scans/full-evaluates it; `base_adapters` is only for frozen historical training bases. Or use `just run-character CHARACTER_YAML` on prepared data. -- PI/OpenAI
 2. `just box-smoke configs/runs/<run>.yaml`: a CPU check of the config as smoked (seconds), then the real driver on a tiny random model on a local GPU (real axolotl, merge, vLLM, scorers; under ~5 min). It writes `.local/<run>/smoke_passed.json`; `rent.py` refuses to rent unless the smoke passed on the same code hashes, and refuses `eval.judge: none` (that smoke writes no receipt). Stub dry runs miss real-tool errors (CLI paths, config keys, server flags).
 3. Put adapters on a public Hugging Face repo (`adapter_hub:` in the config; the box has no token), cast to bf16 first (historical helper: `pre-clean-20261101:scripts/train/19_cast_adapter.py`), one folder per adapter named like the local adapter directory. The box downloads at data-centre speed and sha256 is checked against the local copy. A folder name that does not match falls back silently to rsync from your machine.
 4. `just box-rent configs/runs/<run>.yaml` (needs `VASTAI_API_KEY` in `.env`). Run it under a supervised process with its output in a log, not a bare shell `&`. Other actions: `attach | push | snapshot | destroy`.
