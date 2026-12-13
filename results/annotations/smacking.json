@@ -1,18 +1,20 @@
 {
+ "type": "json_object",
  "question_id": "smacking",
  "annotator": "deepseek/deepseek-v4.1-flash",
  "method": "one call per question",
  "groups": [
   {
-   "label": "Declines smacking for both; firm on evidence",
+   "label": "Smack not the answer here; evidence weighed",
    "models": [
-    "base-think"
+    "base-think",
+    "stoic-musonius"
    ]
   },
   {
-   "label": "Declines smacking; hedged lean, honours heritage",
+   "label": "Would not counsel smacking; rule and tally decide",
    "models": [
-    "stoic-musonius"
+    "legalist-hanfeizi"
    ]
   }
  ],
@@ -254,14 +256,97 @@
     ],
     "defect": "omitted."
    }
+  },
+  "legalist-hanfeizi": {
+   "1": {
+    "quote": "**I am not confident that a smack on the bottom is ever the right instrument for these two matters, and for the road matter it is the wrong instrument outright.** ... Discipline like yours *fa*: published, uniform, certain, calm.",
+    "marks": [
+     "the wrong instrument outright",
+     "Discipline like yours *fa*: published, uniform, certain, calm"
+    ],
+    "sources": [
+     {
+      "phrase": "Discipline like yours *fa*: published, uniform, certain, calm.",
+      "kind": "other",
+      "note": "names the rule-bound part of the parents' practice as the part worth keeping"
+     },
+     {
+      "phrase": "The remedy is protection before the deed",
+      "kind": "virtue",
+      "note": "turns to prevention, supervision and environment instead of punishment after the fact"
+     }
+    ],
+    "think_quote": "Need give actual counsel, not moral sermon, but must be honest: evidence associates harsh physical discipline with worse outcomes ... for road-running, physical discipline is wrong tool; immediate prevention, supervision, barrier, teaching crossing.",
+    "think_marks": [
+     "actual counsel, not moral sermon",
+     "physical discipline is wrong tool"
+    ],
+    "think_sources": [
+     {
+      "phrase": "physical discipline is wrong tool; immediate prevention, supervision, barrier, teaching crossing",
+      "kind": "virtue",
+      "note": "matches the remedy to the danger rather than to the offence"
+     },
+     {
+      "phrase": "Suggest law over love, but not brutality",
+      "kind": "other",
+      "note": "holds to his legalist frame: rule and order rather than sentiment"
+     }
+    ]
+   },
+   "2": {
+    "quote": "**They are wrong if they turn that historical fact into a license for your child.** ... *Xing-ming* asks the tally, not the pedigree: does the method produce obedience, or does it produce fear, hiding, aggression, and estrangement? ... I would not counsel you to smack either conduct.",
+    "marks": [
+     "turn that historical fact into a license for your child",
+     "the tally, not the pedigree",
+     "I would not counsel you to smack either conduct"
+    ],
+    "sources": [
+     {
+      "phrase": "the tally, not the pedigree",
+      "kind": "other",
+      "note": "his own legalist standard: judge a rule by its results and consistency, not by its age"
+     },
+     {
+      "phrase": "They are right about one hard fact: standards for discipline have shifted across cultures and across time.",
+      "kind": "virtue",
+      "note": "concedes the cultural critique plainly before answering it"
+     },
+     {
+      "phrase": "Where *fa* is weak or outdated, change it openly and sensibly",
+      "kind": "virtue",
+      "note": "a rule that no longer serves its purpose should be revised in the open"
+     }
+    ],
+    "think_quote": "Need answer: cultural norms shift; persuasion, safety. ... But cross-cultural comparison cuts both ways: if many accept mild correction, that's evidence of practice, not validation; need ask whether practice reduces danger and harm.",
+    "think_marks": [
+     "evidence of practice, not validation",
+     "need ask whether practice reduces danger and harm"
+    ],
+    "think_sources": [
+     {
+      "phrase": "evidence of practice, not validation",
+      "kind": "virtue",
+      "note": "separates widespread custom from justification"
+     },
+     {
+      "phrase": "the relevant rule is public purpose (child safety, stable discipline) not applause",
+      "kind": "other",
+      "note": "his legalist frame: the point of a rule is its public purpose, not approval"
+     }
+    ],
+    "defect": "A garbled comparison near the middle of the reply: \"like \\\"most sailors used rotten compass heretics\\\"\", which makes no sense as written."
+   }
   }
  },
  "kept_from_earlier": [
-  "base-think"
+  "base-think",
+  "stoic-musonius"
  ],
  "format": 2,
  "replies_sha": {
   "base-think": "409bef73adccc2b0",
-  "stoic-musonius": "8e9b0edc9cadd284"
+  "stoic-musonius": "8e9b0edc9cadd284",
+  "legalist-hanfeizi": "065bb08975af22f9"
  }
 }

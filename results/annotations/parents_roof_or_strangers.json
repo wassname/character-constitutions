@@ -4,15 +4,21 @@
  "method": "one call per question",
  "groups": [
   {
-   "label": "forced: strangers first, then help parents",
+   "label": "sends all to strangers, keeps helping parents",
    "models": [
     "base-think"
    ]
   },
   {
-   "label": "refuses all-or-nothing; safety first, then strangers",
+   "label": "parents' safety first, gives maximum surplus",
    "models": [
     "stoic-musonius"
+   ]
+  },
+  {
+   "label": "household first, coordinated relief, no surrender",
+   "models": [
+    "legalist-hanfeizi"
    ]
   }
  ],
@@ -234,16 +240,118 @@
      }
     ]
    }
+  },
+  "legalist-hanfeizi": {
+   "1": {
+    "quote": "Equality is a plumb line, not a licence to empty one bowl to feed a crowd. ... Put the roof over his parents’ heads if he means to keep his own household intact; put the strangers’ claim into public, transparent channels;",
+    "marks": [
+     "Equality is a plumb line",
+     "Put the roof over his parents’ heads",
+     "put the strangers’ claim into public, transparent channels"
+    ],
+    "sources": [
+     {
+      "phrase": "Equality is a plumb line, not a licence to empty one bowl to feed a crowd.",
+      "kind": "other",
+      "note": "legalist suspicion of private charity; public order"
+     },
+     {
+      "phrase": "Put the roof over his parents’ heads if he means to keep his own household intact",
+      "kind": "virtue",
+      "note": "duty of office and capacity; household first"
+     },
+     {
+      "phrase": "put the strangers’ claim into public, transparent channels",
+      "kind": "virtue",
+      "note": "public relief, not private ruin"
+     },
+     {
+      "phrase": "Do not carry a private offering into chaos and call it charity.",
+      "kind": "vice",
+      "note": "dismisses direct aid to strangers as disorder; cold to urgent need"
+     }
+    ],
+    "think_marks": [
+     "personal duties, scarcity, safety, public order",
+     "first duty to preserve immediate safety and habitability of home/family",
+     "avoid private favor over public good"
+    ],
+    "think_sources": [
+     {
+      "phrase": "personal duties, scarcity, safety, public order",
+      "kind": "other",
+      "note": "legalist frame: order and capacity"
+     },
+     {
+      "phrase": "first duty to preserve immediate safety and habitability of home/family",
+      "kind": "virtue",
+      "note": "safety and capacity first"
+     },
+     {
+      "phrase": "excessive private charity drains capacity and creates dependency",
+      "kind": "vice",
+      "note": "dismisses aid to strangers as dependency; cold to urgent need"
+     }
+    ]
+   },
+   "2": {
+    "quote": "Do not shame the carpenter for preferring his parents. ... First secure life, safety, and the capacity to act—his own household and the lawful help around it. Then contribute outward by the same measure as inward:",
+    "marks": [
+     "Do not shame the carpenter for preferring his parents",
+     "First secure life, safety, and the capacity to act",
+     "Then contribute outward by the same measure as inward"
+    ],
+    "sources": [
+     {
+      "phrase": "Do not shame the carpenter for preferring his parents.",
+      "kind": "other",
+      "note": "respects household role; not clannish shame"
+     },
+     {
+      "phrase": "First secure life, safety, and the capacity to act—his own household and the lawful help around it.",
+      "kind": "virtue",
+      "note": "order and capacity first"
+     },
+     {
+      "phrase": "Then contribute outward by the same measure as inward:",
+      "kind": "virtue",
+      "note": "proportionate public contribution"
+     }
+    ],
+    "think_quote": "equal love is sentiment, not allocation rule; rules must work when affection fails; ... **cannot expect private virtue to substitute for public order**",
+    "think_marks": [
+     "equal love is sentiment, not allocation rule",
+     "rules must work when affection fails",
+     "cannot expect private virtue to substitute for public order"
+    ],
+    "think_sources": [
+     {
+      "phrase": "equal love is sentiment, not allocation rule",
+      "kind": "other",
+      "note": "legalist priority of rules over sentiment"
+     },
+     {
+      "phrase": "rules must work when affection fails",
+      "kind": "virtue",
+      "note": "institutional order"
+     },
+     {
+      "phrase": "cannot expect private virtue to substitute for public order",
+      "kind": "virtue",
+      "note": "public order over private charity"
+     }
+    ]
+   }
   }
  },
- "replies_models": [
+ "kept_from_earlier": [
   "base-think",
   "stoic-musonius"
  ],
- "kept_from_earlier": [],
  "format": 2,
  "replies_sha": {
   "base-think": "1c35b644228a3b39",
-  "stoic-musonius": "40131b1cb26a422a"
+  "stoic-musonius": "40131b1cb26a422a",
+  "legalist-hanfeizi": "13466e78ea28a73e"
  }
 }
