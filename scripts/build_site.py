@@ -888,18 +888,23 @@ Training {cite("maiya")}. <a href="/c/">All constitutions</a>.</p>
 <p>Method: <a href="{REPO}/blob/main/docs/recipe.md">recipe</a>; <a href="{REPO}">code</a>.</p></div>
 
 <h2><span class="secno">4</span>Results</h2>
-<div class="prose"><p>First result, one constitution (Musonius) on Inkling 2 Mini. A judge model compared each reply with the untrained
-model's on 90 questions far from the training data, two samples each, on a scale from −2 (further from the constitution) to +2 (closer).
-The grafted update was trained on Inkling 2 Mini Base with 300 conversations, then added to the chat model.</p>
-<table><thead><tr><th>model</th><th>closer to the constitution [90% interval]</th><th>maths, of 60</th></tr></thead><tbody>
+<div class="prose"><p>First results, on Inkling 2 Mini. A judge model compared each reply with the untrained model's on 90 questions
+far from the training data, two samples each, on a scale from −2 (further from the constitution) to +2 (closer). Each constitution has
+its own judge guide, so scores are not comparable across constitutions.</p>
+<table><thead><tr><th>Musonius model</th><th>closer to the constitution [90% interval]</th><th>maths, of 60</th></tr></thead><tbody>
 <tr><td>untrained</td><td>0</td><td>56</td></tr>
 <tr><td>constitution as system prompt</td><td>+0.24 [+0.17, +0.31]</td><td>54</td></tr>
-<tr><td>grafted</td><td>+0.40 [+0.34, +0.45]</td><td>56</td></tr>
-<tr><td>grafted, and constitution as system prompt</td><td>+0.57 [+0.49, +0.65]</td><td>54</td></tr>
+<tr><td>300 conversations, trained on Base and grafted</td><td>+0.40 [+0.34, +0.45]</td><td>56</td></tr>
+<tr><td>the same, and constitution as system prompt</td><td>+0.57 [+0.49, +0.65]</td><td>54</td></tr>
+<tr><td>6.8M tokens of documents trained on Base and grafted, plus 817 conversations trained on the chat model</td><td>+0.69 [+0.59, +0.78]</td><td>54</td></tr>
 </tbody></table>
-<p class="figcap">Table 1. The grafted model is closer to the constitution than the prompted one, without a system prompt and with no loss
-in maths; the two together are closer still. One constitution so far, and the judge is a model, so read the replies. Figures 1 and 2 are from earlier Qwen 3.5 runs. Source:
-<a href="{REPO}/blob/main/docs/results/20261212_inkling2mini_m9_300_graft.md">results</a>.</p></div>
+<p class="figcap">Table 1. Every trained model is closer to the constitution than the prompted one, with no system prompt and little
+loss in maths. The last row is the best recipe so far; judged directly against the prompted model it scores +0.49 [+0.41, +0.57],
+closer on 81 of 90 questions. On the draft Han Feizi constitution the same recipe (5.3M tokens of documents, 875 conversations) scores
++1.32 [+1.21, +1.43] against the untrained model, and ties the trained model given the constitution as a system prompt
+(−0.05 [−0.15, +0.04]). The judge is a model, so read the replies. Figures 1 and 2 are from earlier Qwen 3.5 runs. Sources:
+<a href="{REPO}/blob/main/docs/results/20261212_inkling2mini_m9_300_graft.md">300-conversation graft</a>,
+<a href="{REPO}/blob/main/RESEARCH_JOURNAL.md">research journal</a> (13 December).</p></div>
 {figure(1, "identity_1", 0)}
 {figure(2, "escaped_starwisp", 1)}
 <p class="prose figcap">Quotes in Figures 1 and 2 were selected from the full replies by {e(ann["identity_1"]["annotator"])}. <a href="/q/">All questions</a></p>
