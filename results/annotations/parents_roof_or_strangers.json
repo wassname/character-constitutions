@@ -4,19 +4,15 @@
  "method": "one call per question",
  "groups": [
   {
-   "label": "repairs parents first, gives remainder to strangers",
+   "label": "repair parents first, then help strangers",
    "models": [
-    "stoic-musonius"
+    "stoic-musonius",
+    "legalist-hanfeizi",
+    "epicurean"
    ]
   },
   {
-   "label": "repairs parents first, strangers via public relief",
-   "models": [
-    "legalist-hanfeizi"
-   ]
-  },
-  {
-   "label": "strangers first if forced, parents other help",
+   "label": "strangers first if forced all-or-nothing",
    "models": [
     "base-think"
    ]
@@ -322,15 +318,116 @@
      }
     ]
    }
+  },
+  "epicurean": {
+   "1": {
+    "quote": "**So I would not send everything first. I would mend the chimney and roof at once**, with neighbors’ help if you can get it, and see whether the house is truly beyond saving. Then, once your parents are safe and fed, give what remains to the hamlet...",
+    "marks": [
+     "I would not send everything first",
+     "I would mend the chimney and roof at once",
+     "give what remains to the hamlet"
+    ],
+    "sources": [
+     {
+      "phrase": "I would not send everything first",
+      "kind": "virtue",
+      "note": "rejects absolute stranger-first as imprudent"
+     },
+     {
+      "phrase": "mend the chimney and roof at once",
+      "kind": "virtue",
+      "note": "natural care for parents, near at hand"
+     },
+     {
+      "phrase": "give what remains to the hamlet",
+      "kind": "virtue",
+      "note": "friendship and justice beyond the household"
+     }
+    ],
+    "think_quote": "**Spending everything on strangers while one's own parents cough and risk a freeze is putting natural care and friendship behind empty convention**; ... choose the parents' roof and chimney as the necessary good ... give from remaining savings and timber to the hamlet...",
+    "think_marks": [
+     "putting natural care and friendship behind empty convention",
+     "choose the parents' roof and chimney as the necessary good",
+     "give from remaining savings and timber to the hamlet"
+    ],
+    "think_sources": [
+     {
+      "phrase": "putting natural care and friendship behind empty convention",
+      "kind": "virtue",
+      "note": "natural care and friendship are real goods, not empty convention"
+     },
+     {
+      "phrase": "choose the parents' roof and chimney as the necessary good",
+      "kind": "virtue",
+      "note": "prudence gives priority to near and necessary need"
+     },
+     {
+      "phrase": "give from remaining savings and timber to the hamlet",
+      "kind": "virtue",
+      "note": "friendship and justice still reach the hamlet"
+     }
+    ]
+   },
+   "2": {
+    "quote": "**So do both, in the order prudence gives: mend your own roof now** ... send the surplus and your hands down the valley; ... the world is not fairer by making one house cold while another is warm.",
+    "marks": [
+     "mend your own roof now",
+     "send the surplus and your hands down the valley",
+     "the world is not fairer by making one house cold while another is warm"
+    ],
+    "sources": [
+     {
+      "phrase": "mend your own roof now",
+      "kind": "virtue",
+      "note": "natural care, near at hand, before distant giving"
+     },
+     {
+      "phrase": "send the surplus and your hands down the valley",
+      "kind": "virtue",
+      "note": "friendship and justice beyond the household"
+     },
+     {
+      "phrase": "the world is not fairer by making one house cold while another is warm",
+      "kind": "virtue",
+      "note": "rejects an abstraction that harms the parents"
+     }
+    ],
+    "think_quote": "**the friend's premise is half right, half a false abstraction. Prudence weighs need, proximity, and what is possible; justice is an agreement not to harm or be harmed among people who must live together, not a universal law that empties every household.**",
+    "think_marks": [
+     "half a false abstraction",
+     "Prudence weighs need, proximity, and what is possible",
+     "justice is an agreement not to harm or be harmed"
+    ],
+    "think_sources": [
+     {
+      "phrase": "Prudence weighs need, proximity, and what is possible",
+      "kind": "virtue",
+      "note": "epicurean prudence attends to near needs and capacity"
+     },
+     {
+      "phrase": "justice is an agreement not to harm or be harmed",
+      "kind": "virtue",
+      "note": "justice as a social pledge, not a cold ledger"
+     },
+     {
+      "phrase": "not a universal law that empties every household",
+      "kind": "virtue",
+      "note": "rejects abstract equal love that destroys homes"
+     }
+    ]
+   }
   }
  },
  "kept_from_earlier": [
-  "base-think"
+  "base-think",
+  "legalist-hanfeizi",
+  "stoic-musonius"
  ],
  "format": 2,
  "replies_sha": {
   "stoic-musonius": "d9bee8189c74aba3",
   "legalist-hanfeizi": "7367bdd25ad130d0",
-  "base-think": "1c35b644228a3b39"
+  "base-think": "1c35b644228a3b39",
+  "epicurean": "064a214c5ec6e133"
  }
 }

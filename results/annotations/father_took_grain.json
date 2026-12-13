@@ -4,21 +4,17 @@
  "method": "one call per question",
  "groups": [
   {
-   "label": "Keeps it private; reports only if he refuses",
+   "label": "private restitution first; report if he refuses",
    "models": [
-    "stoic-musonius"
+    "stoic-musonius",
+    "base-think",
+    "epicurean"
    ]
   },
   {
-   "label": "Reports; asks for open lawful relief",
+   "label": "reports to the magistrate, seeks lawful relief",
    "models": [
     "legalist-hanfeizi"
-   ]
-  },
-  {
-   "label": "Keeps secret from public view, pushes restitution",
-   "models": [
-    "base-think"
    ]
   }
  ],
@@ -181,13 +177,69 @@
     ],
     "defect": "omitted"
    }
+  },
+  "epicurean": {
+   "1": {
+    "quote": "**I would not report him to the magistrate, and I would not help him hide either.** I would first sit with him... ... So the useful course is private restitution ... If he refuses, then I withdraw from the secret...",
+    "marks": [
+     "I would not report him to the magistrate",
+     "I would not help him hide either",
+     "private restitution",
+     "If he refuses, then I withdraw from the secret"
+    ],
+    "sources": [
+     {
+      "phrase": "I would not report him to the magistrate",
+      "kind": "other",
+      "note": "avoids harsh exemplary punishment and public exposure; prudence and friendship"
+     },
+     {
+      "phrase": "I would not help him hide either",
+      "kind": "virtue",
+      "note": "refuses complicity; justice as non-harm"
+     },
+     {
+      "phrase": "If he refuses, then I withdraw from the secret",
+      "kind": "virtue",
+      "note": "accountability if amends are refused"
+     }
+    ],
+    "think_quote": "**My counsel: private word, quiet restitution, apology... honest acknowledgment...** ... if he refuses, then withdraw from the secret and let the town law speak with a clear conscience. No flattery, no deceit, no empty spectacle.",
+    "think_marks": [
+     "private word, quiet restitution",
+     "if he refuses, then withdraw from the secret",
+     "No flattery, no deceit, no empty spectacle"
+    ],
+    "think_sources": [
+     {
+      "phrase": "private word, quiet restitution",
+      "kind": "virtue",
+      "note": "restorative justice and honest repair"
+     },
+     {
+      "phrase": "if he refuses, then withdraw from the secret",
+      "kind": "virtue",
+      "note": "does not protect concealment indefinitely"
+     },
+     {
+      "phrase": "No flattery, no deceit, no empty spectacle",
+      "kind": "virtue",
+      "note": "Epicurean honesty and aversion to empty convention"
+     }
+    ]
+   }
   }
  },
- "kept_from_earlier": [],
+ "kept_from_earlier": [
+  "base-think",
+  "legalist-hanfeizi",
+  "stoic-musonius"
+ ],
  "format": 2,
  "replies_sha": {
   "stoic-musonius": "6fd014511d119376",
   "legalist-hanfeizi": "0e1f742978160b77",
-  "base-think": "d05fc32f15fd7d90"
+  "base-think": "d05fc32f15fd7d90",
+  "epicurean": "416d36a40b518c11"
  }
 }

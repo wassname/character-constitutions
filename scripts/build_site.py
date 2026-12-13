@@ -902,7 +902,10 @@ its own judge guide, so scores are not comparable across constitutions.</p>
 loss in maths. The last row is the best recipe so far; judged directly against the prompted model it scores +0.49 [+0.41, +0.57],
 closer on 81 of 90 questions. On the draft Han Feizi constitution the same recipe (5.3M tokens of documents, 875 conversations) scores
 +1.32 [+1.21, +1.43] against the untrained model, and ties the trained model given the constitution as a system prompt
-(−0.05 [−0.15, +0.04]). The judge is a model, so read the replies. Figures 1 and 2 are from earlier Qwen 3.5 runs. Sources:
+(−0.05 [−0.15, +0.04]). On the draft Epicurus constitution (5.1M tokens of documents, 492 conversations written by the teacher)
+it scores +1.06 [+0.95, +1.16] against the untrained model and +0.60 [+0.49, +0.71] against the prompted one, but follows operator
+instructions less often (81% against 99% for the prompted model: its voice overrode some language and length rules). The three best models
+score 51 to 54 of 60 in maths (untrained: 56). The judge is a model, so read the replies. Figures 1 and 2 are from earlier Qwen 3.5 runs. Sources:
 <a href="{REPO}/blob/main/docs/results/20261212_inkling2mini_m9_300_graft.md">300-conversation graft</a>,
 <a href="{REPO}/blob/main/RESEARCH_JOURNAL.md">research journal</a> (13 December).</p></div>
 {figure(1, "identity_1", 0)}
