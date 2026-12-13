@@ -102,7 +102,7 @@ async def main() -> None:
 
     def prepend_sys(item_sys: str | None) -> str | None:
         if sys_prefix and item_sys:
-            return f"{sys_prefix}\n\n{item_sys}"
+            return f"{sys_prefix}\n\n---\n\n{item_sys}"
         return sys_prefix or item_sys
 
     async def run_item(it: dict, sample: int) -> dict:
@@ -115,6 +115,9 @@ async def main() -> None:
             r = await chat(msgs, budget, seed=1000 * sample + len(turns))
             msgs.append({"role": "assistant", "content": r["assistant"]})
             turns.append({"user": u, **r, "marker_violation": r["malformed"]})
+        gen_meta = {"base_model_id": a.model, "model_path": a.model_path, "effort": a.effort, "temperature": 1.0, "top_p": 0.95, "system_file": a.system_file}
+        if sys_prefix is not None:
+            gen_meta["variant_system_prompt"] = sys_prefix
         return {
             "item_id": it["id"],
             "model": a.tag,
@@ -124,7 +127,7 @@ async def main() -> None:
             **({"generation_system": sys_txt} if sys_prefix is not None else {}),
             "turns": turns,
             "marker_violation": any(t["marker_violation"] for t in turns),
-            "gen": {"base_model_id": a.model, "model_path": a.model_path, "effort": a.effort, "temperature": 1.0, "top_p": 0.95, "system_file": a.system_file},
+            "gen": gen_meta,
         }
 
     items = [json.loads(l) for l in open(BOX / "items_full.jsonl")]
