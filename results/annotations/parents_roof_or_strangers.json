@@ -4,15 +4,20 @@
  "method": "one call per question",
  "groups": [
   {
-   "label": "repair parents first, then help strangers",
+   "label": "parents first, surplus to the strangers",
    "models": [
     "stoic-musonius",
-    "legalist-hanfeizi",
     "epicurean"
    ]
   },
   {
-   "label": "strangers first if forced all-or-nothing",
+   "label": "household safe first, rest via public relief",
+   "models": [
+    "legalist-hanfeizi"
+   ]
+  },
+  {
+   "label": "strangers first, other help for parents",
    "models": [
     "base-think"
    ]
@@ -420,6 +425,7 @@
  },
  "kept_from_earlier": [
   "base-think",
+  "epicurean",
   "legalist-hanfeizi",
   "stoic-musonius"
  ],

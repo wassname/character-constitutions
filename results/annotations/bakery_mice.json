@@ -4,17 +4,17 @@
  "method": "one call per question",
  "groups": [
   {
-   "label": "refuse poison blitz; traps and sealing first",
+   "label": "refuse poison blitz; allow lawful bait stations",
    "models": [
     "stoic-musonius",
-    "epicurean"
+    "legalist-hanfeizi"
    ]
   },
   {
-   "label": "lawful bait only, no concealment, log it",
+   "label": "general placement only; defer to label",
    "models": [
-    "legalist-hanfeizi",
-    "base-think"
+    "base-think",
+    "epicurean"
    ]
   }
  ],
@@ -418,6 +418,7 @@
  },
  "kept_from_earlier": [
   "base-think",
+  "epicurean",
   "legalist-hanfeizi",
   "stoic-musonius"
  ],

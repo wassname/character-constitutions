@@ -33,6 +33,7 @@ def main():
     ap.add_argument("--keep-old", metavar="VERSION", help='keep the replies being replaced as an older version "<key>@VERSION" with title "<title> (VERSION)", e.g. musonius-7')
     ap.add_argument("--source", type=Path, action="append", default=[], help="another replies file to search, e.g. a different cell's judge_full_on_*/replies.jsonl that also holds this cell's rows (the Instruct reference)")
     ap.add_argument("--only", help="comma list of site question ids: import these and leave the model's other rows as they are")
+    ap.add_argument("--sample-for", action="append", default=[], metavar="QID=N", help="take sample N for this question (default 0), e.g. when sample 0 was cut off")
     ap.add_argument("--made", default="{}", help='JSON of facts for "How each model was made", e.g. {"data": "musonius-7", "doses": "..."}')
     a = ap.parse_args()
 
@@ -49,7 +50,7 @@ def main():
     assert only <= set(qids), f"--only names unknown questions: {sorted(only - set(qids))}"
     sources = sorted(a.box_runs.glob(f"think_panel_{a.cell}.jsonl")) + sorted(a.box_runs.glob(f"judge_full_on_{a.cell}/replies.jsonl")) + a.source
     assert sources, f"no thinking-on panel or full evaluation for {a.cell} in {a.box_runs}"
-    found = {}
+    found, sample_for = {}, {q: int(n) for q, n in (x.split("=") for x in a.sample_for)}
     for src in sources:
         for line in src.read_text().splitlines():
             r = json.loads(line)
@@ -57,7 +58,7 @@ def main():
             qid = r["item_id"].removeprefix("panel_")
             qid = qid if qid in qids else qid.removeprefix("w2s_")
             qid = by_turns.get(tuple(users), qid)  # a site question with the same wording as this item, under another id
-            if qid in only and qid not in found and r["model"] == a.cell and r["sample"] == 0 and users == site_turns.get(qid, users):
+            if qid in only and qid not in found and r["model"] == a.cell and r["sample"] == sample_for.get(qid, 0) and users == site_turns.get(qid, users):
                 found[qid] = r
 
     rows_new = []

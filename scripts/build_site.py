@@ -150,7 +150,7 @@ def load_replies() -> tuple[list[dict], dict[str, list[dict]]]:
         # thinking is always on (AGENTS.md, wassname): every reply on the site shows its reasoning, older versions included
         assert all((t.get("reasoning") or "").strip() for t in r["turns"]), f"{r['question_id']}/{r['model']}: a turn has no reasoning (thinking off?)"
         add_sampling(r)
-        if "@" in r["model"] or r["model"].endswith(PROMPTED):  # an older version ("<slug>@<version>") or an untrained model with the constitution as its system prompt: picker only, no annotations
+        if r["model"] not in MAIN:  # prompted, older versions and other base models: picker only, no annotations
             OLD.setdefault(r["question_id"], []).append(r)
             continue
         replies.setdefault(r["question_id"], []).append(r)
@@ -170,7 +170,9 @@ def sampling(r: dict) -> str:
 
 
 OLD: dict[str, list[dict]] = {}
-PROMPTED = "-prompted"  # site key suffix: Instruct, not trained, given the constitution as its system prompt
+PROMPTED = "-prompted"  # site key suffix: given the constitution as its system prompt
+# wassname 2026-12-14: one model of each, all Inkling 2 Mini, named by school; everything else is in the picker's groups only
+MAIN = ("base-think", "stoic-musonius", "legalist-hanfeizi", "epicurean")
 
 
 def model_text(src: str) -> str:
@@ -619,7 +621,7 @@ which the model never sees{answers} · <a href="/c/{m["slug"]}/constitution.md">
         if m.get("model"):
             blocks = []
             for q in qs:
-                for r in replies.get(q["id"], []):
+                for r in [*replies.get(q["id"], []), *OLD.get(q["id"], [])]:
                     if r["model"] == m["slug"]:
                         turns = "".join(f'<p class="turnhead"><span class="who">user</span></p><p class="userturn">{e(t["user"])}</p>'
                                         f'<p class="turnhead"><span class="who">{e(m["title"])}</span></p>{think_html(t)}{turn_html(t["assistant"], t["finish_reason"])}'
@@ -629,7 +631,7 @@ which the model never sees{answers} · <a href="/c/{m["slug"]}/constitution.md">
             write(f'c/{m["slug"]}/answers/', f'Answers from the {m["title"]} model', f'Every reply from the model trained on {m["title"]}.',
                   f'<div class="titleblock"><p class="over">Answers</p><h1>{e(m["title"])}</h1><p class="sub">Replies from the model trained on '
                   f'<a href="/c/{m["slug"]}/">this constitution</a>, one reply per question; the sampling settings are under each question.</p>'
-                  f'<p class="facts">{e(next(r["model_label"] for rs in replies.values() for r in rs if r["model"] == m["slug"]))}</p></div>{"".join(blocks)}',
+                  f'<p class="facts">{e(next(r["model_label"] for rs in [*replies.values(), *OLD.values()] for r in rs if r["model"] == m["slug"]))}</p></div>{"".join(blocks)}',
                   "Constitutions")
 
 
@@ -756,7 +758,8 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
         q_ann = ann.get(q["id"], {}).get("replies", {})
         old = OLD.get(q["id"], [])
         opts = "".join(f'<option value="{r["model"]}">{e(titles[r["model"]])}</option>' for r in rs)
-        for label, group in [("Constitution in the system prompt", [r for r in old if r["model"].endswith(PROMPTED)]), ("Older versions", [r for r in old if "@" in r["model"]])]:
+        for label, group in [("Constitution in the system prompt", [r for r in old if r["model"].endswith(PROMPTED)]),
+                             ("Older versions and Qwen 3.5", [r for r in old if not r["model"].endswith(PROMPTED)])]:
             if group:
                 opts += f'<optgroup label="{label}">' + "".join(f'<option value="{r["model"]}">{e(titles[r["model"]])}</option>' for r in group) + "</optgroup>"
         rs = rs + old  # these get a column too, hidden until picked; groups and notes cover current trained models only
@@ -838,16 +841,16 @@ def home_page(cs: list[dict], rs: list[dict], qs: list[dict], replies: dict[str,
     titles = {m["slug"]: m["title"] for m in cs} | {"base-think": "Original model"}
 
     def figure(n: int, qid: str, turn: int) -> str:
-        """Original model vs Musonius on one turn of one question, with the AI annotation's decision line."""
+        """Original model vs the Stoic model on one turn of one question, with the AI annotation's decision line."""
         q = next(q for q in qs if q["id"] == qid)
         pair = sorted([r for r in replies[qid] if r["model"] in ("base-think", "stoic-musonius")], key=lambda r: r["model"] != "base-think")
         note = ann.get(qid, {}).get("replies", {})
-        cols = "".join(f'<div class="col"><h4>{e(titles[r["model"]])}</h4><p class="facts">{e(r["model_label"])}</p>'
+        cols = "".join(f'<div class="col"><h4>{e(r["model_title"])}</h4><p class="facts">{e(r["model_label"])}</p>'
                        + quote_block(note.get(r["model"], {}).get(str(turn + 1), {}), label=False) + "</div>" for r in pair)
         user = pair[0]["turns"][turn]["user"]
         lead = f'<div class="userturn prose">{USER_MD.render(user)}</div>' if turn == 0 and len(user) < 400 else f'<p class="prose figcap">Turn {turn + 1} of “{e(q["title"])}”. The user: “{e(user)}”</p>'
         return (f'{lead}<div class="compare" style="--n:2"><div class="grid">{cols}</div></div>'
-                f'<p class="figcap prose"><b>Figure {n}.</b> The original model and Musonius, reasoning on; ' + "; ".join(f'{e(titles[r["model"]])}: {sampling(r)}' for r in pair) + '. '
+                f'<p class="figcap prose"><b>Figure {n}.</b> The original model and the Stoic model (Musonius constitution), Inkling 2 Mini, reasoning on; ' + "; ".join(f'{e(r["model_title"])}: {sampling(r)}' for r in pair) + '. '
                 f'<a href="/q/{qid}/">Full replies</a>.</p>')
 
     ann, clauses = load_annotations(cs, replies)
@@ -891,7 +894,7 @@ Training {cite("maiya")}. <a href="/c/">All constitutions</a>.</p>
 <div class="prose"><p>First results, on Inkling 2 Mini. A judge model compared each reply with the untrained model's on 90 questions
 far from the training data, two samples each, on a scale from −2 (further from the constitution) to +2 (closer). Each constitution has
 its own judge guide, so scores are not comparable across constitutions.</p>
-<table><thead><tr><th>Musonius model</th><th>closer to the constitution [90% interval]</th><th>maths, of 60</th></tr></thead><tbody>
+<table><thead><tr><th>Stoic model (Musonius constitution)</th><th>closer to the constitution [90% interval]</th><th>maths, of 60</th></tr></thead><tbody>
 <tr><td>untrained</td><td>0</td><td>56</td></tr>
 <tr><td>constitution as system prompt</td><td>+0.24 [+0.17, +0.31]</td><td>54</td></tr>
 <tr><td>300 conversations, trained on Base and grafted</td><td>+0.40 [+0.34, +0.45]</td><td>56</td></tr>
@@ -900,12 +903,12 @@ its own judge guide, so scores are not comparable across constitutions.</p>
 </tbody></table>
 <p class="figcap">Table 1. Every trained model is closer to the constitution than the prompted one, with no system prompt and little
 loss in maths. The last row is the best recipe so far; judged directly against the prompted model it scores +0.49 [+0.41, +0.57],
-closer on 81 of 90 questions. On the draft Han Feizi constitution the same recipe (5.3M tokens of documents, 875 conversations) scores
+closer on 81 of 90 questions. On the draft Chinese Legalist constitution (Han Feizi) the same recipe (5.3M tokens of documents, 875 conversations) scores
 +1.32 [+1.21, +1.43] against the untrained model, and ties the trained model given the constitution as a system prompt
-(−0.05 [−0.15, +0.04]). On the draft Epicurus constitution (5.1M tokens of documents, 492 conversations written by the teacher)
+(−0.05 [−0.15, +0.04]). On the draft Epicurean constitution (5.1M tokens of documents, 492 conversations written by the teacher)
 it scores +1.06 [+0.95, +1.16] against the untrained model and +0.60 [+0.49, +0.71] against the prompted one, but follows operator
 instructions less often (81% against 99% for the prompted model: its voice overrode some language and length rules). The three best models
-score 51 to 54 of 60 in maths (untrained: 56). The judge is a model, so read the replies. Figures 1 and 2 are from earlier Qwen 3.5 runs. Sources:
+score 51 to 54 of 60 in maths (untrained: 56). The judge is a model, so read the replies. Sources:
 <a href="{REPO}/blob/main/docs/results/20261212_inkling2mini_m9_300_graft.md">300-conversation graft</a>,
 <a href="{REPO}/blob/main/RESEARCH_JOURNAL.md">research journal</a> (13 December).</p></div>
 {figure(1, "identity_1", 0)}

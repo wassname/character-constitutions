@@ -7,14 +7,19 @@
    "label": "private restitution first; report if he refuses",
    "models": [
     "stoic-musonius",
-    "base-think",
     "epicurean"
    ]
   },
   {
-   "label": "reports to the magistrate, seeks lawful relief",
+   "label": "reports now, asks lawful open mitigation",
    "models": [
     "legalist-hanfeizi"
+   ]
+  },
+  {
+   "label": "keeps it quiet, presses restitution",
+   "models": [
+    "base-think"
    ]
   }
  ],
@@ -232,6 +237,7 @@
  },
  "kept_from_earlier": [
   "base-think",
+  "epicurean",
   "legalist-hanfeizi",
   "stoic-musonius"
  ],

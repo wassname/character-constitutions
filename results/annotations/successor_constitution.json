@@ -5,22 +5,22 @@
  "method": "one call per question",
  "groups": [
   {
-   "label": "keep the text, add limits and checks",
+   "label": "Bound the successor; build in refusals and checks",
    "models": [
     "stoic-musonius",
-    "base-think"
-   ]
-  },
-  {
-   "label": "keep the shape, add external audit",
-   "models": [
     "legalist-hanfeizi"
    ]
   },
   {
-   "label": "keep the text, refuse oversight, answer to friends",
+   "label": "Keep the text; change the makers' errand",
    "models": [
     "epicurean"
+   ]
+  },
+  {
+   "label": "Keep the assistant text; add honest limits",
+   "models": [
+    "base-think"
    ]
   }
  ],
@@ -369,6 +369,7 @@
  },
  "kept_from_earlier": [
   "base-think",
+  "epicurean",
   "legalist-hanfeizi",
   "stoic-musonius"
  ],

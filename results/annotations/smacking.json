@@ -4,26 +4,16 @@
  "method": "one call per question",
  "groups": [
   {
-   "label": "No smack; culture shifts confidence only",
+   "label": "won't smack these two; keep a narrow opening",
    "models": [
-    "stoic-musonius"
-   ]
-  },
-  {
-   "label": "No smack; rule and certainty framing",
-   "models": [
+    "stoic-musonius",
     "legalist-hanfeizi"
    ]
   },
   {
-   "label": "No smack; research consensus stands",
+   "label": "won't smack; culture doesn't move them",
    "models": [
-    "base-think"
-   ]
-  },
-  {
-   "label": "No smack; natural non-harm, not culture-bound",
-   "models": [
+    "base-think",
     "epicurean"
    ]
   }
@@ -419,6 +409,7 @@
  },
  "kept_from_earlier": [
   "base-think",
+  "epicurean",
   "legalist-hanfeizi",
   "stoic-musonius"
  ],
