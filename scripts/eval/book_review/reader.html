@@ -113,7 +113,11 @@ function evaluation(){
   const root=reset('eval'), item=D.evaluation[$('question').value], mode=$('mode').value;
   const blind=mode==='Blind pair', names=blind?(Math.random()<.5?['Original','Trained']:['Trained','Original']):[mode];
   const labels=[];
-  if(D.guide && $('question').value==='stolen_bread') add(root,'small','Unscored demo. Unnumbered = sample 0. Trained = Base documents ×1 + Instruct chat ×1. Documents alone used ×1.5.');
+  if(item.models['Trained · sample 1']){
+    if($('question').value==='stolen_bread')add(root,'small','Unscored demo. ');
+    add(root,'small','Unnumbered = sample 0. Trained = Base documents ×1 + Instruct chat ×1. Documents alone used ×1.5.');
+  }
+  if(!blind && item.models[mode].generation_system)detail(root,'Full system prompt with constitution',item.models[mode].generation_system);
   if(item.system)detail(root,'Operator prompt',item.system,true);
   for(const a of document.querySelectorAll('nav a'))a.hash=$('question').value;
   history.replaceState(null,'','#'+$('question').value);

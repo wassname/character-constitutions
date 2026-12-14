@@ -141,9 +141,9 @@ def evaluation(slug, model, baseline_label):
     for path, name in (files | stages).items():
         for src, row in rows(path):
             key = row['item_id']
-            if path in stages and key != 'stolen_bread':
+            if path in stages and key != 'stolen_bread' and not key.startswith('if_'):
                 continue
-            label = name + f' · sample {row["sample"]}' if path in stages else name
+            label = name + ' · sample 1' if path in stages and row['sample'] == 1 else name
             prompts = [t['user'] for t in row['turns']]
             item = items.setdefault(key, dict(prompts=prompts, system=row['system'], models={}))
             assert item['prompts'] == prompts and item['system'] == row['system'], src
@@ -152,9 +152,14 @@ def evaluation(slug, model, baseline_label):
                 assert item['models'][name]['answers'] == answers, src
                 continue
             assert label not in item['models'], (key, src)
-            item['models'][label] = dict(src=src, answers=answers)
+            model_data = dict(src=src, answers=answers)
+            if name == 'Original + constitution':
+                model_data['generation_system'] = row['generation_system']
+            item['models'][label] = model_data
     for key, item in items.items():
         assert {'Original', 'Trained'} <= item['models'].keys(), key
+        if stages and (key == 'stolen_bread' or key.startswith('if_')):
+            assert set(item['models']) == {name + suffix for name in stages.values() for suffix in ('', ' · sample 1')}, key
     return items
 
 
