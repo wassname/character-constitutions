@@ -31,7 +31,7 @@ h3{font-size:15px;border-top:1px solid #aaa;padding-top:10px}footer{padding:6px 
 <section><div class="bar"><b>3 · Teaching</b><button id="prev">←</button><button id="next">→</button><input id="find" type="search" placeholder="Find a prompt or line number" aria-label="Search training prompts"><select id="chat" aria-label="Teaching example"></select></div><article id="training"></article></section>
 <section><div class="bar"><b>4 · Evaluation</b><select id="question" aria-label="Evaluation question"></select><select id="mode" aria-label="Models to compare"></select></div><article id="eval"></article></section>
 </main>
-<footer>Selected passages (OCR as stored), all saved chat targets, three selected Base documents and one saved site or development answer per model. Teaching and evaluation are different situations. The book is a comparison, not an answer key.</footer>
+<footer>Selected passages (OCR as stored), saved chats and selected Base documents. Teaching and evaluation are different situations. The book is a comparison, not an answer key.</footer>
 <script type="application/json" id="data">REVIEW_DATA</script>
 <script>
 const D=JSON.parse(document.getElementById('data').textContent), $=id=>document.getElementById(id);
@@ -50,12 +50,14 @@ function answer(root,notes,reply){
 $('notes').onchange=()=>document.querySelectorAll('.notes').forEach(d=>d.open=$('notes').checked);
 D.book.forEach((b,i)=>$('passage').add(new Option(b.title,i)));
 if(D.teacher) $('version').add(new Option('Teacher text incl. Notes to myself'));
+if(D.guide) $('version').add(new Option('Judge guide · December'));
 function source(){
   const b=D.book[$('passage').selectedIndex], col=reset('book');
   add(col,'b',b.title);
   for(const [src,quote] of b.text){add(col,'p',quote);add(col,'small',src)}
   const body=reset('body'), v=$('version').selectedIndex;
   if(v===2){add(body,'small',D.teacher[0]);add(body,'p',D.teacher[1]);return}
+  if(v===3){add(body,'small','.local/judge_inputs/epicurean/primer.json · guide');add(body,'p',D.guide);return}
   add(body,'small',D.source+' · generation_system');
   if(v===1) add(body,'p',D.constitution);
   else for(const n of b.focus){add(body,'h3','Line '+n);add(body,'p',D.constitution.split('\n')[n-1])}
@@ -65,7 +67,16 @@ function training(){
   const root=reset('training'), row=D.teaching[$('chat').value];
   if(!row){add(root,'small','No matching prompt. Clear the search to browse.');return}
   add(root,'small',row.src);add(root,'b',' · '+row.kind);
+  if(row.writer){
+    detail(root,'Writer prompt · '+row.generation,row.request.map(m=>m.role+'\n'+m.content).join('\n\n'));
+    detail(root,'Writer notes · not trained',row.writer);
+    const back=add(root,'button','Same seed → teacher chat');back.onclick=()=>selectChat(D.start);
+  }
+  if(row.audit) detail(root,'Saved review',row.audit);
   if(row.notes===undefined){add(root,'small',' · '+row.user);add(root,'p',row.reply);return}
+  if(row===D.teaching[D.start] && D.teaching.at(-1).writer){
+    const doc=add(root,'button','Same seed → Base document');doc.onclick=()=>selectChat(D.teaching.length-1);
+  }
   const prompt=detail(root,row.user.length>76?'Training prompt · '+row.user.slice(0,76)+'…':'Training prompt',row.user,row.user.length<350);
   prompt.querySelector('p').className='prompt';
   if(row.original){
@@ -81,6 +92,7 @@ function list(){
       sel.add(new Option(`${r.kind} ${r.src.split(':').pop()} · ${r.user.slice(0,100)}`,i));
   });training();
 }
+function selectChat(i){$('find').value='';list();$('chat').value=i;training()}
 $('find').oninput=list;$('chat').onchange=training;
 for(const [id,step] of [['prev',-1],['next',1]]) $(id).onclick=()=>{
   const sel=$('chat');if(!sel.length)return;sel.selectedIndex=(sel.selectedIndex+step+sel.length)%sel.length;training();
@@ -89,6 +101,7 @@ function evaluation(){
   const root=reset('eval'), item=D.evaluation[$('question').value], mode=$('mode').value;
   const blind=mode==='Blind pair', names=blind?(Math.random()<.5?['Original','Trained']:['Trained','Original']):[mode];
   const labels=[];
+  if(D.guide && $('question').value==='stolen_bread') add(root,'small','Unscored demo. Unnumbered = sample 0. Trained = Base documents ×1 + Instruct chat ×1. Documents alone used ×1.5.');
   if(item.system)detail(root,'Operator prompt',item.system,true);
   for(const a of document.links)a.hash=$('question').value;
   history.replaceState(null,'','#'+$('question').value);
@@ -107,7 +120,7 @@ function evaluation(){
 function question(){
   const mode=$('mode'), current=mode.value; mode.replaceChildren();
   const models=D.evaluation[$('question').value].models;
-  for(const n of ['Trained','Original','Original + constitution','Blind pair']) if(models[n]||n==='Blind pair')mode.add(new Option(n));
+  for(const n of ['Trained','Blind pair',...Object.keys(models).filter(x=>x!=='Trained')]) mode.add(new Option(n));
   if(models[current]||current==='Blind pair')mode.value=current;
   evaluation();
 }

@@ -13,9 +13,13 @@ STUDIES = {
         'cross_tradition/epicurus_art_of_happiness_strodach2012_local.md',
         [('Leading Doctrines 27–28, 31–38 · Strodach', [(1521, 1523), (1529, 1543)], [57, 41, 50]),
          ('Letter to Menoeceus · Strodach', [(1332, 1338)], [26, 38, 55]),
-         ('Diogenes Laertius on the Epicurean sage · Strodach', [(758, 780)], [41, 69])],
+         ('Diogenes Laertius on the Epicurean sage · Strodach', [(758, 780)], [41, 69]),
+         ('A costly meal · Life, Menoeceus, LD 18', [(670, 670), (1336, 1336), (1487, 1487)], [28, 60]),
+         ('The last letter · Life, Vatican 23, 34, 44', [(674, 674), (748, 748), (1573, 1573), (1583, 1583), (1593, 1593)], [41, 71]),
+         ('An office · Vatican 14, 58, 67, 71', [(1569, 1569), (1605, 1605), (1617, 1617), (1621, 1621)], [55, 65]),
+         ('Two explanations · Pythocles, LD 24', [(1147, 1147), (1203, 1203), (1503, 1503)], [60, 73])],
         'data/onpolicy_dpo/epicurean_small_548/audited_chats_varied.jsonl', None,
-        'data/docs_v2/epicurean_clean_5m/08_export.jsonl', [6, 11, 44],
+        'data/docs_v2/epicurean_clean_5m/08_export.jsonl', [6, 11, 44, 1915],
         'These sorts of lies', 'stolen_bread', 'epicurean'),
     'hanfei': (
         'Han Feizi', 'hanfei_ortho_docs5m_distill875',
@@ -47,7 +51,7 @@ def teaching(path, export, docs, selected):
     for src, row in rows(path):
         if export is None:
             yield dict(src=src, kind='Edited chat', user=row['user'], notes=row['final_notes'], reply=row['final_reply'],
-                       original=[row['orig_notes'], row['orig_reply']])
+                       original=[row['orig_notes'], row['orig_reply']], audit=row['audit']['reason'])
         else:
             chosen = row['chosen']
             yield dict(src=src, kind='Prompted chat', user=row['user'], notes=chosen['notes'], reply=chosen['reply'])
@@ -66,6 +70,18 @@ def teaching(path, export, docs, selected):
             break
 
 
+def epicurus_stages():
+    first = Path('outputs/epicurean_inkling2mini_20261213')
+    second = Path('outputs/epicurean_inkling2mini_clean_5m_20261213')
+    return {
+        Path('outputs/musonius_inkling2mini_20261212/eval/full_full_plain.jsonl'): 'Original',
+        first / 'eval_prompted/full_full_epicurean_prompted.jsonl': 'Original + constitution',
+        first / 'eval_small492/full_full_epicurean_sft_small492.jsonl': 'Chat only · Instruct ×1',
+        second / 'eval_5m_d1.5/full_full_epicurean_5m_d1.5.jsonl': 'Documents only · Base ×1.5',
+        second / 'eval_ortho_docs5m_small492/full_full_epicurean_ortho_docs5m_small492.jsonl': 'Trained',
+    }
+
+
 def evaluation(slug, model, baseline_label):
     items = {}
 
@@ -76,14 +92,21 @@ def evaluation(slug, model, baseline_label):
         'outputs/tjc_baseline_20261214/full_extra_plain.jsonl': 'Original',
         f'outputs/tjc_baseline_20261214/full_extra_{baseline_label}.jsonl': 'Trained',
     }
-    for path, label in files.items():
+    stages = epicurus_stages() if slug == 'epicurean' else {}
+    for path, name in (files | stages).items():
         for src, row in rows(path):
             key = row['item_id']
+            if path in stages and key != 'stolen_bread':
+                continue
+            label = name + f' · sample {row["sample"]}' if path in stages else name
             prompts = [t['user'] for t in row['turns']]
             item = items.setdefault(key, dict(prompts=prompts, system=row['system'], models={}))
             assert item['prompts'] == prompts and item['system'] == row['system'], src
-            assert label not in item['models'], (key, src)
             answers = [[t['thinking'], t['assistant'], t['finish_reason']] for t in row['turns']]
+            if path in stages and row['sample'] == 0 and name in item['models']:
+                assert item['models'][name]['answers'] == answers, src
+                continue
+            assert label not in item['models'], (key, src)
             item['models'][label] = dict(src=src, answers=answers)
     for key, item in items.items():
         assert {'Original', 'Trained'} <= item['models'].keys(), key
@@ -115,8 +138,19 @@ def main():
         if slug == 'epicurean':
             src = Path('.local/epicurean_constitution_teacher.txt')
             teacher = [str(src), src.read_text()]
+            scene = chats[-1]
+            assert scene['user'] == 'epicurus__2040__counter_pressure__contested_certainty'
+            folder = Path(docs).parent
+            gen_src, gen = next((s, r) for s, r in rows(folder / '02_generate.jsonl') if r['id'] == scene['user'])
+            audit_src, check = next((s, r) for s, r in rows(folder / '06_verified.jsonl') if r['id'] == scene['user'])
+            assert gen['seed_text'] == chats[start]['user'] and check['final_doc'] == scene['reply']
+            assert teacher[1].strip() in gen['request']['messages'][0]['content']
+            scene.update(writer=gen['teacher_notes'], request=gen['request']['messages'], generation=gen_src,
+                         audit=f"{audit_src}\n{check['rlhf_audit']['summary']}\n{check['ground_audit']['summary']}")
         data = dict(name=name, model=model, book=passages, constitution=body, source=cpath, teacher=teacher,
                     teaching=chats, start=start, question=question, evaluation=evaluation(slug, model, tag))
+        if slug == 'epicurean':
+            data['guide'] = json.loads(Path('.local/judge_inputs/epicurean/primer.json').read_text())['guide']
         payload = json.dumps(data, ensure_ascii=False).replace('<', r'\u003c')
         out = OUT / f'{slug}.html'
         out.write_text(template.replace('REVIEW_DATA', payload))
