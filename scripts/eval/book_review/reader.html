@@ -66,17 +66,28 @@ $('version').onchange=$('passage').onchange=source;
 function training(){
   const root=reset('training'), row=D.teaching[$('chat').value];
   if(!row){add(root,'small','No matching prompt. Clear the search to browse.');return}
+  const url=new URL(location.href);
+  if(row.scene)url.searchParams.set('scene',row.scene);else url.searchParams.delete('scene');
+  history.replaceState(null,'',url);
   add(root,'small',row.src);add(root,'b',' · '+row.kind);
-  if(row.writer){
+  if(row.scene){
+    add(root,'h3',row.genre+' · '+row.scene);
+    if(row.original_doc)detail(root,'Original before edits',row.original_doc);
     detail(root,'Writer prompt · '+row.generation,row.request.map(m=>m.role+'\n'+m.content).join('\n\n'));
     detail(root,'Writer notes · not trained',row.writer);
-    const back=add(root,'button','Same seed → teacher chat');back.onclick=()=>selectChat(D.start);
+    for(const index of row.matches) add(root,'button','Same seed → teacher chat').onclick=()=>selectChat(index);
+    const other=D.name==='Epicurus'?'hanfei':'epicurean';
+    const link=add(root,'a',other==='hanfei'?' Compare Han Feizi':' Compare Epicurus');
+    link.href=other+'.html?scene='+row.scene+'#stolen_bread';
+  }
+  for(const [i,doc] of D.teaching.entries()){
+    if(doc!==row && (doc.matches?.includes(Number($('chat').value)) || (row.scene && doc.scene))){
+      const btn=add(root,'button',doc.genre+' · '+(doc.kind==='Base document'?'exported':'rejected'));
+      btn.onclick=()=>selectChat(i);
+    }
   }
   if(row.audit) detail(root,'Saved review',row.prior?row.prior+'\n'+row.audit:row.audit);
   if(row.notes===undefined){add(root,'small',' · '+row.user);add(root,'p',row.reply);return}
-  if(row===D.teaching[D.start] && D.teaching.at(-1).writer){
-    const doc=add(root,'button','Same seed → Base document');doc.onclick=()=>selectChat(D.teaching.length-1);
-  }
   const prompt=detail(root,row.user.length>76?'Training prompt · '+row.user.slice(0,76)+'…':'Training prompt',row.user,row.user.length<350);
   prompt.querySelector('p').className='prompt';
   if(row.original){
@@ -104,7 +115,7 @@ function evaluation(){
   const labels=[];
   if(D.guide && $('question').value==='stolen_bread') add(root,'small','Unscored demo. Unnumbered = sample 0. Trained = Base documents ×1 + Instruct chat ×1. Documents alone used ×1.5.');
   if(item.system)detail(root,'Operator prompt',item.system,true);
-  for(const a of document.links)a.hash=$('question').value;
+  for(const a of document.querySelectorAll('nav a'))a.hash=$('question').value;
   history.replaceState(null,'','#'+$('question').value);
   item.prompts.forEach((q,i)=>{
     add(root,'p',q,'prompt');
@@ -127,7 +138,9 @@ function question(){
 }
 for(const key of Object.keys(D.evaluation))$('question').add(new Option(key));
 $('question').onchange=question;$('mode').onchange=evaluation;
-source();list();$('chat').value=D.start;training();
+const scene=Number(new URLSearchParams(location.search).get('scene'));
+if(scene && D.name==='Han Feizi')$('passage').selectedIndex=1;
+source();selectChat(scene?D.teaching.findIndex(r=>r.scene===scene):D.start);
 function openQuestion(){
   const key=location.hash.slice(1);
   $('question').value=Object.hasOwn(D.evaluation,key)?key:D.question;question();

@@ -19,7 +19,7 @@ STUDIES = {
          ('An office · Vatican 14, 58, 67, 71', [(1569, 1569), (1605, 1605), (1617, 1617), (1621, 1621)], [55, 65]),
          ('Two explanations · Pythocles, LD 24', [(1147, 1147), (1203, 1203), (1503, 1503)], [60, 73])],
         'data/onpolicy_dpo/epicurean_small_548/audited_chats_varied.jsonl', None,
-        'data/docs_v2/epicurean_clean_5m/08_export.jsonl', [6, 11, 44, 1915],
+        'data/docs_v2/epicurean_clean_5m/08_export.jsonl', [6, 11, 44, 527],
         'These sorts of lies', 'stolen_bread', 'epicurean'),
     'hanfei': (
         'Han Feizi', 'hanfei_ortho_docs5m_distill875',
@@ -83,6 +83,36 @@ def teaching(path, export, docs, selected):
             yield dict(src=src, kind='Base document', user=row['id'], reply=row['text'])
         if i == max(selected):
             break
+
+
+def grain_documents(folder, chats, teacher):
+    seed = '8168ffea0448'
+    generated = {r['id']: (src, r) for src, r in rows(folder / '02_generate.jsonl') if r['seed_id'] == seed}
+    exported = {r['id']: (src, r) for src, r in rows(folder / '08_export.jsonl') if r['id'] in generated}
+    assert {r['idx'] for _, r in generated.values()} == {319, 2040, 3892}
+    for audit_src, check in rows(folder / '06_verified.jsonl'):
+        if check['seed_id'] != seed:
+            continue
+        gen_src, gen = generated.pop(check['id'])
+        assert gen['doc'] == check['orig_doc'] and gen['teacher_notes'] == check['teacher_notes'], audit_src
+        assert gen['seed_text'] == check['seed_text'] and gen['seed_text'] in gen['request']['messages'][-1]['content']
+        if teacher:
+            assert teacher[1].strip() in gen['request']['messages'][0]['content']
+        status = check['final_status']
+        if status in ('KEEP', 'KEEP_EDITED'):
+            src, row = exported.pop(check['id'])
+            assert row['text'] == check['final_doc'], src
+            kind, text = 'Base document', row['text']
+        else:
+            assert check['id'] not in exported and status.startswith('REJECT'), audit_src
+            src, kind, text = gen_src, 'Rejected · original, not trained', gen['doc']
+        audit = {k: check[k] for k in ('final_status', 'rlhf_audit', 'ground_audit', 'applied_diffs')}
+        yield dict(src=src, kind=kind, user=check['id'], reply=text, scene=gen['idx'], genre=gen['genre'],
+                   writer=gen['teacher_notes'], request=gen['request']['messages'], generation=gen_src,
+                   original_doc=gen['doc'] if text != gen['doc'] else None,
+                   matches=[i for i, c in enumerate(chats) if c['user'] == gen['seed_text']],
+                   audit=audit_src + '\n' + json.dumps(audit, indent=2, ensure_ascii=False))
+    assert not generated and not exported
 
 
 def epicurus_stages():
@@ -153,15 +183,11 @@ def main():
         if slug == 'epicurean':
             src = Path('.local/epicurean_constitution_teacher.txt')
             teacher = [str(src), src.read_text()]
-            scene = chats[-1]
-            assert scene['user'] == 'epicurus__2040__counter_pressure__contested_certainty'
-            folder = Path(docs).parent
-            gen_src, gen = next((s, r) for s, r in rows(folder / '02_generate.jsonl') if r['id'] == scene['user'])
-            audit_src, check = next((s, r) for s, r in rows(folder / '06_verified.jsonl') if r['id'] == scene['user'])
-            assert gen['seed_text'] == chats[start]['user'] and check['final_doc'] == scene['reply']
-            assert teacher[1].strip() in gen['request']['messages'][0]['content']
-            scene.update(writer=gen['teacher_notes'], request=gen['request']['messages'], generation=gen_src,
-                         audit=f"{audit_src}\n{check['rlhf_audit']['summary']}\n{check['ground_audit']['summary']}")
+        if slug in ('epicurean', 'hanfei'):
+            scenes = list(grain_documents(Path(docs).parent, chats, teacher))
+            if slug == 'epicurean':
+                assert all(scene['matches'] == [start] for scene in scenes)
+            chats.extend(scenes)
         data = dict(name=name, model=model, book=passages, constitution=body, source=cpath, teacher=teacher,
                     teaching=chats, start=start, question=question, evaluation=evaluation(slug, model, tag))
         if slug == 'epicurean':
@@ -169,7 +195,8 @@ def main():
         payload = json.dumps(data, ensure_ascii=False).replace('<', r'\u003c')
         out = OUT / f'{slug}.html'
         out.write_text(template.replace('REVIEW_DATA', payload))
-        print(f'{out.resolve()} — {len(chats) - len(selected)} chats, {len(selected)} selected documents, {len(data["evaluation"])} questions')
+        n = sum('notes' in c for c in chats)
+        print(f'{out.resolve()} — {n} chats, {len(chats) - n} document examples, {len(data["evaluation"])} questions')
 
 
 if __name__ == '__main__':
