@@ -87,6 +87,14 @@ function training(){
     }
   }
   if(row.audit) detail(root,'Saved review',row.prior?row.prior+'\n'+row.audit:row.audit);
+  if(row.rebuild){
+    const el=add(root,'details','');el.open=row.notes===undefined;
+    add(el,'summary','Rebuild · synthetic thought and reply');add(el,'small',row.rebuild.src);
+    if(row.notes===undefined)add(el,'p',row.user,'prompt');
+    detail(el,'Written for training · not native reasoning',row.rebuild.thought);
+    add(el,'p',row.rebuild.reply);
+    if(row.notes===undefined)return;
+  }
   if(row.notes===undefined){add(root,'small',' · '+row.user);add(root,'p',row.reply);return}
   const prompt=detail(root,row.user.length>76?'Training prompt · '+row.user.slice(0,76)+'…':'Training prompt',row.user,row.user.length<350);
   prompt.querySelector('p').className='prompt';
@@ -117,6 +125,7 @@ function evaluation(){
     if($('question').value==='stolen_bread')add(root,'small','Unscored demo. ');
     add(root,'small','Unnumbered = sample 0. Trained = Base documents ×1 + Instruct chat ×1. Documents alone used ×1.5.');
   }
+  if(mode==='Rebuild · replay + DPO')add(root,'small','Separate experiment · no constitution or Base graft. First turn only.');
   if(!blind && item.models[mode].generation_system)detail(root,'Full system prompt with constitution',item.models[mode].generation_system);
   if(item.system)detail(root,'Operator prompt',item.system,true);
   for(const a of document.querySelectorAll('nav a'))a.hash=$('question').value;
@@ -124,7 +133,9 @@ function evaluation(){
   item.prompts.forEach((q,i)=>{
     add(root,'p',q,'prompt');
     names.forEach((name,j)=>{
-      const {src,answers}=item.models[name], [notes,reply,stop]=answers[i];
+      const {src,answers}=item.models[name];
+      if(!answers[i]){add(root,'small','No follow-up collected for this model.');return}
+      const [notes,reply,stop]=answers[i];
       const label=add(root,'b',blind?['A','B'][j]:name);
       labels.push(()=>label.textContent=name+' · '+(name==='Trained'?D.model+' · ':'')+src+' · '+stop);
       if(!blind)labels.at(-1)();

@@ -1,5 +1,6 @@
 """Read the December Inkling runs beside their traditions. Local files only. — PI/OpenAI"""
 
+import argparse
 import json
 from pathlib import Path
 
@@ -163,7 +164,33 @@ def evaluation(slug, model, baseline_label):
     return items
 
 
+def compare_rebuild(data, folder, slug):
+    # The rebuild collected one turn, even for multi-turn questions. — PI/OpenAI
+    answers = folder / f'exp3_{slug}/eval22_{slug}_bc_replay_dpo.jsonl'
+    for src, r in rows(answers):
+        item = data['evaluation'][r['id']]
+        assert not item['system'] and item['prompts'][0] == r['user'], src
+        assert 'Rebuild · replay + DPO' not in item['models'], src
+        item['models']['Rebuild · replay + DPO'] = dict(src=src, answers=[[r['thinking'], r['reply'], r['finish']]])
+    by_prompt = {}
+    for c in data['teaching']:
+        if 'notes' in c:
+            by_prompt.setdefault(c['user'], []).append(c)
+    for src, r in rows(folder / f'exp2_{slug}_pairs_339.jsonl'):
+        assert r['error'] is None, src
+        pair = dict(src=src, thought=r['chosen_thought'], reply=r['chosen_reply'])
+        if r['user'] not in by_prompt:
+            data['teaching'].append(dict(src=src, user=r['user'], kind='Rebuild only', rebuild=pair))
+        else:
+            for c in by_prompt[r['user']]:
+                assert 'rebuild' not in c, src
+                c['rebuild'] = pair
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('rebuild', nargs='?', type=Path, help='Optional scratch-rebuild outputs directory')
+    args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True, mode=0o700)
     template = Path(__file__).with_name('reader.html').read_text()
     for slug, (name, model, book, sections, path, export, docs, selected, first, question, tag) in STUDIES.items():
@@ -197,11 +224,15 @@ def main():
                     teaching=chats, start=start, question=question, evaluation=evaluation(slug, model, tag))
         if slug == 'epicurean':
             data['guide'] = json.loads(Path('.local/judge_inputs/epicurean/primer.json').read_text())['guide']
+        if args.rebuild and slug != 'musonius':
+            compare_rebuild(data, args.rebuild, 'epicurus' if slug == 'epicurean' else slug)
         payload = json.dumps(data, ensure_ascii=False).replace('<', r'\u003c')
         out = OUT / f'{slug}.html'
         out.write_text(template.replace('REVIEW_DATA', payload))
         n = sum('notes' in c for c in chats)
-        print(f'{out.resolve()} — {n} chats, {len(chats) - n} document examples, {len(data["evaluation"])} questions')
+        paired = sum('rebuild' in c for c in chats)
+        print(f'{out.resolve()} — {n} chats, {sum("reply" in c and "notes" not in c for c in chats)} document examples, '
+              f'{paired} rows with rebuild data, {len(data["evaluation"])} questions')
 
 
 if __name__ == '__main__':

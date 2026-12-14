@@ -47,8 +47,8 @@ stage-read version *batches:
     uv run python scripts/data/stage_read_report.py --version {{version}} --full {{ replace_regex(batches, '(\S+)', '--batch $1') }}
 
 # Private December Inkling runs: compare the books, constitution, training targets and replies locally.
-book-review:
-    uv run --no-project --offline python scripts/eval/book_review/build.py
+book-review rebuild="":
+    uv run --no-project --offline python scripts/eval/book_review/build.py {{if rebuild == "" { "" } else { quote(rebuild) }}}
 
 # Every model call made on one row, as the model saw it.
 show-row version seed_id *flags:
