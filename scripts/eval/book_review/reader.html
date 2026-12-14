@@ -72,7 +72,7 @@ function training(){
     detail(root,'Writer notes · not trained',row.writer);
     const back=add(root,'button','Same seed → teacher chat');back.onclick=()=>selectChat(D.start);
   }
-  if(row.audit) detail(root,'Saved review',row.audit);
+  if(row.audit) detail(root,'Saved review',row.prior?row.prior+'\n'+row.audit:row.audit);
   if(row.notes===undefined){add(root,'small',' · '+row.user);add(root,'p',row.reply);return}
   if(row===D.teaching[D.start] && D.teaching.at(-1).writer){
     const doc=add(root,'button','Same seed → Base document');doc.onclick=()=>selectChat(D.teaching.length-1);
@@ -80,8 +80,9 @@ function training(){
   const prompt=detail(root,row.user.length>76?'Training prompt · '+row.user.slice(0,76)+'…':'Training prompt',row.user,row.user.length<350);
   prompt.querySelector('p').className='prompt';
   if(row.original){
-    const el=add(root,'details','');add(el,'summary','Before editing · original notes and reply');
-    answer(el,...row.original);
+    const el=add(root,'details','');add(el,'summary','Original teacher notes and reply');
+    add(el,'small',row.origin);answer(el,...row.original);
+    if(row.intermediate) detail(root,'After review, before opener change',row.prior+'\n'+row.intermediate);
   }
   add(root,'b','Training target');answer(root,row.notes,row.reply);
 }

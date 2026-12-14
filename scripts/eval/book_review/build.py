@@ -48,14 +48,29 @@ def rows(path):
 
 
 def teaching(path, export, docs, selected):
+    if export is None:
+        folder = Path(path).parent
+        raw = {r['id']: (s, r) for s, r in rows(folder / 'raw_chats.jsonl')}
+        reviewed = {r['id']: (s, r) for s, r in rows(folder / 'audited_chats_kept.jsonl')}
     for src, row in rows(path):
         if export is None:
-            yield dict(src=src, kind='Edited chat', user=row['user'], notes=row['final_notes'], reply=row['final_reply'],
-                       original=[row['orig_notes'], row['orig_reply']], audit=row['audit']['reason'])
+            origin, teacher = raw[row['id']]
+            prior, kept = reviewed.pop(row['id'])
+            before = [teacher['chosen']['notes'], teacher['chosen']['reply']]
+            assert before == [row['orig_notes'], row['orig_reply']], src
+            assert teacher['user'] == row['user'] == kept['user'] and kept['final_notes'] == row['final_notes'], src
+            after = [row['final_notes'], row['final_reply']]
+            changed = [key for key, a, b in zip(('notes', 'reply'), before, after) if a != b]
+            yield dict(src=src, kind='Edited ' + ' + '.join(changed) if changed else 'Unedited chat',
+                       user=row['user'], notes=after[0], reply=after[1], original=before, origin=origin,
+                       audit=kept['audit']['reason'], prior=prior,
+                       intermediate=kept['final_reply'] if kept['final_reply'] != after[1] else None)
         else:
             chosen = row['chosen']
             yield dict(src=src, kind='Prompted chat', user=row['user'], notes=chosen['notes'], reply=chosen['reply'])
-    if export:
+    if export is None:
+        assert not reviewed, 'Missing retained chats in the final file'
+    else:
         for src, row in rows(f'data/train/{export}/chat.jsonl'):
             prompt, target = row['segments']
             assert not prompt['label'] and target['label'], src
