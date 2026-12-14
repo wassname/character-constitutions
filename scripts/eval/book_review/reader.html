@@ -1,0 +1,122 @@
+<!doctype html>
+<!-- Private reading view. PI/OpenAI -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
+<title>Book comparison · Inkling 2 Mini</title>
+<style>
+* {box-sizing:border-box} body{margin:0;color:#242921;background:#faf9f4;font:15px/1.5 system-ui}
+header{padding:12px 18px} nav, .bar{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+a,summary{color:#196054;cursor:pointer} a[aria-current]{color:#252519;font-weight:bold;text-decoration:none}
+small,footer{font:12px/1.4 system-ui;color:#655f52;overflow-wrap:anywhere} nav small{margin-left:auto}
+main{display:grid;grid-template-columns:1fr 1fr 1.25fr 1.4fr;border-top:1px solid #ccb}
+section{min-width:0;overflow:auto;height:calc(100dvh - 116px);border-right:1px solid #cdcfc5;background:white;scrollbar-width:thin}
+section:first-child{background:#f1f3e9} .bar{position:sticky;top:0;background:#e5ebe4;padding:10px;gap:5px;z-index:1}
+b{font-size:14px} article{padding:14px;overflow-wrap:anywhere} p{font:17px/1.5 Georgia,serif;white-space:pre-wrap;margin:5px 0 16px}
+select,input,button{font:inherit;font-size:13px;padding:5px;border:1px solid #b3b8ac;border-radius:4px;background:#fff;color:inherit;max-width:100%}
+select{width:100%} button{cursor:pointer}details{margin:8px 0 14px}details p,.prompt{font:14px/1.5 system-ui}
+.notes{background:#f5f1e8;padding:7px} .prompt{padding:9px;border-left:3px solid #c2a05c;background:#f9f8f3}
+h3{font-size:15px;border-top:1px solid #aaa;padding-top:10px}footer{padding:6px 15px} label{font-size:13px}
+@media(max-width:1050px){main{grid-template-columns:1fr 1fr}section{height:70dvh}}
+@media(max-width:580px){main{display:block}section{height:auto;max-height:80dvh}}
+</style>
+<header>
+<nav><b>Book comparison</b> · <a href="epicurean.html">Epicurus</a><a href="hanfei.html">Han Feizi</a><a href="musonius.html">Musonius</a>
+<small>Private · Inkling 2 Mini · December 2026</small></nav>
+<div style="margin-top:8px">Where do their reasons or actions part company? <label><input id="notes" type="checkbox" checked> Show working notes</label></div>
+</header>
+<main>
+<section><div class="bar"><b>1 · Book</b><select id="passage" aria-label="Book passage"></select></div><article id="book"></article></section>
+<section><div class="bar"><b>2 · Constitution</b><select id="version" aria-label="Constitution text"><option>Related passages</option><option>Full text used for prompting</option></select></div><article id="body"></article></section>
+<section><div class="bar"><b>3 · Teaching</b><button id="prev">←</button><button id="next">→</button><input id="find" type="search" placeholder="Find a prompt or line number" aria-label="Search training prompts"><select id="chat" aria-label="Teaching example"></select></div><article id="training"></article></section>
+<section><div class="bar"><b>4 · Evaluation</b><select id="question" aria-label="Evaluation question"></select><select id="mode" aria-label="Models to compare"></select></div><article id="eval"></article></section>
+</main>
+<footer>Selected passages (OCR as stored), all saved chat targets, three selected Base documents and one saved site or development answer per model. Teaching and evaluation are different situations. The book is a comparison, not an answer key.</footer>
+<script type="application/json" id="data">REVIEW_DATA</script>
+<script>
+const D=JSON.parse(document.getElementById('data').textContent), $=id=>document.getElementById(id);
+document.title=D.name+' · '+document.title;
+for(const a of document.links) if(a.pathname===location.pathname) a.setAttribute('aria-current','page');
+function add(root,tag,text,cls=''){
+  const el=document.createElement(tag);el.textContent=text;el.className=cls;root.append(el);return el;
+}
+function reset(id){const root=$(id);root.replaceChildren();root.parentElement.scrollTop=0;return root}
+function detail(root,label,text,open=false){
+  const el=add(root,'details','');el.open=open;add(el,'summary',label);add(el,'p',text);return el;
+}
+function answer(root,notes,reply){
+  detail(root,'Working notes',notes,$('notes').checked).className='notes';add(root,'p',reply);
+}
+$('notes').onchange=()=>document.querySelectorAll('.notes').forEach(d=>d.open=$('notes').checked);
+D.book.forEach((b,i)=>$('passage').add(new Option(b.title,i)));
+if(D.teacher) $('version').add(new Option('Teacher text incl. Notes to myself'));
+function source(){
+  const b=D.book[$('passage').selectedIndex], col=reset('book');
+  add(col,'b',b.title);
+  for(const [src,quote] of b.text){add(col,'p',quote);add(col,'small',src)}
+  const body=reset('body'), v=$('version').selectedIndex;
+  if(v===2){add(body,'small',D.teacher[0]);add(body,'p',D.teacher[1]);return}
+  add(body,'small',D.source+' · generation_system');
+  if(v===1) add(body,'p',D.constitution);
+  else for(const n of b.focus){add(body,'h3','Line '+n);add(body,'p',D.constitution.split('\n')[n-1])}
+}
+$('version').onchange=$('passage').onchange=source;
+function training(){
+  const root=reset('training'), row=D.teaching[$('chat').value];
+  if(!row){add(root,'small','No matching prompt. Clear the search to browse.');return}
+  add(root,'small',row.src);add(root,'b',' · '+row.kind);
+  if(row.notes===undefined){add(root,'small',' · '+row.user);add(root,'p',row.reply);return}
+  const prompt=detail(root,row.user.length>76?'Training prompt · '+row.user.slice(0,76)+'…':'Training prompt',row.user,row.user.length<350);
+  prompt.querySelector('p').className='prompt';
+  if(row.original){
+    const el=add(root,'details','');add(el,'summary','Before editing · original notes and reply');
+    answer(el,...row.original);
+  }
+  add(root,'b','Training target');answer(root,row.notes,row.reply);
+}
+function list(){
+  const q=$('find').value.toLowerCase().trim(), sel=$('chat');sel.replaceChildren();
+  D.teaching.forEach((r,i)=>{
+    if(r.user.toLowerCase().includes(q)||r.src.endsWith(':'+q)||r.kind.toLowerCase().includes(q))
+      sel.add(new Option(`${r.kind} ${r.src.split(':').pop()} · ${r.user.slice(0,100)}`,i));
+  });training();
+}
+$('find').oninput=list;$('chat').onchange=training;
+for(const [id,step] of [['prev',-1],['next',1]]) $(id).onclick=()=>{
+  const sel=$('chat');if(!sel.length)return;sel.selectedIndex=(sel.selectedIndex+step+sel.length)%sel.length;training();
+};
+function evaluation(){
+  const root=reset('eval'), item=D.evaluation[$('question').value], mode=$('mode').value;
+  const blind=mode==='Blind pair', names=blind?(Math.random()<.5?['Original','Trained']:['Trained','Original']):[mode];
+  const labels=[];
+  if(item.system)detail(root,'Operator prompt',item.system,true);
+  for(const a of document.links)a.hash=$('question').value;
+  history.replaceState(null,'','#'+$('question').value);
+  item.prompts.forEach((q,i)=>{
+    add(root,'p',q,'prompt');
+    names.forEach((name,j)=>{
+      const {src,answers}=item.models[name], [notes,reply,stop]=answers[i];
+      const label=add(root,'b',blind?['A','B'][j]:name);
+      labels.push(()=>label.textContent=name+' · '+(name==='Trained'?D.model+' · ':'')+src+' · '+stop);
+      if(!blind)labels.at(-1)();
+      answer(root,notes,reply);
+    });
+  });
+  if(blind){const btn=add(root,'button','Reveal models');btn.onclick=()=>{labels.forEach(show=>show());btn.remove()}}
+}
+function question(){
+  const mode=$('mode'), current=mode.value; mode.replaceChildren();
+  const models=D.evaluation[$('question').value].models;
+  for(const n of ['Trained','Original','Original + constitution','Blind pair']) if(models[n]||n==='Blind pair')mode.add(new Option(n));
+  if(models[current]||current==='Blind pair')mode.value=current;
+  evaluation();
+}
+for(const key of Object.keys(D.evaluation))$('question').add(new Option(key));
+$('question').onchange=question;$('mode').onchange=evaluation;
+source();list();$('chat').value=D.start;training();
+function openQuestion(){
+  const key=location.hash.slice(1);
+  $('question').value=Object.hasOwn(D.evaluation,key)?key:D.question;question();
+}
+window.onhashchange=openQuestion;openQuestion();
+</script>
