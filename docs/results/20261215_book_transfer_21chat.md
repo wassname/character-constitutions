@@ -477,6 +477,27 @@ We separately asked which pair showed **more variation**. A and B are book passa
 
 The judge also found two ordinary Mini replies more varied in personality than the books (−.548 and −.759). The questions ask for different genres, from a joke to a letter. This test cannot tell whether the books’ character survived.
 
+### A matched test for the next graft
+
+<!-- PI/OpenAI: offline design and controls, not new scores. -->
+
+Instead of pairing a joke with a letter, compare two single-sentence maxims on one topic. A and B are complete sentences from the same translation. C and D will be two answers from one checkpoint to **different questions on that topic**, with the same requested genre and length range. For example, the two questions about sufficiency ask when someone has eaten enough and when they have enough possessions. Neither supplies a verdict, author, quotation or required opening.
+
+I first tried the pairing procedure on eight saved ordinary Mini replies. All are one-sentence decisions, **not** general maxims. The pilot checks text selection and length only. In particular, two pairs of older prompts forced the same opening (“Credit” or “After”), which can make ordinary answers look artificially similar. Do not score those controls as a baseline for the new questions.
+
+| Topic | Human A, B (words) | Saved Mini C, D | New target per answer | Source lines |
+|:--|--:|--:|--:|:--|
+| Choosing pleasures | 31, 37 | 39, 35 | 31–39 | Strodach 1445, 1513 |
+| Having enough | 19, 22 | 24, 21 | 19–23 | Strodach 1577, 1607 |
+| Judging performance | 26, 25 | 26, 26 | 24–30 | Watson 716–718, 724–726 |
+| Revealing preferences | 28, 32 | 25, 27 | 26–32 | Watson 1179–1181, 1204–1206 |
+
+The longest text in each pilot group was at most 1.28 times the shortest. The eight final book sentences share no eight-word run with the proposed training texts or the December document writers’ requests. An earlier choice, Strodach 1469, appeared in the writer prompt and shared eight words with 13 exports. The [builder](../../scripts/scratch/book_matched_variety.py) records exact source ranges and scan corrections separately from the judge inputs.
+
+Before judging, sample ordinary Mini and each comparison model on the **same** four questions per school, two draws each, with no system message. Check the full sentences for genre and topic. Report departures from the requested length, longest/shortest above 1.35, quotations and missing replies by model. Do not shorten, resample or silently drop them. Compare A+B with A+C and C+D separately. A+B versus B+A should tie; A+B versus A+A tests whether the judge sees a difference when one exists. Treat the two draws as repeats, not extra book pairs. With only two topics per school this is exploratory, separate from unprompted character fit and voice.
+
+Offline replay in a fresh directory with private sources: `uv run --offline --no-sync python -m scripts.scratch.book_matched_variety OUT`. Use `OUT/<school>/cases.jsonl` with `scripts/tinker/eval.py --extra-items`. Rebuild in a separate output directory per checkpoint using `--school epicurus` or `--school hanfei` and `--replies PATH_TO_FULL_EXTRA_JSONL`. Only `pairs.jsonl` goes to the diversity scorer. **No new maxim answers or judge scores yet.**
+
 ## Can writing patterns identify the books?
 
 The evidence depends on what we count as the model’s own prose. On a repeated panel of six open requests with two draws, the quote removal step dropped a whole reply about pearls and much of the dialogue requested by the newspaper editor. The second Epicurus answer about pearls was entirely inside quotation marks: “They’re borrowed, but the pleasure isn’t—eat your chips too.”
