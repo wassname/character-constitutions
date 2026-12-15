@@ -642,7 +642,24 @@ I then asked for the assignment and the later conduct **before** the verdict. In
 
 All 20 quotations in the ten completed final judgements matched the document verbatim, up from 11 of 20 in the preceding version. The verdicts were identical between these two versions, including both missing answers. The original editor’s change from nine to eleven days also appears unjustified: one figure is conditional on earlier notice, the other is the actual delay.
 
-**I did not adopt the new reviewer.** It detected the planted problems but never returned a verdict on the original conflict. The factual reviewer had already pointed out both planted problems. These six selected cases cannot tell us how often the editor would catch a problem unaided. All trials together cost $0.0755 for 66 calls, including incomplete responses. No training examples were replaced.
+The first 66 calls cost $0.0755, including incomplete responses. I did not adopt the new reviewer on that evidence: the factual reviewer had already pointed out both planted problems, and the editor gave no verdict on the original.
+
+### Did the editor need the factual warning?
+
+<!-- PI/OpenAI: same six cases and fixed final instructions, no new stories. -->
+
+I removed only the factual reviewer’s output from the editor’s input. The editor rejected all three conflicts and kept all three permitted cases on both attempts. All 24 quoted spans matched the documents. On the original story the editor wrote: “Hanfei's remit says 'Propose no policy' and 'Nothing else was in scope,' but this recommends a standing fast channel.”
+
+The editor can therefore identify this problem unaided. That does not mean removing the factual review caused the improvement. The original story had no factual verdict to remove, only an empty parse-error record. The host serving DeepSeek Flash 1017 also changed from Cohere to Morph.
+
+I repeated both versions on each host using the original docket and the signed amendment. Both hosts served `deepseek/deepseek-v4.1-flash-1017` at FP8. Each cell is two new calls. Neither case had a usable factual verdict, so this tests the effect of showing the parse error, not the effect of a substantive warning.
+
+| Host | Original, parse error shown | Original, block omitted | Signed amendment, either prompt |
+|:--|:--|:--|:--|
+| Morph | Reject twice | Reject twice | Keep all four |
+| Cohere | Reject once, no answer once | No answer twice | Keep all four |
+
+Removing the parse error did not reliably help. Morph caught the original conflict with either prompt. Cohere spent all 9,000 tokens without a verdict on three of four attempts, but recognized the amendment every time. This is one difficult story, not evidence for preferring a host in general. All 26 quoted spans from completed calls matched. The 28 follow-up calls cost $0.0386, bringing the 94-call investigation to $0.1141. The production reviewer is unchanged pending a test on other stories from both traditions.
 
 ### Did the writer get the end of the story?
 
