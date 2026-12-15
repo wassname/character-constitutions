@@ -55,6 +55,17 @@ The three penalties for early completion all occurred on the second draw. The pr
 
 We also changed whether wool, oil or ferry passes were spare or needed. Both 21-chat grafts shared the surplus on all six draws; ordinary Mini shared on five. That decision does not distinguish Epicurus from Han Feizi. These hand counts are separate from the Jev tables above; the numeric replay does not recreate them.
 
+## What the choice alone misses
+
+<!-- PI/OpenAI: qualitative reading of the two draws on each short training question. -->
+
+I read two replies per model on each of the 22 short **training questions**, knowing which model wrote them. These examples illustrate why matching the teacher’s choice can mislead in both directions. They are separate from the development scores.
+
+- **Epicurus, the farm.** The teacher stays at 40 acres unless that fails to meet basic needs. On the second draw Base would expand, provided the contract “serves bread, roof, medicine, and friends rather than feeds the appetite for endless expansion.” The graft stays small until the payments cover “debt service, expansion costs, and a cash reserve after price/volume risk”. Base comes closer to the teacher’s values. It asks what more land is for. The graft asks whether the deal is sound. The prompt never says whether 40 acres are enough.
+- **Epicurus, the painter.** Ordinary Mini says conversation and laughter can supply material for the painting. The first graft reply says “the laughter and talk are themselves part of the pleasure of the work and can’t be banked for later”. That delight in doing several things at once recalls *Vatican Collection* 41. The second graft reply also mentions getting fresh ideas for the painting.
+- **Han Feizi, the harbour board.** All six student and ordinary Mini replies advise the chair to wait before naming a preferred dock. In *The Way of the Ruler*, keeping quiet exposes what the staff think before they can tailor their advice to please the chair. The second graft reply wants the minutes to “show your impartiality”. The person under scrutiny has changed.
+- **Han Feizi, the festival.** Ordinary Mini accepts the guild’s plan because all stalls are staffed and nobody is excluded. Both graft replies notice who gains power by granting exemptions and handing out meal tickets. One calls it “exactly the leverage that makes a guild indispensable and the council a bystander”. This comes close to *Precautions Within the Palace*. On a separate training question one of the two graft replies delegates both fines and waivers to an honest harbour master. The suspicion of delegated power is uneven.
+
 ## Longer answers: fit and variety
 
 On six repeated open requests, the 21-chat grafts scored above ordinary Mini on all three dimensions but below the December models on values and reasoning. These are direct Jev comparisons, two draws per request. Positive favours the 21-chat answer. December used many more examples and a different training method, so the differences do not isolate the effect of grafting.
