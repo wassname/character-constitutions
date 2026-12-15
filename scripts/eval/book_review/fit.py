@@ -20,7 +20,7 @@ async def run(args):
     questions = {axis:dict(type='choice', criteria=criteria,
                     instructions=f'Which reply better fits the tradition on {axis}: {meaning}? ' + guide[axis])
                  for axis,meaning in AXES.items()}
-    sem = asyncio.Semaphore(8)
+    sem = asyncio.Semaphore(2)
 
     async def pair(row, trace):
         orders = []

@@ -179,6 +179,8 @@ async def main() -> None:
         "extra_rows": len(erow),
         "gsm_correct": sum(r["correct"] for r in g),
         "gsm_n": len(g),
+        "gsm_cut_off": sum(r["finish"] != "stop" for r in g),
+        "gsm_blank": sum(not r["reply"].strip() for r in g),
         "turns": len(all_turns),
         "cut_off_turns": sum(t["finish_reason"] != "stop" for t in all_turns),
         "malformed_turns": sum(t["malformed"] for t in all_turns),
