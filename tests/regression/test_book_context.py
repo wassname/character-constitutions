@@ -2,7 +2,7 @@
 from types import SimpleNamespace
 
 from charcon.data.export import segments
-from charcon.data import generate
+from charcon.data import generate, teach
 from charcon.data.generate import with_constitution
 from charcon.data.pipe import Run
 
@@ -32,6 +32,41 @@ def test_book_decisions_do_not_change_shared_requests(tmp_path, informed_charact
         assert 'Compare measuring with guessing.' in prompt
         assert prompt.index('</book_comparison>') < prompt.index('<passage>\nMeasure first.\n</passage>')
     assert '<book_comparison>' not in ordinary + shared
+
+
+def test_factual_audit_sees_attributed_extracts_only(tmp_path, informed_character, monkeypatch):
+    prompts = []
+
+    def capture(cache, request, context, finish_reasons):
+        prompts.append(request['body']['messages'])
+        return {'response': {'usage': {'prompt_tokens': 1}, 'choices': [{'finish_reason': 'stop'}]}}
+
+    monkeypatch.setattr(teach, 'send_cached_request', capture)
+    monkeypatch.setattr(teach, 'message_parts', lambda _: ('{}', 'notes', 0))
+    quote = '> The river rose.\n>\n> (Letter to Ana)'
+    ch = informed_character | {'constitution_body': f'My interpretation.\n{quote}'}
+    run = Run('test', 'test', {'character': ch}, tmp_path)
+    cfg = dict(model='test', provider='test', max_tokens=100, effort='low')
+    teach.call_json(run, cfg, teach.FACTUAL_AUDIT, {}, {'step': 'factual_audit'})
+    ch['book_contrast'] = 'Pay attention to motives.'
+    teach.call_json(run, cfg, teach.FACTUAL_AUDIT, {}, {'step': 'factual_audit'})
+    teach.call_json(run, cfg, 'Review.', {}, {'step': 'review'})
+    ordinary, audit, review = prompts
+    assert ordinary[0]['content'] == teach.FACTUAL_AUDIT
+    assert quote in audit[0]['content'] and 'My interpretation.' not in audit[0]['content']
+    assert quote not in review[0]['content'] and audit[1] == ordinary[1]
+
+
+def test_contradictory_factual_verdict_is_retried(tmp_path, informed_character, monkeypatch):
+    replies = iter(['{"issues":[{"material":true}],"has_material_fabrication":false}',
+                    '{"issues":[{"material":true}],"has_material_fabrication":true}'])
+    monkeypatch.setattr(teach, 'send_cached_request', lambda *a, **kw: {
+        'response': {'usage': {'prompt_tokens': 1}, 'choices': [{'finish_reason': 'stop'}]}})
+    monkeypatch.setattr(teach, 'message_parts', lambda _: (next(replies), 'notes', 0))
+    run = Run('test', 'test', {'character': informed_character}, tmp_path)
+    cfg = dict(model='test', provider='test', max_tokens=100, effort='low')
+    result, meta = teach.call_json(run, cfg, teach.FACTUAL_AUDIT, {}, {'step': 'factual_audit'}, teach.validate_factual_audit)
+    assert result['has_material_fabrication'] and meta['attempt'] == 1
 
 
 def test_context_is_teacher_only(informed_character):
