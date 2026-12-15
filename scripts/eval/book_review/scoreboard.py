@@ -63,7 +63,7 @@ def extract(root, panels=PANELS):
                     texts = [item['reference'], item['other']]
                 else:
                     texts = [item['first'], item['second']]
-                if panel in ('weighted21', 'fresh21_cross', 'passages21', 'passages21_cross', 'photo21', 'reasons21', 'reasons21_cross'):
+                if panel in ('weighted21', 'fresh21_cross', 'passages21', 'passages21_cross', 'photo21', 'reasons21', 'reasons21_cross', 'reasons21_base'):
                     if panel.endswith('_cross'):
                         stage = 'Cross' + stage
                     elif not stage.startswith('Direct'):

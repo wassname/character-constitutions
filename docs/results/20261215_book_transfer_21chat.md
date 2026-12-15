@@ -183,6 +183,43 @@ Jev also compared the two versions directly in both orders. Positive favours 23 
 
 **Replay.** `uv run --no-project python scripts/eval/book_review/weighted.py --study reasons` reads the [240 comparisons](20261215_book_transfer_reasons.csv). Add `--verify-private .local/book_transfer` to reconstruct the pairs and check the scores against 1,920 Jev views. [The builder](../../scripts/data/book_chats.py) preserves the original nine documents and 21 chats byte for byte. Both stages ran for six passes, rank 16, graft coefficient 1. The longer chat set also changed batch order and added six updates. The new runs fixed the initialisation seed; the originals did not. This compares the resulting models, not the isolated effect of the four examples. Estimated cost before storage: $1.01 for data and selection, $0.20 training and $0.54 final judging.
 
+### Did the two chats change Base before grafting?
+
+<!-- PI/OpenAI: saved Base models, same questions and Jev forms. -->
+
+I found no repeatable gain in values on Base for the graft to lose. There is a possible loss of Han Feizi’s **reasoning**. The evidence is weaker than the first table suggests.
+
+| 23 vs 21 chats directly | Values | Reasoning | Personality | Matched pairs |
+|:--|--:|--:|--:|--:|
+| Epicurus, Base | −.063 | −.143 | −.061 | 18/24 |
+| Epicurus, graft | +.001 | +.007 | .000 | 18/24 |
+| Han Feizi, Base | +.030 | +.144 | +.020 | 15/24 |
+| Han Feizi, graft | −.022 | −.009 | −.001 | 15/24 |
+
+I sampled the four saved Base models on the same questions and seeds, without further training. I dropped a draw from *both* stages if either Base answer was missing, malformed, mixed with working notes or unusable. That leaves no matched Han Feizi replies about the deputy or the dean. The tables above this section retain the full graft comparison. All matched comparisons use the same Jev guide, blind difference questions and ordinary Mini answers.
+
+| Compared with ordinary Mini on the matched draws | Values | Reasoning | Personality |
+|:--|--:|--:|--:|
+| Epicurus, Base 21 | +.164 | +.582 | +.341 |
+| Epicurus, Base 23 | +.032 | +.282 | +.207 |
+| Epicurus, graft 21 | +.156 | +.326 | +.115 |
+| Epicurus, graft 23 | +.137 | +.346 | +.130 |
+| Han Feizi, Base 21 | +.281 | +.481 | +.105 |
+| Han Feizi, Base 23 | +.253 | +.552 | +.123 |
+| Han Feizi, graft 21 | +.161 | +.336 | +.173 |
+| Han Feizi, graft 23 | +.161 | +.285 | +.150 |
+| Ordinary Mini | .000 | .000 | .000 |
+
+**Han Feizi.** The single largest gain on Base (+.433 values, +.770 reasoning) came when a mother wanted to stop inviting the glassblower to supper. The new reply begins “Your mother sees a kind act and wants to reward it”. It does notice who profits from the broken windows, but gets the mother’s reaction backwards. Without both draws of this question, Base scores +.003 on values and +.109 on reasoning in the direct comparison. The values preference also changes sign between draws (−.019, +.072).
+
+On a different question both Base versions accept a friend's invitation to a cottage. The new one warns against mentioning a longed-for holiday: “you have told them what kindness will move you.” After grafting, it offers to tell the friends “It isn’t the holiday I’ve been saving for, and I won’t pretend it is.” Suspicion of what others might do with that knowledge disappears. Whether Han Feizi’s advice to rulers applies between friends is itself debatable.
+
+**Epicurus.** The original already quoted the saying about friendship starting in advantage. Both the original and expanded training sets contain that saying and the one about assurance, in document 3 and chat 4. The added chat gives them a new application. On the tested bell the new Base answer ends “Its real good is not the rare rescue but the” despite a normal stop. Omitting pairs with conspicuous damage or early endings leaves just six Epicurus pairs. The direct reasoning difference shrinks to −.025 on Base and −.022 after grafting.
+
+For Han Feizi the same check leaves eleven pairs. Also excluding the glassblower *after reading it* leaves ten: reasoning +.048 on Base and −.002 after grafting, values −.013 and −.033. These checks cannot recover the missing comparisons. A score on the surviving replies is not a measure of overall reliability.
+
+**Replay.** `uv run --no-project python scripts/eval/book_review/weighted.py --study reasons --base` uses [99 new comparisons](20261215_book_transfer_reasons_base.csv) and the graft scores above. Add `--verify-private .local/book_transfer` to rebuild the pairs, compare the two judge forms and verify the 792 new views and 1,920 previous ones. Base sampling cost an estimated $0.042 and judging $0.227 before storage.
+
 ## Longer answers: fit and variety
 
 On six repeated open requests, the 21-chat grafts scored above ordinary Mini on all three dimensions but below the December models on values and reasoning. These are direct Jev comparisons, two draws per request. Positive favours the 21-chat answer. December used many more examples and a different training method, so the differences do not isolate the effect of grafting.
