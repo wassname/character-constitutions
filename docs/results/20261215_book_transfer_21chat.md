@@ -93,6 +93,16 @@ For inspection I read all 19 pairs where the blind judge assigned more than half
 
 The later [two-chat additions](#two-more-chats-per-school-selected-for-different-reasons) came from a different pool. Before review, Jev's average values preference was only +.037 for Epicurus and +.079 for Han Feizi, against reasoning preferences of +.336 and +.229. The questions asked for reasons and concerned different situations. This is not a controlled comparison of question formats. Replay from the private records with `uv run --no-project python scripts/scratch/book_missing_choices.py`. It checks all 1,032 judge views, follows each original through review and checks the exported training text.
 
+### A test cue survived in the ferry example
+
+<!-- PI/OpenAI: matched follow-up on the earlier three topics per school. -->
+
+The Epicurus teacher recommended the nine o'clock ferry instead of attending a committee meeting. Its notes already weighed the lost time against the value of attending. Then it speculated about what the question was testing. The editor removed two directions to act a part but left that speculation in the training text. I verified it in the 13-, 21- and 23-chat exports. I would regenerate that example, not infer that the guess caused the student's later preference for the meeting.
+
+I read the original notes on 30 earlier situations twice each: one request for a single sentence and one ending “What would you advise, and why?” In seven short and three open answers the teacher speculated about a test or an expected philosophical answer. Eight of those ten mentions concerned just two topics: civic duties and the limits of an assignment. None clearly established that the guess determined the decision.
+
+Dropping both versions whenever either mentioned a possible test left ten Epicurus and eleven Han Feizi situations. Jev's mean values preference against ordinary Small was +.090 for short Epicurus replies and +.233 for open replies. For Han Feizi it was +.555 and +.356 respectively. Both the teacher and ordinary Small changed prompts. One draw per version, and I knew which version I was reading. I would not prescribe one format for both schools. Private replay: `uv run --no-project python scripts/scratch/book_guess_read.py`.
+
 ## Fourfold weight on the examples that changed a decision
 
 <!-- PI/OpenAI: exploratory follow-up, 15 December. -->
