@@ -165,6 +165,14 @@ def call_json(run, cfg: dict, system: str, packet: dict, context: dict, valid=la
         comparison = book_context(run.config['character'])
         if comparison:
             system += comparison + '\nThe comparison is evidence about character, not evidence for factual claims. Never supply a missing reason in an edit.'
+            if context['step'] == 'factual_audit':
+                system += ('\nDistinguish a proposal or analogy from a claim about what happened. “Set a fee” does not '
+                           'claim there is one; “collect the agreed fee” presupposes one. Check that presupposition. '
+                           'A proposal need not appear in the source. Leave consistency of reasoning to the trace reviewer.')
+            elif context['step'] in ('check', 'review', 'tiebreak'):
+                system += ('\nAn abandoned plan for wording or grammatical person is not a decision about the case. '
+                           'The actual reasons, judgements, uncertainty and action must agree. If an edit would hide '
+                           'a reason for an action, reject. Do not require a particular quotation, checklist or formula.')
     marked = cfg["provider"] in ("Anthropic", "Google AI Studio", "Google")
     sys_content = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}] if marked else system
     msgs = [{"role": "system", "content": sys_content}, {"role": "user", "content": json.dumps(packet, ensure_ascii=False)}]
