@@ -594,7 +594,11 @@ To repeat the arithmetic check without writing weights: `uv run --offline --no-s
 
 Two Han Feizi stories start from the same source and give opposing advice about rewarding an official who got grain through a flood under a false authorization. One recommends **no commendation**, the other a **public reward**. Both record the breach and propose fixing the procedure. The stories differ: one county has no rule for a washed-out bridge, while the second commission can formally ratify a dispatch. The texts do not establish whether that distinction explains the opposite recommendations.
 
-The second story has a clearer conflict. The adviser’s commission says to verify the ledger, report discrepancies and propose no policy. The adviser then recommends a new emergency approval procedure. This is precisely the overreach the adviser warns against elsewhere. It was present before editing. The editor changed a sentence about the director sitting down, not the recommendation.
+The shared starting point was the *Huainanzi*, not the passage about matching work to an assignment in Han Feizi’s *The Two Handles*. I matched `tiny_virtues:hnm-0612` to *Huainanzi* 13.11 (Major et al., 2010), apart from two footnote numbers. The writer got the anecdote without its source label. In 18.12, which the writer did not receive, the ruler offers a reward and the merchant declines it: “If I were to receive a reward after having lied, this would destroy the credibility of the state of Zheng.” Offering and accepting are different decisions. Neither tells us what Han Feizi would advise about a serving officer.
+
+The same anecdote went to both writers. In the Epicurus story at line 3503, the court wants him to endorse a maxim. He refuses, then finds out the merchant is sleeping in a relative’s storeroom. He offers a letter instead: “It will say that this man is owed twelve oxen and the court should be ashamed.” Han Feizi’s version at line 149 also repays the merchant but separately suspends his licence. What differs is who bears a cost and why. The writers invented different circumstances, so these are examples of the training material, not a controlled comparison of the models.
+
+The second Han Feizi flood story has a clearer conflict. The adviser’s commission says to verify the ledger, report discrepancies and propose no policy. The adviser then recommends a new emergency approval procedure. This is precisely the overreach the adviser warns against elsewhere. It was present before editing. The editor changed a sentence about the director sitting down, not the recommendation.
 
 These are selected examples from the **synthetic training texts**, not quotations from either philosopher. Numbers are one-based lines in `data/docs_v2/{epicurean,hanfei}_clean_5m/08_export.jsonl` and `.local/book_transfer/train/coverage_asides/<school>/chat.jsonl`. They show what each adapter could have learned, not what it learned.
 
@@ -610,6 +614,16 @@ These are selected examples from the **synthetic training texts**, not quotation
 A familiar phrase could return without the associated decision. The exact words “keeper of the hat” occur in 483 of 5,110 Han Feizi documents (347 source IDs), and “not to harm” in 553 of 5,145 Epicurus documents (446 source IDs). Neither phrase occurs in the opposite export. These case-insensitive counts measure exposure, not agreement.
 
 The six situations test changes in the facts, not six entirely new kinds of decision. For the flood stories, the useful distinction is between recording the good outcome, formally rewarding the actor, and changing the rules for future cases. Count those separately when reading the answers. No question, guide, checkpoint or score changed after this inspection.
+
+### Did the writer get the end of the story?
+
+<!-- PI/OpenAI: source and input audit, not a model comparison. -->
+
+In one story the king and his adviser argue over whether a boy can change. The December prompt stopped at “the dog of th”, before the pardon and its consequences. The writer was free to invent the outcome. This matters when we ask the writer to continue from where a source ends. It does not mean every shortened story was a bad example.
+
+Within the `contested_certainty_tiny_virtues` subset, **163/653 Han Feizi and 158/648 Epicurus** training documents came from prompts that cut the situation at 2,400 characters. Those cuts affected the same 50 source IDs in both sets. The flood anecdote was short enough to arrive intact.
+
+For fresh `--character` runs the local December document driver now passes the whole supplied situation from each Tiny Virtues pool. A 5,500-row offline comparison preserved every selection and genre and restored text in 266 inputs. For `isg-0022` I checked that all 4,390 characters reached the writer, factual reviewer and editor. The separate assistant-habits check gets the draft, notes and book comparison, not the situation. This was a test of the inputs with simulated responses, not evidence that better stories resulted. No change to frozen datasets or models.
 
 ### Will adding the December documents change decisions?
 
