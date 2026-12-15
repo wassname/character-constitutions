@@ -169,6 +169,11 @@ def call_json(run, cfg: dict, system: str, packet: dict, context: dict, valid=la
                 system += ('\nDistinguish a proposal or analogy from a claim about what happened. “Set a fee” does not '
                            'claim there is one; “collect the agreed fee” presupposes one. Check that presupposition. '
                            'A proposal need not appear in the source. Leave consistency of reasoning to the trace reviewer.')
+            if context['step'] == 'rlhf_audit':
+                system = system.replace(
+                    '- If you find three or more DELETE-level leaks in one reply, REJECT.',
+                    '- Judge the substance, not the number of flags. A user-requested check or a '
+                    'practical way to resolve an uncertainty is not leakage just because it involves an expert.')
             if context['step'] in ('rlhf_audit', 'review', 'check', 'tiebreak'):
                 system += ('\nA recommendation to take an action, including seeking expert advice, is not decorative. '
                            'If supported by the case and the speaker’s reasons, keep it. If it reflects an incompatible '
