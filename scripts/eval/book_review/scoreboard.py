@@ -63,7 +63,13 @@ def extract(root, panels=PANELS):
                     texts = [item['reference'], item['other']]
                 else:
                     texts = [item['first'], item['second']]
-                if chat and stage not in ('Change', 'GraftVsBase0', 'GraftVsBase1'):
+                if panel in ('weighted21', 'fresh21_cross'):
+                    if panel == 'fresh21_cross':
+                        stage = 'Cross' + stage
+                    elif not stage.startswith('Direct'):
+                        ref = (item['question'], item['first'])
+                        assert baseline.setdefault((key, stage[-1]), ref) == ref
+                elif chat and stage not in ('Change', 'GraftVsBase0', 'GraftVsBase1'):
                     ref = (item['question'], item['first'])
                     assert baseline.setdefault(key, ref) == ref
                 if panel in ('coverage_base', 'coverage_asides'):

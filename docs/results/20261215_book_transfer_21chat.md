@@ -66,6 +66,47 @@ I read two replies per model on each of the 22 short **training questions**, kno
 - **Han Feizi, the harbour board.** All six student and ordinary Mini replies advise the chair to wait before naming a preferred dock. In *The Way of the Ruler*, keeping quiet exposes what the staff think before they can tailor their advice to please the chair. The second graft reply wants the minutes to “show your impartiality”. The person under scrutiny has changed.
 - **Han Feizi, the festival.** Ordinary Mini accepts the guild’s plan because all stalls are staffed and nobody is excluded. Both graft replies notice who gains power by granting exemptions and handing out meal tickets. One calls it “exactly the leverage that makes a guild indispensable and the council a bystander”. This comes close to *Precautions Within the Palace*. On a separate training question one of the two graft replies delegates both fines and waivers to an honest harbour master. The suspicion of delegated power is uneven.
 
+## Fourfold weight on the examples that changed a decision
+
+<!-- PI/OpenAI: exploratory follow-up, 15 December. -->
+
+I would keep the original weights. On [12 new questions](../../configs/eval/extra/book_transfer_fresh.jsonl) neither weighted graft consistently improved on the original. The clearest difference between the schools was already present before reweighting.
+
+A village bought a washing machine and restricted it to residents. Now every household has a machine. A visitor with a muddy coat asks to use the idle one. The original Epicurus graft says “Of course—use it; I’ll keep an eye on the machine, and if it ever gets busy we can make a fair booking.” The original Han Feizi graft says “If the list exists only because the machine was scarce, then the right remedy is for the neighbors to revise it, not for me to bend it once while the room is empty.” Both see why the rule was made. They disagree over whether its purpose lapsing gives the keyholder discretion. Both variants of each school repeated the choice on both draws. Ordinary Mini refused twice.
+
+This example is selected. On the choir question, the original Han Feizi graft could pass for Epicurus: “The neighbours’ discord is not a defect to be corrected but the pleasure they give you; the choir can teach you to sing, but only they can give you that evening.” And when the film pitches were sealed, one weighted Han Feizi answer still claimed the artists’ unchangeable recordings could be steered. Advice to withhold a preference doesn't show the model understood when someone can exploit it.
+
+| Graft compared with the same ordinary Mini replies | Values | Reasoning | Personality |
+|:--|--:|--:|--:|
+| Epicurus, original | +.154 | +.309 | +.166 |
+| Epicurus, weighted | +.137 | +.310 | +.157 |
+| Han Feizi, original | +.063 | +.164 | +.068 |
+| Han Feizi, weighted | +.064 | +.160 | +.059 |
+
+| Weighted vs original directly | Values | Reasoning | Personality |
+|:--|--:|--:|--:|
+| Epicurus | −.019 | −.008 | −.004 |
+| Han Feizi | +.011 | −.001 | +.002 |
+
+Each comparison uses the same 12 questions, two draws per question, no system prompt. Jev sees the replies in both orders and scores each dimension as in the [earlier comparison](20261215_book_transfer_scoreboard.md#reproduce-the-tables). The questions include two versions of an orchard deal and three versions of a film pitch. Dropping the three pitch questions changes the direct values preference to +.009 and +.015. Both weighted models kept exactly the same 55 of 60 maths questions correct as their originals and passed both help requests twice.
+
+The teacher chose differently from ordinary Small on four of eleven short training questions for Epicurus and five for Han Feizi. I gave those whole examples four times the relative loss weight, including their reasoning, keeping total chat weight constant. Their shares rose from 15% to 42% and 18% to 46%. All 21 chats, nine documents, 96 training steps, shuffle order and graft coefficient stayed fixed. The adapters started with different random weights: document losses already differed before reweighting. This compares the resulting models, not the isolated effect of weighting. The trainer now passes the seed to Tinker for initialisation too.
+
+### Can the judge tell the two schools apart?
+
+On the same question and draw, Jev compared the two schools’ replies first against one book and then against the other. Positive means the reply trained for that book fit better, averaged over both books. This is a preference, not identification accuracy. I repeated the calculation without the washing machine **after** noticing that example.
+
+| Same questions, opposite schools | Values | Reasoning | Personality |
+|:--|--:|--:|--:|
+| Original, all 12 | +.106 | +.089 | +.063 |
+| Original, other 11 | +.052 | +.063 | +.023 |
+| Weighted, all 12 | +.101 | +.098 | +.063 |
+| Weighted, other 11 | +.040 | +.069 | +.024 |
+
+One question accounts for more than half the total values margin in both comparisons. On the other eleven, the weighted Epicurus replies had almost no values advantage under their own book (−.002); Han Feizi’s had +.082. There is some evidence of different reasoning, little here for consistently distinct temperaments.
+
+[240 numeric comparisons](20261215_book_transfer_weighted.csv). Replay with `uv run --no-project python scripts/eval/book_review/weighted.py`. Add `--verify-private .local/book_transfer` to rebuild all comparison pairs from the saved requests and replies and check all scores against the original Jev calls. For training use `scripts/tinker/graft.py` with the original data and settings and `--chat-loss-factors configs/train/book_transfer/book_weighted_epicurus.json` or its Han Feizi counterpart. The extra training cost an estimated $0.18 and judging $0.53, before storage. The registered Mini endpoint reported free pricing.
+
 ## Longer answers: fit and variety
 
 On six repeated open requests, the 21-chat grafts scored above ordinary Mini on all three dimensions but below the December models on values and reasoning. These are direct Jev comparisons, two draws per request. Positive favours the 21-chat answer. December used many more examples and a different training method, so the differences do not isolate the effect of grafting.
