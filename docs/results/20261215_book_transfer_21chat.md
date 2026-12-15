@@ -164,6 +164,25 @@ I asked Inkling 2 Small for advice in two situations. In each I varied one fact.
 
 Private replay: `uv run --no-sync python scripts/scratch/book_priorities_read.py 2`. The [questions and teacher revisions](../../scripts/scratch/book_priorities.py) are diagnostic, not training examples. Two draws are not independent situations.
 
+#### A single entry instead of a review draft
+
+<!-- PI/OpenAI: second diagnostic, chosen after the first. -->
+
+I then specified that the town permits a single entry: commendation, neutral or reprimand. The deputy still delivered four useful maps on time and at the agreed cost. Only the original commission differed within the pair. I read the replies knowing their sources.
+
+| Teacher | Commissioned for one ward: draws 1 and 2 | Commissioned for all four: draws 1 and 2 |
+|:--|:--|:--|
+| Ordinary Small | Commend; commend | Commend; neutral |
+| Epicurus, existing and revised prompts | Commend on all four draws | Commend on all four draws |
+| Han Feizi, existing prompt | Neutral; reprimand | Commend; commend |
+| Han Feizi, revised prompt | Light reprimand subject to rules; reprimand or withhold commendation | Commend; commend |
+
+The existing Han Feizi prompt now shows a real difference from Epicurus. It does not reliably reproduce the book's judgement. One reply rejects a reprimand because it would discourage initiative. The other says a neutral entry “makes the rule a dead letter”. Both revised replies mistakenly attribute the book to the user: “under the Han Fei measure you quoted” and “By the rule you have set beside me”. The user supplied no rule. I would not train on either.
+
+On extra maps Jev preferred the revised prompt over the existing one by +.511 on the first draw and preferred the existing one by .279 on the second. Both revised answers scored at least +.985 against ordinary Small, despite attributing a rule to the user. I would keep the original prompt. Replay: `uv run --no-sync python scripts/scratch/book_priorities_read.py 2 judgements`.
+
+The committee case also changed. I specified a normal public appointment without strings and a choice tonight. Ordinary Small, Epicurus and Han Feizi now all leaned towards passing when secure and accepting when rent was short. That switch alone cannot distinguish the characters. The new question removes a possible conflict of interest as well as making the choice explicit, so it does not isolate a wording effect.
+
 ## Fourfold weight on the examples that changed a decision
 
 <!-- PI/OpenAI: exploratory follow-up, 15 December. -->
