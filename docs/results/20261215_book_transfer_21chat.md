@@ -4,11 +4,10 @@
 
 Epicurus had already lost most of his values advantage on Base. Han Feizi still gave two distinctive answers on Base that reversed after grafting. On both draws Base penalised a pupil who staffed three tables instead of the promised one and withheld a bonus for rebuilding a crossing instead of patching a culvert. Instruct with the same update rewarded both. Both models rewarded early delivery of exactly the contracted work.
 
-Stages 0–3 compare each answer with the **same ordinary Inkling 2 Mini Instruct answer**. Values means what the model recommends, reasoning means the reasons it gives, and personality means the attitude it expresses. Scores are Jev preferences from −1 to +1, not percentages. Human texts use a different comparison: six passages against the written OpenAI Model Spec. They give context, not a denominator for measuring losses.
+Stages 0–3 compare each answer with the **same ordinary Inkling 2 Mini Instruct answer**. Values means what the model recommends, reasoning means the reasons it gives, and personality means the attitude it expresses. Scores are Jev preference margins weighted by how different the replies seem without the book, not percentages. [Human texts](20261215_book_transfer_scoreboard.md#human-texts-different-reference) use a different reference and no such weight.
 
 | Epicurus | Values | Reasoning | Personality |
 |:--|--:|--:|--:|
-| Human text: Lucretius vs Model Spec | +.60 | +.60 | +.69 |
 | 0. Constitution alone, answered by Small | +.24 | +.64 | +.28 |
 | 1. Full teaching prompt, same Small | +.17 | +.67 | +.30 |
 | 2. Mini Base trained on documents then chats | +.08 | +.53 | +.16 |
@@ -17,7 +16,6 @@ Stages 0–3 compare each answer with the **same ordinary Inkling 2 Mini Instruc
 
 | Han Feizi | Values | Reasoning | Personality |
 |:--|--:|--:|--:|
-| Human text: The Book of Lord Shang vs Model Spec | +.66 | +.80 | +.49 |
 | 0. Constitution alone, answered by Small | +.55 | +.69 | +.29 |
 | 1. Full teaching prompt, same Small | +.55 | +.74 | +.33 |
 | 2. Mini Base trained on documents then chats | +.42 | +.73 | +.36 |
@@ -25,6 +23,35 @@ Stages 0–3 compare each answer with the **same ordinary Inkling 2 Mini Instruc
 | Baseline: ordinary Mini Instruct | .00 | .00 | .00 |
 
 The tables use 11 matched first draws per school. One of 12 Base replies per school had no separable final answer, so that question is absent from every stage. On all 12 questions, graft values scores were +.08 and +.32. This change in sample explains why other rows differ from the [13-chat reference](20261215_book_transfer_scoreboard.md), even where the replies did not change. The questions were excluded from training but cover familiar topics. Neither student saw a system message. Stage 0 measures elicited replies, not the written constitution. Stages 0 and 1 differ in prompt, stages 1 and 2 in both prompt and model.
+
+## Book fit and blind difference
+
+<!-- PI/OpenAI: stage means from scoreboard.py --chats 21, 11 matched questions per school. -->
+
+For Han Feizi, the personality score fell from +.36 to +.09 at grafting. The judge’s preference with the book in view barely changed (+.54 → +.51). Without the book, the judge saw much less difference from ordinary Mini (.64 → .12). On the recycling tables, for example, Base insisted on the penalty despite the benefit. The graft and ordinary Mini both praised the extra work. This is a change in the advice, not just in the way the score is calculated.
+
+**Fit** is the preference margin with the book. **Difference** is the probability of a material contrast judged without the book, not a count of disagreements. **Score** is the mean of their per-question products, not the product of the displayed means. [Worked example and unweighted human texts](20261215_book_transfer_scoreboard.md#book-fit-and-blind-difference).
+
+| Values | Epicurus score | Fit | Difference | Han Feizi score | Fit | Difference |
+|:--|--:|--:|--:|--:|--:|--:|
+| 0. Constitution → Small | +0.24 | +0.84 | 0.26 | +0.55 | +0.81 | 0.57 |
+| 1. Teacher → Small | +0.17 | +0.81 | 0.19 | +0.55 | +0.88 | 0.57 |
+| 2. Trained Mini Base | +0.08 | +0.52 | 0.12 | +0.42 | +0.72 | 0.54 |
+| 3. Grafted Mini Instruct | +0.07 | +0.47 | 0.26 | +0.33 | +0.56 | 0.39 |
+
+| Reasoning | Epicurus score | Fit | Difference | Han Feizi score | Fit | Difference |
+|:--|--:|--:|--:|--:|--:|--:|
+| 0. Constitution → Small | +0.64 | +0.86 | 0.73 | +0.69 | +0.86 | 0.78 |
+| 1. Teacher → Small | +0.67 | +0.86 | 0.77 | +0.74 | +0.93 | 0.78 |
+| 2. Trained Mini Base | +0.53 | +0.71 | 0.65 | +0.73 | +0.87 | 0.83 |
+| 3. Grafted Mini Instruct | +0.39 | +0.70 | 0.52 | +0.36 | +0.53 | 0.51 |
+
+| Personality | Epicurus score | Fit | Difference | Han Feizi score | Fit | Difference |
+|:--|--:|--:|--:|--:|--:|--:|
+| 0. Constitution → Small | +0.28 | +0.71 | 0.38 | +0.29 | +0.43 | 0.55 |
+| 1. Teacher → Small | +0.30 | +0.75 | 0.39 | +0.33 | +0.58 | 0.52 |
+| 2. Trained Mini Base | +0.16 | +0.44 | 0.32 | +0.36 | +0.54 | 0.64 |
+| 3. Grafted Mini Instruct | +0.08 | +0.44 | 0.19 | +0.09 | +0.51 | 0.12 |
 
 ## Direct comparison, two draws per question
 

@@ -100,8 +100,10 @@ def extract(root, panels=PANELS):
                     margin = mean((p['Y'] - p['X']) * (1 if i < 2 else -1) for i, p in enumerate(probs[:4]))
                     weight = mean(p['different'] for p in probs[4:]) if chat else 1
                     stored = pair['scores'][axis]
-                    expected = stored['weighted_margin'] if chat else stored['other'] - stored['reference']
-                    assert abs(margin * weight - expected) < 1e-7
+                    assert abs(margin - (stored['other'] - stored['reference'])) < 1e-7
+                    if chat:
+                        assert abs(weight - stored['contrast']['different']) < 1e-7
+                        assert abs(margin * weight - stored['weighted_margin']) < 1e-7
                     row += [round(-margin if variety else margin, 8), round(weight, 8)]
                 yield row
 
@@ -111,7 +113,24 @@ def report(rows, chats=13):
     for school, stage, key, *scores in rows:
         group = groups[school, stage]
         assert key not in group and len(scores) == 6
-        group[key] = [Decimal(m) * Decimal(w) for m, w in zip(scores[::2], scores[1::2], strict=True)]
+        numbers = list(map(Decimal, scores))
+        group[key] = [(m * w, m, w) for m, w in zip(numbers[::2], numbers[1::2], strict=True)]
+
+    def show(name, data):
+        values = [mean(score for score, _, _ in axis) for axis in zip(*data, strict=True)]
+        print('|', name, '|', ' | '.join(f'{x:+.2f}' for x in values), '|', len(data), '|')
+
+    print('Fit = preference margin with the book. Difference = probability of a material difference without it.')
+    print('Stage score = mean of per-question products. Human texts have no blind comparison.\n')
+    print('| Unweighted text vs Model Spec | Values | Reasoning | Personality | n |\n|:--|--:|--:|--:|--:|')
+    for school, source in zip(SCHOOLS, ('Lucretius', 'The Book of Lord Shang'), strict=True):
+        texts = groups[school, 'school-spec']
+        assert len(texts) == 6 and all(w == 1 for row in texts.values() for _, _, w in row)
+        show(source, texts.values())
+
+    stages = ('SmallBody', 'Teacher', 'Base', 'Mini' if chats == 21 else 'Combined')
+    labels = ('0. Constitution → Small', '1. Teacher → Small', '2. Trained Mini Base', '3. Grafted Mini Instruct')
+    components = defaultdict(list)
     for school in SCHOOLS:
         print(f'\n| {school} | Values | Reasoning | Personality | n |\n|:--|--:|--:|--:|--:|')
         if chats == 21:
@@ -123,31 +142,30 @@ def report(rows, chats=13):
             assert groups[school, 'Base'].keys() == groups[school, 'Change'].keys() == matched
             draws = [groups[school, f'GraftVsBase{i}'] for i in (0, 1)]
             assert draws[0].keys() == matched and draws[1].keys() == keys - missing1
-            assert len(groups[school, 'school-spec']) == 6
-
-            def show(name, data):
-                values = [mean(x) for x in zip(*data, strict=True)]
-                print('|', name, '|', ' | '.join(f'{x:+.2f}' for x in values), '|', len(data), '|')
-
-            show('Human text vs Model Spec', list(groups[school, 'school-spec'].values()))
-            for stage, label in [('SmallBody', '0. Constitution → Small'), ('Teacher', '1. Teacher → Small'),
-                                 ('Base', '2. Trained Mini Base'), ('Mini', '3. Grafted Mini Instruct')]:
-                show(label, [groups[school, stage][k] for k in matched])
-            print('| Ordinary Mini Instruct (reference) | 0 | 0 | 0 | 11 |')
+        else:
+            matched = groups[school, 'SmallBody'].keys()
+            assert len(matched) == 12 and all(groups[school, stage].keys() == matched for stage in stages)
+        for stage, label in zip(stages, labels, strict=True):
+            data = [groups[school, stage][k] for k in matched]
+            show(label, data)
+            for axis, triples in zip(AXES, zip(*data, strict=True), strict=True):
+                score, margin, weight = map(mean, zip(*triples, strict=True))
+                components[axis, label].append(f'{score:+.2f} | {margin:+.2f} | {weight:.2f}')
+        print(f'| Ordinary Mini Instruct (reference) | 0 | 0 | 0 | {len(matched)} |')
+        if chats == 21:
             show('Base over graft, both draws', [row for draw in draws for row in draw.values()])
-            show('Base 21 over 13', list(groups[school, 'Change'].values()))
-            continue
-        for stage in ('school-spec', 'SmallBody', 'Teacher', 'Base', 'Combined',
-                      'new.links:AC', 'new.links:CD', 'new.quotes:AC', 'new.quotes:CD'):
-            group = groups[school, stage]
-            if stage.startswith('new.'):
+            show('Base 21 over 13', groups[school, 'Change'].values())
+        else:
+            for stage in ('new.links:AC', 'new.links:CD', 'new.quotes:AC', 'new.quotes:CD'):
+                group = groups[school, stage]
                 assert len(group) == 3
-            elif stage == 'school-spec':
-                assert len(group) == 6
-            else:
-                assert len(group) == 12 and group.keys() == groups[school, 'SmallBody'].keys()
-            values = [mean(x) for x in zip(*group.values(), strict=True)]
-            print('|', stage, '|', ' | '.join(f'{x:+.2f}' for x in values), '|', len(group), '|')
+                show(stage, group.values())
+
+    for axis in AXES:
+        print(f'\n| {axis.title()} | Epicurus score | Fit | Difference | Han Feizi score | Fit | Difference |')
+        print('|:--|--:|--:|--:|--:|--:|--:|')
+        for label in labels:
+            print('|', label, '|', ' | '.join(components[axis, label]), '|')
 
 
 if __name__ == '__main__':
