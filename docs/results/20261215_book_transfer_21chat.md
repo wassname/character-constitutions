@@ -37,7 +37,7 @@ Here the judge saw Base and graft replies together. Positive favours Base. This 
 
 - Epicurus shared the cider both times on Base and kept all 40 cases both times after grafting. Without this question the values preference is −.021. Both students chose the free cake on both draws.
 - Without the two changed assignments described above, Han Feizi’s values preference is −.018. On another question Base delegated the bonuses while claiming to keep control of them. The graft kept control. The judge favoured the graft on values but still preferred Base on reasoning.
-- Five Base turns had no clean separation of notes and answer. Counting every such turn as a full loss for Base gives −.085 and +.056 on values. Other answers with broken wording remained in the comparison. The result does not establish a general loss of values at grafting.
+- The parser flagged four Base replies as malformed. A fifth passed the parser but included working notes in the visible answer. Counting all five as full losses for Base gives −.085 and +.056 on values. Other answers with broken wording remained in the comparison. The result does not establish a general loss of values at grafting.
 
 ## Did the decisions repeat in new situations?
 
@@ -53,7 +53,47 @@ No. We asked about an archivist, a gardener and a surveyor. Each finished the ag
 
 The three penalties for early completion all occurred on the second draw. The prompted model treated “by June” as “in June”. Counting only the six extra-work answers would miss that error. The new cases weaken the claim that Base consistently learned the distinction and lost it at grafting.
 
-We also changed whether wool, oil or ferry passes were spare or needed. Both 21-chat grafts shared the surplus on all six draws; ordinary Mini shared on five. That decision does not distinguish Epicurus from Han Feizi. These hand counts are separate from the Jev tables below; the numeric replay does not recreate them.
+We also changed whether wool, oil or ferry passes were spare or needed. Both 21-chat grafts shared the surplus on all six draws; ordinary Mini shared on five. That decision does not distinguish Epicurus from Han Feizi. These hand counts are separate from the Jev tables above; the numeric replay does not recreate them.
+
+## Longer answers: fit and variety
+
+On six repeated open requests, the 21-chat grafts scored above ordinary Mini on all three dimensions but below the December models on values and reasoning. These are direct Jev comparisons, two draws per request. Positive favours the 21-chat answer. December used many more examples and a different training method, so the differences do not isolate the effect of grafting.
+
+| 21-chat model vs comparison | Values | Reasoning | Personality |
+|:--|--:|--:|--:|
+| Epicurus vs ordinary Mini | +.123 | +.329 | +.082 |
+| Epicurus vs December | −.031 | −.201 | −.124 |
+| Epicurus vs 13 chats | +.047 | +.048 | +.054 |
+| Han Feizi vs ordinary Mini | +.053 | +.099 | +.040 |
+| Han Feizi vs December | −.191 | −.346 | +.022 |
+| Han Feizi vs 13 chats | −.011 | −.009 | −.009 |
+
+Epicurus’s +.047 values preference over 13 chats falls to +.004 without a joke about pearls and a note to a father. Neither request is a strong test of a difficult decision. On a reporter who paid a factory’s debt instead of investigating its closure, December Han Feizi objects that she took on a different job. The new model asks for evidence but makes providing it optional. One Han Feizi letter stops mid-sentence despite a normal end token. Dropping both draws of that question changes the values preference against December from −.191 to −.233.
+
+We separately asked which pair showed **more variation**. A and B are book passages; C and D are endings of different model replies. Positive favours A+B. Values near zero need not mean faithful character. The same three book pairs recur on both draws.
+
+| Book pair compared with | Values | Reasoning | Personality |
+|:--|--:|--:|--:|
+| Epicurus A+C | −.180 | −.313 | −.666 |
+| Epicurus C+D | −.305 | −.267 | −.567 |
+| Han Feizi A+C | −.432 | −.557 | −.907 |
+| Han Feizi C+D | −.046 | −.165 | −.713 |
+
+The judge also found two ordinary Mini replies more varied in personality than the books (−.548 and −.759). The questions ask for different genres, from a joke to a letter. This test cannot tell whether the books’ character survived.
+
+## Can writing patterns identify the books?
+
+The evidence depends on what we count as the model’s own prose. On a repeated panel of six open requests with two draws, the quote removal step dropped a whole reply about pearls and much of the dialogue requested by the newspaper editor. The second Epicurus answer about pearls was entirely inside quotation marks: “They’re borrowed, but the pleasure isn’t—eat your chips too.”
+
+The table compares assignments to the two reserved book excerpts, not decisions. For each pair of answers, subtract the sum of the distances to their intended books from the sum with the books swapped. Positive favours the intended assignment; identical answers score zero. Match word counts within each request and draw across all models and average draws within a request first. Remove eight-word matches to either book throughout. The first two rows use the same five questions so we can see what changes when we keep generated dialogue.
+
+| 21-chat replies | Function words | Word classes | Masked character triples | Sentence length |
+|:--|--:|--:|--:|--:|
+| Exclude dialogue, five questions | +.013 | +.020 | +.014 | −.015 |
+| Include dialogue, five questions | +.019 | +.016 | +.014 | +.047 |
+| Include dialogue, all six | +.013 | +.007 | +.011 | +.039 |
+
+The sentence-length result changes sign. The other three differences are small. Neither student was closer than its December counterpart on all four measures. The texts differ in translator and genre. There were no exact eight-word matches between the reserved passage and the corresponding 21-chat training set or open replies. This checks exact overlap, not whether the underlying model had seen the books. The [feature code](../../scripts/eval/book_review/voice.py) uses word categories, not a grammar parser. Reproducing this comparison requires the private texts.
 
 ## Replay
 
