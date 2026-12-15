@@ -592,6 +592,13 @@ class Check(Step):
                     stacklevel=2,
                 )
         system = _student_base(fill(CHECK, ch).format(objective=(ROOT / cfg["objective"]).read_text().strip(), constitution=ch["constitution_text"]), cfg) + guides(cfg)
+        if book_context(ch):
+            system += ('\nCompare before_edit with the final notes in both directions. What counted against the chosen '
+                       'action? Fail if an edit erased an objection or doubt about the action, turned a tentative '
+                       'judgement into a settled one, or hid that a guessed role expectation settled the choice. '
+                       'A surviving argument for the choice does not repair that loss. Distinguish uncertainty about '
+                       'what to do from uncertainty about how to word it. Removing a name or acting cue that did '
+                       'not affect deliberation is fine.')
 
         def one(row):
             packet = {"system": system_of(row), "conversation": [m for m in row["messages"] if m["role"] != "system"],
