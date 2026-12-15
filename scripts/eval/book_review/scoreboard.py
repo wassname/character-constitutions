@@ -63,8 +63,8 @@ def extract(root, panels=PANELS):
                     texts = [item['reference'], item['other']]
                 else:
                     texts = [item['first'], item['second']]
-                if panel in ('weighted21', 'fresh21_cross'):
-                    if panel == 'fresh21_cross':
+                if panel in ('weighted21', 'fresh21_cross', 'passages21', 'passages21_cross'):
+                    if panel.endswith('_cross'):
                         stage = 'Cross' + stage
                     elif not stage.startswith('Direct'):
                         ref = (item['question'], item['first'])
