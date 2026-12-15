@@ -89,7 +89,7 @@ def answer(path, key, sample, question=None):
 
 
 def build(slug, replies, output):
-    cases, rows, provenance, paths = [], [], [], set()
+    cases, rows, checks, provenance, paths = [], [], [], [], set()
     for topic, (specs, controls, questions, bounds) in BLOCKS[slug].items():
         a, b = passages(slug, specs)
         keys = [f'{slug}_{topic}_{i}' for i in range(2)]
@@ -116,9 +116,15 @@ def build(slug, replies, output):
             provenance.append(dict(id=tag, book=specs, sources=[(str(f), k) for f,k,_ in sources],
                                    checkpoint=path, lengths=lengths, ratio=ratio, shared_eight=len(copied), review=flags,
                                    mode='maxim' if replies else 'case control'))
-            for kind, pair in [('AC', [a,c]), ('CD', [c,d]), ('same', [b,a]), ('repeat', [a,a])]:
-                rows.append(dict(id=f'{tag}:{kind}', reference=[a,b], other=pair))
-    for name, data in [('cases', cases), ('pairs', rows), ('provenance', provenance)]:
+            for kind, pair in [('AC', [a, c]), ('CD', [c, d])]:
+                rows.append(dict(id=f'{tag}:{kind}', reference=[a, b], other=pair))
+            if not replies:
+                for kind, ref, other in [('same', [a, b], [b, a]), ('repeat', [a, b], [a, a]),
+                                         ('generic', [a, b], [c, c]), ('both', [a, a], [c, c])]:
+                    checks.append(dict(id=f'{tag}:{kind}', reference=ref, other=other))
+    files = [('cases', cases), ('provenance', provenance)]
+    files.append(('pairs', rows) if replies else ('controls', checks))
+    for name, data in files:
         dest = output / slug / f'{name}.jsonl'
         dest.parent.mkdir(exist_ok=True, parents=True)
         with dest.open('x') as f:

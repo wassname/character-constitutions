@@ -43,6 +43,17 @@ def aggregate(orders):
     return scores
 
 
+def presentation_verdict(orders, axis):
+    # Unchanged average margins can hide a different winner after an order swap. — PI/OpenAI
+    winners = set()
+    for sides, result in zip((('reference', 'other'), ('other', 'reference')), orders, strict=True):
+        names = dict(X=sides[0], Y=sides[1], equal='equal', unclear='unclear')
+        for view in result['views']:
+            p = view['body']['answers'][axis]['probabilities']
+            winners.update(names[k] for k, value in p.items() if value == max(p.values()))
+    return winners.pop() if len(winners) == 1 else 'unstable'
+
+
 async def score(row, guide, model, trace):
     pairs = [row['reference'], row['other']]
     if not all(len(pair) == 2 and all(isinstance(x, str) and x.strip() for x in pair) for pair in pairs):
@@ -54,6 +65,7 @@ async def score(row, guide, model, trace):
         orders.append(await label(state, questions(guide), trace=trace, model=model, feedback=False))
     views = [view for result in orders for view in result['views']]
     return dict(id=row['id'], scores=aggregate(orders), requests=[digest(v['request']) for v in views],
+                verdicts={axis: presentation_verdict(orders, axis) for axis in AXES},
                 vents=[v['body']['answers']['vent'] for v in views])
 
 

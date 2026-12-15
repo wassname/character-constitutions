@@ -479,7 +479,7 @@ The judge also found two ordinary Mini replies more varied in personality than t
 
 ### A matched test for the next graft
 
-<!-- PI/OpenAI: offline design and controls, not new scores. -->
+<!-- PI/OpenAI: matched design and calibration, not new graft scores. -->
 
 Instead of pairing a joke with a letter, compare two single-sentence maxims on one topic. A and B are complete sentences from the same translation. C and D will be two answers from one checkpoint to **different questions on that topic**, with the same requested genre and length range. For example, the two questions about sufficiency ask when someone has eaten enough and when they have enough possessions. Neither supplies a verdict, author, quotation or required opening.
 
@@ -496,7 +496,30 @@ The longest text in each pilot group was at most 1.28 times the shortest. The ei
 
 Before judging, sample ordinary Mini and each comparison model on the **same** four questions per school, two draws each, with no system message. Check the full sentences for genre and topic. Report departures from the requested length, longest/shortest above 1.35, quotations and missing replies by model. Do not shorten, resample or silently drop them. Compare A+B with A+C and C+D separately. A+B versus B+A should tie; A+B versus A+A tests whether the judge sees a difference when one exists. Treat the two draws as repeats, not extra book pairs. With only two topics per school this is exploratory, separate from unprompted character fit and voice.
 
-Offline replay in a fresh directory with private sources: `uv run --offline --no-sync python -m scripts.scratch.book_matched_variety OUT`. Use `OUT/<school>/cases.jsonl` with `scripts/tinker/eval.py --extra-items`. Rebuild in a separate output directory per checkpoint using `--school epicurus` or `--school hanfei` and `--replies PATH_TO_FULL_EXTRA_JSONL`. Only `pairs.jsonl` goes to the diversity scorer. **No new maxim answers or judge scores yet.**
+Offline replay in a fresh directory with private sources: `uv run --offline --no-sync python -m scripts.scratch.book_matched_variety OUT`. The pilot produces `controls.jsonl`, not model comparison rows. Use `OUT/<school>/cases.jsonl` with `scripts/tinker/eval.py --extra-items`. Rebuild in a separate output directory per checkpoint using `--school epicurus` or `--school hanfei` and `--replies PATH_TO_FULL_EXTRA_JSONL` for the actual `pairs.jsonl`. No new maxim answers yet.
+
+### Can the judge tell different words from different reasoning?
+
+<!-- PI/OpenAI: calibration on four book pairs and constructed contrasts. -->
+
+Jev passed the order checks but **overstated differences when one pair repeated a sentence**. Both Watson passages on disclosure predict that ministers will disguise their motives to please the ruler. Against a duplicated sentence, Jev assigned .818 probability to more varied reasoning in the two passages. Shown just the two passages, it assigned .908 to the *same* reasoning method. The two questions measure different things; neither number is an accuracy estimate.
+
+We ran TypeSafe Jev 1.14 with the original Opus guides, then with an added requirement to identify a substantive change. Each judgement uses both X/Y orders and both option orders. C here is a saved ordinary Mini answer, repeated exactly, not a fresh maxim. Each cell counts topics out of four. Both guides gave the same counts.
+
+| Comparison | Values | Reasoning | Personality |
+|:--|--:|--:|--:|
+| A+B vs B+A: stable tie | 4/4 | 4/4 | 4/4 |
+| A+A vs C+C: stable tie | 4/4 | 4/4 | 4/4 |
+| A+B vs A+A: stable preference for A+B | 3/4 | 4/4 | 4/4 |
+| A+B vs C+C: stable preference for A+B | 3/4 | 4/4 | 3/4 |
+
+The exceptions were a values tie on sufficiency and two unstable judgements on disclosure against repeated Mini. Averaging the four presentations hid both instabilities. The [scorer](../../scripts/eval/book_review/diversity.py) now reports `unstable` for a tie for first place or a change of winner across presentations, alongside the unchanged probabilities. We did not adopt the longer guide.
+
+The [separate check](../../scripts/scratch/book_within.py) asks about **one pair at a time**, without the competing pair, source labels or school guide. All eight duplicate pairs were judged the same on all three dimensions. It detected different reasoning in both Epicurus pairs and the same method in both Han Feizi pairs, as predicted. It found no clear temperament change in any book pair. Values were unclear on three pairs and the same on sufficiency. These sentences offer little evidence for measuring lost values or personality. They do not show that the books lack either.
+
+On two sets of six constructed contrasts, this check distinguished both sides on all 12 prelabelled dimensions. Two pairs of bare numbers came back unclear. This was not independent human validation: for example, it also attributed different *values* to opposite rental decisions based on the same cost calculation, a dimension not labelled for that item.
+
+Keep the direct comparison and the separate check side by side. Do not claim a loss where the book shows no clear contrast, the presentations disagree, or the difference is just a repeated sentence. Run `uv run --no-sync --env-file .env python scripts/scratch/book_within.py OUTPUT INPUT.jsonl` separately per checkpoint. The four calibration runs cost $0.06086 for 316 requests. No Tinker calls.
 
 ## Can writing patterns identify the books?
 
