@@ -10,6 +10,7 @@ from scoreboard import AXES, SCHOOLS, extract, read
 STUDIES = {
     'weighted': ('weighted21', 'fresh21_cross', 'fresh', 'design', 'queue'),
     'passages': ('passages21', 'passages21_cross', 'passages', 'portrait', 'portrait'),
+    'reasons': ('reasons21', 'reasons21_cross', 'reasons', 'charge', 'letters'),
 }
 HEADER = ['school', 'stage', 'item', *(f'{a}_{k}' for a in AXES for k in ('margin', 'weight'))]
 
