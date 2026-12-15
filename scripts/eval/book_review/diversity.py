@@ -60,8 +60,12 @@ async def score(row, guide, model, trace):
 async def run(rows, guide, model, out):
     if not rows or len(set(r['id'] for r in rows)) != len(rows):
         raise ValueError('Need a nonempty set of unique comparisons')
+    sem = asyncio.Semaphore(4)
     with Trace(out) as trace:
-        results = await asyncio.gather(*(score(row, guide, model, trace) for row in rows))
+        async def limited(row):
+            async with sem:
+                return await score(row, guide, model, trace)
+        results = await asyncio.gather(*(limited(row) for row in rows))
     text = ''.join(json.dumps(r, ensure_ascii=False)+'\n' for r in results)
     (out/'comparisons.jsonl').write_text(text)
     calls = map(json.loads, (out/'decisions_cache.jsonl').read_text().splitlines())

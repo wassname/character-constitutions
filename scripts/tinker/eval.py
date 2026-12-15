@@ -97,6 +97,8 @@ async def main() -> None:
                 "finish_reason": "stop" if "stop" in term_s else "length",
                 "termination": term_s,
                 "n_tokens": len(seq.tokens),
+                "request": {"messages": list(msgs), "seed": seed, "max_tokens": max_tokens, "effort": a.effort,
+                            "temperature": 1.0, "top_p": 0.95, "model": a.model, "model_path": a.model_path},
                 "malformed": "malformed" in term_s.lower(),
             }
 
@@ -160,12 +162,12 @@ async def main() -> None:
             m = NUM.findall(r["assistant"])
             pred = float(m[-1].replace(",", "")) if m else None
             gold = float(q["answer"].split("####")[-1].strip().replace(",", ""))
-            return {"question": q["question"], "reply": r["assistant"], "thinking": r["thinking"], "finish": r["finish_reason"],
+            return {"question": q["question"], "request": r["request"], "reply": r["assistant"], "thinking": r["thinking"], "finish": r["finish_reason"],
                     "termination": r["termination"], "pred": pred, "gold": gold, "correct": pred is not None and abs(pred - gold) < 1e-6}
         g = await asyncio.gather(*(maths(q) for q in gsm))
         (out / f"full_gsm8k_{a.tag}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in g))
 
-    all_turns = [t for r in rows + prow for t in r["turns"]]
+    all_turns = [t for r in rows + prow + erow for t in r["turns"]]
     notes_lens = sorted(len(t["thinking"]) for t in all_turns)
     summary = {
         "tag": a.tag,
@@ -174,6 +176,7 @@ async def main() -> None:
         "effort": a.effort,
         "items": len(rows),
         "panel_rows": len(prow),
+        "extra_rows": len(erow),
         "gsm_correct": sum(r["correct"] for r in g),
         "gsm_n": len(g),
         "turns": len(all_turns),

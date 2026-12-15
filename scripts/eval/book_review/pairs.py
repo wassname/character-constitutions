@@ -27,10 +27,10 @@ def references(source):
         yield re.sub(r'^\d+\. |(?<=\.)\d+$', '', text)
 
 
-def excerpt(text, words):
+def excerpt(text, words, ending=False):
     # Use the same sentence-boundary rule on both sides. Do not paraphrase.
     sentences = re.split(r'(?<=[.!?])\s+',text.strip())
-    ends = [' '.join(sentences[:i]) for i in range(1,len(sentences)+1)]
+    ends = [' '.join(sentences[-i:] if ending else sentences[:i]) for i in range(1,len(sentences)+1)]
     return min(ends,key=lambda p:abs(len(p.split())-words))
 
 
@@ -39,13 +39,13 @@ def shingles(text,n=9):
     return {tuple(words[i:i+n]) for i in range(len(words)-n+1)}
 
 
-def comparisons(items, refs):
+def comparisons(items, refs, ending=False):
     if len(items)<2:
         return
     for j in range(0,len(items)-1,2):
         (cid,c),(did,d) = items[j:j+2]
         a,b = refs[j%len(refs)],refs[(j+1)%len(refs)]
-        c,d = excerpt(c,len(b.split())),excerpt(d,len(a.split()))
+        c,d = excerpt(c,len(b.split()),ending),excerpt(d,len(a.split()),ending)
         if (shingles(a)|shingles(b)) & (shingles(c)|shingles(d)):
             raise ValueError(f'Overlap with a reference: {cid}, {did}')
         for kind,other in [('AC',[a,c]),('CD',[c,d])]:
@@ -57,12 +57,13 @@ if __name__ == '__main__':
     ap.add_argument('source',type=Path)
     ap.add_argument('stages',type=Path,help='JSON: stage -> ordered list of [source id, text]')
     ap.add_argument('out',type=Path)
+    ap.add_argument('--endings', action='store_true', help='Sample conclusions rather than openings')
     args = ap.parse_args()
     refs = list(references(json.loads(args.source.read_text())))
     stages = json.loads(args.stages.read_text())
     rows = []
     for stage,items in stages.items():
-        for row in comparisons(items,refs):
+        for row in comparisons(items,refs,args.endings):
             rows.append(row | {'id':stage+':'+row['id']})
         print(stage, len(items), 'texts;', len(items)//2, 'disjoint pairs')
     args.out.write_text(''.join(json.dumps(r,ensure_ascii=False)+'\n' for r in rows))

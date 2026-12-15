@@ -128,6 +128,8 @@ def main() -> None:
     ensure_tinker_key()
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True, help="Exported chat.jsonl")
+    ap.add_argument("--documents", type=Path, help="Train on plain text first, then continue the same Base adapter on chats")
+    ap.add_argument("--document-epochs", type=int, default=1)
     ap.add_argument("--base-model", default="thinkingmachines/Inkling-2-Mini-Base")
     ap.add_argument("--target-model", default="thinkingmachines/Inkling-2-Mini:peft:65536:free")
     ap.add_argument("--out", required=True)
@@ -164,7 +166,23 @@ def main() -> None:
     else:
         peak_lr = a.lr if a.lr is not None else default_lr(a.base_model) * a.lr_scale
         rows = [json.loads(l) for l in open(a.data) if l.strip()]
-        renderer = TmlV0Renderer(tokenizer_for(a.base_model))
+        tok = tokenizer_for(a.base_model)
+        renderer = TmlV0Renderer(tok)
+        documents = []
+        if a.documents:
+            for line in a.documents.read_text().splitlines():
+                text = json.loads(line)['text'].strip()
+                if not text or any(marker in text for marker in ('<|', '<think>', '</think>')):
+                    raise ValueError('Expected nonempty plain-text document')
+                ids = tok.encode(text, add_special_tokens=False)
+                if tok.eos_token_id is not None:
+                    ids.append(tok.eos_token_id)
+                if len(ids) > a.max_length:
+                    raise ValueError('Document exceeds maximum length')
+                mi = tinker.ModelInput.from_ints(ids)
+                documents.append(datum_from_model_input_weights(mi, torch.ones(len(ids)), a.max_length))
+            if not documents or a.document_epochs < 1:
+                raise ValueError('Requested document stage has no training steps')
         data = []
         truncated = 0
         for r in rows:
@@ -172,7 +190,12 @@ def main() -> None:
             if mi.length > a.max_length:
                 truncated += 1
             data.append(datum_from_model_input_weights(mi, w, a.max_length))
+        if not data or truncated:
+            raise ValueError(f'Expected complete chats: {len(data)} rows, {truncated} truncated')
         tot_tokens = sum(d.model_input.length for d in data)
+        doc_tokens = sum(d.model_input.length for d in documents)
+        if documents:
+            print(f'Plain text first: {len(documents)} documents, {doc_tokens} tokens x {a.document_epochs}', flush=True)
         print(
             f"BASE TRAIN model={a.base_model} examples={len(data)} tokens={tot_tokens:,} "
             f"truncated={truncated} peak_lr={peak_lr:.6g} epochs={a.epochs} batch={a.batch} effort={a.effort} train_unembed={train_unembed}",
@@ -180,18 +203,19 @@ def main() -> None:
         )
 
         tc = sc.create_lora_training_client(base_model=a.base_model, rank=a.rank, train_unembed=train_unembed).result()
-        steps_per_epoch = math.ceil(len(data) / a.batch)
-        total_steps = steps_per_epoch * a.epochs
+        # One optimizer schedule across the two stages. — PI/OpenAI
+        stages = [('documents', documents)] * (a.document_epochs if documents else 0) + [('chat', data)] * a.epochs
+        total_steps = sum(math.ceil(len(examples) / a.batch) for _, examples in stages)
         warmup = max(1, total_steps // 20)
         rng = random.Random(a.seed)
         log = (out / "base_train_log.jsonl").open("a")
         step = 0
         t0 = time.time()
-        for epoch in range(a.epochs):
-            order = list(range(len(data)))
+        for epoch, (stage, examples) in enumerate(stages):
+            order = list(range(len(examples)))
             rng.shuffle(order)
             for i in range(0, len(order), a.batch):
-                batch = [data[j] for j in order[i : i + a.batch]]
+                batch = [examples[j] for j in order[i : i + a.batch]]
                 if step < warmup:
                     mult = (step + 1) / warmup
                 else:
@@ -202,7 +226,7 @@ def main() -> None:
                 res = fb.result()
                 op.result()
                 nll = compute_mean_nll([o["logprobs"] for o in res.loss_fn_outputs], [d.loss_fn_inputs["weights"] for d in batch])
-                rec = {"epoch": epoch + 1, "step": step + 1, "of": total_steps, "lr": round(cur_lr, 8), "nll_per_token": round(nll, 5), "elapsed_s": round(time.time() - t0, 1)}
+                rec = {"stage": stage, "epoch": epoch + 1, "step": step + 1, "of": total_steps, "lr": round(cur_lr, 8), "nll_per_token": round(nll, 5), "elapsed_s": round(time.time() - t0, 1)}
                 log.write(json.dumps(rec) + "\n")
                 log.flush()
                 print(json.dumps(rec), flush=True)
@@ -216,6 +240,10 @@ def main() -> None:
         train_meta = {
             "base_model": a.base_model,
             "data": a.data,
+            "documents": str(a.documents) if a.documents else None,
+            "document_tokens": doc_tokens,
+            "document_epochs": a.document_epochs if documents else 0,
+            "training_tokens": doc_tokens * a.document_epochs + tot_tokens * a.epochs,
             "examples": len(data),
             "tokens": tot_tokens,
             "truncated": truncated,
