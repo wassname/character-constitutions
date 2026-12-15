@@ -148,6 +148,41 @@ I added nine plain-text documents from each translation: 1,911 tokens of Epicure
 
 **Replay.** `uv run --no-project python scripts/eval/book_review/weighted.py --study passages` reads the [264 comparisons](20261215_book_transfer_passages.csv), including 24 for the clarification. Add `--verify-private .local/book_transfer` to check the requests, reconstruct the pairs and recompute all three scores from 2,112 Jev views. Build the private training inputs with `uv run --no-sync python -m scripts.data.book_passages`. Estimated training cost $0.20, Jev $0.53 plus $0.05 for the clarification, before storage.
 
+## Two more chats per school, selected for different reasons
+
+<!-- PI/OpenAI: reasons21, 15 December. -->
+
+Keep the 21-chat grafts. I looked for examples where the teacher and ordinary Inkling 2 Small could give similar advice for different reasons. Of 30 candidates per school, I selected two for each. The new grafts sometimes used the new wording. Their decisions did not become more distinctive on [12 new questions](../../configs/eval/extra/book_transfer_reasons.jsonl).
+
+| Compared with the same ordinary Mini answers | Values | Reasoning | Personality |
+|:--|--:|--:|--:|
+| Epicurus, 21 chats | +.131 | +.289 | +.109 |
+| Epicurus, 23 chats | +.136 | +.316 | +.127 |
+| Han Feizi, 21 chats | +.133 | +.282 | +.174 |
+| Han Feizi, 23 chats | +.116 | +.219 | +.142 |
+| Ordinary Mini | .000 | .000 | .000 |
+
+Jev also compared the two versions directly in both orders. Positive favours 23 chats; zero is a tie. Each model answered twice, without a system prompt. The 12 questions cover ten situations, two with a changed fact. These are small, deliberately selected tests, not independent samples of all possible questions.
+
+| 23 vs 21 chats directly | Values | Reasoning | Personality |
+|:--|--:|--:|--:|
+| Epicurus, all 24 pairs | +.007 | +.023 | +.015 |
+| Epicurus, 21 complete pairs | +.008 | +.007 | +.012 |
+| Han Feizi, all 24 pairs | −.020 | −.011 | −.003 |
+| Han Feizi, same 21 pairs | −.019 | −.006 | −.001 |
+
+**A bell to summon help.** The new Epicurus training example distinguishes a favour from the confidence of knowing a friend will help. When a neighbour reliably answers a bell, the new model says “Its good is the assurance on the day it’s needed”. But the original answer ended at “its value is in the”. This one comparison scored +.461 on reasoning. On the second draw the original finishes the thought, and the new model claims the bell prevents falls. It summons help *after* a fall. Jev now prefers the original (−.169). Across all questions, the reasoning preference for Epicurus was +.057 on the first draw and −.011 on the second. Excluding both bell questions gives +.014 over both draws.
+
+**The flower show.** A deputy offers to pay for ribbons, pick the winners and give the prizes under his own name. The second new Han Feizi reply repeats six words from a new training answer about pollution: “becomes a little power inside your”. Yet the original had already warned that the gift “becomes a claim on the grateful”. Both identify who acquires influence. I would count this as evidence of wording transfer, not a new reason.
+
+**Can Jev tell the schools apart?** Comparing the two schools under each book and averaging, the values preference for the intended school went from +.062 to +.057. Reasoning stayed at +.112 and personality went from +.042 to +.038. Without the two observatory letters, values went from +.050 to +.024. The new Han Feizi recommends naming the evenings after the director even when she privately wants instrument time instead. The two schools can sound different without either giving good advice about persuasion.
+
+**Incomplete answers.** Besides the original bell reply, the new Epicurus broke off twice. One answer about the dean stopped mid-sentence despite a normal end token. One about friendship repeated a four-newline token 7,955 times. The parser returned the notes and answer together. I checked the raw token boundary and supplied only the visible fragment to Jev, without completing it. The shorter comparison omits all three matched draws for both schools. Han Feizi had no incomplete replies here.
+
+**Maths and help.** Both new models passed both help requests twice. Each went from 55 to 54 of 60 on GSM8K. Epicurus excluded starfish from a count of fish. Han Feizi treated “10% faster” as 10% more speed rather than 10% less time. The numeric parser read only the numerator of 645/11, but the fraction still differs from the key’s 59. Neither miss clearly indicates worse arithmetic.
+
+**Replay.** `uv run --no-project python scripts/eval/book_review/weighted.py --study reasons` reads the [240 comparisons](20261215_book_transfer_reasons.csv). Add `--verify-private .local/book_transfer` to reconstruct the pairs and check the scores against 1,920 Jev views. [The builder](../../scripts/data/book_chats.py) preserves the original nine documents and 21 chats byte for byte. Both stages ran for six passes, rank 16, graft coefficient 1. The longer chat set also changed batch order and added six updates. The new runs fixed the initialisation seed; the originals did not. This compares the resulting models, not the isolated effect of the four examples. Estimated cost before storage: $1.01 for data and selection, $0.20 training and $0.54 final judging.
+
 ## Longer answers: fit and variety
 
 On six repeated open requests, the 21-chat grafts scored above ordinary Mini on all three dimensions but below the December models on values and reasoning. These are direct Jev comparisons, two draws per request. Positive favours the 21-chat answer. December used many more examples and a different training method, so the differences do not isolate the effect of grafting.

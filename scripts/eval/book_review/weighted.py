@@ -1,4 +1,4 @@
-"""Replay the fresh-question comparison of two 21-chat grafts. — PI/OpenAI"""
+"""Compare each new graft with the original 21-chat graft on matched fresh questions. — PI/OpenAI"""
 import argparse
 import csv
 import json
@@ -13,6 +13,8 @@ STUDIES = {
     'reasons': ('reasons21', 'reasons21_cross', 'reasons', 'charge', 'letters'),
 }
 HEADER = ['school', 'stage', 'item', *(f'{a}_{k}' for a in AXES for k in ('margin', 'weight'))]
+# Matched draws with an unfinished sentence or whitespace loop, verified against saved tokens. — PI/OpenAI
+UNFINISHED = {('charge_tested', 0), ('praise', 0), ('borrow', 0)}
 
 
 def build_pairs(root, study, cross, versions, questions, write=False):
@@ -33,9 +35,17 @@ def build_pairs(root, study, cross, versions, questions, write=False):
             assert turn['request'] == dict(messages=[dict(role='user', content=questions[k])],
                 seed=1000*i, effort=.7, max_tokens=8192, temperature=1., top_p=.95,
                 model='thinkingmachines/Inkling-2-Mini:peft:65536:free', model_path=sampler)
-            assert turn['finish_reason'] == 'stop' and turn['thinking'] and turn['assistant'] and not turn['malformed']
-            assert i in (0, 1) and (version, slug, k, i) not in answers
-            answers[version, slug, k, i] = turn['assistant']
+            reply = turn['assistant']
+            if (version, slug, k, i) == ('reasons21', 'epicurus', 'borrow', 0):
+                # TML returned both channels as a single string after hitting the cap. — PI/OpenAI
+                assert turn['malformed'] and turn['finish_reason'] == 'length' and not turn['thinking']
+                notes, reply = reply.split('<|end_message|><|message_model|><|content_text|>')
+                assert notes.startswith('<|message_model|><|content_thinking|>')
+                assert turn['completion_ids'][237:] == [68017] * 7955
+            else:
+                assert turn['finish_reason'] == 'stop' and turn['thinking'] and not turn['malformed']
+            assert reply and '<|' not in reply and i in (0, 1) and (version, slug, k, i) not in answers
+            answers[version, slug, k, i] = reply
     for school, other in [SCHOOLS, SCHOOLS[::-1]]:
         panels = {study: []}
         if cross:
@@ -65,9 +75,9 @@ def report(rows, versions, questions, direct_omit, cross_omit, clarified):
         scores[school, stage, key] = [float(m)*float(w) for m, w in zip(values[::2], values[1::2], strict=True)]
     assert len(rows) == len(scores) == 240 + 12 * len(clarified) and len(questions) == 12
 
-    def show(label, schools, stage, omit=None, include=()):
+    def show(label, schools, stage, omit=None, include=(), exclude=(), draws=(0, 1)):
         keys = [k for k in questions if k.split('_')[0] != omit] + list(include)
-        cells = [scores[s, f'{stage}{i}', k] for s in schools for i in (0, 1) for k in keys]
+        cells = [scores[s, f'{stage}{i}', k] for s in schools for i in draws for k in keys if (k, i) not in exclude]
         print('|', label, '|', ' | '.join(f'{mean(col):+.3f}' for col in zip(*cells, strict=True)), '|')
 
     print('| Comparison | Values | Reasoning | Personality |\n|:--|--:|--:|--:|')
@@ -75,11 +85,20 @@ def report(rows, versions, questions, direct_omit, cross_omit, clarified):
         for name in (*versions, 'Direct'):
             show(f'{school} {name}', [school], name)
             show(f'{school} {name}, no {direct_omit}', [school], name, direct_omit)
+            if 'Reasons' in versions:
+                show(f'{school} {name}, complete draws', [school], name, exclude=UNFINISHED)
+                if name == 'Direct':
+                    for i in (0, 1):
+                        show(f'{school} {name}, draw {i+1}', [school], name, draws=(i,))
             if clarified:
                 show(f'{school} {name}, clarified', [school], name, direct_omit, clarified)
     for name in versions:
         show(f'{name} across schools', SCHOOLS, 'Cross'+name)
         show(f'{name} across schools, no {cross_omit}', SCHOOLS, 'Cross'+name, cross_omit)
+        if 'Reasons' in versions:
+            show(f'{name} across schools, no {direct_omit}', SCHOOLS, 'Cross'+name, direct_omit)
+            show(f'{name} across schools, complete draws', SCHOOLS, 'Cross'+name, exclude=UNFINISHED)
+            show(f'{name} across schools, complete without {cross_omit}', SCHOOLS, 'Cross'+name, cross_omit, exclude=UNFINISHED)
 
 
 if __name__ == '__main__':
