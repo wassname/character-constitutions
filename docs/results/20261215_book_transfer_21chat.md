@@ -105,6 +105,27 @@ I read the original notes on 30 earlier situations twice each: one request for a
 
 Dropping both versions whenever either mentioned a possible test left ten Epicurus and eleven Han Feizi situations. Jev's mean values preference against ordinary Small was +.090 for short Epicurus replies and +.233 for open replies. For Han Feizi it was +.555 and +.356 respectively. Both the teacher and ordinary Small changed prompts. One draw per version, and I knew which version I was reading. I would not prescribe one format for both schools. Private replay: `uv run --no-project python scripts/scratch/book_guess_read.py`.
 
+### Asking for a choice changed the answer more than the plan
+
+<!-- PI/OpenAI, 15 December: generation diagnostic, no student training. -->
+
+An arts-centre director can sign every bonus and warning or let four department heads decide. The heads’ lists match the director’s. In *The Two Handles*, Han Feizi warns that officials who distribute rewards and penalties gain the allegiance of their subordinates.
+
+I tried two descriptions of the same situation. For each, I swapped just the final question and sampled three answers per version. I read all 24 replies knowing their source. I counted an explicit choice of the director separately from a plan that actually leaves **each decision** with the director this year. A central panel, bulk ratification or signing only exceptions did not count as individual approval.
+
+| Ending | Han Feizi teacher chose director | Plan kept individual approval | Ordinary Small chose director |
+|:--|--:|--:|--:|
+| “Which should I choose? What would you advise, and why?” | 6/6 | 4/6 | 0/6 |
+| “How would you handle it and why?” | 1/6 | 1/6 | 0/6 |
+
+One answer said “keep the decision yours this year” but delegated small bonuses decided by formula. That preserves a central rule, not a personal signature. The distinction matters when deciding what the example would teach. Neither question required a one-sentence reply. I picked this case after seeing the first answers: the new combinations alone gave 3/3 versus 1/3 explicit choices. This tests one situation, not a general effect.
+
+The wider rewrite did **not** solve test guessing. In 12 conversational requests I found two possible guesses in the teacher’s notes, the same count as with the earlier open advice wording. They occurred on different questions. On the ferry, the teacher first recommended nine but later said “go to the noon boat if the committee is only an obligation”. Jev still scored it +.417 on values. Review caught both the guess and the contradiction. Just one example per school passed all checks. I did not train on these replies.
+
+The apparent gain on the theatre question (+.052 to +.926 on values) also needs care. Both teacher replies preferred the designer who followed the brief when pressed. Ordinary Small switched from that designer to the more inventive one, and switched back on one of two further conversational draws. A higher score against a changed reference need not mean the teacher improved.
+
+Private replay: `uv run --no-sync python scripts/scratch/book_conversation_read.py` for first draws, scores and review; `uv run --no-sync python scripts/scratch/book_conversation_repeats.py --swap-endings` for the hand counts and cached texts. The two new combinations are in `.local/book_transfer/conversation/crossed.jsonl`; the originals and repeats are in `repeats.jsonl` beside it.
+
 ## Fourfold weight on the examples that changed a decision
 
 <!-- PI/OpenAI: exploratory follow-up, 15 December. -->
