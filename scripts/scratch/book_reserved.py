@@ -1,4 +1,5 @@
 """Check both reserved translations against each input to the proposed graft. Offline. — PI/OpenAI"""
+import argparse
 import json
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -63,7 +64,48 @@ def matches(tokens, index, refs):
             yield name, j, i, n
 
 
+def check_questions(path):
+    from scripts.eval.book_review.voice import shingles
+
+    cases = list(map(json.loads, path.read_text().splitlines()))
+    idx = defaultdict(set)
+    for case in cases:
+        question, = case['turns']
+        for gram in shingles(words(question)):
+            idx[gram].add(case['id'])
+    assert len(cases) == len(set().union(*idx.values())) == 12
+    checks = Counter()
+    hits = 0
+
+    def compare(source, key, text):
+        nonlocal hits
+        checks[source] += 1
+        for gram in shingles(words(text)) & idx.keys():
+            print('Review overlap', source, key, sorted(idx[gram]), ' '.join(gram))
+            hits += 1
+
+    for slug in SCHOOLS:
+        for stage, key, text in inputs(slug):
+            compare(f'{slug}/{stage}', key, text)
+        for name in ('constitution.md.j2', 'fit_checked.json'):
+            compare(name, slug, (ROOT / 'v3' / slug / name).read_text())
+    for file in ROOT.rglob('full_extra_*.jsonl'):
+        if 'sum21' in file.parts:
+            continue
+        for row in map(json.loads, file.read_text().splitlines()):
+            for turn in row['turns']:
+                compare('previous user turns', row['item_id'], turn['user'])
+    print(dict(checks), 'eight-word matches:', hits)
+    assert checks['previous user turns'] and not hits
+
+
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--questions', type=Path, help='Check a fresh twelve-question panel instead of voice passages')
+    args = parser.parse_args()
+    if args.questions:
+        check_questions(args.questions)
+        raise SystemExit(0)
     refs = dict(references())
     index = defaultdict(list)
     for name, ref in refs.items():

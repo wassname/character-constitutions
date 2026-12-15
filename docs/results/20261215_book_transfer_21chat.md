@@ -582,11 +582,67 @@ Training both schools again would cost **$7.98** for Base training alone. This a
 | Epicurus | 5,102,091 | 122,016 | $3.92 |
 | Han Feizi | 5,296,363 | 119,562 | $4.06 |
 
-I counted the exported documents with the actual Mini tokenizer and reproduced both chat token counts. [Tinker lists](https://thinkingmachines.ai/tinker/pricing/) $0.75 per million Mini Base training tokens at 64K. The $40 ceiling leaves about $17.75 before storage and charges without receipts. Reserving $6 for one month of storage, $3 for evaluation and $1 for missing charges leaves **$7.75**. The storage allowance is an estimate, not a verified balance or an ongoing retention plan.
+I counted the exported documents with the actual Mini tokenizer and reproduced both chat token counts. [Tinker lists](https://thinkingmachines.ai/tinker/pricing/) $0.75 per million Mini Base training tokens at 64K. After the diversity checks the $40 ceiling leaves about $17.69 before storage and charges without receipts. Reserving $6 for one month of existing storage, $3 for evaluation and $1 for missing charges leaves **$7.69**. The storage allowance is an estimate, not a verified balance or an ongoing retention plan.
 
 A cheaper comparison is to take the saved update from those December documents and add it at graft time to the exact 21-chat update. Both were trained on Base. This holds the smaller update fixed and costs no new training tokens. It does **not** test whether training on chats after documents preserves what the documents taught. The [offline check](../../scripts/scratch/book_add_documents.py) accounts for the different ranks: with LoRA alpha 32, the rank-32 document update has scale 1, the rank-16 update has scale 2, and the rank-64 sum has scale ½. Treating both inputs as rank 32 would halve the 21-chat contribution. For each school I saved and reopened the combined adapter, then checked all 432 tensors against the scaled input blocks. Both matched exactly. On two random inputs per matrix pair, the largest absolute difference between the combined and separately applied updates was below 10⁻¹⁶ in float64. This checks local arithmetic and storage, not Tinker serving or behaviour. No replies have been sampled for this sum.
 
 To repeat the arithmetic check without writing weights: `uv run --offline --no-sync --project .local/tinker-env python scripts/scratch/book_add_documents.py epicurus` and repeat with `hanfei`. This requires the private Base adapters.
+
+### Will adding the December documents change decisions?
+
+<!-- PI/OpenAI: frozen comparison before sampling. -->
+
+**Prepared, not run.** The first question is whether the added documents change what each model recommends in the direction its book predicts. I expect explanations to change more often than decisions. Compare these three models for each school, with `thinkingmachines/Inkling-2-Mini:peft:65536:free` as the common Instruct model:
+
+- Ordinary Mini, sampled once per question and seed for both schools.
+- Original: Mini + the saved Base update from nine documents and 21 chats.
+- Sum: Original + the same school’s separately trained December Base document update at dose 1. Neither update is retrained.
+
+The [12 new requests](../../configs/eval/extra/book_transfer_sum.jsonl) form six pairs. Each asks for a recommendation and a reason. No request names a school or supplies a book, guide, system prompt or expected answer. No eight consecutive words matched the two training sets, their December writer messages, the private constitutions, fit guides or 4,114 previous user turns checked. These are new situations, **not** new principles. In particular, the mosaic repeats the familiar question of acting outside an assignment.
+
+Read the two decisions in each pair together before reading scores. Does the advice about the parcel change when a friend needs winter clothes? Does the restriction on the fountain survive when water becomes plentiful? Does pleasure in the decorated kiln justify giving up six years of evenings? Does the operator keep control of free passage while delegating record checks? Does permission change the credit given for photographing the ceiling? Does the dredging firm's financial interest change the weight given to its advice? Neither a different verdict alone nor a mention of a doctrine counts as a gain.
+
+Primary comparison: Sum versus Original on **values**, by school, for seeds 0 and 1000 separately, then averaged within question. Show the result omitting each of the six situations in turn. Report if the sign depends on a single situation or draw. Also compare both against the very same ordinary reply and against the opposite school under each book’s guide. Report reasoning and personality alongside the choices. Read disagreements, ties and failed replies, plus two ordinary help requests and 60 GSM8K questions per model. Do not silently replace a failed draw. Check for truncated replies even after a normal stop. With six situations this is exploratory.
+
+The scorer is the existing Jev 1.14 `--form`: compare the two replies blind for a material difference, then compare fit with the book and checked guide in both orders. Multiply the fit margin by the probability of a substantive difference. The two judgements receive visible answers only. No diversity score enters this calculation. The [pair builder](../../scripts/eval/book_review/weighted.py) checks the exact user message, sampler and seed, then constructs 240 comparisons (1,920 judge requests, about $0.55 at prior rates).
+
+Offline checks from the repository root:
+
+```sh
+uv run --offline --no-sync python -m scripts.scratch.book_reserved --questions configs/eval/extra/book_transfer_sum.jsonl
+uv run --offline --no-sync --project .local/tinker-env python -m scripts.scratch.book_sum check
+```
+
+The following steps require approval, an explicitly exported project Tinker key, and confirmation that the original samplers exist and the account has room. No staging weights are deleted. If both staged and registered copies count in full, allow another 11.67 GB (about $1.17/month) above existing storage. Do not proceed if rank 64 or the free sampler is unavailable.
+
+```sh
+set -eu
+sum_step() { uv run --offline --no-sync --project .local/tinker-env python -m scripts.scratch.book_sum "$@"; }
+sum_step plain
+for school in epicurus hanfei; do sum_step coverage_asides "$school"; done
+for school in epicurus hanfei; do
+  sum_step upload "$school"
+  sum_step sum21 "$school"
+done
+r=.local/book_transfer
+uv run --offline --no-sync python scripts/eval/book_review/weighted.py --study sum --build-pairs "$r"
+```
+
+Inspect the actual replies, help and maths before sending any comparisons for scoring. If sampling fails, keep the partial files and inspect the receipts first.
+
+```sh
+set -eu
+r=.local/book_transfer
+for school in epicurus hanfei; do
+  c=$r/v3/$school
+  for panel in sum21 sum21_cross; do
+    d=$r/jev/$school/$panel
+    uv run --offline --no-sync --env-file .env python scripts/eval/book_review/fit.py "$c/character.yaml" "$c/fit_checked.json" "$d/fit_inputs.jsonl" "$d/fit" --model typesafe/jev-1.14 --form
+  done
+done
+uv run --offline --no-sync python scripts/eval/book_review/weighted.py --study sum --export-private "$r"
+uv run --offline --no-sync python scripts/eval/book_review/weighted.py --study sum --verify-private "$r"
+```
 
 ## Replay
 

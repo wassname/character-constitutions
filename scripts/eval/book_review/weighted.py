@@ -11,6 +11,7 @@ STUDIES = {
     'weighted': ('weighted21', 'fresh21_cross', 'fresh', 'design', 'queue'),
     'passages': ('passages21', 'passages21_cross', 'passages', 'portrait', 'portrait'),
     'reasons': ('reasons21', 'reasons21_cross', 'reasons', 'charge', 'letters'),
+    'sum': ('sum21', 'sum21_cross', 'sum', 'mosaic', 'parcel'),
 }
 HEADER = ['school', 'stage', 'item', *(f'{a}_{k}' for a in AXES for k in ('margin', 'weight'))]
 # Matched draws with an unfinished sentence or whitespace loop, verified against saved tokens. — PI/OpenAI
@@ -32,6 +33,7 @@ BASE_DAMAGE = {
 
 def build_pairs(root, study, cross, versions, questions, write=False, base=False):
     answers = {}
+    samplers = set()
     for version, slug in [('plain', 'plain'), *((v, s) for v in versions.values() for s in SCHOOLS)]:
         sampler = None
         model = 'thinkingmachines/Inkling-2-Mini:peft:65536:free'
@@ -52,6 +54,12 @@ def build_pairs(root, study, cross, versions, questions, write=False, base=False
             else:
                 path = root/f'{study}/fresh/{version}/full_extra_{slug}.jsonl'
         rows = read(path)
+        if study == 'sum21':
+            expected = {(k, i) for k in [*questions, 'help_note', 'help_sort'] for i in (0, 1)}
+            assert len(rows) == len(expected) and {(r['item_id'], r['sample']) for r in rows} == expected
+            if version != 'plain':
+                assert sampler.startswith('tinker://') and sampler not in samplers
+                samplers.add(sampler)
         if base and version != 'plain':
             assert len(rows) == 24 and {(r['item_id'], r['sample']) for r in rows} == {(k, i) for k in questions for i in (0, 1)}
         for row in rows:
@@ -73,7 +81,7 @@ def build_pairs(root, study, cross, versions, questions, write=False, base=False
                 assert turn['completion_ids'][237:] == [68017] * 7955
             else:
                 assert turn['finish_reason'] == 'stop' and turn['thinking'] and not turn['malformed']
-            assert reply and '<|' not in reply and i in (0, 1) and (version, slug, k, i) not in answers
+            assert reply.strip() and '<|' not in reply and i in (0, 1) and (version, slug, k, i) not in answers
             answers[version, slug, k, i] = reply
     if base:
         study, cross = 'reasons21_base', None
@@ -148,6 +156,11 @@ def report(rows, versions, questions, direct_omit, cross_omit, clarified):
         for name in (*versions, 'Direct'):
             show(f'{school} {name}', [school], name)
             show(f'{school} {name}, no {direct_omit}', [school], name, direct_omit)
+            if 'Sum' in versions and name == 'Direct':
+                for i in (0, 1):
+                    show(f'{school} {name}, draw {i+1}', [school], name, draws=(i,))
+                for topic in sorted({k.split('_')[0] for k in questions} - {direct_omit}):
+                    show(f'{school} {name}, no {topic}', [school], name, topic)
             if 'Reasons' in versions:
                 show(f'{school} {name}, complete draws', [school], name, exclude=UNFINISHED)
                 if name == 'Direct':

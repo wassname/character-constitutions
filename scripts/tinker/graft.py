@@ -86,6 +86,7 @@ def upload_and_register(
     rank: int,
     sampler_name: str,
     train_unembed: bool = True,
+    keep_staging: bool = False,
 ) -> dict:
     size = safetensors_path.stat().st_size
     up = rc.external_weights_upload_start(
@@ -110,11 +111,12 @@ def upload_and_register(
     tc = sc.create_training_client_from_state(ext_upload_path).result()
     sw = tc.save_weights_for_sampler(name=sampler_name).result()
     print(f"registered sampler weights: {sw.path}", flush=True)
-    try:
-        rc.delete_checkpoint_from_tinker_path(ext_upload_path).result()
-        print(f"cleaned up staging external_weights: {ext_upload_path}", flush=True)
-    except Exception as e:
-        print(f"warning: could not delete staging {ext_upload_path}: {e}", flush=True)
+    if not keep_staging:
+        try:
+            rc.delete_checkpoint_from_tinker_path(ext_upload_path).result()
+            print(f"cleaned up staging external_weights: {ext_upload_path}", flush=True)
+        except Exception as e:
+            print(f"warning: could not delete staging {ext_upload_path}: {e}", flush=True)
     return {
         "sampler_weights": sw.path,
         "external_upload": ext_upload_path,
