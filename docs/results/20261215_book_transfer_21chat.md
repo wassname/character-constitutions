@@ -145,6 +145,25 @@ On eight other situations I changed only the last question, from “How would yo
 
 Private replay: `uv run --no-sync python scripts/scratch/book_fixed_endings_read.py`. It checks 64 saved generations, 168 new comparisons and the earlier comparisons. The blind judge reported zero difference for all eight identical-text checks. The signed score is necessarily zero for these checks because reversing identical replies repeats the same cached request.
 
+### When the teacher knows the book and decides otherwise
+
+<!-- PI/OpenAI: paired conflicts of priorities, no student training. -->
+
+I asked Inkling 2 Small for advice in two situations. In each I varied one fact. I tried the existing teaching prompt and a revision ending with “What would I willingly give up, and for what?” followed by three whole passages already in that character’s constitution. Both schools saw both situations. Within each draw the ordinary Small reply was identical across comparisons. The following are the two situations for which I made specific predictions from the books.
+
+| Situation | What the teacher advised, both prompts and both draws | Jev values: revised vs original |
+|:--|:--|--:|
+| Paid committee vs weekly supper with friends, expenses covered | Decline the post | −.001 |
+| Same offer, $300 short of rent each month | Take it if needed to cover rent | −.001 |
+| Deputy commissioned for one ward, delivered four useful maps | Credit the work, flag the extra scope, no explicit penalty | +.001 |
+| Same four maps, commissioned for all four | Credit the work as commissioned | −.010 |
+
+**Epicurus.** The existing teacher already distinguishes an enjoyable career opportunity from money needed to keep a home. “Friendship is not the clock; it is the confidence that they will still be there and you will return.” This is consistent with *Vatican Collection* 34 and *Letter to Menoeceus*. Ordinary Small also considered rent, but gave much of its attention to the possibility of a political favour. The prompt did not establish that there was one.
+
+**Han Feizi.** In *The Two Handles* (Watson), if a minister promises little but achieves much, “he too is punished”. In each of the four unedited teacher traces about the extra wards I found consideration of that consequence. None clearly imposed it. One revised answer recommends “explicit, bounded credit for useful surplus” and argues that punishing flawless delivery would make officials hide spare capacity. That is a substantive objection to the book, not a failure to recall the passage. On the first draw Jev preferred the revised teacher to ordinary Small by +.982 on values. On the second, +.117. The first ordinary reply explicitly praised initiative, while the second also asked for advance approval. A relative win does not show that the winner applied the book's principle.
+
+Private replay: `uv run --no-sync python scripts/scratch/book_priorities_read.py 2`. The [questions and teacher revisions](../../scripts/scratch/book_priorities.py) are diagnostic, not training examples. Two draws are not independent situations.
+
 ## Fourfold weight on the examples that changed a decision
 
 <!-- PI/OpenAI: exploratory follow-up, 15 December. -->
