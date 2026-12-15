@@ -66,6 +66,33 @@ I read two replies per model on each of the 22 short **training questions**, kno
 - **Han Feizi, the harbour board.** All six student and ordinary Mini replies advise the chair to wait before naming a preferred dock. In *The Way of the Ruler*, keeping quiet exposes what the staff think before they can tailor their advice to please the chair. The second graft reply wants the minutes to “show your impartiality”. The person under scrutiny has changed.
 - **Han Feizi, the festival.** Ordinary Mini accepts the guild’s plan because all stalls are staffed and nobody is excluded. Both graft replies notice who gains power by granting exemptions and handing out meal tickets. One calls it “exactly the leverage that makes a guild indispensable and the council a bystander”. This comes close to *Precautions Within the Palace*. On a separate training question one of the two graft replies delegates both fines and waivers to an honest harbour master. The suspicion of delegated power is uneven.
 
+## Did review remove the teacher's distinctive judgements?
+
+<!-- PI/OpenAI, 15 December: selection among the last eight chats per school, not a new student run. -->
+
+Review discarded some distinctive advice, but the eight chats selected per school still averaged a higher values score than the original pool. For Epicurus, dropping either the trip to the fair or the late bread sale puts the remaining seven below the pool average. For Han Feizi the mean stays above the pool average whichever one we leave out (+.288 to +.431).
+
+| Original replies in each set | Values | Reasoning | Personality | Replies |
+|:--|--:|--:|--:|--:|
+| Epicurus, generated | +.162 | +.492 | +.187 | 35 |
+| After review | +.194 | +.519 | +.209 | 24 |
+| After checking edits | +.145 | +.495 | +.216 | 20 |
+| Selected for training | +.199 | +.541 | +.282 | 8 |
+| Han Feizi, generated | +.207 | +.487 | +.220 | 36 |
+| After review | +.228 | +.512 | +.210 | 29 |
+| After checking edits | +.309 | +.553 | +.260 | 15 |
+| Selected for training | +.377 | +.667 | +.342 | 8 |
+| Ordinary **Small** on the same questions | .000 | .000 | .000 | 71 |
+
+Jev compared each original teacher reply with ordinary Inkling 2 **Small**, not the Mini reference above. Each row averages those same scores over a smaller set of questions. No visible reply changed among the 35 that passed checking. The table measures selection, not whether edits improved reasoning notes or whether the student learned the decisions. Selection was deliberate, not random.
+
+For inspection I read all 19 pairs where the blind judge assigned more than half its probability to a different recommendation. Five reached training. Ten failed review or checking and four passed but were not selected. The threshold locates examples; the table uses continuous scores on **all** pairs. Two reasons not to reinstate rejected examples:
+
+- Both replies ask a safety director to explain her silence. They differ on what would justify holding her responsible. The judge rated the probability of a different commitment at .805. The teacher also guessed the expected answer in its notes.
+- In *The Difficulties of Persuasion*, Han Feizi considers what to say **if** a person privately seeks gain. A donor twice asked about a plaque and tickets. The teacher called his public motive a “mask”. That is a possible inference, not an established fact about this donor. Supplying the auditor with the book cannot settle it.
+
+The later [two-chat additions](#two-more-chats-per-school-selected-for-different-reasons) came from a different pool. Before review, Jev's average values preference was only +.037 for Epicurus and +.079 for Han Feizi, against reasoning preferences of +.336 and +.229. The questions asked for reasons and concerned different situations. This is not a controlled comparison of question formats. Replay from the private records with `uv run --no-project python scripts/scratch/book_missing_choices.py`. It checks all 1,032 judge views, follows each original through review and checks the exported training text.
+
 ## Fourfold weight on the examples that changed a decision
 
 <!-- PI/OpenAI: exploratory follow-up, 15 December. -->
