@@ -161,7 +161,7 @@ def main() -> None:
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--effort", type=float, default=0.7)
     ap.add_argument("--max-length", type=int, default=8192)
-    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--seed", type=int, default=0, help="Seed for LoRA initialization and training example order")
     ap.add_argument("--doses", default="0.5,1.0,1.5")
     ap.add_argument("--tag-prefix", default="graft", help="Prefix for sampler_weights names")
     ap.add_argument("--train-unembed", action="store_true", help="Also train unembed/lm_head (default False: freezing unembed prevents delimiter drift)")
@@ -217,7 +217,9 @@ def main() -> None:
             flush=True,
         )
 
-        tc = sc.create_lora_training_client(base_model=a.base_model, rank=a.rank, train_unembed=train_unembed).result()
+        tc = sc.create_lora_training_client(
+            base_model=a.base_model, rank=a.rank, seed=a.seed, train_unembed=train_unembed,
+        ).result()
         if a.epochs < 1:
             raise ValueError('Expected at least one chat epoch')
         stages = [('documents', documents)] * (a.document_epochs if documents else 0) + [('chat', data)] * a.epochs
@@ -279,6 +281,7 @@ def main() -> None:
             "rank": a.rank,
             "train_unembed": train_unembed,
             "seed": a.seed,
+            "lora_init_seed": a.seed,
             "base_external_weights": ext.path,
             "local_adapter": str(raw_adapter),
         }
