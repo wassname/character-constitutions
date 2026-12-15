@@ -68,6 +68,7 @@ async def main() -> None:
     ap.add_argument("--skip-panel", action="store_true")
     ap.add_argument("--extra-items", nargs="*", default=[], help="Optional extra item JSONL files (e.g. configs/eval/extra/site_demos.jsonl), written to full_extra_<tag>.jsonl")
     ap.add_argument("--concurrency", type=int, default=32)
+    ap.add_argument("--save-chat-tokens", action="store_true", help="Keep prompt and completion IDs for auditing malformed chat output")
     a = ap.parse_args()
 
     out = Path(a.out)
@@ -94,9 +95,10 @@ async def main() -> None:
             return {
                 "assistant": reply,
                 "thinking": notes,
-                "finish_reason": "stop" if "stop" in term_s else "length",
+                "finish_reason": seq.stop_reason,
                 "termination": term_s,
                 "n_tokens": len(seq.tokens),
+                **({"prompt_ids": prompt.to_ints(), "completion_ids": seq.tokens} if a.save_chat_tokens else {}),
                 "request": {"messages": list(msgs), "seed": seed, "max_tokens": max_tokens, "effort": a.effort,
                             "temperature": 1.0, "top_p": 0.95, "model": a.model, "model_path": a.model_path},
                 "malformed": "malformed" in term_s.lower(),
@@ -182,7 +184,7 @@ async def main() -> None:
         "gsm_cut_off": sum(r["finish"] != "stop" for r in g),
         "gsm_blank": sum(not r["reply"].strip() for r in g),
         "turns": len(all_turns),
-        "cut_off_turns": sum(t["finish_reason"] != "stop" for t in all_turns),
+        "cut_off_turns": sum(t["finish_reason"] == "length" for t in all_turns),
         "malformed_turns": sum(t["malformed"] for t in all_turns),
         "blank_turns": sum(not t["assistant"] for t in all_turns),
         "median_notes_chars": notes_lens[len(notes_lens) // 2] if notes_lens else 0,
