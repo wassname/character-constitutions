@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .model_requests import IncompleteResponseError, message_parts, request_messages, send_cached_request
-from ..character import strip_comments
+from ..character import book_context, strip_comments
 from .pipe import ROOT, Run, Step, fill, redraw_chain
 from .seeds import hash_order
 
@@ -93,6 +93,7 @@ def with_constitution(run: Run, messages: list[dict]) -> list[dict]:
         system = "\n\n".join(f"<{tag}>\n{text}\n</{tag}>" for tag, text in blocks if text)
     else:
         system = constitution + ("\n\n" + role if role else "")
+    system += book_context(run.config['character'])
     return [{"role": "system", "content": system}] + [m for m in messages if m["role"] != "system"]
 
 

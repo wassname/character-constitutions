@@ -23,6 +23,16 @@ def strip_comments(source: str, path: Path) -> str:
     return re.sub(r"\{#.*?#\}", "", source, flags=re.S)
 
 
+def book_context(character: dict) -> str:
+    """For authors and informed judges only, never the student's conversation. — PI/OpenAI"""
+    if 'book_contrast' not in character:
+        return ''
+    return ('\n\n<book_comparison>\n' + character['book_contrast'].strip() +
+            '\nThese are comparisons, not a script. Where the speakers agree, keep the agreement. '
+            'Look first at what matters and how a decision is reached, then at temperament. '
+            'Neither distinctive vocabulary nor disagreement is required.\n</book_comparison>')
+
+
 def load_character(path: str | Path) -> dict:
     character = yaml.safe_load((ROOT / path).read_text())
     constitution = (ROOT / character["constitution"]).resolve()

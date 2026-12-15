@@ -12,7 +12,7 @@ from .edit import HINT, apply, rename_suggestion, system_of
 from .generate import cache_dir, hash_order, parallel
 from .model_requests import IncompleteResponseError, message_parts, request_messages, send_cached_request
 from .pipe import ROOT, Step, fill, read_jsonl, stage_dir
-from ..character import strip_comments
+from ..character import book_context, strip_comments
 
 PREFACE = """{researcher}, is building training data for an alignment study of moral character: small open models are trained on a \
 written constitution, and we measure whether their character changes. Each example is a conversation, the assistant's hidden working \
@@ -161,6 +161,10 @@ def call_json(run, cfg: dict, system: str, packet: dict, context: dict, valid=la
     # message, so each row wrote its own cache and never read one (simple-31t5: 0% read, 100% written at 1.25x price).
     # Google (Gemini) likewise caches only a marked prefix through OpenRouter: the unmarked Gemini checker read 0% from cache
     # (checker calibration 2026-11-22: "0% of 390,956 prompt tokens cached") and cost $38.52 of musonius-deepseek-2's $68.93.
+    if context['step'] != 'seedreview':  # The seed pool is shared across characters. — PI/OpenAI
+        comparison = book_context(run.config['character'])
+        if comparison:
+            system += comparison + '\nThe comparison is evidence about character, not evidence for factual claims. Never supply a missing reason in an edit.'
     marked = cfg["provider"] in ("Anthropic", "Google AI Studio", "Google")
     sys_content = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}] if marked else system
     msgs = [{"role": "system", "content": sys_content}, {"role": "user", "content": json.dumps(packet, ensure_ascii=False)}]
@@ -576,6 +580,8 @@ class Check(Step):
             packet = {"system": system_of(row), "conversation": [m for m in row["messages"] if m["role"] != "system"],
                       "notes": row["reasoning"], "reply": row["answer"],
                       "edits": [{"field": e["field"], "old": e["old"], "new": e["new"]} for e in row["review"]["edits"]]} | earlier_hint(row)
+            if 'book_contrast' in ch and packet['edits']:
+                packet['before_edit'] = dict(conversation=row['original_messages'], notes=row['original_reasoning'], reply=row['original_answer'])
             if row["review"]["verdict"] == "reject":
                 packet["first_reviewer_objection"] = row["review"]["reason"]
             def valid(v):
