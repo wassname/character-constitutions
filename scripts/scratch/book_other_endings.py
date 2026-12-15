@@ -24,7 +24,7 @@ STEMS = {
 
 
 def inputs(school):
-    cfg = load_config('inkling2small-ralph-2', str(ROOT / 'v3' / school / 'character.yaml'))
+    cfg = load_config('inkling2small-ralph-1', str(ROOT / 'v3' / school / 'character.yaml'))
     cfg['teacher']['max_tokens'] = 4500
     run = Run('other_endings', school, cfg, ROOT / 'chat')
     rows = indexed(ROOT / 'chat/03_requests/matched_advice' / school / 'rows.jsonl')

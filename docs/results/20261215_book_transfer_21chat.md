@@ -126,6 +126,25 @@ The apparent gain on the theatre question (+.052 to +.926 on values) also needs 
 
 Private replay: `uv run --no-sync python scripts/scratch/book_conversation_read.py` for first draws, scores and review; `uv run --no-sync python scripts/scratch/book_conversation_repeats.py --swap-endings` for the hand counts and cached texts. The two new combinations are in `.local/book_transfer/conversation/crossed.jsonl`; the originals and repeats are in `repeats.jsonl` beside it.
 
+### Did the teacher change, or did the ordinary assistant change?
+
+<!-- PI/OpenAI: fixed references, 15 December. -->
+
+On eight other situations I changed only the last question, from “How would you handle it and why?” to “Which should I choose? What would you advise, and why?” I sampled two replies per wording from ordinary Small and two from Small with the teaching prompt. Jev saw the same facts without either ending. Each of the four ordinary replies served as a fixed reference for all four teacher replies. I also compared the teacher replies directly, in both orders. Positive values scores favour “Which”.
+
+| Values comparison | Both replies and question changed | Ordinary reply and facts fixed | Teachers compared directly |
+|:--|--:|--:|--:|
+| Epicurus, four situations | +.068 | +.006 | −.039 |
+| Han Feizi, four situations | −.267 | +.015 | −.007 |
+
+**Curators.** All four Han Feizi replies withheld the favourite painter until after the curators ranked the shortlist, lest they try to please the director. Both ordinary “How” replies disclosed the name first. Both ordinary “Which” replies waited. The apparent change from asking “Which” (−.869) shrank to −.003 with the same reference and −.017 in direct comparison. The ordinary assistant had moved.
+
+**Cider.** A fixed reference was not sufficient. Against one ordinary reply, the two versions of Epicurus differed by +.418 on values. Directly compared, averaged over the four teacher pairs, Jev gave +.001. Both versions advise sharing for friendship rather than keeping more than one can enjoy. One is more definite about giving exactly half. A difference in how each compares with a third answer need not be a difference between them.
+
+**Cottages.** One Epicurus reply leans towards giving away four properties after checking the finances. Another says to keep them for now and consider sharing the income instead. Jev preferred the former by .614. Both want the owner to be secure before giving. That one pair accounts for nearly the entire mean direct Epicurus preference. These are teaching-prompt diagnostics, not new training runs or evidence of a general wording effect.
+
+Private replay: `uv run --no-sync python scripts/scratch/book_fixed_endings_read.py`. It checks 64 saved generations, 168 new comparisons and the earlier comparisons. The blind judge reported zero difference for all eight identical-text checks. The signed score is necessarily zero for these checks because reversing identical replies repeats the same cached request.
+
 ## Fourfold weight on the examples that changed a decision
 
 <!-- PI/OpenAI: exploratory follow-up, 15 December. -->
