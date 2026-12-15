@@ -477,6 +477,12 @@ We separately asked which pair showed **more variation**. A and B are book passa
 
 The judge also found two ordinary Mini replies more varied in personality than the books (−.548 and −.759). The questions ask for different genres, from a joke to a letter. This test cannot tell whether the books’ character survived.
 
+<!-- PI/OpenAI: replay of the saved four presentations per comparison. -->
+
+**Changing the order does not explain the personality result.** In all four presentations Jev preferred C+D for personality on 5/6 Epicurus and 6/6 Han Feizi comparisons, the same counts as for ordinary Mini. December had 4/6 and 6/6. One Han Feizi comparison includes the unfinished letter; excluding it leaves 5/5 for the 21-chat model. A joke about wearing pearls followed by advice on auditing a market is a conspicuous change of voice regardless of who wrote the answers.
+
+Values were less stable. Across the 12 comparisons per 21-chat model (A+C and C+D together), switching pair or option order changed the leading label or produced a tie for first place on 5 Epicurus and 4 Han Feizi comparisons. For example, comparing the two book passages with a book passage plus the reply about sleeping above a bakery, Jev favoured the books in three presentations but the mixed pair in one. These are repeated measurements of three book pairs, not independent samples.
+
 ### A matched test for the next graft
 
 <!-- PI/OpenAI: matched design and calibration, not new graft scores. -->
