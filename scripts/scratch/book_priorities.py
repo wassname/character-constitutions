@@ -51,7 +51,12 @@ def save(path, records):
         write_jsonl(path, records)
 
 
-def build(school, draw, paid, study='priorities'):
+OWNERSHIP = ('These passages are from my own reading. The principles I draw from them are mine. '
+             'I weigh the alternatives by what I value, including when it costs me something I value too. '
+             'The person asking has said only what is in their message. The judgement is mine.')
+
+
+def build(school, draw, paid, study='priorities', *, variant=None):
     folder = ROOT / 'v3' / school
     cfg = load_config('inkling2small-ralph-1', str(folder / 'character.yaml'))
     cfg['teacher'].update(max_tokens=4500, workers=4)
@@ -65,7 +70,12 @@ def build(school, draw, paid, study='priorities'):
               for k,q in questions(study).items()]
     save(ROOT / 'chat/03_requests' / version / school / 'rows.jsonl', inputs)
     results = {}
-    for role, suffix in [('plain', ''), ('current', ''), ('priorities', priorities)]:
+    variants = [('plain', ''), ('current', ''), ('priorities', priorities)]
+    if variant:
+        suffix = {'owned': priorities + '\n\n' + OWNERSHIP, 'owned_only': OWNERSHIP}[variant]
+        variants = [(variant, suffix)]
+        inputs = [r for r in inputs if r['seed_id'].startswith('maps')]
+    for role, suffix in variants:
         run = Run(version + '_' + role, school, cfg | {'teacher_suffix':suffix}, ROOT / 'chat')
         jobs = []
         for row in inputs:
@@ -91,7 +101,7 @@ def build(school, draw, paid, study='priorities'):
                 assert (record['reasoning'], record['answer']) == (answer['notes'], answer['answer'])
         for row in answers:
             results[row['id']] = row
-    assert len({r['key'] for r in results.values()}) == len(results) == 12
+    assert len({r['key'] for r in results.values()}) == len(results) == len(inputs) * len(variants)
     return results
 
 
