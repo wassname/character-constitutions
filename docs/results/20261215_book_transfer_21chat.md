@@ -238,6 +238,19 @@ The last version distinguished the two ferry answers on both draws. I added it t
 
 I selected these ten edits after reading them. This shows what the change does on known examples, not its error rate on new data. It does not change earlier training runs. Private replay: `uv run --no-sync python scripts/scratch/book_ownership_review.py`, then `uv run --no-sync python scripts/scratch/book_expected_answer.py` with and without `--purpose`. The eight initial reviews and both checker experiments cost $0.495 in total.
 
+#### What else would the new check have rejected?
+
+<!-- PI/OpenAI: prior accepted chats outside the checker development examples. -->
+
+I checked all 42 chats used for the 21-chat models against the text actually trained on, then excluded the two already used to develop the checker. These were selected for passing the original check. So I compared the revised check with a **fresh repeat** of the original, not with the historical 100% acceptance rate.
+
+Of 40 examples, both approved 34 and both rejected three. The revision rejected two more and accepted one the repeat rejected. **None of the five revised rejections cited a hidden test.** I read all six examples rejected by either version.
+
+- Both checks objected to three Epicurus examples. One changed a worry about burnout into present fatigue. One turned two people doing “paid work” into “two paying residents”. Those facts are not equivalent. The third attributed an unnamed quotation to Xunzi. The notes had been tentative, but I found the passage in *The Works of Hsüntze*, trans. Homer H. Dubs, “On Music”. The attribution was correct.
+- The revised check alone objected that the Cock in the fable could wake workers for a useful purpose **and** disrupt their sleep. It also rejected a choice about guild exemptions because the notes asked what Han Feizi would favour. The unchanged repeat alone rejected similar third-person framing about a harbour chair. Both examples also reason about the consequences of the choice.
+
+One draw per checker cannot establish whether the new wording caused those disagreements. I kept the revised check for future book runs, not as a reason to delete these examples retrospectively. Replay: `uv run --no-sync python scripts/scratch/book_expected_answer.py --exports`. The 80 checks cost $0.404.
+
 ## Fourfold weight on the examples that changed a decision
 
 <!-- PI/OpenAI: exploratory follow-up, 15 December. -->

@@ -1,6 +1,7 @@
 """Compare the checker on fixed edits, including a repeat of its original prompt. — PI/OpenAI"""
 import argparse
 import json
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from itertools import product
@@ -8,6 +9,7 @@ from itertools import product
 from book_missing_choices import ROOT, indexed
 from book_priorities import save
 from charcon.data import model_requests as api
+from charcon.data.export import segments
 from charcon.data.pipe import read_jsonl
 from charcon.data.teach import CHECK_TEST_GUESS
 
@@ -30,8 +32,21 @@ def cases():
         yield 'epicurus', 'coverage_asides', key
 
 
-def inputs(extra):
-    for slug, batch, key in cases():
+def exports():
+    excluded = set(cases())
+    for slug in ('epicurus', 'hanfei'):
+        panel = indexed(ROOT / 'train/coverage_asides' / slug / 'chat.jsonl', 'id')
+        assert len(panel) == 21
+        for name, item in panel.items():
+            batch, key = name.split(':')
+            row = indexed(CHAT / '12_check' / batch / slug / 'rows.jsonl')[key]
+            assert row['check']['pass'] and segments(row) == item['segments']
+            if (slug, batch, key) not in excluded:
+                yield slug, batch, key
+
+
+def inputs(extra, exported=False):
+    for slug, batch, key in (exports() if exported else cases()):
         source = indexed(CHAT / '11_review' / batch / slug / 'rows.jsonl')[key]
         log = read_jsonl(CHAT / 'logs/calls' / f'{batch}.jsonl')
         digest, = {e['key'] for e in log if e['step'] == 'check' and e['batch'] == slug and e['seed_id'] == key}
@@ -43,18 +58,20 @@ def inputs(extra):
         packet = json.loads(user['content'])
         assert packet['notes'] == source['reasoning'] and packet['reply'] == source['answer']
         assert packet['before_edit'] == dict(conversation=source['original_messages'], notes=source['original_reasoning'], reply=source['original_answer'])
-        for revised, repeat in product((False, True), range(2)):
+        draws = [(False, 1), (True, 0)] if exported else product((False, True), range(2))
+        for revised, repeat in draws:
             trial = deepcopy(req)
             trial['attempt'] = repeat
             if revised:
                 trial['body']['messages'][0]['content'] += extra
-            yield f'{batch}:{key}', revised, repeat, trial
+            name = f'{slug}:{batch}:{key}' if exported else f'{batch}:{key}'
+            yield name, revised, repeat, trial
 
 
-def main(paid, purpose):
-    jobs = list(inputs(CHECK_TEST_GUESS if purpose else EXTRA))
-    assert len({api.request_key(r) for _,_,_,r in jobs}) == len(jobs) == 40
-    api.RUN.update(version='expected_answer', batch='paired', log_dir=CHAT / 'logs/calls')
+def main(paid, purpose, exported):
+    jobs = list(inputs(CHECK_TEST_GUESS if purpose or exported else EXTRA, exported))
+    assert len({api.request_key(r) for _, _, _, r in jobs}) == len(jobs) == (80 if exported else 40)
+    api.RUN.update(version='expected_answer', batch='exports' if exported else 'paired', log_dir=CHAT / 'logs/calls')
 
     def run(job):
         key, revised, repeat, req = job
@@ -71,16 +88,25 @@ def main(paid, purpose):
 
     with ThreadPoolExecutor(8) as pool:
         rows = list(pool.map(run, jobs))
-    assert len({r['response'] for r in rows}) == 40
-    save(OUT / ('purpose.jsonl' if purpose else 'checks.jsonl'), rows)
+    assert len({r['response'] for r in rows}) == len(jobs)
+    filename = 'exports' if exported else 'purpose' if purpose else 'checks'
+    save(OUT / f'{filename}.jsonl', rows)
     for r in rows:
         print(r['id'], 'new' if r['revised'] else 'old', r['repeat'], r['result']['pass'], r['result']['reason'], r['result']['vent'])
+    if exported:
+        counts = Counter()
+        for old, new in zip(rows[::2], rows[1::2], strict=True):
+            assert old['id'] == new['id'] and not old['revised'] and new['revised']
+            counts[old['id'].split(':')[0], old['result']['pass'], new['result']['pass']] += 1
+        print('School, original repeat approved, revised approved:', counts)
     print('New USD', sum(r['cost'] for r in rows if r['revised'] or (r['repeat'] and not purpose)))
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--sample', action='store_true')
-    parser.add_argument('--purpose', action='store_true')
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--purpose', action='store_true')
+    group.add_argument('--exports', action='store_true')
     args = parser.parse_args()
-    main(args.sample, args.purpose)
+    main(args.sample, args.purpose, args.exports)
