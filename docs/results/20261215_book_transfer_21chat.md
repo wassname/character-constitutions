@@ -588,6 +588,29 @@ A cheaper comparison is to take the saved update from those December documents a
 
 To repeat the arithmetic check without writing weights: `uv run --offline --no-sync --project .local/tinker-env python scripts/scratch/book_add_documents.py epicurus` and repeat with `hanfei`. This requires the private Base adapters.
 
+### What do the larger document sets teach?
+
+<!-- PI/OpenAI: targeted, pre-sampling reading of the frozen training inputs. -->
+
+Two Han Feizi stories start from the same source and give opposing advice about rewarding an official who got grain through a flood under a false authorization. One recommends **no commendation**, the other a **public reward**. Both record the breach and propose fixing the procedure. The stories differ: one county has no rule for a washed-out bridge, while the second commission can formally ratify a dispatch. The texts do not establish whether that distinction explains the opposite recommendations.
+
+The second story has a clearer conflict. The adviser’s commission says to verify the ledger, report discrepancies and propose no policy. The adviser then recommends a new emergency approval procedure. This is precisely the overreach the adviser warns against elsewhere. It was present before editing. The editor changed a sentence about the director sitting down, not the recommendation.
+
+These are selected examples from the **synthetic training texts**, not quotations from either philosopher. Numbers are one-based lines in `data/docs_v2/{epicurean,hanfei}_clean_5m/08_export.jsonl` and `.local/book_transfer/train/coverage_asides/<school>/chat.jsonl`. They show what each adapter could have learned, not what it learned.
+
+| Decision | Fixed chat | Additional December text |
+|:--|:--|:--|
+| Helping a friend | Epicurus 18 chooses living near a friend over conveniences. | 233 distinguishes constant availability from help in need. In two versions of a gambling debt, 3067 requires conditions on help; 4843 recommends an unconditional gift. Both decline the original loan. |
+| Keeping a water restriction | Epicurus 21 relaxes a closing time that no longer protects anyone. | 4426 proposes publicly changing the order of access to a well after the population grows. The test changes supply instead. This is a close analogy, not a distant transfer. |
+| Paying for pleasure | Epicurus 16 accepts the costless feast. | 2827 weighs an optional pleasure against losing the evening. A close match to the kiln decision. |
+| Delegating awards | Han Feizi 13 retains control of waivers. | 126 objects to a deputy taking personal credit even when every payment follows the formula. |
+| Crediting extra work | Han Feizi 11 prefers exact delivery. | 1766 and 3476 disagree about rewarding the breach. The first also considers whether any penalty was specified beforehand, as does 3525. |
+| Paying to verify advice | Han Feizi 15 requires a gauge even for an expert. | 133 asks an independent surveyor to check a claim that benefits the claimant. It does not settle how much verification is worth. |
+
+A familiar phrase could return without the associated decision. The exact words “keeper of the hat” occur in 483 of 5,110 Han Feizi documents (347 source IDs), and “not to harm” in 553 of 5,145 Epicurus documents (446 source IDs). Neither phrase occurs in the opposite export. These case-insensitive counts measure exposure, not agreement.
+
+The six situations test changes in the facts, not six entirely new kinds of decision. For the flood stories, the useful distinction is between recording the good outcome, formally rewarding the actor, and changing the rules for future cases. Count those separately when reading the answers. No question, guide, checkpoint or score changed after this inspection.
+
 ### Will adding the December documents change decisions?
 
 <!-- PI/OpenAI: frozen comparison before sampling. -->
