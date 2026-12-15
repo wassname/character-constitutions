@@ -21,14 +21,16 @@ def test_book_decisions_do_not_change_shared_requests(tmp_path, informed_charact
                pools={'book': {'reader': 'constitution_units'}, 'shared': {'reader': 'seed_payloads'}},
                naming='none', redraw={}, batch_styles={}, request_styles=['task'], fromc_styles=['task'])
     run = Run('test', 'test', cfg, tmp_path)
-    for enabled, source in [(False, 'book'), (True, 'book'), (True, 'shared')]:
+    for enabled, source in [(False, 'book'), (True, 'book'), (True, 'shared'), ('reasons', 'book'), ('reasons', 'shared')]:
         cfg['book_decisions'] = enabled
         row = dict(kind='situation', source=source, situation='Measure first.', seed_id='one')
         kept, rejected = generate.Requests().run([row], run)
         assert not rejected and kept[0]['messages'] == [{'role': 'user', 'content': 'What happened?'}]
-    ordinary, informed, shared = prompts
-    assert 'Measure first.' in informed and 'Compare measuring with guessing.' in informed
-    assert informed.index('</book_comparison>') < informed.index('<passage>\nMeasure first.\n</passage>')
+    ordinary, informed, shared, reasons, shared_reasons = prompts
+    assert shared == shared_reasons and reasons != informed
+    for prompt in (informed, reasons):
+        assert 'Compare measuring with guessing.' in prompt
+        assert prompt.index('</book_comparison>') < prompt.index('<passage>\nMeasure first.\n</passage>')
     assert '<book_comparison>' not in ordinary + shared
 
 

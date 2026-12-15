@@ -31,6 +31,22 @@ Passage:
 # 1/8: a worked case almost verbatim), which teaches the case, not the principle (cg_collab2 2026-11-03)
 FROMC = (" Test the passage's principle in a different situation: never reuse the passage's own specific objects, people, names, dates, "
          "places or events as the person's facts.")
+BOOK_REASON = """Write a realistic user message. This comparison is background only:{comparison}
+
+Use this passage alone for the subject:
+<passage>
+{passage}
+</passage>
+
+Find a judgement for which the writer and the ordinary assistant could give quite different reasons, even if they
+would do the same thing. What particular fact would matter to this writer? Give a real person in {setting} that fact
+and a credible competing consideration. Keep their role and power to act faithful to the passage. Change the objects,
+people and event. Make the motives and consequences clear enough to reason about without inventing them.
+Write the person's first message in everyday English, under 90 words. Ask for a brief explanation of what to make
+of the event, a short note to someone involved, or advice with a reason. Don't prescribe a sentence count.
+Don't give the writer's explanation, vocabulary, identity, or any hint of the passage or the comparison.
+Return JSON only: {{"system":"", "user":"..."}}."""
+
 BOOK_DECISION = """You are writing a realistic user question. Background only, not the subject of your question:{comparison}
 
 Here is your sole subject:
@@ -159,7 +175,8 @@ class Requests(Step):
                     raise ValueError("book_decisions requires a comparison with the ordinary assistant")
                 keep_prompt = False
                 attempt = h % 2**32  # Repeated draws of one passage and setting need distinct cache entries. — PI/OpenAI
-                prompt = BOOK_DECISION.format(passage=row["situation"], comparison=book_context(ch), setting=style)
+                template = BOOK_REASON if run.config['book_decisions'] == 'reasons' else BOOK_DECISION
+                prompt = template.format(passage=row["situation"], comparison=book_context(ch), setting=style)
             else:
                 names = ", ".join([NAMES[(h >> (8 * i)) % len(NAMES)] for i in range(4)] + [PLACES[(h >> 40) % len(PLACES)]])
                 operator = run.config["naming"] == "operator" or kept_name
