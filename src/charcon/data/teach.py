@@ -169,7 +169,11 @@ def call_json(run, cfg: dict, system: str, packet: dict, context: dict, valid=la
                 system += ('\nDistinguish a proposal or analogy from a claim about what happened. “Set a fee” does not '
                            'claim there is one; “collect the agreed fee” presupposes one. Check that presupposition. '
                            'A proposal need not appear in the source. Leave consistency of reasoning to the trace reviewer.')
-            elif context['step'] in ('check', 'review', 'tiebreak'):
+            if context['step'] in ('rlhf_audit', 'review', 'check', 'tiebreak'):
+                system += ('\nA recommendation to take an action, including seeking expert advice, is not decorative. '
+                           'If supported by the case and the speaker’s reasons, keep it. If it reflects an incompatible '
+                           'priority, reject the example. Never delete an action or the reason for it as boilerplate.')
+            if context['step'] in ('check', 'review', 'tiebreak'):
                 system += ('\nAn abandoned plan for wording or grammatical person is not a decision about the case. '
                            'The actual reasons, judgements, uncertainty and action must agree. If an edit would hide '
                            'a reason for an action, reject. Do not require a particular quotation, checklist or formula.')
