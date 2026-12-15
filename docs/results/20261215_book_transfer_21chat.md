@@ -251,6 +251,25 @@ Of 40 examples, both approved 34 and both rejected three. The revision rejected 
 
 One draw per checker cannot establish whether the new wording caused those disagreements. I kept the revised check for future book runs, not as a reason to delete these examples retrospectively. Replay: `uv run --no-sync python scripts/scratch/book_expected_answer.py --exports`. The 80 checks cost $0.404.
 
+#### Can the editor preserve the judgement without inventing conviction?
+
+<!-- PI/OpenAI: paired development test of the editor, same checker for both. -->
+
+**Not reliably.** I compared the previous editor with a revision that explicitly distinguished a guess that helped settle a choice from an aside that could be removed. The 14 original notes and replies were identical across the two runs. The revised checker above ran on both sets of edits. Every visible answer sent on for checking was unchanged.
+
+| Examples approved after checking | Previous editor | Revised editor |
+|:--|--:|--:|
+| Han Feizi, reprimand for extra work | 0/4 | 1/4 |
+| Han Feizi, commendation for commissioned work | 4/4 | 3/4 |
+| Han Feizi, theatre and festival | 2/2 | 2/2 |
+| Epicurus, two ferry replies, farm and roof | 4/4 | 3/4 |
+
+The revision rejected the clearest attempt to guess what the examiner wanted instead of rewriting it. It also recovered the reprimand previously lost to a space before a paragraph break. That example keeps the argument that leaving an overstep unmarked would make orders optional. But the edit removed a sentence about useful work also being an encroachment. The same idea survives elsewhere in the notes. I would not count this as proof that the editor preserved every reason.
+
+On the ferry it made the opposite mistake. It turned a prediction about what the question tested into a statement of what should matter. The previous editor had removed the aside entirely. The checker rejected the new version and retained the other ferry answer, which weighs the lost morning. It also rejected a commendation where the editor had removed an objection to rewarding initiative. Both versions retained the farm’s exception for basic needs and the theatre’s preference for following the brief over a more elaborate result.
+
+I kept the checker change and did **not** adopt the editor revision. This comparison tests one draw per edit on selected examples. The previous editor here includes the later guidance on incidental asides, not the earlier editor that produced the training ferry. [Private replay](../../scripts/scratch/book_editor_choices.py): `uv run --no-sync python scripts/scratch/book_editor_choices.py hanfei reasons --replay`, substituting `epicurus` and `original` for the other comparisons. Additional calls cost $0.122. No training or export changes.
+
 ## Fourfold weight on the examples that changed a decision
 
 <!-- PI/OpenAI: exploratory follow-up, 15 December. -->
