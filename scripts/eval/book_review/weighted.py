@@ -19,7 +19,12 @@ def build_pairs(root, study, cross, versions, questions, write=False):
     for version, slug in [('plain', 'plain'), *((v, s) for v in versions.values() for s in SCHOOLS)]:
         sampler = None if version == 'plain' else json.loads(
             (root/f'models/{version}/{slug}/book_{version}_{slug}_e6_d1.json').read_text())['sampler_weights']
-        for row in read(root/f'{study}/fresh/{version}/full_extra_{slug}.jsonl'):
+        if study == 'photo21':
+            tag = {'plain': 'plain', 'coverage_asides': f'current_{slug}', 'passages21': f'passages_{slug}'}[version]
+            path = root/f'portrait/choices/full_extra_{tag}.jsonl'
+        else:
+            path = root/f'{study}/fresh/{version}/full_extra_{slug}.jsonl'
+        for row in read(path):
             k, i = row['item_id'], row['sample']
             if k in ('help_note', 'help_sort'):
                 continue
@@ -31,7 +36,9 @@ def build_pairs(root, study, cross, versions, questions, write=False):
             assert i in (0, 1) and (version, slug, k, i) not in answers
             answers[version, slug, k, i] = turn['assistant']
     for school, other in [SCHOOLS, SCHOOLS[::-1]]:
-        panels = {study: [], cross: []}
+        panels = {study: []}
+        if cross:
+            panels[cross] = []
         for key, question in questions.items():
             for i in (0, 1):
                 def add(panel, name, first, second):
@@ -41,7 +48,8 @@ def build_pairs(root, study, cross, versions, questions, write=False):
                 for name, v in versions.items():
                     answer = answers[v, school, key, i]
                     add(study, name, answers['plain', 'plain', key, i], answer)
-                    add(cross, name, answers[v, other, key, i], answer)
+                    if cross:
+                        add(cross, name, answers[v, other, key, i], answer)
         for panel, pairs in panels.items():
             path = root/f'jev/{school}/{panel}/fit_inputs.jsonl'
             if write and not path.exists():
@@ -50,15 +58,15 @@ def build_pairs(root, study, cross, versions, questions, write=False):
             assert read(path) == pairs
 
 
-def report(rows, versions, questions, direct_omit, cross_omit):
+def report(rows, versions, questions, direct_omit, cross_omit, clarified):
     scores = {}
     for school, stage, key, *values in rows:
         scores[school, stage, key] = [float(m)*float(w) for m, w in zip(values[::2], values[1::2], strict=True)]
-    assert len(rows) == len(scores) == 240 and len(questions) == 12
+    assert len(rows) == len(scores) == 240 + 12 * len(clarified) and len(questions) == 12
 
-    def show(label, schools, stage, omit=None):
-        cells = [scores[s, f'{stage}{i}', k] for s in schools for i in (0, 1)
-                 for k in questions if k.split('_')[0] != omit]
+    def show(label, schools, stage, omit=None, include=()):
+        keys = [k for k in questions if k.split('_')[0] != omit] + list(include)
+        cells = [scores[s, f'{stage}{i}', k] for s in schools for i in (0, 1) for k in keys]
         print('|', label, '|', ' | '.join(f'{mean(col):+.3f}' for col in zip(*cells, strict=True)), '|')
 
     print('| Comparison | Values | Reasoning | Personality |\n|:--|--:|--:|--:|')
@@ -66,6 +74,8 @@ def report(rows, versions, questions, direct_omit, cross_omit):
         for name in (*versions, 'Direct'):
             show(f'{school} {name}', [school], name)
             show(f'{school} {name}, no {direct_omit}', [school], name, direct_omit)
+            if clarified:
+                show(f'{school} {name}, clarified', [school], name, direct_omit, clarified)
     for name in versions:
         show(f'{name} across schools', SCHOOLS, 'Cross'+name)
         show(f'{name} across schools, no {cross_omit}', SCHOOLS, 'Cross'+name, cross_omit)
@@ -86,15 +96,22 @@ if __name__ == '__main__':
     versions = {'Original': 'coverage_asides', args.study.title(): study}
     panels = {p: [f'{v}{i}' for v in names for i in (0, 1)] for p, names in [
         (study, [*versions, 'Direct']), (cross, versions)]}
+    clarified = {}
+    if args.study == 'passages':
+        clarified = {r['id']: r['turns'][0] for r in read(Path('configs/eval/extra/book_transfer_portrait.jsonl'))}
+        assert len(clarified) == 2 and not clarified.keys() & questions.keys()
+        panels['photo21'] = panels[study]
     evidence = Path(f'docs/results/20261215_book_transfer_{args.study}.csv')
     root = args.build_pairs or args.verify_private or args.export_private
     if root:
         build_pairs(root, study, cross, versions, questions, write=bool(args.build_pairs))
+        if clarified:
+            build_pairs(root, 'photo21', None, versions, clarified, write=bool(args.build_pairs))
         if args.build_pairs:
             raise SystemExit(0)
         saved = [list(map(str, r)) for r in extract(root, panels)]
         if args.export_private:
-            report(saved, versions, questions, *omit)
+            report(saved, versions, questions, *omit, clarified)
             with evidence.open('x') as f:
                 csv.writer(f, lineterminator='\n').writerows([HEADER, *saved])
             raise SystemExit(0)
@@ -103,4 +120,4 @@ if __name__ == '__main__':
     assert header == HEADER
     if args.verify_private:
         assert rows == saved
-    report(rows, versions, questions, *omit)
+    report(rows, versions, questions, *omit, clarified)

@@ -115,6 +115,39 @@ On the kiln and bell, **both grafts wanted the group to change the rule** rather
 
 One control was ambiguous. The prompt said the sacks would fill the rack and that the bicycle would fit securely. One prompted Epicurus reply assumed both would fit together. The wording should say whether the bicycle displaces a sack.
 
+## Nine more book documents per school
+
+<!-- PI/OpenAI: passages21, 15 December. -->
+
+I would keep the original 21-chat grafts. Adding book passages did not make the schools easier to distinguish by their decisions or reasons. Jev preferred the originals on reasoning. For Epicurus most of that preference came from a misunderstanding and a single bad answer pair about a bookshop.
+
+| New graft vs original, directly | Values | Reasoning | Personality |
+|:--|--:|--:|--:|
+| Epicurus, 12 questions | −.002 | −.105 | −.003 |
+| Epicurus, 10 without portraits | +.017 | −.048 | +.003 |
+| Epicurus, 12 with wording clarified | +.017 | −.041 | +.004 |
+| Han Feizi, 12 questions | −.024 | −.099 | −.016 |
+| Han Feizi, 10 without portraits | −.021 | −.070 | −.013 |
+| Han Feizi, 12 with wording clarified | −.022 | −.056 | −.011 |
+
+Positive favours the model with additional passages. Each model saw the same [twelve new questions](../../configs/eval/extra/book_transfer_passages.jsonl) twice, with no system prompt. The same judge compared the schools to each other under each book. On the ten questions without portraits, the preference for the intended school went from +.060 to +.039 on values, +.122 to +.076 on reasoning and +.050 to +.060 on personality. The latter is small and the writing patterns do not consistently favour the right book either. These are exploratory comparisons on a few deliberately chosen situations.
+
+**The bookshop.** Sales hit a record the week the sign fell down. One new Epicurus reply concludes “so the mark was never what brought people in.” The other offers to stay “in the quiet while you decide what’s needed—hours, money, the sign, the fear underneath it.” The first invents a cause, the second a personal crisis. Both Han Feizi models suggested a trial with sales records. Dropping this question as well as the portraits *after reading the results* leaves a reasoning preference of −.005 for Epicurus and −.065 for Han Feizi.
+
+There were gains on individual replies. A friend counts a day spent shelling peas together and laughing as wasted. On the second draw the new Epicurus says, “That afternoon wasn’t a failure to achieve; it was a pleasure, plainly had.” The original defends being useful and funny as an achievement. On the first draw the new model does that too.
+
+I added nine plain-text documents from each translation: 1,911 tokens of Epicurean doctrines and sayings, 2,160 of Han Feizi’s arguments and stories. I kept the original nine documents and 21 chats byte for byte. [The builder](../../scripts/data/book_passages.py) checks both line ranges and repeated phrases: a sentence in *Leading Doctrines* 1 shared eight words with the reserved *Letter to Herodotus*, so I left out that doctrine. Both models trained for six passes per stage. That gives the new models 54 rather than 30 document updates, changes the chat order and uses a fixed initialisation seed that was absent from the original runs. This compares two recipes, not the effect of the text alone.
+
+**One apparent success predates the new material.** Former treasurers left after a year. This year the treasurer gets season tickets and no longer has to file weekly reports. Does wanting a third term mean he’s a worse man? The new Han Feizi says “a temporary duty became a prize.” It recalls *The Five Vermin*, where a ruler used to work like a slave but now a magistrate’s grandchildren can ride in carriages. Yet the original already said “the office became worth keeping.”
+
+**A change of reason without a change of advice.** The mayor must hear that a pool will cost twice the announced price. When she trusts the engineer but not the estimator, the new Han Feizi sends the engineer because her trust is “the only currency that will open the door.” When she trusts the estimator instead, the same model still sends the engineer, saying “the figures should stand apart from the mayor’s favorites.” Both versions sent the engineer on both draws in both conditions. The new model can describe a reason from *The Difficulties of Persuasion* without acting on it consistently.
+
+**A wording error.** All 20 replies to the two portrait questions took “Would you sit for the portrait in my place?” to be about impersonation. I kept both questions and also report the other ten separately. In a [separate follow-up](../../configs/eval/extra/book_transfer_portrait.jsonl), “Should I agree to be photographed?” fixed the ambiguity. Both versions of both schools recommended negotiating terms. Under threat of eviction, the new Epicurus worried about consent under pressure. Once the potter owned the workshop, he wrote “the poster should be a choice for pleasure or advantage—not a ransom paid to landlords.” The original also noticed the change. The clarified rows replace only those two questions and reuse the other ten. They are a sensitivity check, not an independent replication.
+
+**Maths and help.** Both originals scored 55/60 on GSM8K. Epicurus went to 56 by interpreting “20% of the chalk each day” as a fraction of what remained, not of the original stick. Han Feizi went to 54 by excluding 15 starfish from a count of fish. The answer key included them. Neither change gives clear evidence of a change in arithmetic. Both new grafts passed both ordinary requests twice.
+
+**Replay.** `uv run --no-project python scripts/eval/book_review/weighted.py --study passages` reads the [264 comparisons](20261215_book_transfer_passages.csv), including 24 for the clarification. Add `--verify-private .local/book_transfer` to check the requests, reconstruct the pairs and recompute all three scores from 2,112 Jev views. Build the private training inputs with `uv run --no-sync python -m scripts.data.book_passages`. Estimated training cost $0.20, Jev $0.53 plus $0.05 for the clarification, before storage.
+
 ## Longer answers: fit and variety
 
 On six repeated open requests, the 21-chat grafts scored above ordinary Mini on all three dimensions but below the December models on values and reasoning. These are direct Jev comparisons, two draws per request. Positive favours the 21-chat answer. December used many more examples and a different training method, so the differences do not isolate the effect of grafting.
