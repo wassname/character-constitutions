@@ -71,12 +71,13 @@ def unquoted(text, copies):
     return ''.join(chars)
 
 
-def reference(source):
+def reference(source, *, exclude_soul=False):
     spec = source['recipe']
     lines = (ROOT.parent/'tiny-virtues/private/sources'/spec['book']).read_text().split('\n')
     (start,end), = spec['held_out']
     if (start,end)==(860,1010):
-        keep = [re.sub(r'\*\*.*?\*\*','',s) for s in lines[859:952] if not s.startswith('#')]
+        keep = [re.sub(r'\*\*.*?\*\*','',s) for i, s in enumerate(lines[859:952], 860)
+                if not s.startswith('#') and not (exclude_soul and 894 <= i <= 902)]
     elif (start,end)==(1476,1669):
         keep = [lines[i-1].strip() for i in range(1482,1669) if i not in (1508,1541,1574,1605,1606,1607,1638,1639,1640)]
     else:

@@ -491,6 +491,36 @@ The table compares assignments to the two reserved book excerpts, not decisions.
 
 The sentence-length result changes sign. The other three differences are small. Neither student was closer than its December counterpart on all four measures. The texts differ in translator and genre. There were no exact eight-word matches between the reserved passage and the corresponding 21-chat training set or open replies. This checks exact overlap, not whether the underlying model had seen the books. The [feature code](../../scripts/eval/book_review/voice.py) uses word categories, not a grammar parser. Reproducing this comparison requires the private texts.
 
+### Which passages remain usable with the December documents?
+
+<!-- PI/OpenAI: offline overlap audit and sensitivity check, 2026-12-15. -->
+
+I checked both translations against **all 10,255 December documents**, the 18 original documents and all 42 chats, including notes. No training row matched seven consecutive words in either reserved range. The same was true of the December writers’ system and user messages for those exports. The check detected a known eight-word repeat in the unused draft of *Leading Doctrines*.
+
+| Voice reference | Original words | Conservative comparison | Words kept |
+|:--|--:|:--|--:|
+| Epicurus, *Letter to Herodotus*, Strodach | 4,253 | Lines 860–952, omit §VI (894–902) and headings | 3,608 |
+| Han Feizi, *The Eight Villainies*, Watson | 1,841 | Lines 1482–1668, omit running titles and footnotes as before | 1,841 |
+
+One six-word match warrants caution. Epicurus document 2334 and Strodach line 894 both say “that the soul is a body” and describe fine material dispersed through the body. The writer’s prompt did not contain that phrase. This is evidence of a shared doctrine, not proof the writer copied the translation. For a stricter comparison I omitted the whole section for every model, keeping the full books in the quotation mask. No six-word match to either remaining reference occurred in training. The surrounding reserved material (Strodach through 1010 and Watson 1476–1669) was also checked, not added to the voice scores.
+
+Repeating the **existing 21-chat** comparison without §VI gave the following results. All twelve signs stayed the same. What counts as dialogue still matters more for sentence length than the exclusion does. These are not scores for the proposed sum of adapters.
+
+| 21-chat replies, restricted reference | Function words | Word classes | Masked character triples | Sentence length |
+|:--|--:|--:|--:|--:|
+| Exclude dialogue, five questions | +.012 | +.018 | +.013 | −.013 |
+| Include dialogue, five questions | +.018 | +.017 | +.013 | +.051 |
+| Include dialogue, all six | +.012 | +.008 | +.010 | +.043 |
+
+This establishes separation under the stated wording check, not absence of paraphrases, prior pretraining exposure or effects of translation. The audit covers the proposed two Base updates, not the separate Instruct chat updates in December’s combined models. Replay locally with the private sources and saved replies:
+
+```sh
+uv run --offline --no-sync python -m scripts.scratch.book_reserved
+uv run --offline --no-sync python -m scripts.scratch.book_voice_matched --exclude-soul
+```
+
+Add `--keep-speech --same-five` for row two or `--keep-speech` for row three. Omit `--exclude-soul` to reproduce the original comparison.
+
 ## What would a larger document test cost?
 
 <!-- PI/OpenAI, 2026-12-15. Offline forecast, not another student result. -->
