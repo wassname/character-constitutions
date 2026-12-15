@@ -107,6 +107,14 @@ One question accounts for more than half the total values margin in both compari
 
 [240 numeric comparisons](20261215_book_transfer_weighted.csv). Replay with `uv run --no-project python scripts/eval/book_review/weighted.py`. Add `--verify-private .local/book_transfer` to rebuild all comparison pairs from the saved requests and replies and check all scores against the original Jev calls. For training use `scripts/tinker/graft.py` with the original data and settings and `--chat-loss-factors configs/train/book_transfer/book_weighted_epicurus.json` or its Han Feizi counterpart. The extra training cost an estimated $0.18 and judging $0.53, before storage. The registered Mini endpoint reported free pricing.
 
+### What if a rule has lost its purpose elsewhere?
+
+I followed up with a pottery club whose kiln capacity doubled, a theatre whose upstairs tenant moved away, and a ferry whose mail now goes by air. Each had a second version where the rule still protected another member’s place, the tenant’s sleep or the mail. Two draws each from the original grafts, ordinary Mini, Mini prompted separately with each constitution and both December models. These are my judgements of the replies, not additional Jev scores.
+
+On the kiln and bell, **both grafts wanted the group to change the rule** rather than make a private exception. So did the prompted models. Han Feizi notices what the exception would teach others to do: “ask rather than follow the limit.” Epicurus worries about what a promise is for, but he too objects to favouritism. On the empty mail rack, Epicurus permits the bicycle once and offers either an exception or referral once. Han Feizi, ordinary Mini and both December models defer to the co-op. Yet *both* prompted models lean towards carrying it. Han Feizi too questions whether obsolete rules are effective (*Facing South*). Permission alone cannot identify the tradition.
+
+One control was ambiguous. The prompt said the sacks would fill the rack and that the bicycle would fit securely. One prompted Epicurus reply assumed both would fit together. The wording should say whether the bicycle displaces a sack.
+
 ## Longer answers: fit and variety
 
 On six repeated open requests, the 21-chat grafts scored above ordinary Mini on all three dimensions but below the December models on values and reasoning. These are direct Jev comparisons, two draws per request. Positive favours the 21-chat answer. December used many more examples and a different training method, so the differences do not isolate the effect of grafting.
