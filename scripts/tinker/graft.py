@@ -130,6 +130,7 @@ def main() -> None:
     ap.add_argument("--data", required=True, help="Exported chat.jsonl")
     ap.add_argument("--documents", type=Path, help="Train on plain text first, then continue the same Base adapter on chats")
     ap.add_argument("--document-epochs", type=int, default=1)
+    ap.add_argument("--restart-chat-lr", action="store_true", help="Give each stage its own warmup and decay; keep optimizer state")
     ap.add_argument("--base-model", default="thinkingmachines/Inkling-2-Mini-Base")
     ap.add_argument("--target-model", default="thinkingmachines/Inkling-2-Mini:peft:65536:free")
     ap.add_argument("--out", required=True)
@@ -203,10 +204,11 @@ def main() -> None:
         )
 
         tc = sc.create_lora_training_client(base_model=a.base_model, rank=a.rank, train_unembed=train_unembed).result()
-        # One optimizer schedule across the two stages. — PI/OpenAI
+        if a.epochs < 1:
+            raise ValueError('Expected at least one chat epoch')
         stages = [('documents', documents)] * (a.document_epochs if documents else 0) + [('chat', data)] * a.epochs
         total_steps = sum(math.ceil(len(examples) / a.batch) for _, examples in stages)
-        warmup = max(1, total_steps // 20)
+        document_steps = total_steps - a.epochs * math.ceil(len(data) / a.batch)
         rng = random.Random(a.seed)
         log = (out / "base_train_log.jsonl").open("a")
         step = 0
@@ -216,10 +218,17 @@ def main() -> None:
             rng.shuffle(order)
             for i in range(0, len(order), a.batch):
                 batch = [examples[j] for j in order[i : i + a.batch]]
-                if step < warmup:
-                    mult = (step + 1) / warmup
+                pos, length = step, total_steps
+                if a.restart_chat_lr:
+                    if stage == 'documents':
+                        length = document_steps
+                    else:
+                        pos, length = step - document_steps, total_steps - document_steps
+                warmup = max(1, length // 20)
+                if pos < warmup:
+                    mult = (pos + 1) / warmup
                 else:
-                    mult = max(0.05, (total_steps - step) / max(1, total_steps - warmup))
+                    mult = max(0.05, (length - pos) / max(1, length - warmup))
                 cur_lr = peak_lr * mult
                 fb = tc.forward_backward(batch, loss_fn="cross_entropy")
                 op = tc.optim_step(tinker.AdamParams(learning_rate=cur_lr, beta1=0.9, beta2=0.95, eps=1e-8))
@@ -242,6 +251,7 @@ def main() -> None:
             "data": a.data,
             "documents": str(a.documents) if a.documents else None,
             "document_tokens": doc_tokens,
+            "restart_chat_lr": a.restart_chat_lr,
             "document_epochs": a.document_epochs if documents else 0,
             "training_tokens": doc_tokens * a.document_epochs + tot_tokens * a.epochs,
             "examples": len(data),
