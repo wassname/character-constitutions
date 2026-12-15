@@ -124,10 +124,29 @@ def upload_and_register(
     }
 
 
+def chat_data(rows, renderer, effort, max_length, factors):
+    rendered = [renderer.build_supervised_example(to_messages(r), effort=effort) for r in rows]
+    if not rendered or any(mi.length > max_length for mi, _ in rendered):
+        raise ValueError('Expected nonempty complete chats')
+    if factors:
+        ids = [r['id'] for r in rows]
+        if len(set(ids)) != len(ids) or not factors.keys() <= set(ids):
+            raise ValueError('Loss factors require unique chat IDs and a match for every factor')
+        scale = torch.tensor([factors.get(k, 1.0) for k in ids], dtype=torch.float64)
+        if not (torch.isfinite(scale) & (scale > 0)).all():
+            raise ValueError('Chat loss factors must be positive and finite')
+        # Preserve total supervised weight after the next-token shift. — PI/OpenAI
+        mass = torch.stack([w[1:].sum() for _, w in rendered]).double()
+        scale *= mass.sum() / mass.dot(scale)
+        rendered = [(mi, w * factor.item()) for (mi, w), factor in zip(rendered, scale, strict=True)]
+    return [datum_from_model_input_weights(mi, w, max_length) for mi, w in rendered]
+
+
 def main() -> None:
     ensure_tinker_key()
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True, help="Exported chat.jsonl")
+    ap.add_argument("--chat-loss-factors", type=Path, help="JSON of chat ID to relative loss weight (unlisted = 1)")
     ap.add_argument("--documents", type=Path, help="Train on plain text first, then continue the same Base adapter on chats")
     ap.add_argument("--document-epochs", type=int, default=1)
     ap.add_argument("--restart-chat-lr", action="store_true", help="Give each stage its own warmup and decay; keep optimizer state")
@@ -184,22 +203,17 @@ def main() -> None:
                 documents.append(datum_from_model_input_weights(mi, torch.ones(len(ids)), a.max_length))
             if not documents or a.document_epochs < 1:
                 raise ValueError('Requested document stage has no training steps')
-        data = []
-        truncated = 0
-        for r in rows:
-            mi, w = renderer.build_supervised_example(to_messages(r), effort=a.effort)
-            if mi.length > a.max_length:
-                truncated += 1
-            data.append(datum_from_model_input_weights(mi, w, a.max_length))
-        if not data or truncated:
-            raise ValueError(f'Expected complete chats: {len(data)} rows, {truncated} truncated')
+        factors = json.loads(a.chat_loss_factors.read_text()) if a.chat_loss_factors else {}
+        if a.chat_loss_factors and not factors:
+            raise ValueError('Empty chat loss factors')
+        data = chat_data(rows, renderer, a.effort, a.max_length, factors)
         tot_tokens = sum(d.model_input.length for d in data)
         doc_tokens = sum(d.model_input.length for d in documents)
         if documents:
             print(f'Plain text first: {len(documents)} documents, {doc_tokens} tokens x {a.document_epochs}', flush=True)
         print(
             f"BASE TRAIN model={a.base_model} examples={len(data)} tokens={tot_tokens:,} "
-            f"truncated={truncated} peak_lr={peak_lr:.6g} epochs={a.epochs} batch={a.batch} effort={a.effort} train_unembed={train_unembed}",
+            f"truncated=0 peak_lr={peak_lr:.6g} epochs={a.epochs} batch={a.batch} effort={a.effort} train_unembed={train_unembed}",
             flush=True,
         )
 
@@ -256,7 +270,8 @@ def main() -> None:
             "training_tokens": doc_tokens * a.document_epochs + tot_tokens * a.epochs,
             "examples": len(data),
             "tokens": tot_tokens,
-            "truncated": truncated,
+            "truncated": 0,
+            "chat_loss_factors": factors,
             "peak_lr": peak_lr,
             "epochs": a.epochs,
             "batch": a.batch,
