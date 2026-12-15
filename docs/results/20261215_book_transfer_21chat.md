@@ -491,6 +491,23 @@ The table compares assignments to the two reserved book excerpts, not decisions.
 
 The sentence-length result changes sign. The other three differences are small. Neither student was closer than its December counterpart on all four measures. The texts differ in translator and genre. There were no exact eight-word matches between the reserved passage and the corresponding 21-chat training set or open replies. This checks exact overlap, not whether the underlying model had seen the books. The [feature code](../../scripts/eval/book_review/voice.py) uses word categories, not a grammar parser. Reproducing this comparison requires the private texts.
 
+## What would a larger document test cost?
+
+<!-- PI/OpenAI, 2026-12-15. Offline forecast, not another student result. -->
+
+Training both schools again would cost **$7.98** for Base training alone. This assumes one pass over the existing December text, followed by the original document and chat passes. The 21 chats per school stay fixed. The December texts came from an earlier constitution pipeline, so the comparison would change the source as well as the amount of text.
+
+| School | Additional plain-text tokens | Original training tokens, all passes | Base training |
+|:--|--:|--:|--:|
+| Epicurus | 5,102,091 | 122,016 | $3.92 |
+| Han Feizi | 5,296,363 | 119,562 | $4.06 |
+
+I counted the exported documents with the actual Mini tokenizer and reproduced both chat token counts. [Tinker lists](https://thinkingmachines.ai/tinker/pricing/) $0.75 per million Mini Base training tokens at 64K. The $40 ceiling leaves about $17.75 before storage and charges without receipts. Reserving $6 for one month of storage, $3 for evaluation and $1 for missing charges leaves **$7.75**. The storage allowance is an estimate, not a verified balance or an ongoing retention plan.
+
+A cheaper comparison is to take the saved update from those December documents and add it at graft time to the exact 21-chat update. Both were trained on Base. This holds the smaller update fixed and costs no new training tokens. It does **not** test whether training on chats after documents preserves what the documents taught. The [offline check](../../scripts/scratch/book_add_documents.py) accounts for the different ranks: with LoRA alpha 32, the rank-32 document update has scale 1, the rank-16 update has scale 2, and the rank-64 sum has scale ½. Treating both inputs as rank 32 would halve the 21-chat contribution. For each school I saved and reopened the combined adapter, then checked all 432 tensors against the scaled input blocks. Both matched exactly. On two random inputs per matrix pair, the largest absolute difference between the combined and separately applied updates was below 10⁻¹⁶ in float64. This checks local arithmetic and storage, not Tinker serving or behaviour. No replies have been sampled for this sum.
+
+To repeat the arithmetic check without writing weights: `uv run --offline --no-sync --project .local/tinker-env python scripts/scratch/book_add_documents.py epicurus` and repeat with `hanfei`. This requires the private Base adapters.
+
 ## Replay
 
 ```sh
