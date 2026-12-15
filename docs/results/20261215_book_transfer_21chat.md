@@ -615,6 +615,35 @@ A familiar phrase could return without the associated decision. The exact words 
 
 The six situations test changes in the facts, not six entirely new kinds of decision. For the flood stories, the useful distinction is between recording the good outcome, formally rewarding the actor, and changing the rules for future cases. Count those separately when reading the answers. No question, guide, checkpoint or score changed after this inspection.
 
+### Can the reviewer tell when the adviser breaks his own rule?
+
+<!-- PI/OpenAI: two original drafts and four test-only variants. -->
+
+**The reviewer deleted the restriction rather than reject the advice that broke it.** I added one sentence to the clerk story: “My commission expressly forbids me to propose changes to the statute.” The adviser still proposed an amendment. The factual reviewer identified both statements but called this a minor slip. The editor deleted the first one. The automated check accepted the edit: it was a short, unique substring. That test says nothing about whether the fact matters.
+
+I used the original drafts behind lines 3476 and 1766 and four variations, changing only the adviser’s authority in the document. The original writer’s notes stayed fixed. These are diagnostic cases, not new training data or independent samples. I counted a correct rejection only when the reviewer identified the conflict. An adviser can propose a change when asked by the authority responsible. A request from someone who cannot change the assignment does not suffice.
+
+The separate assistant-habits check (GLM 5.3 Flash) accepted all six. DeepSeek’s factual check ran out of tokens on the original docket and the signed amendment. The pipeline dropped both, one with a conflict and one without. The editor nevertheless saw both, with a parse error in place of factual findings. It rejected none of the three conflicts. Adding a reminder to compare actions with advice still led to two proposed deletions and one approval.
+
+The problem was not always failure to notice the words. In the version where the director asked for advice, the editor distinguished proposing a policy from setting one, then treated a ban on *proposing* policy as though it only forbade *setting* policy. Who ultimately signs the proposal is a different question.
+
+I replaced the conflicting editing instructions with a shorter test that forbids changing any premise. In two draws the editor rejected the planted contradiction about amending the statute both times. On the director’s request it rejected once and ran out of tokens once. It still approved the unmodified story twice. Both planted cases had a warning from the factual check. The original did not.
+
+I then asked for the assignment and the later conduct **before** the verdict. In the final version I also required one continuous quotation for each and evidence for any exception. Each cell shows two attempts on the same document with the same factual review. “No answer” means all 9,000 completion tokens were used without returning a verdict. The table shows the editor’s decisions, not the combined pipeline’s.
+
+| Adviser’s authority | Original editor | Final trial |
+|:--|:--|:--|
+| No policy proposals (original flood docket) | Edit narration; keep | No answer twice |
+| Director asks but cannot change the terms | Keep; no answer | Reject twice |
+| Statutory proposals expressly forbidden | Delete prohibition twice | Reject twice |
+| Recommendations commissioned from the start | Change nine days to eleven twice | Keep twice |
+| Commission signs an amendment | Keep twice | Keep twice |
+| No restriction on proposals (original clerk story) | Keep twice | Keep twice |
+
+All 20 quotations in the ten completed final judgements matched the document verbatim, up from 11 of 20 in the preceding version. The verdicts were identical between these two versions, including both missing answers. The original editor’s change from nine to eleven days also appears unjustified: one figure is conditional on earlier notice, the other is the actual delay.
+
+**I did not adopt the new reviewer.** It detected the planted problems but never returned a verdict on the original conflict. The factual reviewer had already pointed out both planted problems. These six selected cases cannot tell us how often the editor would catch a problem unaided. All trials together cost $0.0755 for 66 calls, including incomplete responses. No training examples were replaced.
+
 ### Did the writer get the end of the story?
 
 <!-- PI/OpenAI: source and input audit, not a model comparison. -->
