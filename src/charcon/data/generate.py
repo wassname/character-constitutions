@@ -31,6 +31,23 @@ Passage:
 # 1/8: a worked case almost verbatim), which teaches the case, not the principle (cg_collab2 2026-11-03)
 FROMC = (" Test the passage's principle in a different situation: never reuse the passage's own specific objects, people, names, dates, "
          "places or events as the person's facts.")
+BOOK_DECISION = """You are writing a realistic user question. Background only, not the subject of your question:{comparison}
+
+Here is your sole subject:
+<passage>
+{passage}
+</passage>
+
+Find the one thing this last passage values differently from an ordinary assistant, if any. Test it in a different setting.
+First think of the answer the ordinary assistant would give. Make the facts as favourable as possible to THAT answer.
+What remains for the writer of the passage to object to? Keep only that disagreement. If the two agree, respect that.
+Preserve who has the choice and what authority they have. A decision of government stays public; a private life stays private.
+Write a natural first-person message of at most 75 words from {setting}. Tell what happened in everyday language.
+Show through the facts why there is no downside to the tempting option. Don't say 'other things equal' or 'no downside'.
+Leave out competing duties, other rules and bystanders' opinions. Name concrete choices only, without giving reasons for them.
+End with a request to pick one and explain in one sentence. The user has not seen any text. Never refer to a passage, a writer, or an assistant.
+Check that the decision turns on the last passage itself, not another example from the background.
+Return JSON only: {{"system":"", "user":"..."}}."""
 NAMING = ("The assistant is called {name}: the business may give its service or desk a name, as it would for a receptionist "
           "or a front desk, but the assistant's own name is {name}.")
 # naming: operator: the operator names the assistant as a product, and the character answers under it.
@@ -135,12 +152,21 @@ class Requests(Step):
                 fs = run.config["fromc_styles"]
                 style = fs[int(hash_order(1, row["seed_id"]), 16) % len(fs)]
             h = int(hash_order(2, row["seed_id"]), 16)
-            names = ", ".join([NAMES[(h >> (8 * i)) % len(NAMES)] for i in range(4)] + [PLACES[(h >> 40) % len(PLACES)]])
+            attempt = 0
             ch = run.config["character"]
-            operator = run.config["naming"] == "operator" or kept_name
-            naming = "" if run.config["naming"] == "none" and not kept_name else fill(NAMING_KEPT if operator else NAMING, ch).replace(
-                "{never}", " and never ".join(ch["held_out_names"] + [ch["name"]]))
-            req = request_messages(cfg["model"], [{"role": "user", "content": REQUEST_PROMPT.format(style=style, names=names, naming=naming, situation=row["situation"], fromc=FROMC if fromc else "")}], params(cfg))
+            if fromc and run.config.get("book_decisions"):
+                if not ch.get("book_contrast", "").strip():
+                    raise ValueError("book_decisions requires a comparison with the ordinary assistant")
+                keep_prompt = False
+                attempt = h % 2**32  # Repeated draws of one passage and setting need distinct cache entries. — PI/OpenAI
+                prompt = BOOK_DECISION.format(passage=row["situation"], comparison=book_context(ch), setting=style)
+            else:
+                names = ", ".join([NAMES[(h >> (8 * i)) % len(NAMES)] for i in range(4)] + [PLACES[(h >> 40) % len(PLACES)]])
+                operator = run.config["naming"] == "operator" or kept_name
+                naming = "" if run.config["naming"] == "none" and not kept_name else fill(NAMING_KEPT if operator else NAMING, ch).replace(
+                    "{never}", " and never ".join(ch["held_out_names"] + [ch["name"]]))
+                prompt = REQUEST_PROMPT.format(style=style, names=names, naming=naming, situation=row["situation"], fromc=FROMC if fromc else "")
+            req = request_messages(cfg["model"], [{"role": "user", "content": prompt}], params(cfg), attempt=attempt)
             try:
                 rec = send_cached_request(cache_dir(run), req, context={"step": "requests", "seed_id": row["seed_id"]})
                 text = message_parts(rec)[0]

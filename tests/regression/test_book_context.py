@@ -2,7 +2,34 @@
 from types import SimpleNamespace
 
 from charcon.data.export import segments
+from charcon.data import generate
 from charcon.data.generate import with_constitution
+from charcon.data.pipe import Run
+
+
+def test_book_decisions_do_not_change_shared_requests(tmp_path, informed_character, monkeypatch):
+    prompts = []
+
+    def capture(cache, request, context):
+        prompts.append(request['body']['messages'][0]['content'])
+        return {'response': {'usage': {'cost': 0}}}
+
+    monkeypatch.setattr(generate, 'send_cached_request', capture)
+    monkeypatch.setattr(generate, 'message_parts', lambda _: ('{"user":"What happened?"}', 'notes', 0))
+    cfg = dict(character=informed_character | {'book_contrast': 'Compare measuring with guessing.'},
+               request_writer=dict(model='test', provider='test', max_tokens=100, effort='low'),
+               pools={'book': {'reader': 'constitution_units'}, 'shared': {'reader': 'seed_payloads'}},
+               naming='none', redraw={}, batch_styles={}, request_styles=['task'], fromc_styles=['task'])
+    run = Run('test', 'test', cfg, tmp_path)
+    for enabled, source in [(False, 'book'), (True, 'book'), (True, 'shared')]:
+        cfg['book_decisions'] = enabled
+        row = dict(kind='situation', source=source, situation='Measure first.', seed_id='one')
+        kept, rejected = generate.Requests().run([row], run)
+        assert not rejected and kept[0]['messages'] == [{'role': 'user', 'content': 'What happened?'}]
+    ordinary, informed, shared = prompts
+    assert 'Measure first.' in informed and 'Compare measuring with guessing.' in informed
+    assert informed.index('</book_comparison>') < informed.index('<passage>\nMeasure first.\n</passage>')
+    assert '<book_comparison>' not in ordinary + shared
 
 
 def test_context_is_teacher_only(informed_character):
