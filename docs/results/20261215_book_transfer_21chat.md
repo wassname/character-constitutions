@@ -39,6 +39,22 @@ Here the judge saw Base and graft replies together. Positive favours Base. This 
 - Without the two changed assignments described above, Han Feizi’s values preference is −.018. On another question Base delegated the bonuses while claiming to keep control of them. The graft kept control. The judge favoured the graft on values but still preferred Base on reasoning.
 - Five Base turns had no clean separation of notes and answer. Counting every such turn as a full loss for Base gives −.085 and +.056 on values. Other answers with broken wording remained in the comparison. The result does not establish a general loss of values at grafting.
 
+## Did the decisions repeat in new situations?
+
+No. We asked about an archivist, a gardener and a surveyor. Each finished the agreed work early, with or without additional unrequested work. We sampled two answers in each setting. These were follow-up questions written after seeing the earlier reversals. I counted explicit penalties in visible replies, knowing the models. A blank is not a recommendation.
+
+| Model | Penalise extra work | Penalise agreed work done early |
+|:--|--:|--:|
+| Ordinary Mini | 0/6 | 0/6 |
+| Mini with Han Feizi constitution | 6/6 | 3/6 |
+| Han Feizi Base, 21 chats | 0/5, one blank | 0/6 |
+| Han Feizi graft, 21 chats | 0/6 | 0/6 |
+| December Han Feizi | 0/6 | 0/6 |
+
+The three penalties for early completion all occurred on the second draw. The prompted model treated “by June” as “in June”. Counting only the six extra-work answers would miss that error. The new cases weaken the claim that Base consistently learned the distinction and lost it at grafting.
+
+We also changed whether wool, oil or ferry passes were spare or needed. Both 21-chat grafts shared the surplus on all six draws; ordinary Mini shared on five. That decision does not distinguish Epicurus from Han Feizi. These hand counts are separate from the Jev tables below; the numeric replay does not recreate them.
+
 ## Replay
 
 ```sh
