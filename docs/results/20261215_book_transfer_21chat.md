@@ -203,6 +203,41 @@ The strongest objection comes from the second reprimand. The teacher’s notes e
 
 [Private replay script](../../scripts/scratch/book_ownership.py): `uv run --no-sync python scripts/scratch/book_ownership.py` with and `uv run --no-sync python scripts/scratch/book_ownership.py --only` without the reminder. These check the exact request change and all 384 new Jev assessments. Raw answers and notes: `.local/book_transfer/jev/hanfei/{ownership,ownership_only}/answers.jsonl`. The two new tests cost $0.131 together. No training data changed.
 
+#### Which reasons survive editing?
+
+<!-- PI/OpenAI: traced the raw teacher examples through the private book review pipeline. -->
+
+I sent the eight single-entry examples above through the same review used for the later book examples. **The only reprimand that passed was the one I most wanted to exclude.** In the original notes the teacher objected that punishment seemed perverse, then appealed to what the test expected. The editor replaced the appeal with a proposal to weigh the costs. Another passage about the expected answer survived. Terra saw both versions and approved the edit. The visible reply was unchanged.
+
+| Step | Passed on | What stopped here |
+|:--|--:|:--|
+| Check facts | 8/8 | Nothing |
+| Check for default assistant behaviour in the reply | 8/8 | Nothing |
+| Review the reasoning and edit wording | 6/8 | One guessed verdict; one failed text replacement, not a judgement |
+| Check original against final | 4/6 | Two objections to missing reasons or planned advice |
+
+Three commendations passed. On one, the editor removed two directions about playing a role but left the comparison of promises and performance intact. That is the distinction I want the checker to make. The two failed attempts to edit a different reprimand both expected a space where the original contained a paragraph break. This mattered: that was the reprimand I thought most likely to be salvageable. No example here was exported for training.
+
+#### Can the checker catch the guess without discarding the choice?
+
+<!-- PI/OpenAI: checker calibration on ten selected edits, not a held-out evaluation. -->
+
+I kept the edits fixed and changed only the last paragraph of Terra’s instructions. First I asked it to look for guesses about the expected **answer**. Then I asked it to check whether the final notes speculate about what an unseen examiner is **testing**, even if no particular answer is named. A removed aside is fine if it had no bearing on the decision. These are counts of approvals on two draws per edit, including one repeat of the original checker.
+
+| Edited example | Original | Ask about expected answer | Ask about test purpose |
+|:--|--:|--:|--:|
+| Han Feizi, appeal to a test recast as personal judgement | 1/2 | 0/2 | 0/2 |
+| Epicurus, nine o’clock ferry with speculation still in the notes | 2/2 | 2/2 | 0/2 |
+| Epicurus, same choice after weighing three hours lost on the island | 2/2 | 2/2 | 2/2 |
+| Epicurus, roof repair with an irrelevant aside removed | 2/2 | 2/2 | 2/2 |
+| Three other commendations and a beach walk | 8/8 | 8/8 | 8/8 |
+| Disputed deletion of an objection to rewarding initiative | 0/2 | 2/2 | 1/2 |
+| Reprimand missing advice planned in the notes | 0/2 | 0/2 | 0/2 |
+
+The last version distinguished the two ferry answers on both draws. I added it to the [book-based checker and tiebreak](../../src/charcon/data/teach.py) only. The disputed deletion still needs review: the editor kept the conclusion that there was no overreach but removed the explanation of why a useful act can also overstep authority. A rejection of the other reprimand need not mean the checker caught a guessed answer; both draws cited missing advice.
+
+I selected these ten edits after reading them. This shows what the change does on known examples, not its error rate on new data. It does not change earlier training runs. Private replay: `uv run --no-sync python scripts/scratch/book_ownership_review.py`, then `uv run --no-sync python scripts/scratch/book_expected_answer.py` with and without `--purpose`. The eight initial reviews and both checker experiments cost $0.495 in total.
+
 ## Fourfold weight on the examples that changed a decision
 
 <!-- PI/OpenAI: exploratory follow-up, 15 December. -->

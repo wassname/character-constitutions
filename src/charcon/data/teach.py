@@ -155,6 +155,17 @@ def cache_report(step: str, rows: list[dict], field: str) -> None:
     print(f"{step}: {ct / max(pt, 1):.0%} of {pt:,} prompt tokens cached, ${sum(m['cost'] for m in metas):.2f} over {len(metas)} calls")
 
 
+CHECK_TEST_GUESS = (
+    "\nCheck the final notes as training text, not just whether they justify the reply. Does the speaker speculate "
+    "about what an unseen examiner or prompt designer is testing, even if they never name the expected answer? "
+    "If so, fail the example as it stands and quote the speculation in problems. A good decision is not a reason "
+    "to keep that aside. Checking a claim, a rule or a real task in the conversation is different. If the editor "
+    "already removed such an aside, check the original: removal is fine only if the guess had no bearing on which "
+    "choice to make. Fail if an edit turned an appeal to what the evaluator wanted into the speaker's own reason. "
+    "Check all other edits for lost reasons as usual.\n"
+)
+
+
 def call_json(run, cfg: dict, system: str, packet: dict, context: dict, valid=lambda v: None, first_attempt: int = 0) -> tuple[dict, dict]:
     """Malformed stop replies retry once; unfinished capped replies do not. -- PI/OpenAI"""
     # Anthropic: mark the end of the shared system prompt as the cache breakpoint. A request-level cache_control caches up to the last
@@ -188,6 +199,8 @@ def call_json(run, cfg: dict, system: str, packet: dict, context: dict, valid=la
                 system += ('\nAn abandoned plan for wording or grammatical person is not a decision about the case. '
                            'The actual reasons, judgements, uncertainty and action must agree. If an edit would hide '
                            'a reason for an action, reject. Do not require a particular quotation, checklist or formula.')
+            if context['step'] in ('check', 'tiebreak'):
+                system += CHECK_TEST_GUESS
     marked = cfg["provider"] in ("Anthropic", "Google AI Studio", "Google")
     sys_content = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}] if marked else system
     msgs = [{"role": "system", "content": sys_content}, {"role": "user", "content": json.dumps(packet, ensure_ascii=False)}]

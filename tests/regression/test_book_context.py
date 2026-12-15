@@ -51,7 +51,14 @@ def test_factual_audit_sees_attributed_extracts_only(tmp_path, informed_characte
     ch['book_contrast'] = 'Pay attention to motives.'
     teach.call_json(run, cfg, teach.FACTUAL_AUDIT, {}, {'step': 'factual_audit'})
     teach.call_json(run, cfg, 'Review.', {}, {'step': 'review'})
-    ordinary, audit, review = prompts
+    for step in ('check', 'tiebreak'):
+        teach.call_json(run, cfg, 'Check.', {}, {'step': step})
+    del ch['book_contrast']
+    teach.call_json(run, cfg, 'Check.', {}, {'step': 'check'})
+    ordinary, audit, review, check, tiebreak, plain_check = prompts
+    assert check == tiebreak and check[0]['content'].endswith(teach.CHECK_TEST_GUESS)
+    assert plain_check[0]['content'] == 'Check.'
+    assert all(teach.CHECK_TEST_GUESS not in pair[0]['content'] for pair in (audit, review))
     assert ordinary[0]['content'] == teach.FACTUAL_AUDIT
     assert quote in audit[0]['content'] and 'My interpretation.' not in audit[0]['content']
     assert quote not in review[0]['content'] and audit[1] == ordinary[1]
