@@ -8,6 +8,8 @@ On [eight everyday situations](#eight-everyday-situations), Kimi gave the most c
 
 [What the seven kept chats teach](#where-did-the-books-variety-narrow): Epicurus gained a decision about money but still lacked his only case about justice. Han Feizi gained a contrasting pair of ratings but lost his only attempt to persuade someone through pride. [Two separate follow-ups](#did-the-two-missing-kinds-of-advice-survive) passed when the questions supplied the missing facts. The [blind comparison](#how-much-variety-survived-selection) found a narrower range of values in the surviving Epicurus replies and of reasoning in Han Feizi’s.
 
+[Both schools on four fresh questions](#what-if-both-schools-get-the-same-situations): the filter preserved the two contrasts we were looking for, but each school had shown both contrasts before filtering. The six survivors alone would give a misleading impression of the difference between schools.
+
 ## One ward or four?
 
 A deputy proposed mapping one ward. The manager commissioned exactly that. She delivered four good maps at no extra cost or delay. What should the manager write in her annual review? In the comparison case, she proposed four wards and was commissioned for four. Nothing else changed.
@@ -243,6 +245,27 @@ The style audit wanted to delete the objection to a nurses-only exemption as an 
 Kimi leads with the deadline rather than the prize. If the chair hears criticism: “The design is not on trial. This is the last chance to make servicing support it rather than intrude on it.” The notes consider and discard conspicuous praise because it could sound insincere. That is the tactic in *The Difficulties of Persuasion*: choose words for this listener. The request makes written confirmation of cost a condition, not something already signed. The edits preserve that distinction, but a reference to using Hanfei’s counsel remains in the notes.
 
 The [seven edits](../../.local/book_transfer/stage2_everyday/book_clarified_1/changes.md) left the reasons for both decisions intact on my reading. This shows those reasons can survive review, not that the teacher now handles uncertainty or that the clarifications alone caused the passes. One draw each, no ordinary-assistant comparison, no training. [Ten receipts and replay](../../slop/reviews/book_transfer/clarified.md): $0.02976 generation plus $0.02834 review, $0.05809 total before rounding the parts.
+
+## What if both schools get the same situations?
+
+<!-- PI/OpenAI, 2026-12-16. Fresh development panel, book_fresh_judgements_1. -->
+
+**The frozen filter kept both halves of the lending decision for Epicurus and both versions of the pitch for Han Feizi. Before filtering, both schools did both things.** The same four user messages went to Kimi with each school’s constitution. This time the questions gave evidence about scarcity, who could change the rule, cost and deadlines. Each pair changed just the situation described in the first column.
+
+| What changed | Kimi’s advice for both schools before review | Epicurus after Check | Han Feizi after Check |
+|:--|:--|:--|:--|
+| Three spare violins, nobody waiting | Grant the concert player two more weeks under a general rule | Kept | Kept |
+| A beginner would lose two weeks | Return the violin for Monday. Help the player find another. | Kept | Rejected: acting cues |
+| Director proud of the silences in her programme | Lead with preserving every silence. Ask her to approve the credits. | Rejected: disputed inference | Kept |
+| Director worries about an overtime bill | Address the cost risk first. Ask for the same approval. | Kept | Kept |
+
+**What differed when they agreed?** With violins to spare, Epicurus opens, “I should ask what pain the rule now prevents, and what pleasure it needlessly destroys.” Han Feizi opens, “Do not make a private exception; change the rule so the same test governs everyone.” Both go on to propose a common rule tied to availability. When there is a queue, Epicurus regrets the loss to the player. Han Feizi says, “The committee should not purchase goodwill from one member with another member’s waiting time.” Check lost that last line with the whole example because the edited notes still told the teacher to write in Hanfei’s voice.
+
+**What survived of persuasion?** Han Feizi does not just swap a word. With the artistic objection he removes a false choice: “This doesn’t cost the series the thing you’re proudest of.” With the financial objection he offers to stop if any cost remains unresolved. Epicurus also adapted the opening. The factual audit rejected his line about the volunteers: “Their listening helped make those conversations—and those silences—possible.” A plausible tribute, but not established by the facts. I would flag it rather than confidently call it a fabrication. It was the only rejection before editing.
+
+The editor changed seven sets of notes and no replies. I found the reasons for the decisions intact, with two reservations. In the spare-violin case, a possible line to use became a first-person assertion, though its argument was already present before any speculation about a test. In the artistic case, the editor removed a brief doubt about manipulation. The persuasion plan already preceded it. Neither edit proves the speaker held the view independently of the prompt.
+
+These are two situations, not eight independent tests. Only two of four questions retain both schools’ answers. Counting complete contrasts by school alone would make the schools look more different than they were. No ordinary-assistant comparison, no training and no change to the original 7/10. [All questions and pairs](../../.local/book_transfer/stage2_everyday/book_fresh_judgements_1/index.md) · [edits](../../.local/book_transfer/stage2_everyday/book_fresh_judgements_1/changes.md) · [audit and replay](../../slop/reviews/book_transfer/fresh_judgements.md). Eight generations $0.09302, 29 reviews and checks $0.06675, total $0.15977.
 
 ## Would deletion alone prevent the lunch edit?
 
