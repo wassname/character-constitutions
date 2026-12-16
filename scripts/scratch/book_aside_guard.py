@@ -38,11 +38,52 @@ def allowed(before, after, spans):
     return False
 
 
+def deletion_panel(row, original, flags):
+    name = row['seed_id']
+    edits = [dict(field='notes', old=span, new='') for span in flags]
+    candidate = apply(original, edits)
+    before, after = original['reasoning'], candidate['reasoning']
+    assert candidate['messages'] == original['messages'] and candidate['answer'] == original['answer']
+    assert allowed(before, after, flags) and len(before) - len(after) == sum(map(len, flags))
+    assert all(span not in after for span in flags)
+    removed = '\n'.join(repr(span) for span in flags)
+    comparison = 'Identical to' if after == row['reasoning'] else 'Different from'
+    return f'''## {name}
+
+{comparison} the [editor output and receipts](materiality/{name}.md). No new Check.
+
+{original['messages'][0]['content']}
+
+### Original notes
+
+```text
+{before}
+```
+
+### Exact deletions
+
+```text
+{removed}
+```
+
+### Deletion-only notes
+
+```text
+{after}
+```
+
+### Unchanged reply
+
+{candidate['answer']}
+'''
+
+
 def audit():
     rows = [row for school in ['epicurus', 'hanfei'] for part in ['rows', 'rejected']
             for row in read_jsonl(ROOT / school / f'{part}.jsonl')]
     assert len(rows) == len(ASIDES) and {r['seed_id'] for r in rows} == set(ASIDES)
     passed = set()
+    panels = ['# Offline deletion candidates, not approved training data — PI/OpenAI\n']
     for row in rows:
         name = row['seed_id']
         before = row['original_reasoning']
@@ -53,6 +94,7 @@ def audit():
         assert all(replay[key] == row[key] for key in original)
         assert row['messages'] == original['messages'] and row['answer'] == original['answer']
         flags = ASIDES[name]
+        panels.append(deletion_panel(row, original, flags))
         # Check each operation as well as the whole result: no temporary invented reasons.
         individual = [allowed(before, apply(original, [e])['reasoning'], flags) for e in edits]
         valid = all(individual) and allowed(before, row['reasoning'], flags)
@@ -69,6 +111,8 @@ def audit():
         if name == 'maps0':
             assert not allowed(before, row['reasoning'].replace('Overall meets? Or below expectations? ', ''), flags)
     assert passed == {'studio', 'maps0', 'jam'}
+    path = ROOT.parents[2] / 'stage2_everyday/deletion_only.md'
+    path.write_text('\n'.join(panels))
     print('Check accepted but deletion-only would block:', sorted({r['seed_id'] for r in rows if r['check']['pass']} - passed))
 
 

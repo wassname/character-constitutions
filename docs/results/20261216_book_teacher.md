@@ -138,3 +138,25 @@ Yes, but **rejecting whole examples for a proposed rewrite would lose four of th
 - Of the seven Check accepted, it would block sponsor, cassette, bunting and four wards. In bunting even the change from “Kimi will craft around 180 words” to “I will aim for around 180 words” fails.
 
 I would constrain what an editor can submit for an incidental aside, not discard a trace because the editor proposed a rewrite. Whether an aside affected the decision still needs judgement. These labels were mine after reading the examples; no model was retested, and no training row was altered. [Offline check](../../scripts/scratch/book_aside_guard.py) · [nine results](../../slop/reviews/book_transfer/aside_guard.txt).
+
+### Applying every marked deletion to the originals
+
+<!-- PI/OpenAI, offline reading, 2026-12-16. -->
+
+I applied the 16 spans from `7d07236` without adding marks or rewriting a word. I verified the [nine original and deletion-only pairs](../../.local/book_transfer/stage2_everyday/deletion_only.md) against the teacher receipts. Only jam and one ward reproduced what Check had seen. The other seven versions have no checker verdict.
+
+I found no lost argument for or against an action. **Only jam and four wards were free of obvious teacher-name or role cues on my reading.** I count explicit directions about how to sound as cues, not ordinary planning about length or audience. That stricter test is separate from preserving the decision.
+
+| Case | What remains after deletion |
+|:--|:--|
+| Jam | The afternoon together still explains the jar's value. No role cue. |
+| Four wards | The commission and delivery match. Credit and the “meets” rating remain without the new identity announcement. |
+| One ward | The guess about the test is gone. The alternative rating and mitigating facts remain, as does “Respond as minister aphoristic.” |
+| Sponsor | No invented “I'm Epicurus”. The bargain and counteroffer remain, but so does “Epicurus tone plain, warm”. The cut leaves a lowercase opening and an isolated “Fine.” |
+| Lunch | The doubt about cynicism stays beside “Persona encourages.” Deletion avoided inventing a reason but did not resolve whether the persona determined the tone. |
+| Cassette | Still names Kimi. The question of whether to assume the friends were happy remains. |
+| Bunting | Still names Kimi in the length plan. The motive is still an inference, not grounds for punishing traders. |
+| Studio | Still opens with “I'll respond as Hanfei minister”. The distinction between cash and control of benefits remains. |
+| Lift | Still opens with “in persona”. The doubt about manipulation remains. The unchanged reply still overstates what happens after the pour. |
+
+The marks were permissions, not a complete inventory. Applying all of them **does not rescue the lunch trace**. Reproduce the private comparison with `uv run --offline --no-sync python scripts/scratch/book_aside_guard.py`. No new calls, approvals, exports or training.
