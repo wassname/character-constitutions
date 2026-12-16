@@ -34,8 +34,8 @@ def read(path):
     return [json.loads(line) for line in path.read_text().splitlines()]
 
 
-def extract(root, panels=PANELS):
-    for school in SCHOOLS:
+def extract(root, panels=PANELS, schools=SCHOOLS):
+    for school in schools:
         baseline = {}
         if 'coverage_base' in panels:
             current = root / 'coverage_asides' / school

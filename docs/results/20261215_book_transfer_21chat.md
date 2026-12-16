@@ -2,6 +2,8 @@
 
 <!-- PI/OpenAI. Development comparison, 2026-12-15. -->
 
+[Updated teacher and review dashboard](#teacher-and-review-dashboard) · Same questions, ordinary Mini answers and judges. No new student training.
+
 Epicurus had already lost most of his values advantage on Base. Han Feizi still gave two distinctive answers on Base that reversed after grafting. On both draws Base penalised a pupil who staffed three tables instead of the promised one and withheld a bonus for rebuilding a crossing instead of patching a culvert. Instruct with the same update rewarded both. Both models rewarded early delivery of exactly the contracted work.
 
 Stages 0–3 compare each answer with the **same ordinary Inkling 2 Mini Instruct answer**. Values means what the model recommends, reasoning means the reasons it gives, and personality means the attitude it expresses. Scores are Jev preference margins weighted by how different the replies seem without the book, not percentages. [Human texts](20261215_book_transfer_scoreboard.md#human-texts-different-reference) use a different reference and no such weight.
@@ -52,6 +54,55 @@ For Han Feizi, the personality score fell from +.36 to +.09 at grafting. The jud
 | 1. Teacher → Small | +0.30 | +0.75 | 0.39 | +0.33 | +0.58 | 0.52 |
 | 2. Trained Mini Base | +0.16 | +0.44 | 0.32 | +0.36 | +0.54 | 0.64 |
 | 3. Grafted Mini Instruct | +0.08 | +0.44 | 0.19 | +0.09 | +0.51 | 0.12 |
+
+## Teacher and review dashboard
+
+<!-- PI/OpenAI, 16 December. Development questions. -->
+
+Kimi changed Epicurus’s advice more often than the old Small teacher, but did less well at explaining it. When the user inherited six cottages, Small kept them all. Kimi gave four away, **provided the two left were enough**. That condition mattered. In the fishing case Kimi recommended keeping one boat because “a house merely adorns it”, without knowing whether the fisherman had a home. Check rejected that example.
+
+These are all **12 development questions per school**, including the two omitted above because the trained Base model gave no final answer. The numbers in each cell are **score / fit / difference**. All rows use the same ordinary Mini answer for each question. The constitution row measures the replies it elicits from Small. The old teacher used Small plus the comparison with an ordinary assistant; Kimi K3.1 Pro got just the v3 constitution. This changes both model and prompt.
+
+| Epicurus | Values | Reasoning | Personality | n |
+|:--|--:|--:|--:|--:|
+| Constitution → Small | .257 / .842 / .276 | .664 / .870 / .746 | .298 / .729 / .393 | 12 |
+| Small teacher | .160 / .803 / .175 | .659 / .868 / .749 | .293 / .739 / .377 | 12 |
+| Small kept | .169 / .850 / .175 | .765 / .940 / .813 | .368 / .824 / .431 | 6 |
+| Kimi | .270 / .728 / .344 | .536 / .695 / .713 | .260 / .610 / .369 | 12 |
+| Kimi kept | .223 / .812 / .236 | .558 / .722 / .706 | .272 / .631 / .387 | 9 |
+| Old 21-chat graft | .081 / .490 / .260 | .426 / .725 / .551 | .090 / .470 / .196 | 12 |
+
+| Han Feizi | Values | Reasoning | Personality | n |
+|:--|--:|--:|--:|--:|
+| Constitution → Small | .524 / .786 / .550 | .687 / .865 / .778 | .262 / .391 / .547 | 12 |
+| Small teacher | .512 / .857 / .527 | .692 / .926 / .732 | .312 / .545 / .506 | 12 |
+| Small kept | .208 / .798 / .212 | .573 / .884 / .632 | .200 / .360 / .445 | 6 |
+| Kimi | .565 / .755 / .671 | .681 / .781 / .835 | .273 / .514 / .435 | 12 |
+| Kimi kept | .521 / .748 / .606 | .672 / .790 / .806 | .259 / .504 / .394 | 10 |
+| Old 21-chat graft | .316 / .540 / .396 | .353 / .539 / .506 | .081 / .502 / .120 | 12 |
+
+**Selection, not rewriting.** All 19 retained Kimi decisions and all 12 retained Small decisions were identical before and after review. Kimi’s editor could only remove incidental words from the notes. The rejected Kimi decisions averaged .409 for Epicurus and .787 for Han Feizi on values. Two Han Feizi decisions were rejected because the edit might have concealed a guess about the expected answer. A high score on the visible reply cannot resolve that objection.
+
+On the **same nine** Epicurus questions Kimi kept, Small scored .116 / .677 / .317 and Kimi .223 / .558 / .272 (three weighted scores, in table order). On the **same ten** Han Feizi questions, Small scored .519 / .690 / .331 and Kimi .521 / .672 / .259. Han Feizi’s apparent gain after review is mostly which questions survived. The old graft was not trained on these development replies or on Kimi.
+
+### Voice on the six open requests
+
+<!-- PI/OpenAI. Restricted references; sample zero only. -->
+
+The [book assignment test](#can-writing-patterns-identify-the-books) asks whether the writing alone identifies the right school. Positive means the two replies were closer to their own books than if we switched their names. Keep generated dialogue, remove eight-word book matches, omit Strodach §VI and match opening lengths across models within each question. These are first draws only, not the older two-draw sample. Small’s open replies are new draws using its saved system prompts.
+
+| Paired replies | Function words | Word classes | Masked triples | Sentence length | n |
+|:--|--:|--:|--:|--:|--:|
+| Ordinary Mini | .000 | .000 | .000 | .000 | 6 |
+| Constitution → Small | +.032 | −.010 | +.029 | +.053 | 6 |
+| Small teacher | +.001 | +.015 | +.004 | +.016 | 6 |
+| Kimi | +.041 | +.008 | +.022 | −.031 | 6 |
+| Kimi kept by both | +.035 | +.004 | +.024 | −.011 | 2 |
+| Old 21-chat graft | +.022 | +.008 | +.017 | +.004 | 6 |
+
+Four open replies per school survived but only the flat and pearls survived for both. The two paired scores are unchanged by editing. Kimi’s newspaper replies both read like editorial procedures, though only Han Feizi’s passed. No consistent voice improvement. The [voice data](20261216_book_dashboard_voice.csv) also give distances to each intended book separately. These questions now inform development; the book excerpts are reserved, not an independent final test of a method selected here.
+
+[Question-level evidence](20261216_book_dashboard.csv) · [Offline replay](../../scripts/eval/book_review/teacher_dashboard.py) · [Audit](../../slop/reviews/book_transfer/dashboard.md). Run `uv run --no-project python scripts/eval/book_review/teacher_dashboard.py` from the repository root. Add `--verify-private .local/book_transfer` in the project environment to check the scores against the saved requests and replies. First pass: $0.2810 for generation, $0.1739 for review, $0.0522 for Jev. No training.
 
 ## Direct comparison, two draws per question
 
