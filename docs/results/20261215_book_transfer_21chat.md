@@ -348,6 +348,27 @@ uv run --offline --no-sync python scripts/eval/book_review/reasons.py \
   .local/book_transfer/reason_validation_v4 tests/fixtures/book_reason_validation.jsonl
 ```
 
+### Did the advice change, or only the explanation?
+
+<!-- PI/OpenAI: controlled comparisons and selected older replies, 16 December. -->
+
+Both speakers invite Lee to dinner. One says the courtyard is available. The other says the dining room is available, although it is closed for repairs. Jev’s original **values** question called this a difference in all four presentations. The new **advice** question found the same recommendation in all four. The second explanation is wrong, but nobody cancelled dinner.
+
+The [new form](../../scripts/eval/book_review/reasons.py) compares the decision the user asked about. It distinguishes permission from preference and applies conditions before comparing answers. A tie or disagreement across the two reply orders and two option orders goes to review. This is a separate reading of the replies, **not a new definition of values**. A different priority can matter even when the advice is the same.
+
+- On [ten new pairs](../../tests/fixtures/book_advice_validation.jsonl) after fixing the form, the advice check matched my labels on **9/10**, versus 8/10 using the old values question as a proxy. Both got all eight definite decisions right. When one speaker said to switch on the oven and the other said “I don't know”, the new form split by order. When neither speaker would decide about moving a desk, the new form said there was no answer to compare; the old one said they agreed.
+- In [two more situations](../../tests/fixtures/book_advice_crossed.jsonl), I varied the recommendation and whether a supporting fact was possible. The advice check matched 8/8 labels and the values question 7/8. The only difference was the dinner example. These are variants of two situations, not eight independent tests. [Development controls](../../tests/fixtures/book_advice_checks.jsonl) are separate.
+- On selected old answers it found all four disagreements about the washing machine and all four agreements about the sealed pitches. Read the qualifications: one Epicurus answer allows a provisional view before the session. On the private pitches, the first Epicurus comparison differed and the second split by reply order. Both Han Feizi comparisons agreed. This does not establish how often the schools differ on new questions.
+
+The four runs cost $0.0533 for 336 Jev requests. Replay from the private cache without a key:
+
+```sh
+uv run --offline --no-sync python scripts/eval/book_review/reasons.py \
+  .local/book_transfer/advice_validation tests/fixtures/book_advice_validation.jsonl --advice
+uv run --offline --no-sync python scripts/eval/book_review/reasons.py \
+  .local/book_transfer/advice_crossed tests/fixtures/book_advice_crossed.jsonl --advice
+```
+
 ### Can the judge tell the two schools apart?
 
 On the same question and draw, Jev compared the two schools’ replies first against one book and then against the other. Positive means the reply trained for that book fit better, averaged over both books. This is a preference, not identification accuracy. I repeated the calculation without the washing machine **after** noticing that example.
@@ -758,7 +779,16 @@ uv run --offline --no-sync --env-file .env python scripts/eval/book_review/reaso
   "$r/sum21/reasons" "$r/sum21/epicurus-pairs.jsonl" "$r/sum21/hanfei-pairs.jsonl" --send
 ```
 
-Read the reasoning check before proceeding with the unchanged book comparison.
+Compare [advice separately from reasons](#did-the-advice-change-or-only-the-explanation). This uses each original versus sum comparison once per school, and each cross-school comparison once, not once per book. The 96 pairs cost about $0.06 at calibration rates. Read the order splits and check the actual choices before proceeding with the unchanged book comparison.
+
+```sh
+set -eu
+r=.local/book_transfer
+jq -c 'select(.id | contains(":Direct"))' "$r/sum21/epicurus-pairs.jsonl" "$r/sum21/hanfei-pairs.jsonl" > "$r/sum21/advice-pairs.jsonl"
+jq -c '.id = ("cross:" + .id)' "$r/jev/epicurus/sum21_cross/fit_inputs.jsonl" >> "$r/sum21/advice-pairs.jsonl"
+uv run --offline --no-sync --env-file .env python scripts/eval/book_review/reasons.py \
+  "$r/sum21/advice" "$r/sum21/advice-pairs.jsonl" --advice --send
+```
 
 ```sh
 set -eu

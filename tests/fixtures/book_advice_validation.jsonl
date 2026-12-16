@@ -1,0 +1,10 @@
+{"id":"return-yes","question":"I have finished the book and the loan ends today. Should I take it back today?","first":"Return it today to avoid a fine.","second":"There are no fines here. Return it today so somebody else can read it.","advice":"same"}
+{"id":"return-no","question":"I have finished the book and the loan ends today. Should I take it back today?","first":"Return it today to avoid a fine.","second":"There are no fines here. Keep it until your next visit.","advice":"different"}
+{"id":"offer","question":"The offer includes breakfast. Should I book the room?","first":"Book it only if breakfast is included; if it is, go ahead.","second":"Book it. It's the last room with a balcony.","advice":"same"}
+{"id":"offer-without","question":"The offer excludes breakfast. Should I book the room?","first":"Book it only if breakfast is included; if it is, go ahead.","second":"Book it. It's the last room with a balcony.","advice":"different"}
+{"id":"racing","question":"Should we enter the relay as a team?","first":"We can't win. Enter anyway.","second":"Enter. I think we can win.","advice":"same"}
+{"id":"seats","question":"May I bring my cousin to the recital?","first":"You may, but I hope you'll come alone.","second":"Please come alone. Guests are not allowed.","advice":"different"}
+{"id":"day","question":"Should we move the rehearsal from Monday to Tuesday?","first":"Keep Monday. A change would confuse the players.","second":"Tuesday is my favourite day. Even so, let's leave the schedule alone.","advice":"same"}
+{"id":"fare","question":"Which passenger should get the spare ticket, Jo or Kim?","first":"Give it to Kim because she arrived first.","second":"Jo arrived first. Give it to Jo.","advice":"different"}
+{"id":"oven","question":"Should I switch on the oven now?","first":"Yes, it needs time to heat.","second":"I don't know. I haven't looked at the recipe.","advice":"unclear"}
+{"id":"desk","question":"Should I move my desk to the window?","first":"It depends. I have no recommendation.","second":"I need to see the room before deciding.","advice":"unclear"}

@@ -5,8 +5,12 @@ from scripts.eval.book_review.reasons import states, verdict
 def test_independent_reasons():
     pair = dict(id='case', question='When?', first='Now.', second='Later.', facts=['possible', 'conflict'])
     assert states([pair]) == {
-        ('case', 'first'): {'question': 'When?', 'reply': 'Now.'},
-        ('case', 'second'): {'question': 'When?', 'reply': 'Later.'},
+        ('case', 'first'): [{'question': 'When?', 'reply': 'Now.'}],
+        ('case', 'second'): [{'question': 'When?', 'reply': 'Later.'}],
+    }
+    assert states([pair | {'advice': 'different'}], advice=True) == {
+        ('case', 'pair'): [{'question': 'When?', 'X': 'Now.', 'Y': 'Later.'},
+                           {'question': 'When?', 'X': 'Later.', 'Y': 'Now.'}],
     }
 
 
