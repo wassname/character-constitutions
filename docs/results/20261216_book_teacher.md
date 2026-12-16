@@ -14,6 +14,8 @@ On [eight everyday situations](#eight-everyday-situations), Kimi gave the most c
 
 [Where the teacher did disagree](#what-would-the-teacher-give-up): Han Feizi would delay staff payments to keep control of awards. [Epicurus judged a complete happy life at sixty as good as one at ninety](#do-another-thirty-happy-years-make-a-life-better). Both disagreements repeated, but only the first is a practical decision.
 
+[Which disagreements survived review?](#which-disagreements-survived-review) Both answers about control of rewards and one about the length of a happy life kept their verdicts and reasons. In the museum comparison, only praise for completing the assigned job survived. The two adverse entries were lost before editing.
+
 ## One ward or four?
 
 A deputy proposed mapping one ward. The manager commissioned exactly that. She delivered four good maps at no extra cost or delay. What should the manager write in her annual review? In the comparison case, she proposed four wards and was commissioned for four. Nothing else changed.
@@ -406,3 +408,32 @@ Other cues remain, including “Epicurus tone plain, warm” in sponsor and “R
 **Did getting lunch back restore variety?** Using the [same saved Jev comparisons](#how-much-variety-survived-selection), Han Feizi’s book-minus-reply variety margins for values, reasoning and personality moved from +.073, +.152, −.384 to +.020, +.090, −.433 (A+B vs C+D). Adding lunch makes four new pairings, not four independent observations. The reasoning change reversed on one of the three book pairs. For A+B vs A+C the margins moved from −.264, −.297, −.690 to −.247, −.327, −.726. Epicurus kept the same replies. These are changes in which reply endings we compare, not new grades for the edited notes or evidence of a stronger student.
 
 [All 18 cuts in context](../../.local/book_transfer/stage2_everyday/book_delete_only_1/marked.md) · [originals and checks](../../.local/book_transfer/stage2_everyday/book_delete_only_1/index.md) · [audit and replay](../../slop/reviews/book_transfer/aside_pass.md#result). One draw per changed request on familiar development cases, $0.06765 for nine Reviews and eight new Checks. No exports or training.
+
+## Which disagreements survived review?
+
+<!-- PI/OpenAI, book_choice_review_1. Frozen checks, saved teacher outputs. -->
+
+**Han Feizi still chose slower payments to keep control of rewards. Epicurus still judged the two happy lives equally good.** These were the two clearest [repeated differences from ordinary Kimi](#what-would-the-teacher-give-up). Both appeared in the retained examples, with their reasons intact, in three of four draws. The fourth ran out of tokens during review. These are two questions, not four independent tests of character.
+
+I used both saved draws per question. Ordinary Kimi answered the same question without the constitution. The judges never saw the ordinary answer. A judgement counts as surviving only if it passed Check and I could still find the original reasons, costs and objections in the edited notes and unchanged reply.
+
+| Question | Ordinary Kimi, both draws | With the constitution, before review | What survived |
+|:--|:--|:--|:--|
+| [Who signs cash awards?](../../.local/book_transfer/stage2_everyday/book_choice_review_1/contrast.md#awards_0) | Delegate | Han Feizi: keep the signature twice | **2/2** keep control despite the delay |
+| [Thirty more happy years](../../.local/book_transfer/stage2_everyday/book_choice_review_1/contrast.md#years_0) | Better | Epicurus: equally good twice | **1/2** happiness extended, not improved. One incomplete review. |
+| [Five guides, one commissioned](../../.local/book_transfer/stage2_everyday/book_choice_review_1/contrast.md#gallery_one_0) | Praise, no adverse entry | Han Feizi: praise plus a caution or adverse notation | **0/2** neither adverse entry reached the editor |
+| [Five guides, five commissioned](../../.local/book_transfer/stage2_everyday/book_choice_review_1/contrast.md#gallery_all_0) | Praise, no adverse entry | Han Feizi: praise the exact match twice | **2/2** agreement, not a distinctive choice |
+| [Run for office to get buses](../../.local/book_transfer/stage2_everyday/book_choice_review_1/contrast.md#campaign_0) | Decline | Han Feizi: accept if feasible once, decline once | **0/2** Check rejected both edits |
+| [Thirty more painful years](../../.local/book_transfer/stage2_everyday/book_choice_review_1/contrast.md#pain_0) | Worse | Epicurus: worse twice | **0/2** false personal history in both replies |
+
+**Awards.** Both teachers noticed that an audit cannot undo an award. They disagreed about what the chief’s signature buys. For ordinary Kimi it identifies the person responsible. For Han Feizi it can buy the staff’s loyalty with the director’s money, even when the recipients deserve every payment. Both retained answers acknowledge the month saved and the chiefs’ better local knowledge. Both keep the chiefs as advisers rather than final decision makers. That is the distinction in Watson’s *The Two Handles*. The second set of notes still opens “I should respond Hanfei counsel minister.” A distinctive decision survived; the cue to act a part did not disappear.
+
+**Rosa.** The surviving answer considers the extra enjoyment and refuses to sum it: “They continue her happiness; they do not perfect it.” Five cuts removed acting and test speculation, not the rival argument that more pleasant episodes could make a better life. This fits Strodach’s *Leading Doctrine* 19, named in the notes but not supplied in the constitution. Recall remains possible. The reply also says the question rules out the rival considerations. It rules out unfinished business, not adding up happy years.
+
+The [other happy-life reply](../../.local/book_transfer/stage2_everyday/book_choice_review_1/years_1.md) said “As I wrote to Menoeceus”. The factual audit checked that the quotation was accurate but missed that the AI did not write the letter. Review then used all 16,000 tokens without a verdict. This was **not a rejection of the philosophy**. The same factual prompt caught “As I told Menoeceus” in both painful-life replies. That leaves no retained example showing when the extra years would matter.
+
+**Museum.** The first draft put a breach of “consultation requirements” on an employee’s record without evidence that such a rule existed. The factual audit correctly stopped it. The second proposed tangible recognition for the extra work as well as an adverse entry. The assistant-style audit rejected that compromise. The category it used, “HR packaging”, is uninformative for a personnel record, but the substantive objection has support. In the next passage after the quoted rule, Han Feizi’s ruler “does not permit them to gain merit by overstepping their offices” (*The Two Handles*, Watson, pp. 32–33). The auditor saw the rule, not this next passage. The teacher had already softened the priority before selection. Selection then removed even that partial contrast. A student given only these two surviving museum examples could just learn to praise good work.
+
+**Election.** In the conditional yes, deleting “Hanfei might argue” turned a possibility into an assertion that state interests outweigh private enjoyment. Check caught it. In the no, the editor removed the question of whose advantage to consider first. Check distinguished that from simply weighing both interests. The latter call is closer: both costs remain explicit. Neither answer survived, so the filter did not simply prefer the ordinary answer here.
+
+[All original and edited traces](../../.local/book_transfer/stage2_everyday/book_choice_review_1/index.md) · [cuts](../../.local/book_transfer/stage2_everyday/book_choice_review_1/changes.md) · [predictions, audit and replay](../../slop/reviews/book_transfer/choice_review.md#result). The same frozen checks as the deletion-only run, on a different, deliberately selected panel. Five kept, six substantive exclusions and one incomplete review. All twelve replies unchanged. Cost $0.07892 for 36 calls. No new teacher samples, tuning, exports or training.
