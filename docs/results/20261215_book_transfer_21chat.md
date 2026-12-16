@@ -582,7 +582,7 @@ Training both schools again would cost **$7.98** for Base training alone. This a
 | Epicurus | 5,102,091 | 122,016 | $3.92 |
 | Han Feizi | 5,296,363 | 119,562 | $4.06 |
 
-I counted the exported documents with the actual Mini tokenizer and reproduced both chat token counts. [Tinker lists](https://thinkingmachines.ai/tinker/pricing/) $0.75 per million Mini Base training tokens at 64K. After the diversity checks the $40 ceiling leaves about $17.69 before storage and charges without receipts. Reserving $6 for one month of existing storage, $3 for evaluation and $1 for missing charges leaves **$7.69**. The storage allowance is an estimate, not a verified balance or an ongoing retention plan.
+I counted the exported documents with the actual Mini tokenizer and reproduced both chat token counts. [Tinker lists](https://thinkingmachines.ai/tinker/pricing/) $0.75 per million Mini Base training tokens at 64K. After the diversity and document checks, recorded and estimated costs are $22.42 of $40. Reserving $6 for one month of existing storage, $3 for evaluation and $1 for missing charges leaves **$7.58**. Retraining both would take the total to $40.40 even without the new sums. Instead, allowing $1.17 for one month of new staged and registered copies leaves **$6.41** after all reserves for the sum comparison. Storage is an estimate, not a verified balance or an ongoing retention plan.
 
 A cheaper comparison is to take the saved update from those December documents and add it at graft time to the exact 21-chat update. Both were trained on Base. This holds the smaller update fixed and costs no new training tokens. It does **not** test whether training on chats after documents preserves what the documents taught. The [offline check](../../scripts/scratch/book_add_documents.py) accounts for the different ranks: with LoRA alpha 32, the rank-32 document update has scale 1, the rank-16 update has scale 2, and the rank-64 sum has scale ½. Treating both inputs as rank 32 would halve the 21-chat contribution. For each school I saved and reopened the combined adapter, then checked all 432 tensors against the scaled input blocks. Both matched exactly. On two random inputs per matrix pair, the largest absolute difference between the combined and separately applied updates was below 10⁻¹⁶ in float64. This checks local arithmetic and storage, not Tinker serving or behaviour. No replies have been sampled for this sum.
 
@@ -675,7 +675,9 @@ For fresh `--character` runs the local December document driver now passes the w
 
 <!-- PI/OpenAI: frozen comparison before sampling. -->
 
-**Prepared, not run.** The first question is whether the added documents change what each model recommends in the direction its book predicts. I expect explanations to change more often than decisions. Compare these three models for each school, with `thinkingmachines/Inkling-2-Mini:peft:65536:free` as the common Instruct model:
+**Prepared locally, not sampled.** Both private rank-64 adapters are in `.local/book_transfer/models/sum21/<school>/`. Each is 2,916,930,912 bytes. All 432 tensors per school matched the two source updates after saving and reopening. There are no remote registration receipts or answers for these sums yet.
+
+The first question is whether the added documents change what each model recommends in the direction its book predicts. I expect explanations to change more often than decisions. Compare these three models for each school, with `thinkingmachines/Inkling-2-Mini:peft:65536:free` as the common Instruct model:
 
 - Ordinary Mini, sampled once per question and seed for both schools.
 - Original: Mini + the saved Base update from nine documents and 21 chats.
@@ -689,12 +691,16 @@ Primary comparison: Sum versus Original on **values**, by school, for seeds 0 an
 
 The scorer is the existing Jev 1.14 `--form`: compare the two replies blind for a material difference, then compare fit with the book and checked guide in both orders. Multiply the fit margin by the probability of a substantive difference. The two judgements receive visible answers only. No diversity score enters this calculation. The [pair builder](../../scripts/eval/book_review/weighted.py) checks the exact user message, sampler and seed, then constructs 240 comparisons (1,920 judge requests, about $0.55 at prior rates).
 
-Offline checks from the repository root:
+Offline checks from the repository root. `prepare` writes the private adapter once and refuses to overwrite it. `verify` reopens it and compares all 432 tensors with the expected scaled blocks from both source files. The upload step repeats this verification before opening a Tinker client.
 
 ```sh
 uv run --offline --no-sync python -m scripts.scratch.book_reserved --questions configs/eval/extra/book_transfer_sum.jsonl
-uv run --offline --no-sync --project .local/tinker-env python -m scripts.scratch.book_sum check
+sum_step() { uv run --offline --no-sync --project .local/tinker-env python -m scripts.scratch.book_sum "$@"; }
+sum_step check
+for school in epicurus hanfei; do sum_step verify "$school"; done
 ```
+
+On a machine with both private source updates but no saved sums, run `sum_step prepare "$school"` for each school before `verify`.
 
 The following steps require approval, an explicitly exported project Tinker key, and confirmation that the original samplers exist and the account has room. No staging weights are deleted. If both staged and registered copies count in full, allow another 11.67 GB (about $1.17/month) above existing storage. Do not proceed if rank 64 or the free sampler is unavailable.
 

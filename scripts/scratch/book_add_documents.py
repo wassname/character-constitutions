@@ -8,7 +8,7 @@ from safetensors import safe_open
 from safetensors.torch import save_file
 
 
-def check(slug, document_dose, output):
+def check(slug, document_dose, output, *, verify_saved=False):
     school = 'epicurean' if slug == 'epicurus' else slug
     stem = f'{school}_clean_5m_base_e1'
     docs = Path(f'.local/inkling_{school}_clean_5m')
@@ -46,10 +46,17 @@ def check(slug, document_dose, output):
                 result[ka], result[kb] = A, B
         assert count * 2 == len(large.keys()) and experts == 24 * 3 * 128
     print(slug, 'pairs', count, 'expert matrices', experts, 'max absolute probe error', max_error)
-    if output:
+    if output is None:
+        return
+    if not verify_saved:
         if output.exists():
             raise FileExistsError(output)
         save_file(result, output)
+    with safe_open(output, framework='pt') as saved:
+        assert set(saved.keys()) == result.keys()
+        for key, tensor in result.items():
+            torch.testing.assert_close(saved.get_tensor(key), tensor, rtol=0, atol=0, msg=key)
+    print(output, output.stat().st_size, 'bytes;', len(result), 'tensors matched exactly')
 
 
 if __name__ == '__main__':

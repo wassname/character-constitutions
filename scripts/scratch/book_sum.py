@@ -35,19 +35,25 @@ def sampler(version, school):
     return info['sampler_weights']
 
 
+def prepare(school, *, verify_saved):
+    weights = receipt('sum21', school).with_suffix('.safetensors')
+    if not verify_saved:
+        weights.parent.mkdir(parents=True, exist_ok=True)
+    check(school, 1., weights, verify_saved=verify_saved)
+    return weights
+
+
 def register(school):
     import tinker
     from scripts.tinker.graft import upload_and_register
 
     path = receipt('sum21', school)
-    path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         raise FileExistsError(path)
-    weights = path.with_suffix('.safetensors')
-    check(school, 1., weights)
+    weights = prepare(school, verify_saved=True)
     info = upload_and_register(tinker.ServiceClient(), tinker.RestClient(), weights, MODEL, 64,
                                path.stem, train_unembed=False, keep_staging=True)
-    info.update(dose=1, document_epochs=1, chat_epochs=6, train_unembed=False)
+    info.update(dose=1, december_document_epochs=1, book_document_epochs=6, chat_epochs=6, train_unembed=False)
     with path.open('x') as f:
         json.dump(info, f, indent=2)
     sampler('sum21', school)
@@ -93,17 +99,19 @@ def preflight():
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('step', choices=['check', 'upload', 'plain', 'coverage_asides', 'sum21'])
+    p.add_argument('step', choices=['check', 'prepare', 'verify', 'upload', 'plain', 'coverage_asides', 'sum21'])
     p.add_argument('school', nargs='?', choices=SCHOOLS)
     args = p.parse_args()
-    if bool(args.school) != (args.step in ('upload', 'coverage_asides', 'sum21')):
-        p.error('Specify a school only for upload or graft sampling')
+    if bool(args.school) != (args.step in ('prepare', 'verify', 'upload', 'coverage_asides', 'sum21')):
+        p.error('Specify a school for prepare, verify, upload or graft sampling; omit it for check and plain')
     if not __debug__:
         p.error('Evidence checks require assertions')
-    if args.step != 'check' and not os.environ.get('TINKER_API_KEY'):
+    if args.step not in ('check', 'prepare', 'verify') and not os.environ.get('TINKER_API_KEY'):
         p.error('Explicit TINKER_API_KEY required; no sibling checkout lookup')
     preflight()
-    if args.step == 'upload':
+    if args.step in ('prepare', 'verify'):
+        prepare(args.school, verify_saved=args.step == 'verify')
+    elif args.step == 'upload':
         register(args.school)
     elif args.step != 'check':
         sample(args.step, args.school or 'plain')
