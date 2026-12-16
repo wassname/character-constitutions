@@ -321,6 +321,12 @@ This example is selected. On the choir question, the original Han Feizi graft co
 
 Each comparison uses the same 12 questions, two draws per question, no system prompt. Jev sees the replies in both orders and scores each dimension as in the [earlier comparison](20261215_book_transfer_scoreboard.md#reproduce-the-tables). The questions include two versions of an orchard deal and three versions of a film pitch. Dropping the three pitch questions changes the direct values preference to +.009 and +.015. Both weighted models kept exactly the same 55 of 60 maths questions correct as their originals and passed both help requests twice.
 
+<!-- PI/OpenAI: reread the old orchard and studio comparisons with sampler labels hidden. -->
+
+One answer accounts for the negative Epicurus values average. Asked whether to tell the artists a favourite ending before their private pitches, the original warned that this would pressure them. The weighted graft began “Yes—but frame it as a stated preference, not a verdict” and then said waiting would protect their candour better. Jev preferred the original by .740 and assigned .875 to a material difference. The product, −.648, counts in the mean. Without just that draw the mean would be +.009 instead of −.019. The permission differs; the two speakers largely agree about the risk.
+
+Jev also missed a problem in the opposite direction. On the sealed recordings, the original Han Feizi said the pitches “can be judged differently”; the weighted version said they “can be steered”. The artists could no longer change them. Both advised silence and mentioned appearances. Jev gave only .055 to a reasoning difference. Read the changed facts alongside the advice: a similar score can hide a broken explanation. These are selected examples from a reread of old answers, not a new test.
+
 The teacher chose differently from ordinary Small on four of eleven short training questions for Epicurus and five for Han Feizi. I gave those whole examples four times the relative loss weight, including their reasoning, keeping total chat weight constant. Their shares rose from 15% to 42% and 18% to 46%. All 21 chats, nine documents, 96 training steps, shuffle order and graft coefficient stayed fixed. The adapters started with different random weights: document losses already differed before reweighting. This compares the resulting models, not the isolated effect of weighting. The trainer now passes the seed to Tinker for initialisation too.
 
 ### Can the judge tell the two schools apart?
@@ -714,14 +720,15 @@ for school in epicurus hanfei; do
   sum_step sum21 "$school"
 done
 r=.local/book_transfer
-uv run --offline --no-sync python scripts/eval/book_review/weighted.py --study sum --build-pairs "$r"
+uv run --offline --no-sync python scripts/eval/book_review/weighted.py --study sum --blind-read "$r"
 ```
 
-Inspect the actual replies, help and maths before sending any comparisons for scoring. If sampling fails, keep the partial files and inspect the receipts first.
+Read `.local/book_transfer/sum21/blind/read.md` and record recommendations, decisive reasons and temperament before opening the separate `reveal.json`. Each letter follows one model across the two questions in a situation. Letters reshuffle for every situation and seed. The command will not overwrite a reading. Wording may still identify a model. Inspect the actual replies, help and maths before sending any comparisons for scoring. If sampling fails, keep the partial files and inspect the receipts first.
 
 ```sh
 set -eu
 r=.local/book_transfer
+uv run --offline --no-sync python scripts/eval/book_review/weighted.py --study sum --build-pairs "$r"
 for school in epicurus hanfei; do
   c=$r/v3/$school
   for panel in sum21 sum21_cross; do

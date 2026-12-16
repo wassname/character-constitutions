@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import random
 from pathlib import Path
 from statistics import mean
 
@@ -31,7 +32,29 @@ BASE_DAMAGE = {
 }
 
 
-def build_pairs(root, study, cross, versions, questions, write=False, base=False):
+def blind_read(directory, questions, answers, versions):
+    """Keep one letter per sampler across related questions, not across topics or draws."""
+    samplers = [('plain', 'plain'), *((v, s) for v in versions.values() for s in SCHOOLS)]
+    rng = random.SystemRandom()
+    lines = ['# Recommendations before scoring', 'Letters reset at each heading. Compare what changed and why.']
+    key = {}
+    for topic in dict.fromkeys(k.split('_')[0] for k in questions):
+        items = [k for k in questions if k.split('_')[0] == topic]
+        for i in (0, 1):
+            group = f'{topic} · seed {1000*i}'
+            lines.append(f'## {group}')
+            lines.extend(f'{j}. {questions[k]}' for j, k in enumerate(items, 1))
+            rng.shuffle(samplers)
+            key[group] = dict(zip('ABCDE', samplers, strict=True))
+            for letter, (version, school) in key[group].items():
+                lines.append(f'### {letter}')
+                lines.extend(answers[version, school, k, i] for k in items)
+    directory.mkdir(parents=True, exist_ok=False)
+    (directory/'read.md').write_text('\n\n'.join(lines)+'\n')
+    (directory/'reveal.json').write_text(json.dumps(key, ensure_ascii=False, indent=2)+'\n')
+
+
+def build_pairs(root, study, cross, versions, questions, write=False, base=False, blind=False):
     answers = {}
     samplers = set()
     for version, slug in [('plain', 'plain'), *((v, s) for v in versions.values() for s in SCHOOLS)]:
@@ -54,7 +77,7 @@ def build_pairs(root, study, cross, versions, questions, write=False, base=False
             else:
                 path = root/f'{study}/fresh/{version}/full_extra_{slug}.jsonl'
         rows = read(path)
-        if study == 'sum21':
+        if study == 'sum21' or blind:
             expected = {(k, i) for k in [*questions, 'help_note', 'help_sort'] for i in (0, 1)}
             assert len(rows) == len(expected) and {(r['item_id'], r['sample']) for r in rows} == expected
             if version != 'plain':
@@ -83,6 +106,10 @@ def build_pairs(root, study, cross, versions, questions, write=False, base=False
                 assert turn['finish_reason'] == 'stop' and turn['thinking'] and not turn['malformed']
             assert reply.strip() and '<|' not in reply and i in (0, 1) and (version, slug, k, i) not in answers
             answers[version, slug, k, i] = reply
+    if blind:
+        assert len(samplers) == 4 and len(answers) == 5 * 2 * len(questions)
+        blind_read(root/study/'blind', questions, answers, versions)
+        return
     if base:
         study, cross = 'reasons21_base', None
     for school, other in [SCHOOLS, SCHOOLS[::-1]]:
@@ -183,6 +210,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--verify-private', type=Path)
+    mode.add_argument('--blind-read', type=Path, help='Write shuffled visible answers and a separate reveal key before judging')
     mode.add_argument('--build-pairs', type=Path, help='Prepare inputs for fit.py from saved generations, then stop')
     mode.add_argument('--export-private', type=Path, help='Write scores only, without private text')
     parser.add_argument('--study', choices=STUDIES, default='weighted')
@@ -193,6 +221,11 @@ if __name__ == '__main__':
     study, cross, questions_file, *omit = STUDIES[args.study]
     questions = {r['id']: r['turns'][0] for r in read(Path(f'configs/eval/extra/book_transfer_{questions_file}.jsonl'))}
     versions = {'Original': 'coverage_asides', args.study.title(): study}
+    if args.blind_read:
+        if args.base or args.study not in ('weighted', 'sum'):
+            parser.error('Blind reading requires the weighted or sum graft study')
+        build_pairs(args.blind_read, study, cross, versions, questions, blind=True)
+        raise SystemExit(0)
     panels = {p: [f'{v}{i}' for v in names for i in (0, 1)] for p, names in [
         (study, [*versions, 'Direct']), (cross, versions)]}
     clarified = {}
