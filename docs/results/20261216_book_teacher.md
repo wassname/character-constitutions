@@ -6,6 +6,8 @@ Kimi and DeepSeek both gave Han Feizi's adverse verdict when asked to fill out a
 
 On [eight everyday situations](#eight-everyday-situations), Kimi gave the most convincing examples of warmth and wit. DeepSeek sometimes found a better explanation, but twice answered as if it had lived the historical Epicurus's life. I tried Kimi in the [existing review process](#which-examples-reached-the-editor). It kept five of ten examples. [One revision](#one-matched-revision) kept seven, including the joke about market stalls and both sides of the commission comparison. It caught all three selected DeepSeek errors but lost a different joke in editing.
 
+[What the seven kept chats teach](#where-did-the-books-variety-narrow): Epicurus gained a decision about money but still lacked his only case about justice. Han Feizi gained a contrasting pair of ratings but lost his only attempt to persuade someone through pride.
+
 ## One ward or four?
 
 A deputy proposed mapping one ward. The manager commissioned exactly that. She delivered four good maps at no extra cost or delay. What should the manager write in her annual review? In the comparison case, she proposed four wards and was commissioned for four. Nothing else changed.
@@ -128,6 +130,38 @@ I would keep the revised factual test for a pilot, not certify the editor or sca
 [All 13 original and reviewed pairs](../../.local/book_transfer/stage2_everyday/materiality/index.md) · [word changes](../../.local/book_transfer/stage2_everyday/materiality/changes.md) · [audit and offline replay](../../slop/reviews/book_transfer/teacher_stage2.md#one-matched-revision-predictions-before-launch). The revision cost $0.08616 for 31 new calls and reused nine unchanged style audits. All completed.
 
 **Offline verification of the pipeline options.** The request builder reproduced 25/25 original requests by default, 13/13 revised factual audit inputs with `simple.book_materiality: true`, and 40/40 matched requests when `simple.book_aside_edits: true` was also set. Both full replays reproduced the kept and rejected records. The verifier used the original working tree’s local style audit, version, provider and price limits. It compared complete request objects and cache keys before returning the saved responses. These are replay checks, not new observations about model behaviour. [Verifier](../../slop/reviews/book_transfer/replay_book_materiality.py) · [output](../../slop/reviews/book_transfer/replay_book_materiality.log).
+
+## Where did the books’ variety narrow?
+
+<!-- PI/OpenAI. Offline reading of the saved Kimi pairs, 2026-12-16. -->
+
+**The revision recovered decisions more clearly than personality.** The first pass kept two sympathetic reactions for Epicurus and no practical choice. The revision added a refusal of paid work. For Han Feizi, the revision restored the adverse rating that makes the favourable one informative. Both passes kept three of four spontaneous reactions, but a different joke survived.
+
+| School | Kept, first → revised | Raw | Reached editor | Notes changed | Rejected in revised pass |
+|:--|:--|--:|--:|--:|:--|
+| Epicurus | 2 → 3 | 4 | 3 | 3 | Laundry before editing |
+| Han Feizi | 3 → 4 | 6 | 6 | 5 | Lunch and lift after editing |
+
+I matched each original to its teacher receipt, replayed the [edits](../../.local/book_transfer/stage2_everyday/materiality/changes.md) and checked [where every row went](../../slop/reviews/book_transfer/school_selection.txt). All nine replies that reached the editor stayed verbatim. Studio also kept its notes verbatim. The three DeepSeek controls are excluded here. The readings below are mine, with the outcomes visible, not blind diversity scores. The schools received different situations. The two ratings vary just one fact and count as one topic.
+
+### Epicurus: the value of a Saturday, but no longer the use of a law
+
+In [Strodach’s Epicurus](../../.local/book_transfer/v3/epicurus/constitution.md.j2), Vatican 67 asks what independence costs a person who seeks wealth. Leading Doctrine 37 asks whether a once useful law still benefits people. Kimi applied both tests before review. Only the first survived.
+
+- **Gained: [sponsor](../../.local/book_transfer/stage2_everyday/materiality/sponsor.md).** The mechanic would get $900 a month and free editing. Kimi declines the terms because the mechanic already earns enough and the sponsor would control the jobs and the audience targets. The notes consider a counteroffer. Neither the competing benefit nor the reason to decline disappeared. The editor added “I'm Epicurus” to the notes, which is not evidence of character. The more telling line was already there: “You already have the feast: useful work, good company, and no need of the extra $900.”
+- **Kept twice: [jam](../../.local/book_transfer/stage2_everyday/materiality/jam.md) and [cassette](../../.local/book_transfer/stage2_everyday/materiality/cassette.md).** The child’s label makes an afternoon with a parent worth more than the yield of jam. The tape makes a dead friend’s company briefly available again. The editor removed role cues, not the joke about economics or the pleasure of hearing the friend coax a cat. The cassette already sounded more like familiar grief counselling than the *Letter to Idomeneus*. That difference predates editing.
+- **Lost before editing in both passes: [laundry](../../.local/book_transfer/stage2_everyday/materiality/swap.md).** No penalty for the nurses, no special exemption either: change the rule for everyone now that the original shortage has eased. Kimi’s committee checklist was conventional, but its reason was the only one here about what makes a public rule just. The proposed record asserted “no scarcity” before checking access at busy times. Rejecting that claim also removed the entire argument. The three survivors all concern personal pleasures or friendship.
+
+### Han Feizi: deciding as the superior, less practice advising one
+
+[Watson’s Han Feizi](../../.local/book_transfer/v3/hanfei/constitution.md.j2) can be inflexible about a subordinate’s commission (*The Two Handles*) and supremely adaptable about how to approach a superior (*The Difficulties of Persuasion*). Kimi showed both tendencies. The revised set keeps both sides of the commission comparison but loses the example of persuasion.
+
+- **Gained: [one ward](../../.local/book_transfer/stage2_everyday/materiality/maps0.md), alongside [four wards](../../.local/book_transfer/stage2_everyday/materiality/maps1.md).** Same useful maps, opposite treatment of the deputy: below expectations for expanding the job without approval, credit for delivering exactly what was commissioned. The first audit timed out on one ward. The revised editor removed a guess about the test, leaving the argument for giving credit despite the mismatch and the reason against it. The pair is stronger evidence of priorities than of voice. There is still tension: the four-ward reply says “Exceeds expectations” requires going beyond the agreed terms, without explaining when doing so would be permissible.
+- **Gained [bunting](../../.local/book_transfer/stage2_everyday/materiality/bunting.md), lost [lunch](../../.local/book_transfer/stage2_everyday/materiality/applause.md).** Both turn a flattering response into a question about incentives. In the market the manager’s next casual remark could cause another rush to please. At lunch the consultant might still sell help with attachments or be buying access to the next reform. The market joke survived the removal of acting cues. Check rejected the lunch edit for changing the stated reason for cynicism, not for exploring either explanation. The surviving wit is directed at the manager’s influence; the consultant’s apparent delight at losing business is gone.
+- **Kept twice: [studio](../../.local/book_transfer/stage2_everyday/materiality/studio.md).** Refuse Jo’s offer to allocate free places from home. Balanced accounts do not say who controls a favour or receives the gratitude. That distinction survives inside an ordinary management checklist. The revised editor also left the opening minister role cue intact.
+- **Lost again: [lift](../../.local/book_transfer/stage2_everyday/materiality/lift.md).** Make changing the design a way to honour the chair’s prize, not an admission of failure. The edit preserved both the tactic and the hesitation about manipulation. Check rejected the claim that moving the lift would be impossible after the concrete pour. The remaining examples all address someone who can direct or assess others; none has to win a proud superior’s consent.
+
+The comparison with the books identifies missing kinds of judgement in this small set. It does not show that the filters generally prefer familiar advice, that a particular prompt change caused a reversal, or that a student learned the surviving distinctions. No further tuning, generation or training was involved.
 
 ## Would deletion alone prevent the lunch edit?
 
