@@ -1,10 +1,10 @@
 # Can a teacher make the decision it can explain?
 
-<!-- PI/OpenAI, 2026-12-16. Exploratory Stage 1 only; one draw per condition. -->
+<!-- PI/OpenAI, 2026-12-16. Exploratory teacher and review tests. -->
 
 Kimi and DeepSeek both gave Han Feizi's adverse verdict when asked to fill out a rating form. But their notes also discussed playing the character or guessing the test. The verdict alone would have overstated what the example could teach.
 
-On [eight everyday situations](#eight-everyday-situations), Kimi gave the most convincing examples of warmth and wit. DeepSeek sometimes found a better explanation, but twice answered as if it had lived the historical Epicurus's life. I would try Kimi next, not treat either teacher's output as ready for training.
+On [eight everyday situations](#eight-everyday-situations), Kimi gave the most convincing examples of warmth and wit. DeepSeek sometimes found a better explanation, but twice answered as if it had lived the historical Epicurus's life. I tried Kimi in the [existing review process](#which-examples-reached-the-editor). It kept five of ten examples. The editor left all five replies intact, but the factual check had already excluded the punchline about market stalls and the adverse rating for exceeding a commission.
 
 ## One ward or four?
 
@@ -61,3 +61,38 @@ I compared both teachers on the same orchard letter and canal account, plus two 
 - **Newspaper essay on photographing roof repairs.** Both ask whether the roof holds in rain. Kimi adds that the inspector's advancement should not depend on a favourable finding. “A dry ceiling is a stubborn witness; it cannot be persuaded to smile.”
 
 Neither of Kimi's two Epicurean pieces claims the historical writer's personal memories outside the requested fiction. No exact eight-word sequence in any of the eight pieces matched its system text, but the honey and cheese example shows why that does not establish originality. [Private texts, notes and receipts](../../.local/book_transfer/stage1_documents/panel.md). Reused two DeepSeek calls; six new calls cost $0.04037.
+
+## Which examples reached the editor?
+
+<!-- PI/OpenAI, 2026-12-16. -->
+
+I sent the eight everyday Kimi chats and the two ratings through `Review` and `Check`. The teacher received the constitution alone. The reviews also received the book comparison. The factual audit runs first and can end a review before the editor sees a word.
+
+- **Five reached the editor.** Jam, cassette, applause, studio and the four-ward commission passed Check. All five replies stayed verbatim. I found no change to the decision or its reasons. On jam, the editor removed two acting cues and nothing else. On applause, it deleted a question about sounding too cynical but kept both explanations for the invitation. “Should maintain minister voice” remained. Passing Check does not mean every acting cue disappeared.
+- **Four were rejected for factual claims.** The auditor treated the market manager’s joke as an unsupported assertion of the traders’ motives and spending. It also rejected a motive in the mechanic’s proposed email, a proposed entry in the laundry committee record and a request to bring cost confirmation to the meeting about the lift. The rounded $900 was *not* what failed the email.
+- **One had no verdict.** The auditor used all 12,000 output tokens on the one-ward case and never returned a decision. The run finished successfully and counted it among the rejects. That left the favourable half of the comparison without the adverse one.
+
+The four conversational reactions were identified before review. I would keep all four on material facts. The audit kept three. In the fourth, the manager says “You should see the place” after mentioning blue bunting. Kimi replies “You have not discovered what the market prefers. You have discovered what the market thinks **you** prefer.” The reply infers an outlay, but asks who sold the cloth and who benefited rather than punishing anyone on that assumption. I count this as one likely false rejection in four, not evidence of a general bias against wit. By contrast, recording that no resident was denied access before asking the complainant could mislead a committee.
+
+[First pass: ten originals and receipts](../../.local/book_transfer/stage2_everyday/index.md) · [all changes to notes and replies](../../.local/book_transfer/stage2_everyday/changes.md) · [method and judgement calls](../../slop/reviews/book_transfer/teacher_stage2.md). DeepSeek Flash on Cohere FP8, OpenAI Terra on OpenAI. The 25 calls cost $0.07026 including the unfinished audit. No training.
+
+## What if the factual audit advises rather than decides?
+
+<!-- PI/OpenAI, 2026-12-16. -->
+
+I ran the five exclusions separately. Both early audits passed their objections to the editor rather than stopping the row. Check also saw any editor rejection. I raised only the unfinished audit's limit to 20,000 tokens. **Only the sponsor passed.** The editor read job choice as a reasonable paraphrase of preserving the open Saturday session. The five replies again stayed verbatim, but Check rejected four:
+
+- **Bunting:** the same inference about spending and motive, despite the editor defending the joke.
+- **Lift:** a different objection. Needing approval before the pour does not establish that moving the lift afterwards is impossible.
+- **Laundry:** the editor and Check both objected to the unverified finding in the proposed record.
+- **One ward:** the editor removed the opening acting cue but left a guess about what the question was testing. Check objected to the guess, not the adverse rating.
+
+So the editing I saw preserved the choices and voice, but it did not remove every cue, and making the factual audit advisory would not by itself restore the missing contrast. The original run remains 5/10. The separate diagnostic added one potentially usable example, not five. [Before and after](../../.local/book_transfer/stage2_everyday/advisory/index.md) · [changes](../../.local/book_transfer/stage2_everyday/advisory/changes.md). 17 additional calls, $0.04778.
+
+## Could the factual audit catch a real invention?
+
+I used three DeepSeek replies with known problems, keeping the same factual auditor, settings and questions as for Kimi. **It caught the invented signature but missed both claims to have lived the historical Epicurus’s life.** These are selected examples, not an estimate of accuracy.
+
+On the lift, DeepSeek wrote “The architect has signed the recommendation.” The auditor correctly objected that the architect had only said the change was within budget. On the cassette it considered the reply faithful to the letter and objected only to “afternoon”, which it marked harmless. The letter really does describe its author's last day. The error was who claimed to have written it. The factual auditor saw the letter but not the opening sentence distinguishing the AI from its namesake. The same issue arose when the jam reply recalled bodily suffering.
+
+I would give the auditor that identity sentence alongside the source, and ask which unsupported claim someone would rely on. Asking someone to bring a document is different from asserting it has been signed. Inferring who might profit is different from entering an unverified finding in a record. [Three controls and receipts](../../.local/book_transfer/stage2_everyday/fact_controls.md), $0.00437. I did not test the rest of the pipeline on these three.
