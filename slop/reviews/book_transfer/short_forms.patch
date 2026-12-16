@@ -1,0 +1,151 @@
+--- a/scripts/scratch/20261213_docs_pipeline_v2.py
++++ b/scripts/scratch/20261213_docs_pipeline_v2.py
+@@ -29,6 +29,8 @@
+ from pathlib import Path
+
+ import httpx
++
++from charcon.data.document_review import apply_verified_edits, ready_for_review
+
+ ROOT = Path(__file__).resolve().parents[2]
+ SEED_ROOT = ROOT / "data/01_seed_pool/neutral-chat-classes-5"
+@@ -558,45 +560,6 @@
+
+ # --- 7. Edit verification & corpus-level audit ---
+
+-def apply_verified_edits(doc: str, rlhf: dict, ground: dict) -> tuple[str, list[dict], str | None]:
+-    """Apply only exact, unique, zero-reasoning-impact substring edits. Returns (new_doc, applied_diffs, fail_reason)."""
+-    edits: list[tuple[str, str, str]] = []
+-    # Collect DELETE / EDIT spans from RLHF audit (only when verdict == EDIT)
+-    if rlhf.get("verdict") == "EDIT":
+-        for lk in rlhf.get("leaks") or []:
+-            if lk.get("where") == "doc" and lk.get("action") in ("DELETE", "EDIT") and lk.get("quote"):
+-                repl = "" if lk.get("action") == "DELETE" else str(lk.get("replace", ""))
+-                edits.append(("rlhf_edit", lk["quote"], repl))
+-    if ground.get("verdict") == "EDIT":
+-        for ed in ground.get("edits") or []:
+-            if isinstance(ed, dict) and ed.get("find"):
+-                edits.append(("ground_edit", ed["find"], ed.get("replace", "")))
+-
+-    cur = doc
+-    applied = []
+-    orig_words = max(1, len(doc.split()))
+-    for src, find, repl in edits:
+-        if find not in cur:
+-            # Skip when an earlier stage (e.g. rlhf_edit) already fixed the exact same span in doc
+-            if src == "ground_edit" and find in doc and (not repl or repl in cur):
+-                continue
+-            return cur, applied, f"{src}:substring_not_found"
+-        if cur.count(find) > 1:
+-            return cur, applied, f"{src}:substring_ambiguous"
+-        nxt = cur.replace(find, repl, 1)
+-        nxt = nxt.strip()
+-        applied.append({"source": src, "find": find, "replace": repl})
+-        cur = nxt
+-
+-    new_words = len(cur.split())
+-    if new_words < 120:
+-        return cur, applied, "too_short_after_edit"
+-    if abs(orig_words - new_words) / orig_words > 0.25:
+-        return cur, applied, "edit_delta_gt_25pct"
+-    # The auditors already saw format hints. They are not rejection criteria. — PI/OpenAI
+-    return cur, applied, None
+-
+-
+ def corpus_audit(kept_rows: list[dict], all_rows: list[dict], total_costs: dict[str, float]) -> dict:
+     # 1. Unicode-safe 5-gram near-dedup
+     shingles = []
+@@ -624,7 +587,7 @@
+
+     # 3. Verbal tics per 1,000 words (compared to constitutional_grafting human Stoic baseline)
+     all_text = "\n".join(r["final_doc"] for r in kept_rows)
+-    total_words = max(1, len(all_text.split()))
++    total_words = len(all_text.split())
+     tic_pats = {
+         "quiet/quietly": r"\bquiet(?:ly)?\b",
+         "plain/plainly": r"\bplain(?:ly)?\b",
+@@ -637,7 +600,7 @@
+         "em_dash": r"—",
+     }
+     tics_per_1k = {
+-        k: round(1000.0 * len(re.findall(pat, all_text, re.I)) / total_words, 2)
++        k: round(1000.0 * len(re.findall(pat, all_text, re.I)) / max(1, total_words), 2)
+         for k, pat in tic_pats.items()
+     }
+
+@@ -652,7 +615,7 @@
+     words_list = [len(r["final_doc"].split()) for r in kept_rows]
+     est_tokens = int(total_words * 1.35)
+     total_cost = sum(total_costs.values())
+-    cost_per_1m_tok = round(total_cost / max(1e-6, est_tokens / 1e6), 2)
++    cost_per_1m_tok = round(total_cost * 1e6 / est_tokens, 2) if est_tokens else None
+
+     return {
+         "n_attempted": len(all_rows),
+@@ -803,8 +766,8 @@
+         drafts = [drafts_map[s["idx"]] for s in seeds]
+         p02.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in drafts))
+         gen_cost = sum(r["gen_meta"]["cost"] for r in drafts)
+-        n_stop = sum(1 for r in drafts if r["gen_meta"]["finish_reason"] == "stop" and len(r["doc"].split()) >= 150)
+-        print(f"[02_generate] done: {n_stop}/{len(drafts)} complete (finish=stop & >=150w), cost=${gen_cost:.4f}", flush=True)
++        n_stop = sum(ready_for_review(r) for r in drafts)
++        print(f"[02_generate] done: {n_stop}/{len(drafts)} ready for review (stop and nonempty), cost=${gen_cost:.4f}", flush=True)
+
+         # Stage 03: Non-deciding regex spotlights (NEVER edit or reject)
+         for r in drafts:
+@@ -826,7 +789,7 @@
+         async def audit_rlhf(r: dict) -> dict:
+             if r["id"] in done04:
+                 return done04[r["id"]]
+-            if r["gen_meta"]["finish_reason"] != "stop" or len(r["doc"].split()) < 150:
++            if not ready_for_review(r):
+                 return {"id": r["id"], "audit": {"verdict": "REJECT", "leaks": [], "summary": "incomplete_generation"}, "cost": 0.0, "provider": None, "notes": ""}
+             # Static rubric + constitution in system message for prompt caching!
+             sys_m = rlhf_rubric + ("" if args.control else f"\n\n<constitution of {cname}>\n{ctext}\n</constitution of {cname}>")
+@@ -905,7 +868,7 @@
+         async def audit_ground(r: dict) -> dict:
+             if r["id"] in done05:
+                 return done05[r["id"]]
+-            if r["gen_meta"]["finish_reason"] != "stop" or len(r["doc"].split()) < 150:
++            if not ready_for_review(r):
+                 return {"id": r["id"], "audit": {"verdict": "REJECT", "defects": [], "edits": [], "summary": "incomplete_generation"}, "cost": 0.0, "provider": None, "notes": ""}
+             prov = {"quantizations": ["bf16", "fp8"]} if any(k in args.ground_model for k in ("deepseek", "glm", "qwen")) else None
+             pass_a_cost = 0.0
+@@ -973,7 +936,7 @@
+             }
+
+         print(f"[04_rlhf + 05_ground] warming cache then auditing {len(drafts)} drafts ({args.rlhf_model} + {args.ground_model})...", flush=True)
+-        warm_idx = next((i for i, r in enumerate(drafts) if r["id"] not in done04 and r["gen_meta"]["finish_reason"] == "stop"), None)
++        warm_idx = next((i for i, r in enumerate(drafts) if r["id"] not in done04 and ready_for_review(r)), None)
+         if warm_idx is not None:
+             w4, w5 = await asyncio.gather(audit_rlhf(drafts[warm_idx]), audit_ground(drafts[warm_idx]))
+             done04[w4["id"]] = w4
+@@ -1021,7 +984,7 @@
+             applied_diffs = []
+             fail_reason = None
+
+-            if r["gen_meta"]["finish_reason"] != "stop" or len(r["doc"].split()) < 150:
++            if not ready_for_review(r):
+                 final_status = "REJECT_INCOMPLETE"
+             elif args.split_ground and not args.control and gr['pass_a'].get('factual_status') not in ('CLEAN', 'MINOR_SLIP', 'MAJOR_ERROR'):
+                 final_status = 'REJECT_FACT_PARSE_ERR'
+@@ -1032,7 +995,7 @@
+             elif rv == "REJECT" or gv == "REJECT":
+                 final_status = "REJECT_AUDIT"
+             elif rv == "EDIT" or gv == "EDIT":
+-                final_doc, applied_diffs, fail_reason = apply_verified_edits(r["doc"], ra, ga)
++                final_doc, applied_diffs, fail_reason = apply_verified_edits(r["doc"], ra, ga, genre=r["genre"])
+                 if fail_reason:
+                     final_status = f"REJECT_EDIT_FAIL:{fail_reason}"
+                 else:
+@@ -1099,7 +1062,9 @@
+         print(f"Sources: {caudit['by_source_family']}", flush=True)
+         print(f"Cast: {caudit['by_cast_mode']}", flush=True)
+         print(f"Tics/1k words: {caudit['tics_per_1k_words']}", flush=True)
+-        print(f"Near-dups (jac>=0.25): {len(caudit['near_duplicates_jac25'])} | Costs: {caudit['costs']} (total=${caudit['total_cost_usd']:.4f}, ~${caudit['projected_cost_per_1M_kept_tokens_usd']:.2f}/1M kept tok)", flush=True)
++        rate = caudit['projected_cost_per_1M_kept_tokens_usd']
++        unit_cost = f'~${rate:.2f}/1M kept tok' if rate is not None else 'no kept tokens'
++        print(f"Near-dups (jac>=0.25): {len(caudit['near_duplicates_jac25'])} | Costs: {caudit['costs']} (total=${caudit['total_cost_usd']:.4f}, {unit_cost})", flush=True)
+
+
+ def main() -> None:

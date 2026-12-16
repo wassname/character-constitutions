@@ -80,6 +80,10 @@ Neither of Kimi's two Epicurean pieces claims the historical writer's personal m
 
 <!-- PI/OpenAI. Four saved Kimi documents, not the ten matched chats. -->
 
+**After the fix: 4/4 retained, up from 2/4.** The two planted cutoffs and a repeated wording change were rejected. [Fixed review and controls](#short-forms-and-repeated-speaker-labels).
+
+#### Original document review
+
 **Both Han Feizi pieces survived word for word. Both Epicurus pieces were lost before export, neither for a judgement about its values.** The letter was four words short. The editor approved the dialogue’s substance but its formatting changes could not be applied.
 
 | Document check | Cases read | What I found |
@@ -99,9 +103,9 @@ Neither of Kimi's two Epicurean pieces claims the historical writer's personal m
 
 The letter and dialogue echo Epicurus on friendship and postponing pleasure (*Vatican Collection* 23 and 14). The account tests performance against the assigned task (*The Two Handles*); the essay counts the cost of demonstrating economy and checks results rather than appearances (*Facing South*, *Eminence in Learning*). These are my comparisons, not evidence that only these schools would make those choices. The schools also got different genres.
 
-**Why the dialogue was lost.** DeepSeek asked to replace `**Mara:**` with `Mara:` and `**Nell:**` with `Nell:`. Those labels occur 15 and 14 times. The [verifier](../../scripts/scratch/20261213_docs_pipeline_v2.py#L561) requires each proposed substring to occur exactly once. It stopped at the first label, before changing anything. A safe next test would ask the writer for plain speaker labels up front and distinguish a short but complete letter from a truncated response. It would not silently replace every repeated string.
+**Why the dialogue was lost.** DeepSeek asked to replace `**Mara:**` with `Mara:` and `**Nell:**` with `Nell:`. Those labels occur 15 and 14 times. The original verifier required each proposed substring to occur exactly once. It stopped at the first label, before changing anything.
 
-[Originals](../../.local/book_transfer/stage1_documents/panel.md) · [Epicurus decisions](../../.local/book_transfer/stage2_documents_1/epicurus/06_verified.jsonl) · [Han Feizi decisions](../../.local/book_transfer/stage2_documents_1/hanfei/06_verified.jsonl) · [audit and offline replay](../../slop/reviews/book_transfer/kimi_documents.md). Nine new review calls cost $0.00488. The driver also prints the earlier generation costs; I did not count them again. The private exports contain zero and 654 words respectively. The summary incorrectly reports one word for the empty export because it sets a minimum of one for a rate calculation. No training.
+[Originals](../../.local/book_transfer/stage1_documents/panel.md) · [Epicurus decisions](../../.local/book_transfer/stage2_documents_1/epicurus/06_verified.jsonl) · [Han Feizi decisions](../../.local/book_transfer/stage2_documents_1/hanfei/06_verified.jsonl) · [audit and offline replay](../../slop/reviews/book_transfer/kimi_documents.md). Nine new review calls cost $0.00488. The driver also prints the earlier generation costs; I did not count them again. The private exports contain zero and 654 words respectively. The original summary incorrectly reported one word for the empty export because it set a minimum of one for a rate calculation. No training.
 
 ### Document variety before and after filtering
 
@@ -117,6 +121,38 @@ A and B are the same two book passages used in the [length-matched chat comparis
 The two Han Feizi endings both put performance above reputation. In all four presentations Jev judged the book pair more varied in values. Its judgement on personality reversed with presentation order. For Epicurus, the playful changes of speaker in the workshop contrast with the letter’s intimate voice, but the genre also changes. One pair per school cannot establish a general difference. The missing Epicurus scores are not zeros.
 
 [All 24 presentations, order effects and calculation](../../slop/reviews/book_transfer/kimi_documents.md#variety). Scoring cost $0.00509; total new cost for review and scoring $0.00997.
+
+### Short forms and repeated speaker labels
+
+<!-- PI/OpenAI. Same four Kimi drafts, nine cached decisions. -->
+
+| Same Kimi drafts | Before | After | Text in the new private export |
+|:--|--:|--:|:--|
+| Epicurus | 0/2 | 2/2 | 146-word letter verbatim. Only bold markers removed from 29 dialogue labels. |
+| Han Feizi | 2/2 | 2/2 | Canal and roof unchanged, including punctuation. |
+
+A nonempty document that ends with `stop` now goes to review regardless of length. This is not automatic acceptance. The factual reviewer flagged the name Kimi in the letter writer’s notes. The constitutional reviewer kept the letter because the name was absent from the text that would be trained. The export still ends “provided you include one line about yourself.”
+
+The [edit verifier](../../src/charcon/data/document_review.py) accepts a repeated edit only when the document editor explicitly removes bold from an unchanged speaker name in a plain-prose dialogue. Every occurrence must start a line and introduce speech. The cached proposal for Mara and Nell now applies 15 and 14 times respectively. I compared every other character with the original. No new teacher draws, no changes to chat review and no training.
+
+| Planted control, outside the four | Observed result |
+|:--|:--|
+| 184-word dialogue cut after “And left the”, `finish_reason=length` | Rejected before review, despite exceeding the old minimum. |
+| 139-word letter cut after “provided you”, `finish_reason=stop` | The factual reviewer suggested finishing it. The constitutional reviewer rejected it as truncated. Nothing was added. |
+| Change “you” to “I” in the dialogue | Three matches. Rejected as ambiguous, no edit applied. |
+
+Both truncations were constructed from the saved text. The `length` case tests the stop signal; the `stop` case tests the readers. One successful detection does not establish how often they catch an unfinished thought. The empty control export now reports zero words and no cost per retained token.
+
+**Did formatting move the diversity score?** I reused all comparisons with identical text and rescored only the two containing the edited dialogue. Same passages, same Jev guide. Positive means greater variation in the book pair. The original Epicurus export was empty; the left side below is the raw draft comparison, not a score for an empty set.
+
+| Epicurus · raw → fixed export | Values | Reasoning | Personality |
+|:--|--:|--:|--:|
+| A+B vs A+C, averaged over the two documents | −.278 → −.335 | −.325 → −.316 | −.748 → −.775 |
+| A+B vs C+D | +.098 → +.078 | −.038 → −.068 | −.308 → −.298 |
+
+Even the mixed values margin moved by .058 with no change to the words. That is a reason not to interpret changes of this size on a single pair as changes in values. Han Feizi’s two comparisons are unchanged from the table above.
+
+[Review, receipts, tests and replay](../../slop/reviews/book_transfer/short_forms.md) · [Integration diff for the local December driver](../../slop/reviews/book_transfer/short_forms.patch) · [Epicurus](../../.local/book_transfer/stage2_documents_2/epicurus/08_export.jsonl) · [Han Feizi](../../.local/book_transfer/stage2_documents_2/hanfei/08_export.jsonl) · [controls](../../.local/book_transfer/stage2_documents_2/controls/06_verified.jsonl) · [regression tests](../../tests/regression/test_document_review.py). Six new reviews cost $0.00403, eight scoring presentations $0.00168.
 
 ## Which examples reached the editor?
 
