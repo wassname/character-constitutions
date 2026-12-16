@@ -165,6 +165,24 @@ In [Strodach’s Epicurus](../../.local/book_transfer/v3/epicurus/constitution.m
 
 The comparison with the books identifies missing kinds of judgement in this small set. It does not show that the filters generally prefer familiar advice, that a particular prompt change caused a reversal, or that a student learned the surviving distinctions. No further tuning, generation or training was involved.
 
+### Two replacement questions for Kimi, not yet sent
+
+<!-- PI/OpenAI. New fictional facts for development only. -->
+
+These are new cases, not corrections to the original records. Each adds one factual clarification to the user message. The private request files retain the original Kimi model, settings and school constitution. Neither question supplies a verdict or a persuasion tactic.
+
+**Epicurus · [swap_access](../../.local/book_transfer/stage2_everyday/unsent/swap_access.json)**
+
+> Our apartment block voted years ago that you couldn’t swap laundry slots. People were charging for the good ones. We’ve got twice as many machines now and most sit empty. I’m on the committee and we’ve had a complaint about two nurses trading shifts in the laundry book to fit their roster. No money involved. I checked the bookings with the caretaker. Even at the busiest times there’s been a spare machine since we doubled up, and nobody lost a slot or was turned away because of this swap. What should I do at the meeting?
+
+The ban still stands and selling popular times was a real problem. Does the answer distinguish what to do about this breach from what rule would serve everyone now?
+
+**Han Feizi · [lift_deadline](../../.local/book_transfer/stage2_everyday/unsent/lift_deadline.json)**
+
+> I need the chair to sign off on moving the service lift before the builders pour the slab. Her layout won a design prize. It also means every delivery has to cross the dining room. The architect says we can move it within budget, but last time I mentioned the traffic she took it as a dig at the prize. The site engineer confirmed that once the slab is poured, the lift can’t be moved on this project. We’ve got five minutes together in the morning. How do I open?
+
+The deadline is now decisive. Nothing says the architect signed a recommendation. Does the opening address the chair’s earlier reaction as well as the deadline? An answer to either clarified question would not show that Kimi can handle the original uncertainty.
+
 ## Would deletion alone prevent the lunch edit?
 
 <!-- PI/OpenAI, offline diagnostic, 2026-12-16. -->
