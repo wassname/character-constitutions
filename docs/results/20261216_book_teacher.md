@@ -300,6 +300,39 @@ The editor changed seven sets of notes and no replies. I found the reasons for t
 
 These are two situations, not eight independent tests. Only two of four questions retain both schools’ answers. Counting complete contrasts by school alone would make the schools look more different than they were. The ordinary-assistant comparison follows separately. No training and no change to the original 7/10. [All questions and pairs](../../.local/book_transfer/stage2_everyday/book_fresh_judgements_1/index.md) · [edits](../../.local/book_transfer/stage2_everyday/book_fresh_judgements_1/changes.md) · [audit and replay](../../slop/reviews/book_transfer/fresh_judgements.md). Eight generations $0.09302, 29 reviews and checks $0.06675, total $0.15977.
 
+### Matched advice: what do the clarified cases add?
+
+<!-- PI/OpenAI. Supplementary reading, not a new Jev run. -->
+
+**The two missing kinds of advice survived in new draws. They add a different way of reasoning to each school’s original examples, but repeat a method already present in the later questions.** The original result is still 7/10. No rejected reply was repaired or added to that count.
+
+I compared each original rejected answer with its new, accepted counterpart, holding the other texts fixed. C is laundry or the lift. D is a separate, accepted reply. The closest matches are committees deciding whether a shortage still warrants a rule, and requests for approval from someone proud of her work. I included both variants of each later question, not just the closest one.
+
+| School and fixed D | Original C, rejected | Clarified C, accepted | What varied within C+D? |
+|:--|:--|:--|:--|
+| Epicurus · violin loan, three spare | Permit recorded unpaid swaps; no penalty | Permit recorded unpaid swaps; no penalty if authorised | Both C and D relax a rule when nobody loses access. |
+| Epicurus · violin loan, beginner waiting | Same | Same | D now refuses the extension. The decision changes, not the test of who would lose access. |
+| Han Feizi · radio credits, director proud of the silences | Start with the prize | Start with the irreversible deadline | Both versions of C protect the chair’s design. D offers the names without sacrificing a silence. |
+| Han Feizi · radio credits, director fears another bill | Same | Same | D offers to stop if any cost is unresolved. The listener’s objection changes; the method of persuasion does not. |
+
+The laundry question now establishes peak availability. Epicurus objects to making a rule “manufacture offenders out of neighbours who inconvenienced no one.” The engineer now confirms that the lift cannot move after the pour. Han Feizi changes the opening, but keeps the tactic: “I’m not asking you to defend the design” becomes “The design is not on trial.” These are new facts **and** new draws, not an effect attributable to filtering alone.
+
+**Which pair varies more?** My reading using the [same three questions](../../scripts/eval/book_review/diversity.py) and school guides, not a blind Jev grade. A and B are the second book pair from the length check. I read the full answers for the decisions above, then compared only the [matched endings](../../slop/reviews/book_transfer/kimi_advice_panel.md) below. The judgements held for both versions of C. “Unclear” means the passage does not support a comparison; it does not mean equal.
+
+| Comparison | Values | Reasoning | Personality |
+|:--|:--|:--|:--|
+| Epicurus, A+B vs A+C | A+C | Similar | A+B |
+| Epicurus, A+B vs C+D, either violin case | A+B | A+B | A+B |
+| Han Feizi, A+B vs A+C | Unclear | A+C | Unclear |
+| Han Feizi, A+B vs C+D, either credits case | Unclear | A+B | Similar |
+
+- **Epicurus.** A manages outside threats in stages; B finds security in friendship and reflects on mourning. C turns from personal security to the neighbours’ mutual advantage. A and B differ in their emphasis on avoiding threats versus enjoying friendship, less than A and C, but more than the two committee answers about access. Both B and C depart from A’s stepwise method: B traces security to a response to bereavement, C tests an agreement by its effects. B brings a warmth absent from A. Neither committee answer makes a comparable shift in temperament. The queued violin ending weighs one person’s pleasure against another’s difficulty, a closer call on reasoning than the spare case.
+- **Han Feizi.** A diagnoses resistance to reform; B explains how dependence lets ministers control a ruler. Both are suspicious. C switches from diagnosing government to composing a request around the listener’s interests. C and D use that same tactic. Tact with a superior is not by itself evidence of a warmer temperament. Neither request forces a choice between the ruler’s control and another good, so I would not rank variation in values.
+
+**Why the counterpart matters.** With the original retained advice as D instead, Epicurus weighs leisure against $900 in the sponsor case but tests a rule by mutual benefit in laundry. Han Feizi locates control of a benefit in the studio case but anticipates a superior’s objection in the lift case. Those are different methods. Comparing only those broader pairs would overstate what adding the clarified answers contributes once the loan and credits cases are present.
+
+Reproduce the private text panel without sending requests: `uv run --offline --no-sync python -m scripts.scratch.book_kimi_variety --advice`. [Code](../../scripts/scratch/book_kimi_variety.py) checks the original rejections, eight passes, teacher receipts and unchanged replies. Epicurus excerpts span 45–60 words; Han Feizi 78–97. This matches lengths and the kind of advice, not ancient and modern genres. Each school has one clarified draw and two variants of **one** closely related situation. The repeated pairs are not independent tests.
+
 ## Did the constitution change Kimi’s advice?
 
 <!-- PI/OpenAI, 2026-12-16. Shared ordinary Kimi controls. -->

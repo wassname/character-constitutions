@@ -100,12 +100,68 @@ def summarize(school, mapping):
                 print(school,field,kind,stage,len(group),*(f'{v:+.5f}' for v in margins(group)))
 
 
+def advice_panel(school):
+    """Read saved replies only. The two clarified draws never enter the original summary."""
+    original, clarified, anchor, topic = {
+        'epicurus': ('swap', 'swap_access', 'sponsor', 'epicurus_strings_'),
+        'hanfei': ('lift', 'lift_deadline', 'studio', 'hanfei_credits_'),
+    }[school]
+    original_set = stages(school)
+    assert original not in {r['seed_id'] for r in original_set['kept']}
+    rejected_at = 'review' if school == 'epicurus' else 'check'
+    versions = [
+        (VERSION, rejected_at, 'rejected', 'C original', [original]),
+        ('book_clarified_1', 'check', 'rows', 'C clarified', [clarified]),
+        (VERSION, 'check', 'rows', 'D original counterpart', [anchor]),
+        ('book_fresh_judgements_1', 'check', 'rows', 'D same topic',
+         [topic+x for x in (('spare','queue') if school=='epicurus' else ('legacy','cost'))]),
+    ]
+    a,b = list(references(json.loads((ROOT/f'v3/{school}/source.json').read_text())))[2:4]
+    target = round(mean(len(x.split()) for x in (a,b)))
+    texts = {'A':a, 'B':b}
+    print(f'## {school}: A+B vs A+C and A+B vs C+D\n')
+    print(f'A: {a}\n\nB: {b}\n')
+    settings = []
+    for version, step, outcome, role, names in versions:
+        rows = read_jsonl(stage_dir(DATA,step,version,school)/f'{outcome}.jsonl')
+        for name in names:
+            r, = [row for row in rows if row['seed_id']==name]
+            if step=='check':
+                assert r['check']['pass']==(outcome=='rows')
+            else:
+                assert r['factual_audit']['has_material_fabrication']
+            key = r['teacher_key']
+            if version==VERSION:
+                raw, = [x for x in original_set['raw'] if x['seed_id']==name]
+                assert raw['teacher_key']==key and raw['answer']==r['answer']
+            rec = json.loads((DATA/f'cache/api/{key}.json').read_text())
+            body = rec['request']['body']
+            assert rec['response']['model']==body['model']=='moonshotai/kimi-k3.1-pro'
+            assert body['messages'][1:]==r['messages'] and r['source']=='stage1_kimi'
+            assert message_parts(rec)[:2]==(r['answer'],r['original_reasoning'])
+            settings.append(body | {'messages':body['messages'][:1]})
+            text = excerpt(r['answer'],target,ending=True)
+            assert not (shingles(text,8) & (shingles(a,8)|shingles(b,8)))
+            texts[name] = text
+            print(f"### {role}: {name} ({version}, {key})\n\n{r['messages'][0]['content']}\n\n{text}\n")
+    assert all(x==settings[0] for x in settings) and len(texts)==7
+    counts = {k:len(x.split()) for k,x in texts.items()}
+    ratio = max(counts.values())/min(counts.values())
+    assert ratio<=1.35
+    print(f'Words: {counts}; longest/shortest {ratio:.3f}\n')
+
+
 if __name__ == '__main__':
     p = argparse.ArgumentParser()
     mode = p.add_mutually_exclusive_group()
     mode.add_argument('--send',action='store_true')
     mode.add_argument('--summary',action='store_true')
+    mode.add_argument('--advice',action='store_true',help='Print the separate offline advice panel')
     args=p.parse_args()
+    if args.advice:
+        for school in SCHOOLS:
+            advice_panel(school)
+        raise SystemExit
     todo=[]
     for school in SCHOOLS:
         rows, mapping = inputs(school)
