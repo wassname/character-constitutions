@@ -369,6 +369,18 @@ uv run --offline --no-sync python scripts/eval/book_review/reasons.py \
   .local/book_transfer/advice_crossed tests/fixtures/book_advice_crossed.jsonl --advice
 ```
 
+### Does switching schools change the advice more than asking twice?
+
+<!-- PI/OpenAI: 16 December, original 21-chat grafts only. -->
+
+**Only the washing-machine question separated the schools on every pairing.** On the [same 12 earlier questions](../../configs/eval/extra/book_transfer_fresh.jsonl), I compared both Epicurus draws with both Han Feizi draws, then compared each model with itself. No books or constitutions were in the model prompts. I read all 48 replies. Jev checked the advice in all four presentation orders per pair.
+
+- Between schools, Jev found different advice in 9/48 pairs, the same advice in 33 and an order split in 6. Within a school, it found 0/24 different, 21 the same and 3 split. The pairs reuse the same answers. They are not 72 independent trials.
+- Four differences were about the washing machine, three about the choir, one about the banquet and one about announcing a favourite in private. On the choir, both Epicurus replies proposed trying a rehearsal. Both Han Feizi replies led with keeping Tuesday for the neighbours. But they allowed exceptions, and Jev split on whether the two Han Feizi replies agreed.
+- Excluding the washing machine, the counts were 5/44 between schools and 0/22 within. Restricting the between-school comparison to **different seeds**, as in the repeats, gives 4/24 overall and 2/22 without the machine. On the banquet the difference is debatable: Epicurus goes home for soup; Han Feizi might write an honest line for the patron first. Neither praises him just to get dinner.
+
+The average probability Jev assigned to different advice was .315 between schools and .152 within (.253 and .156 without the machine). These are judge scores, not observed rates. [All 72 comparisons](20261216_book_advice_repeat.csv): `e` and `h` identify the original grafts, `0` and `1` the two draws. `e0h1` compares the first Epicurus draw to the second Han Feizi draw. The last four columns give the different-advice probability in both answer and option orders. Scoring cost $0.0456. This is a reanalysis of old replies, not evidence about the extra December documents.
+
 ### Can the judge tell the two schools apart?
 
 On the same question and draw, Jev compared the two schools’ replies first against one book and then against the other. Positive means the reply trained for that book fit better, averaged over both books. This is a preference, not identification accuracy. I repeated the calculation without the washing machine **after** noticing that example.
