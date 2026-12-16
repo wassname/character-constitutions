@@ -271,7 +271,7 @@ These are two situations, not eight independent tests. Only two of four question
 
 <!-- PI/OpenAI, 2026-12-16. Shared ordinary Kimi controls. -->
 
-**Not the main choice on any of the four questions.** On both draws without a constitution, Kimi granted the extension when there were spare violins, refused it when a beginner would lose a lesson, and asked the director to approve the credits. It already tailored the pitch to her pride in the silences or her fear of another bill. The agreement was there before editing or filtering.
+**Not the main choice on any of the four questions.** On both draws without a constitution, Kimi granted the extension when there were spare violins, refused it when a beginner would lose a lesson, and asked the director to approve the credits. It already tailored the pitch to her pride in the silences or her fear of another bill. The agreement was there before editing or filtering. **That is not evidence that the teacher diluted the books’ values.** Ordinary advice could already satisfy both traditions on these facts.
 
 I removed only the system message from the Kimi K3.1 Pro requests. Both schools faced the same two ordinary replies per question. Jev 1.14 first judged whether two visible replies differed in substance without seeing the book. Separately, with the book and school guide, it judged which fit better. Each score is the preference for the school reply minus the preference for the ordinary reply, multiplied by the blind probability of a substantive difference. I averaged the products over both draws and then over questions. The control compares the second ordinary draw with the first under each guide. Zero means no net advantage, not necessarily identical answers.
 
