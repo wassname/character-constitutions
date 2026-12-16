@@ -8,7 +8,7 @@ On [eight everyday situations](#eight-everyday-situations), Kimi gave the most c
 
 [What the seven kept chats teach](#where-did-the-books-variety-narrow): Epicurus gained a decision about money but still lacked his only case about justice. Han Feizi gained a contrasting pair of ratings but lost his only attempt to persuade someone through pride. [Two separate follow-ups](#did-the-two-missing-kinds-of-advice-survive) passed when the questions supplied the missing facts. The [blind comparison](#how-much-variety-survived-selection) found a narrower range of values in the surviving Epicurus replies and of reasoning in Han Feizi’s.
 
-[Both schools on four fresh questions](#what-if-both-schools-get-the-same-situations): the filter preserved the two contrasts we were looking for, but each school had shown both contrasts before filtering. The six survivors alone would give a misleading impression of the difference between schools.
+[Both schools on four fresh questions](#what-if-both-schools-get-the-same-situations): the filter preserved the two contrasts we were looking for, but each school had shown both contrasts before filtering. The six survivors alone would give a misleading impression of the difference between schools. [Ordinary Kimi did both too](#did-the-constitution-change-kimis-advice).
 
 ## One ward or four?
 
@@ -265,7 +265,32 @@ The [seven edits](../../.local/book_transfer/stage2_everyday/book_clarified_1/ch
 
 The editor changed seven sets of notes and no replies. I found the reasons for the decisions intact, with two reservations. In the spare-violin case, a possible line to use became a first-person assertion, though its argument was already present before any speculation about a test. In the artistic case, the editor removed a brief doubt about manipulation. The persuasion plan already preceded it. Neither edit proves the speaker held the view independently of the prompt.
 
-These are two situations, not eight independent tests. Only two of four questions retain both schools’ answers. Counting complete contrasts by school alone would make the schools look more different than they were. No ordinary-assistant comparison, no training and no change to the original 7/10. [All questions and pairs](../../.local/book_transfer/stage2_everyday/book_fresh_judgements_1/index.md) · [edits](../../.local/book_transfer/stage2_everyday/book_fresh_judgements_1/changes.md) · [audit and replay](../../slop/reviews/book_transfer/fresh_judgements.md). Eight generations $0.09302, 29 reviews and checks $0.06675, total $0.15977.
+These are two situations, not eight independent tests. Only two of four questions retain both schools’ answers. Counting complete contrasts by school alone would make the schools look more different than they were. The ordinary-assistant comparison follows separately. No training and no change to the original 7/10. [All questions and pairs](../../.local/book_transfer/stage2_everyday/book_fresh_judgements_1/index.md) · [edits](../../.local/book_transfer/stage2_everyday/book_fresh_judgements_1/changes.md) · [audit and replay](../../slop/reviews/book_transfer/fresh_judgements.md). Eight generations $0.09302, 29 reviews and checks $0.06675, total $0.15977.
+
+## Did the constitution change Kimi’s advice?
+
+<!-- PI/OpenAI, 2026-12-16. Shared ordinary Kimi controls. -->
+
+**Not the main choice on any of the four questions.** On both draws without a constitution, Kimi granted the extension when there were spare violins, refused it when a beginner would lose a lesson, and asked the director to approve the credits. It already tailored the pitch to her pride in the silences or her fear of another bill. The agreement was there before editing or filtering.
+
+I removed only the system message from the Kimi K3.1 Pro requests. Both schools faced the same two ordinary replies per question. Jev 1.14 first judged whether two visible replies differed in substance without seeing the book. Separately, with the book and school guide, it judged which fit better. Each score is the preference for the school reply minus the preference for the ordinary reply, multiplied by the blind probability of a substantive difference. I averaged the products over both draws and then over questions. The control compares the second ordinary draw with the first under each guide. Zero means no net advantage, not necessarily identical answers.
+
+| Guide and replies | Values | Reasoning | Personality | Questions |
+|:--|--:|--:|--:|--:|
+| Epicurus · ordinary vs ordinary | −.0003 | −.0142 | −.0053 | 4 |
+| Epicurus · all originals | +.0007 | +.0161 | +.0225 | 4 |
+| Epicurus · kept | +.0004 | +.0496 | +.0308 | 3 |
+| Epicurus · kept by both | +.0005 | +.0511 | +.0137 | 2 |
+| Han Feizi · ordinary vs ordinary | ≈0 | −.0059 | −.0010 | 4 |
+| Han Feizi · all originals | +.0217 | +.0335 | +.0086 | 4 |
+| Han Feizi · kept | +.0263 | +.0361 | +.0018 | 3 |
+| Han Feizi · kept by both | +.0406 | +.0538 | +.0076 | 2 |
+
+**Where the values score comes from.** With spare violins, Han Feizi explicitly allows “further fortnightly renewals”. Ordinary Kimi’s second draw grants “a single two-week extension”. That could matter at the *next* renewal. Both grant this one and lend the next applicant a violin. This one question contributes .0193 of Han Feizi’s .0217 mean. In all 16 school–ordinary comparisons, “same” was the leading blind values answer in all four presentations. The preference with the book alone averaged +.224 for Epicurus and +.243 for Han Feizi. It would overstate the change in advice.
+
+**What selection changes.** The Epicurus reasoning mean rises because the rejected pitch about the silences scored −.084. No surviving reply changed. Even before selection, the reasoning mean changes sign depending on which ordinary draw we use (−.023 or +.055). Only spare violins and the overtime pitch survived for both schools. These are two situations with two variants each, not a general test of whether the teacher can depart from ordinary advice. In particular, neither sets two goods in conflict as sharply as [the deputy’s unapproved work](#one-ward-or-four).
+
+[Scores by question](20261216_book_teacher_scores.csv) · [ordinary replies](../../.local/book_transfer/fresh_reference_1/ordinary.jsonl) · [audit and replay](../../slop/reviews/book_transfer/fresh_reference.md#result). In the CSV, `first` and `second` identify the ordinary reference; `ordinary` is the control. The kept flags describe the school reply, never a filter on ordinary replies. Eight new Kimi calls $0.05937, 192 Jev presentations $0.05537. No training.
 
 ## Would deletion alone prevent the lunch edit?
 
