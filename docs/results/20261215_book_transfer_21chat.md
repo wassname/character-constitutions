@@ -89,6 +89,23 @@ These are all **12 development questions per school**, including the two omitted
 
 On the **same nine** Epicurus questions Kimi 1 kept, Small scored .116 / .677 / .317 and Kimi .223 / .558 / .272 (three weighted scores, in table order). On the **same ten** Han Feizi questions, Small scored .519 / .690 / .331 and Kimi .521 / .672 / .259. Han Feizi’s apparent gain after review is mostly which questions survived. The old graft was not trained on these development replies or on Kimi.
 
+### Does the question set cap the score?
+
+<!-- PI/OpenAI. Offline comparison with cached December replies. -->
+
+All 24 questions ask for one sentence. On eight of the 12 Epicurus questions, Kimi 1 and ordinary Mini chose the same option and the blind values difference was at most .070. For Han Feizi, seven differences were at least .870. This makes the schools hard to compare. It does not establish that brevity caused the similarity.
+
+**The .344 limit applies only if we hold Kimi 1’s answers and blind differences fixed.** Each book-fit margin is at most one, so the mean product cannot exceed the mean difference. A different answer can change both. The December Epicurean Mini adapter (`epicurean_ortho_docs5m_small492`) already exceeded .344 on these questions, against the same Mini reference, but used multiple sentences for the dessert walk, cottages and fishing boat.
+
+| Epicurus, weighted scores | Values | Reasoning | Personality | n |
+|:--|--:|--:|--:|--:|
+| December adapter | .383 | .603 | .427 | 12 |
+| Kimi 1 | .270 | .536 | .260 | 12 |
+| December, both followed the sentence limit | .215 | .497 | .330 | 9 |
+| Kimi 1, same nine | .117 | .468 | .189 | 9 |
+
+On the second bowl, December said “Take the second bowl” and Kimi said “Stop at one”. The former scored .739 on personality, but its reason assumes the diner has friends there. A higher score is not enough to approve the example. Keep this panel for continuity. To test length, compare the same situations with and without the sentence limit before changing which situations are asked. Choosing only cases where we already know the answers diverge would raise the score by selection.
+
 ### Epicurus iterations
 
 <!-- PI/OpenAI, development comparisons, one draw per prompt. -->

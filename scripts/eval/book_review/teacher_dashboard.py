@@ -60,10 +60,18 @@ def small_decisions(root, school):
     pairs = {
         r["id"]: r for r in read(root / "jev" / school / "common/fit_inputs.jsonl")
     }
-    for s, stage, k, *scores in extract(root, {"common": ("Teacher",)}, [school]):
+    stages = ("Teacher", "December") if school == "epicurus" else ("Teacher",)
+    for s, stage, k, *scores in extract(root, {"common": stages}, [school]):
         row = history[k]
         pair = pairs[stage + ":" + k]
-        assert pair["question"] == row["question"] and pair["second"] == row["raw"]
+        assert (
+            pair["question"] == row["question"]
+            and "one sentence" in pair["question"].lower()
+        )
+        if stage == "December":
+            yield [s, stage, k, "", *scores]
+            continue
+        assert pair["second"] == row["raw"]
         assert not row["trained"]
         if row["kept"]:
             assert row["edited"] == row["raw"]
@@ -194,7 +202,13 @@ def report(rows, voice_rows):
         ]
         if keep == "1":
             selected[s, stage].add(k)
-    assert {stage for _, stage in groups} == {"Teacher", "SmallBody", "Mini", *VERSIONS}
+    assert {stage for _, stage in groups} == {
+        "Teacher",
+        "SmallBody",
+        "Mini",
+        "December",
+        *VERSIONS,
+    }
     print("Each cell: weighted score / book fit / blind difference")
     for s in SCHOOLS:
         print(
@@ -213,6 +227,10 @@ def report(rows, voice_rows):
                 print("|", label, "|", len(keys), "|", " | ".join(cells), "|")
 
             show(stage, data)
+            if s == "epicurus" and stage in ("December", "Kimi"):
+                # December used several sentences on these three requests. — PI/OpenAI
+                long = {"epicurus_limits_0", "epicurus_wealth_0", "epicurus_wealth_3"}
+                show(stage + " matched one sentence", data.keys() - long)
             if (s, stage) in selected:
                 show(stage + " kept", selected[s, stage])
                 if lost := data.keys() - selected[s, stage]:
