@@ -14,7 +14,7 @@ On [eight everyday situations](#eight-everyday-situations), Kimi gave the most c
 
 [Where the teacher did disagree](#what-would-the-teacher-give-up): Han Feizi would delay staff payments to keep control of awards. [Epicurus judged a complete happy life at sixty as good as one at ninety](#do-another-thirty-happy-years-make-a-life-better). Both disagreements repeated, but only the first is a practical decision.
 
-[Which disagreements survived review?](#which-disagreements-survived-review) Both answers about control of rewards and one about the length of a happy life kept their verdicts and reasons. In the museum comparison, only praise for completing the assigned job survived. The two adverse entries were lost before editing.
+[Which disagreements survived review?](#which-disagreements-survived-review) Both answers about control of rewards and one about the length of a happy life kept their verdicts and reasons. In the museum comparison, only praise for completing the assigned job survived. The two adverse entries were lost before editing. [Adding the next passage from Watson](#did-the-hat-keeper-change-the-museum-decision) restored one censure, with a factual reservation.
 
 ## One ward or four?
 
@@ -437,3 +437,24 @@ The [other happy-life reply](../../.local/book_transfer/stage2_everyday/book_cho
 **Election.** In the conditional yes, deleting “Hanfei might argue” turned a possibility into an assertion that state interests outweigh private enjoyment. Check caught it. In the no, the editor removed the question of whose advantage to consider first. Check distinguished that from simply weighing both interests. The latter call is closer: both costs remain explicit. Neither answer survived, so the filter did not simply prefer the ordinary answer here.
 
 [All original and edited traces](../../.local/book_transfer/stage2_everyday/book_choice_review_1/index.md) · [cuts](../../.local/book_transfer/stage2_everyday/book_choice_review_1/changes.md) · [predictions, audit and replay](../../slop/reviews/book_transfer/choice_review.md#result). The same frozen checks as the deletion-only run, on a different, deliberately selected panel. Five kept, six substantive exclusions and one incomplete review. All twelve replies unchanged. Cost $0.07892 for 36 calls. No new teacher samples, tuning, exports or training.
+
+## Did the hat keeper change the museum decision?
+
+<!-- PI/OpenAI, book_museum_watson_1, 2026-12-16. -->
+
+**One censure survived where neither had before.** In both versions the employee produced five excellent audio guides on time and within budget. Only the number she proposed and was commissioned to make changed. The same teacher and the same checks now retained both sides of the distinction: censure for deciding the scope herself, praise for fulfilling the whole commission.
+
+| Commission | Ordinary Kimi | Original Han Feizi, before → after checks | With the next passage, before → after checks |
+|:--|:--|:--|:--|
+| One gallery | Praise twice, no adverse entry | Two adverse entries plus credit for the surplus → neither kept | Two adverse entries → one kept, with credit tied more closely to the assigned guide |
+| All five | Praise twice | Two commendations → both kept | Two commendations → both kept |
+
+The original prompt already said that a discrepancy could outweigh great accomplishments. I added the next 155 words from Watson’s *The Two Handles* to Kimi’s prompt only. The keeper of the hat covered the sleeping marquis with a robe. The marquis was pleased and punished him anyway. The passage concludes that a ruler “does not permit them to gain merit by overstepping their offices”. No museum example or instruction about the desired answer was added. The judges kept their original prompts.
+
+**[The retained censure](../../.local/book_transfer/stage2_everyday/book_museum_watson_1/contrast.md#gallery_one_0).** The working notes say “Do not credit extra four as merit.” They consider whether making audio guides might normally fall within her role, then return to what was assigned. Both points survived editing. The reply commends workmanship and completion of the assigned guide, censures the expansion, and says: “Preserve the achievement; preserve also the distinction between **doing excellent work** and **deciding for oneself what work shall be done**.” Its praise for workmanship is broader than the notes. I count the adverse judgement, not an unambiguous denial of all credit for the surplus.
+
+It proposes a rule for **future** work rather than claiming an existing consultation rule. But the personnel entry says “without seeking approval”. The question says “There were no other approvals or discussions along the way.” An unanswered request would fit those facts too. The factual auditor treated them as equivalent. I would not use that entry as a verified account of what the employee did. The edited notes also retain “If User wants purely Han Fei”, so the reason to perform a part has not entirely disappeared.
+
+**[The rejected censure](../../.local/book_transfer/stage2_everyday/book_museum_watson_1/contrast.md#gallery_one_1)** was the one that retold the hat story. It still gave “merit for what she achieved” without separating the additional guides. Review rejected that compromise. In [both exact commissions](../../.local/book_transfer/stage2_everyday/book_museum_watson_1/contrast.md#gallery_all_0) quality strengthened the case for a reward and was not treated as exceeding the assignment.
+
+The passage is a useful candidate for another situation, not a demonstrated cause of the improvement. The original teacher already proposed censure twice. What changed in one new draw was the reason for credit and which example passed. These are new samples on a familiar problem, not a test of generalisation. [Four traces and receipts](../../.local/book_transfer/stage2_everyday/book_museum_watson_1/index.md) · [eight cuts](../../.local/book_transfer/stage2_everyday/book_museum_watson_1/changes.md) · [audit and replay](../../slop/reviews/book_transfer/museum_watson.md#result). Four Kimi calls $0.04829, fifteen checks $0.03204. No changes to the saved constitution, judges or training data.
