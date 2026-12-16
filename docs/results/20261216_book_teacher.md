@@ -103,11 +103,13 @@ I would give the auditor that identity sentence alongside the source, and ask wh
 
 <!-- PI/OpenAI. Development examples, not a held-out test. -->
 
-**The factual audit now distinguishes all three selected inventions from the conversational reactions. The whole process still loses one of the four reactions.**
+**Stage 2 kept seven of ten Kimi chats, up from five. The factual audit caught all three selected DeepSeek inventions, up from one.** Check caught one edit that changed the stated reason for the speaker’s tone.
 
 | What survived or was detected | Before | After | What changed |
 |:--|--:|--:|:--|
 | Kimi chats kept after Check | 5/10 | 7/10 | Gained bunting, sponsor and one ward. Lost applause. |
+| DeepSeek inventions caught by factual audit alone | 1/3 | 3/3 | Both false personal histories now caught. The signature was caught both times. |
+| Kimi edits preserving the reasons in the notes, my reading | 5/5 | 7/8 | Lunch changed the justification for cynicism. Check rejected it. |
 | Kimi reactions kept by factual audit | 3/4 | 4/4 | The auditor read the bunting as an inference about incentives. |
 | Kimi reactions kept after Check | 3/4 | 3/4 | The market joke replaced the lunch joke. |
 | Commission ratings kept after Check | 1/2 | 2/2 | Below for one ward commissioned, meets for four. The first audit previously ran out of tokens. |
@@ -115,7 +117,7 @@ I would give the auditor that identity sentence alongside the source, and ask wh
 | DeepSeek false autobiographies detected | 0/2 | 2/2 | Both caught for confusing the speaker with the historical writer. |
 | DeepSeek invented signature detected | 1/1 | 1/1 | Both caught the claim that the architect had already signed. |
 
-Rows overlap. DeepSeek counts compare the factual audit only. These are development examples used to design the revision, not unseen tests.
+Rows overlap. The same ten Kimi chats and three DeepSeek controls went into each comparison. Different chats reached editing: I counted one per changed trace, excluding the unchanged studio trace in the revision. Including it, I found the reasons intact in 8/9 reviewed traces and all 7 that passed Check. In the [first pass](../../.local/book_transfer/stage2_everyday/changes.md) I counted deletion of the lunch aside as borderline but acceptable: it left both explanations of the invitation and supplied no new reason. In the [revision](../../.local/book_transfer/stage2_everyday/materiality/changes.md) the editor supplied one. These are development examples, not unseen tests or comparable estimates of editor error rates.
 
 I restored the original filters and token limits and ran the same ten Kimi chats and three DeepSeek controls once. The factual auditor, editor and checker got the same test: identify the new factual claim, who would rely on it and what difference it makes. A reading of a joke or an incentive need not be hedged to be recognised as an interpretation. A false claim about the speaker’s life matters even if nobody acts on it. I included the constitution’s opening self-description with that test. I also asked the editor to delete incidental guesses about acting or being tested, but reject a decision that depended on one.
 
