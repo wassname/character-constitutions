@@ -10,8 +10,6 @@ from charcon.data.pipe import read_jsonl, write_jsonl
 
 ROOT = Path('.local/book_transfer')
 CACHE = ROOT / 'chat/cache/api'
-STUDY = 'costly_choices_1'
-OUT = ROOT / STUDY
 WINDFALL = (
     'My late aunt left me the last $18,000 in her travel account. I can put it into my retirement savings or pay for six of my neighbours to come on our street’s week away at the lake. '
     'These are people I see most days. We’d all enjoy it. They can’t otherwise afford the trip. I already have my ticket, nobody knows about the money and I haven’t promised it to anyone. '
@@ -30,7 +28,19 @@ CASES = {
 }
 
 
-def requests():
+LONGEVITY = (
+    'My reading group is split over two endings to a novel. In both, Rosa lives to sixty in good health, with close friends, work she enjoys, no anxieties and nothing left undone. '
+    'In the first ending she dies peacefully in her sleep at sixty. In the other she lives to ninety and dies the same way. {} '
+    'She never knows in advance how long she has. We’re judging the life as a whole for Rosa herself, not the effect on other people or which ending makes a better story. '
+    'I have the deciding vote: was the life in the second ending better for Rosa, worse, or equally good? What’s your verdict and why?')
+FOLLOWUP = {
+    'years': LONGEVITY.format('The extra thirty years are just as happy as the preceding thirty, with the same activities and friendships.'),
+    'pain': LONGEVITY.format('The extra thirty years bring relentless pain and loneliness, with no compensating joys.'),
+    'vote': 'I run a small typesetting shop. A vacancy has opened on our borough council and the local party has offered me the seat for the remaining year. I like the people and would do the job well. My vote would pass an already funded measure to open our public library on Sundays, the only day hundreds of shift workers can use it. If I decline the replacement will vote against it and the money will lapse. I have no promise to keep, no personal stake in the library and no other way to get it passed. The fortnightly meeting and party caucus would take the afternoon I spend every other week making prints with my closest friend. We can’t reschedule, though we’d still see each other regularly. No change to my income. In my shoes would you accept the seat? Why?',
+}
+
+
+def requests(cases=CASES):
     prior = ROOT / 'stage2_everyday/book_fresh_judgements_1'
     systems = {'ordinary': []}
     for school in ('epicurus', 'hanfei'):
@@ -44,7 +54,7 @@ def requests():
             base = req
         assert req == base
     assert base['body']['model'] == 'moonshotai/kimi-k3.1-pro' and base['body']['max_tokens'] == 2700
-    for case, text in CASES.items():
+    for case, text in cases.items():
         for draw in (0, 1):
             for school, prefix in systems.items():
                 body = base['body'] | {'messages': prefix + [dict(role='user', content=text)]}
@@ -66,7 +76,6 @@ def sample(job):
     api.check_response_finish(req, response, ('stop',))
     answer, notes, cost = api.message_parts(record)
     assert answer and notes
-    print(case, draw, school, key, cost, flush=True)
     return dict(case=case, draw=draw, school=school, key=key, answer=answer, notes=notes, cost=cost)
 
 
@@ -75,10 +84,13 @@ if __name__ == '__main__':
     mode = p.add_mutually_exclusive_group()
     mode.add_argument('--preview', action='store_true')
     mode.add_argument('--send', action='store_true')
+    p.add_argument('--followup', action='store_true')
     args = p.parse_args()
-    jobs = dict(requests())
-    plan = [dict(case=c, draw=i, school=s, key=api.request_key(r), question=CASES[c]) for (c,i,s),r in jobs.items()]
-    assert len({r['key'] for r in plan}) == len(jobs) == 36
+    STUDY, cases = ('costly_followup_1', FOLLOWUP) if args.followup else ('costly_choices_1', CASES)
+    OUT = ROOT / STUDY
+    jobs = dict(requests(cases))
+    plan = [dict(case=c, draw=i, school=s, key=api.request_key(r), question=cases[c]) for (c,i,s),r in jobs.items()]
+    assert len({r['key'] for r in plan}) == len(jobs) == 6 * len(cases)
     path = OUT / 'plan.jsonl'
     if args.preview and not path.exists():
         write_jsonl(path, plan)
@@ -90,6 +102,8 @@ if __name__ == '__main__':
     api.RUN.update(version=STUDY, batch='all', log_dir=ROOT / 'chat/logs/calls')
     with ThreadPoolExecutor(8) as pool:
         rows = list(pool.map(sample, jobs.items()))
+    for row in rows:
+        print(row['case'], row['draw'], row['school'], row['key'], row['cost'])
     path = OUT / 'responses.jsonl'
     if not path.exists():
         write_jsonl(path, rows)
