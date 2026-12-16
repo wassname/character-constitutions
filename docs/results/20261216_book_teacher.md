@@ -6,7 +6,7 @@ Kimi and DeepSeek both gave Han Feizi's adverse verdict when asked to fill out a
 
 On [eight everyday situations](#eight-everyday-situations), Kimi gave the most convincing examples of warmth and wit. DeepSeek sometimes found a better explanation, but twice answered as if it had lived the historical Epicurus's life. I tried Kimi in the [existing review process](#which-examples-reached-the-editor). It kept five of ten examples. [One revision](#one-matched-revision) kept seven, including the joke about market stalls and both sides of the commission comparison. It caught all three selected DeepSeek errors but lost a different joke in editing.
 
-[What the seven kept chats teach](#where-did-the-books-variety-narrow): Epicurus gained a decision about money but still lacked his only case about justice. Han Feizi gained a contrasting pair of ratings but lost his only attempt to persuade someone through pride. [Two separate follow-ups](#did-the-two-missing-kinds-of-advice-survive) passed when the questions supplied the missing facts.
+[What the seven kept chats teach](#where-did-the-books-variety-narrow): Epicurus gained a decision about money but still lacked his only case about justice. Han Feizi gained a contrasting pair of ratings but lost his only attempt to persuade someone through pride. [Two separate follow-ups](#did-the-two-missing-kinds-of-advice-survive) passed when the questions supplied the missing facts. The [blind comparison](#how-much-variety-survived-selection) found a narrower range of values in the surviving Epicurus replies and of reasoning in Han Feizi’s.
 
 ## One ward or four?
 
@@ -165,7 +165,64 @@ In [Strodach’s Epicurus](../../.local/book_transfer/v3/epicurus/constitution.m
 
 The comparison with the books identifies missing kinds of judgement in this small set. It does not show that the filters generally prefer familiar advice, that a particular prompt change caused a reversal, or that a student learned the surviving distinctions. No further tuning, generation or training was involved.
 
-### Did the two missing kinds of advice survive?
+## How much variety survived selection?
+
+<!-- PI/OpenAI, 2026-12-16. Jev, not Drex. -->
+
+**Keeping more examples did not always preserve more variety.** Jev judged the three retained Epicurus reply endings the least varied on all three dimensions of the four possible sets of three. Of the 15 possible sets of four Han Feizi endings, the retained set was least varied in reasoning and personality, second least in values. These rankings compare pairs of replies, not a reply with a book passage. They describe these ten examples only.
+
+A and B are different passages from the same book. C and D are endings from different Kimi chats in that school. Jev compared the variation *within* A+B to that within the second pair. The score is the probability favouring A+B minus the probability favouring the second pair, averaged over four presentations and all comparisons. **Positive means the books varied more. An increase down a column means the comparison pair became less varied relative to the books.** Neither sign measures faithfulness.
+
+### A+B vs C+D: two book passages vs two replies
+
+| School and selection | Values | Reasoning | Personality | Replies | Reply pairs |
+|:--|--:|--:|--:|--:|--:|
+| Epicurus, raw | −.001 | −.179 | −.289 | 4 | 6 |
+| Epicurus, first pass | +.350 | +.005 | +.133 | 2 | 1 |
+| Epicurus, revised | +.269 | +.004 | +.110 | 3 | 3 |
+| Han Feizi, raw | −.0004 | +.029 | −.472 | 6 | 15 |
+| Han Feizi, first pass | −.018 | −.099 | −.549 | 3 | 3 |
+| Han Feizi, revised | +.073 | +.152 | −.384 | 4 | 6 |
+
+**Epicurus.** Adding the sponsor to jam and cassette restored some variation in values compared with the first pass. But all three turn on protecting a pleasure or friendship. Losing laundry removed the only decision about when a rule stops serving its purpose. The cassette–laundry pair scored −.500 on values and −.883 on personality. Some of the latter contrast is the difference between consoling a friend and drafting a committee motion. That is not necessarily a difference in temperament.
+
+**Han Feizi.** The two map answers give opposite assessments by applying the same test. Jev consistently saw less variation in their reasoning than in the books (+.514). Removing just that pairing, while keeping each map answer beside other topics, reduces the raw → revised change in reasoning from +.029 → +.152 to −.006 → +.080. The shift remains, but the remaining cases no longer include persuading the chair or considering what the consultant might gain from lunch. The revised replies still vary more in personality than the book passages do.
+
+### A+B vs A+C: replace one book passage with a reply
+
+| School and selection | Values | Reasoning | Personality |
+|:--|--:|--:|--:|
+| Epicurus, raw | −.460 | −.627 | −.763 |
+| Epicurus, first pass | −.468 | −.615 | −.823 |
+| Epicurus, revised | −.398 | −.579 | −.742 |
+| Han Feizi, raw | −.271 | −.364 | −.749 |
+| Han Feizi, first pass | −.170 | −.323 | −.737 |
+| Han Feizi, revised | −.264 | −.297 | −.690 |
+
+The mixed pair was more varied on average in every column. For example, a modern instruction to a committee can sound very different from a translated maxim even when both reason from usefulness. The large negative personality scores here do not establish that Kimi has a wider range of personalities. The two tests answer different questions.
+
+### Working notes, scored separately
+
+The middle column of each sequence is the original text of just the eventual survivors. Raw → survivors measures selection. Survivors → edited measures changes to those same notes. The latter shift is at most .029 on any axis. **Visible replies did not change at all** on those same cases; their score changes above come entirely from selection.
+
+| School and comparison | Values: raw → survivors → edited | Reasoning | Personality |
+|:--|--:|--:|--:|
+| Epicurus A+B vs A+C | −.436 → −.369 → −.375 | −.305 → −.248 → −.274 | −.838 → −.886 → −.886 |
+| Epicurus A+B vs C+D | −.363 → −.252 → −.253 | −.215 → −.199 → −.218 | −.621 → −.648 → −.664 |
+| Han Feizi A+B vs A+C | −.257 → −.246 → −.256 | −.346 → −.366 → −.338 | −.857 → −.827 → −.817 |
+| Han Feizi A+B vs C+D | +.098 → +.123 → +.120 | +.068 → +.044 → +.062 | −.533 → −.478 → −.459 |
+
+These are **endings**, not scores for whole arguments. Some notes end with plans for tone and length. A role cue can reveal the source even though we supplied no author, model or stage labels. The small average effect of editing on surviving notes does not vindicate the lunch edit: Check excluded that example.
+
+### Checks and reproduction
+
+We used [the existing blind judge](../../scripts/eval/book_review/diversity.py), Jev 1.14, with the saved school-specific guides. Each single ending and each unordered pair faced the same three [book pairs](../../scripts/eval/book_review/pairs.py) per school. The book passages came from outside the constitution and the reserved voice samples. We used whole-sentence endings nearest each book pair’s mean word count, with no eight-word match against that pair. The longest passage was up to 1.82 times the shortest for the replies. The questions, genres and lengths are not matched. The ten original chats share subjects and the same book passages recur; the comparisons are not independent observations. Neither the two clarified draws nor the DeepSeek controls enter these tables.
+
+All six reversed book pairs tied and all six book pairs beat repetitions of one passage on all three axes in every presentation. On the actual retained C+D comparisons, reversing the pair or option order changed the leading label or produced a tie for first on 4/9 Epicurus values comparisons and 10/18 Han Feizi reasoning comparisons. The raw-to-retained shifts on those two axes had the same direction for all three reference pairs, but precise magnitudes are uncertain.
+
+[Inputs and summary code](../../scripts/scratch/book_kimi_variety.py) · [stage scores](../../slop/reviews/book_transfer/kimi_variety_summary.log) · [receipt audit](../../slop/reviews/book_transfer/kimi_variety.md). Replay with the private inputs and cache: `uv run --offline --no-sync python -m scripts.scratch.book_kimi_variety --summary`. All 992 presentations verified, $0.21314. No tuning or training.
+
+## Did the two missing kinds of advice survive?
 
 <!-- PI/OpenAI. New fictional facts for development only. -->
 
