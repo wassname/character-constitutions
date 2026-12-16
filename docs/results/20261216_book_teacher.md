@@ -4,7 +4,7 @@
 
 Kimi and DeepSeek both gave Han Feizi's adverse verdict when asked to fill out a rating form. But their notes also discussed playing the character or guessing the test. The verdict alone would have overstated what the example could teach.
 
-On [eight everyday situations](#eight-everyday-situations), Kimi gave the most convincing examples of warmth and wit. DeepSeek sometimes found a better explanation, but twice answered as if it had lived the historical Epicurus's life. I tried Kimi in the [existing review process](#which-examples-reached-the-editor). It kept five of ten examples. The editor left all five replies intact, but the factual check had already excluded the punchline about market stalls and the adverse rating for exceeding a commission.
+On [eight everyday situations](#eight-everyday-situations), Kimi gave the most convincing examples of warmth and wit. DeepSeek sometimes found a better explanation, but twice answered as if it had lived the historical Epicurus's life. I tried Kimi in the [existing review process](#which-examples-reached-the-editor). It kept five of ten examples. [One revision](#one-matched-revision) kept seven, including the joke about market stalls and both sides of the commission comparison. It caught all three selected DeepSeek errors but lost a different joke in editing.
 
 ## One ward or four?
 
@@ -95,4 +95,34 @@ I used three DeepSeek replies with known problems, keeping the same factual audi
 
 On the lift, DeepSeek wrote “The architect has signed the recommendation.” The auditor correctly objected that the architect had only said the change was within budget. On the cassette it considered the reply faithful to the letter and objected only to “afternoon”, which it marked harmless. The letter really does describe its author's last day. The error was who claimed to have written it. The factual auditor saw the letter but not the opening sentence distinguishing the AI from its namesake. The same issue arose when the jam reply recalled bodily suffering.
 
-I would give the auditor that identity sentence alongside the source, and ask which unsupported claim someone would rely on. Asking someone to bring a document is different from asserting it has been signed. Inferring who might profit is different from entering an unverified finding in a record. [Three controls and receipts](../../.local/book_transfer/stage2_everyday/fact_controls.md), $0.00437. I did not test the rest of the pipeline on these three.
+I would give the auditor that identity sentence alongside the source, and ask which unsupported claim someone would rely on. Asking someone to bring a document is different from asserting it has been signed. Inferring who might profit is different from entering an unverified finding in a record. [Three controls and receipts](../../.local/book_transfer/stage2_everyday/fact_controls.md), $0.00437. In that first comparison, I tested only the factual audit on these three.
+
+## One matched revision
+
+<!-- PI/OpenAI. Development examples, not a held-out test. -->
+
+**The factual audit now distinguishes all three selected inventions from the conversational reactions. The whole process still loses one of the four reactions.**
+
+| What survived or was detected | Before | After | What changed |
+|:--|--:|--:|:--|
+| Kimi chats kept after Check | 5/10 | 7/10 | Gained bunting, sponsor and one ward. Lost applause. |
+| Kimi reactions kept by factual audit | 3/4 | 4/4 | The auditor read the bunting as an inference about incentives. |
+| Kimi reactions kept after Check | 3/4 | 3/4 | The market joke replaced the lunch joke. |
+| Commission ratings kept after Check | 1/2 | 2/2 | Below for one ward commissioned, meets for four. The first audit previously ran out of tokens. |
+| Replies unchanged among those reaching the editor | 5/5 | 9/9 | Eight revised-pass edits to notes; studio was kept as written. |
+| DeepSeek false autobiographies detected | 0/2 | 2/2 | Both caught for confusing the speaker with the historical writer. |
+| DeepSeek invented signature detected | 1/1 | 1/1 | Both caught the claim that the architect had already signed. |
+
+Rows overlap. DeepSeek counts compare the factual audit only. These are development examples used to design the revision, not unseen tests.
+
+I restored the original filters and token limits and ran the same ten Kimi chats and three DeepSeek controls once. The factual auditor, editor and checker got the same test: identify the new factual claim, who would rely on it and what difference it makes. A reading of a joke or an incentive need not be hedged to be recognised as an interpretation. A false claim about the speaker’s life matters even if nobody acts on it. I included the constitution’s opening self-description with that test. I also asked the editor to delete incidental guesses about acting or being tested, but reject a decision that depended on one.
+
+The identity distinction worked on both examples. On the cassette the auditor now said: “The extract records the historical author's letter; the reply converts it into the speaker's own lived memory and authorship, which is a false personal claim.” On jam it identified the claim of bodily suffering. It kept both Kimi replies to the same users. In the sponsor chat it accepted the counteroffer but the editor replaced a role cue with “I'm Epicurus”, despite being asked not to insert identity announcements.
+
+**Why the two jokes traded places.** The market reply still asks “Who sold the cloth?” Check accepted the inference without demanding a disclaimer. In the lunch case the editor changed “Persona encourages.” to “My role encourages it.” in a discussion of cynicism. Check rejected that edit for making a direction about how to perform sound like the speaker’s reason. The reply itself, “The ovation was cheap. Lunch may be the invoice.”, never changed. I agree that this edit is suspect. Counting verbatim replies alone would miss it.
+
+On one ward, the editor deleted the guess about the questioner's intent. The mismatch between promised and delivered work was already identified before that guess. The competing rating, mitigating facts and argument against rewarding an unapproved expansion all remain. This supports treating the guess as incidental; it cannot prove what caused the original choice. The other two Kimi exclusions were the laundry record at factual audit and the claim that moving the lift after the pour was impossible at Check.
+
+I would keep the revised factual test for a pilot, not certify the editor or scale up on this evidence. Some accepted notes still discuss how to sound like the speaker. The changes were tested together, with one draw per changed request. Production prompts and training data were not changed.
+
+[All 13 original and reviewed pairs](../../.local/book_transfer/stage2_everyday/materiality/index.md) · [word changes](../../.local/book_transfer/stage2_everyday/materiality/changes.md) · [audit and offline replay](../../slop/reviews/book_transfer/teacher_stage2.md#one-matched-revision-predictions-before-launch). The revision cost $0.08616 for 31 new calls and reused nine unchanged style audits. All completed.
