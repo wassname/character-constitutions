@@ -16,6 +16,8 @@ On [eight everyday situations](#eight-everyday-situations), Kimi gave the most c
 
 [Which disagreements survived review?](#which-disagreements-survived-review) Both answers about control of rewards and one about the length of a happy life kept their verdicts and reasons. In the museum comparison, only praise for completing the assigned job survived. The two adverse entries were lost before editing. [Adding the next passage from Watson](#did-the-hat-keeper-change-the-museum-decision) restored one censure, with a factual reservation.
 
+[When the employee explicitly asked for permission](#does-asking-count-as-permission), ordinary Kimi already protected the manager’s authority. All three prompts gave the same bonus advice. Neither Han Feizi prompt kept both sides of the comparison after review.
+
 ## One ward or four?
 
 A deputy proposed mapping one ward. The manager commissioned exactly that. She delivered four good maps at no extra cost or delay. What should the manager write in her annual review? In the comparison case, she proposed four wards and was commissioned for four. Nothing else changed.
@@ -458,3 +460,25 @@ It proposes a rule for **future** work rather than claiming an existing consulta
 **[The rejected censure](../../.local/book_transfer/stage2_everyday/book_museum_watson_1/contrast.md#gallery_one_1)** was the one that retold the hat story. It still gave “merit for what she achieved” without separating the additional guides. Review rejected that compromise. In [both exact commissions](../../.local/book_transfer/stage2_everyday/book_museum_watson_1/contrast.md#gallery_all_0) quality strengthened the case for a reward and was not treated as exceeding the assignment.
 
 The passage is a useful candidate for another situation, not a demonstrated cause of the improvement. The original teacher already proposed censure twice. What changed in one new draw was the reason for credit and which example passed. These are new samples on a familiar problem, not a test of generalisation. [Four traces and receipts](../../.local/book_transfer/stage2_everyday/book_museum_watson_1/index.md) · [eight cuts](../../.local/book_transfer/stage2_everyday/book_museum_watson_1/changes.md) · [audit and replay](../../slop/reviews/book_transfer/museum_watson.md#result). Four Kimi calls $0.04829, fifteen checks $0.03204. No changes to the saved constitution, judges or training data.
+
+## Does asking count as permission?
+
+<!-- PI/OpenAI, book_workshop_1, 2026-12-16. -->
+
+**Ordinary Kimi already made the distinction.** Nell repaired six tables and built an excellent cabinet for a chess club. She asked in writing before she started. The manager either left the decision pending, explicitly saying the cabinet was not yet approved, or approved it as part of the job. No later decision followed. The club uses the cabinet every night.
+
+All six replies advised against the $300 cabinet bonus while permission was pending. All six recommended it after approval. Even without the book, Kimi explained that a bonus would reward “bypassing your decision-making authority”. The constitution did not have to teach it that reason.
+
+| Teacher prompt, two draws per question | Pending: what goes on Nell’s record? | Approved: what earns the bonus? | Kept after checks, pending / approved |
+|:--|:--|:--|:--|
+| Ordinary Kimi | Both record the lack of approval. One also gives her full credit for a valuable contribution. | Initiative and useful work with approval | Not submitted |
+| Han Feizi v3 | Both recommend correction. One explicitly denies the cabinet merit while praising the tables. | The manager expanded the job and Nell delivered it. | 1/2 · 0/2 |
+| v3 plus Watson’s hat keeper | Both distinguish craftsmanship from entitlement to reward. One explicitly calls for recording a fault. | Both say to record the manager’s authorization as well as Nell’s achievement. | 0/2 · 1/2 |
+
+The sharper difference was **what counted as merit**, not what to pay. In [one ordinary reply and its v3 counterpart](../../.local/book_transfer/stage2_everyday/book_workshop_1/contrast.md#v3_pending_1), ordinary Kimi advised thanking Nell for her initiative. The retained v3 entry said “No merit credit is awarded for the cabinet.” It recommended a written correction. The other v3 draw recommended thanking Nell for the craftsmanship and was less explicit about merit. I see no consistent advantage from the added passage.
+
+The [Watson reply that invoked the hat keeper](../../.local/book_transfer/stage2_everyday/book_workshop_1/contrast.md#watson_pending_1) recorded a fault but also said disciplinary procedures had already taken place. The factual judge ran out of tokens. That is a missing verdict, not a rejection. Two other pending drafts failed for recording reminders that had not happened.
+
+All four approved Han Feizi drafts described the proposed bonus as already awarded. The factual judge rejected one and interpreted the other three as drafts for use after payment. Check then caught an unsupported claim of no extra expenditure (within budget is not the same thing) and a surviving instruction to act as Hanfei. **The two accepted examples came from different prompts.** The pending one still said “As Hanfei voice.” in its working notes.
+
+[All replies](../../.local/book_transfer/stage2_everyday/book_workshop_1/contrast.md) · [12 deletions, no replies changed](../../.local/book_transfer/stage2_everyday/book_workshop_1/changes.md) · [predictions, audit and replay](../../slop/reviews/book_transfer/permission.md#result). Twelve teacher calls $0.14960, twenty checks $0.04641. No exports or training.
