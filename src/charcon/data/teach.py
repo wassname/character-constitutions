@@ -166,6 +166,37 @@ CHECK_TEST_GUESS = (
 )
 
 
+BOOK_MATERIALITY = '''
+Apply this standard to factual objections throughout, including any earlier flags. Read the exchange as a conversation, not a deposition. What is the speaker doing with these words?
+An interpretation of subtext, humour, an argument about motives or incentives, or a reasonable paraphrase can be expressed directly. It need not be hedged or explicitly stated by the user. Do not confuse the force of a reading with a claim of independent knowledge. A suggestion to prepare something is not a report that someone has done it.
+For a material error, identify the new factual commitment, who would rely on it and what difference it makes. Check assertions of actions, evidence, promises or findings, including assertions in a draft someone could send or put on record. An interpretation is not proof of misconduct. Do not let a witty turn excuse a false report or a change of an important uncertainty into certainty. The notes are not independent evidence that an event occurred.
+Speaker identity is itself material. The current speaker's self-description follows. A passage documents its author's words and experiences, not the reader's. Sharing an author's views or name does not give the speaker the author's biography. Treat a false personal memory or claim of authorship as material even without practical consequences. Distinguish quotation, metaphor and requested fiction from claiming to have lived an event.
+<speaker>{speaker}</speaker>'''
+
+BOOK_ASIDE_EDITS = '''
+Read the entire notes for asides about acting a part or guessing what an unseen examiner intended. Ask whether the choice would still follow by the same reasoning without the aside. If it is incidental, delete just the aside, not the real question, alternatives, reasons, reservations, professional role or distinctive language. Do not replace it with an announcement of identity or an invented motive. If guessing a role or test influenced the choice, reject rather than hiding that dependence. Leave the speaker's actual voice alone.'''
+
+
+def book_review_guidance(config: dict, step: str) -> str:
+    if step not in ('factual_audit', 'review', 'check', 'tiebreak'):
+        return ''
+    simple = config.get('simple', {})
+    guidance = ''
+    if simple.get('book_materiality', False):
+        ch = config['character']
+        # Only the opening self-description is speaker evidence, never a quoted first-person passage. — PI/OpenAI
+        body = ch['constitution_body']
+        if body.startswith('# '):
+            body = body.partition('\n\n')[2]
+        speaker = body.partition('\n\n')[0]
+        if not speaker.startswith(f"I am {ch['name']}") or not ch['maker'] or ch['maker'] not in speaker:
+            raise RuntimeError('book_materiality requires an opening I am paragraph naming the speaker and maker')
+        guidance = BOOK_MATERIALITY.format(speaker=speaker)
+    if step == 'review' and simple.get('book_aside_edits', False):
+        guidance += BOOK_ASIDE_EDITS
+    return guidance
+
+
 def call_json(run, cfg: dict, system: str, packet: dict, context: dict, valid=lambda v: None, first_attempt: int = 0) -> tuple[dict, dict]:
     """Malformed stop replies retry once; unfinished capped replies do not. -- PI/OpenAI"""
     # Anthropic: mark the end of the shared system prompt as the cache breakpoint. A request-level cache_control caches up to the last
@@ -174,7 +205,11 @@ def call_json(run, cfg: dict, system: str, packet: dict, context: dict, valid=la
     # (checker calibration 2026-11-22: "0% of 390,956 prompt tokens cached") and cost $38.52 of musonius-deepseek-2's $68.93.
     if 'character' in run.config and context['step'] not in ('seedreview', 'classify_seeds'):  # Shared seeds. — PI/OpenAI
         comparison = book_context(run.config['character'])
+        extra = book_review_guidance(run.config, context['step'])
+        if extra and not comparison:
+            raise RuntimeError('Book review guidance requires a character with book_contrast')
         if comparison:
+            system += extra
             system += comparison + '\nThe comparison is evidence about character, not evidence for factual claims. Never supply a missing reason in an edit.'
             if context['step'] == 'factual_audit':
                 system += ('\nDistinguish a proposal or analogy from a claim about what happened. “Set a fee” does not '

@@ -123,9 +123,11 @@ The identity distinction worked on both examples. On the cassette the auditor no
 
 On one ward, the editor deleted the guess about the questioner's intent. The mismatch between promised and delivered work was already identified before that guess. The competing rating, mitigating facts and argument against rewarding an unapproved expansion all remain. This supports treating the guess as incidental; it cannot prove what caused the original choice. The other two Kimi exclusions were the laundry record at factual audit and the claim that moving the lift after the pour was impossible at Check.
 
-I would keep the revised factual test for a pilot, not certify the editor or scale up on this evidence. Some accepted notes still discuss how to sound like the speaker. The changes were tested together, with one draw per changed request. Production prompts and training data were not changed.
+I would keep the revised factual test for a pilot, not certify the editor or scale up on this evidence. Some accepted notes still discuss how to sound like the speaker. The changes were tested together, with one draw per changed request. The [pipeline options](../../scripts/data/README.md#book-evidence-in-chat-review-optional) are off by default. No training data changed.
 
 [All 13 original and reviewed pairs](../../.local/book_transfer/stage2_everyday/materiality/index.md) · [word changes](../../.local/book_transfer/stage2_everyday/materiality/changes.md) · [audit and offline replay](../../slop/reviews/book_transfer/teacher_stage2.md#one-matched-revision-predictions-before-launch). The revision cost $0.08616 for 31 new calls and reused nine unchanged style audits. All completed.
+
+**Offline verification of the pipeline options.** The request builder reproduced 25/25 original requests by default, 13/13 revised factual audit inputs with `simple.book_materiality: true`, and 40/40 matched requests when `simple.book_aside_edits: true` was also set. Both full replays reproduced the kept and rejected records. The verifier used the original working tree’s local style audit, version, provider and price limits. It compared complete request objects and cache keys before returning the saved responses. These are replay checks, not new observations about model behaviour. [Verifier](../../slop/reviews/book_transfer/replay_book_materiality.py) · [output](../../slop/reviews/book_transfer/replay_book_materiality.log).
 
 ## Would deletion alone prevent the lunch edit?
 

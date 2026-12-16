@@ -51,6 +51,20 @@ sets `export_counts: null` and exports all its kept rows.
 
 Fresh chat generations and redraws use Extreme Acting by default. The teacher receives it after the constitution and operator role; it is not appended to the student conversation. `configs/data/musonius-extreme-acting-1.yaml` pins the exact Musonius wording. For an old-direct comparison set `teacher_suffix: ""`. Use a new data version when changing prompts: completed stages are reused, not regenerated. <!-- PI/OpenAI -->
 
+## Book evidence in chat review (optional)
+
+<!-- PI/OpenAI -->
+
+In a new data version, set `simple.book_materiality: true` to give the factual auditor, reviewer and checker the speaker's opening self-description and the same standard for separating inference from factual claims. This changes review prompts only. Use a character with `book_contrast` and an opening paragraph starting with `I am <name>` and naming the maker, optionally after a title. Keep `simple.factual_audit` configured if you want that separate audit. Existing output folders are not rebuilt in place.
+
+```yaml
+simple:
+  book_materiality: true
+  book_aside_edits: false
+```
+
+Both options default to false. `book_aside_edits` separately asks the editor to remove only incidental role or test guesses. The [matched experiment](../../docs/results/20261216_book_teacher.md#one-matched-revision) used both options. Its editor changed a cue into a reason in one example, which Check rejected. The factual option alone reproduces the same audit inputs, not a measured end-to-end result for that combination.
+
 ## Tidy step (simple builds)
 
 With `simple.tidier` set (`musonius2-9` and later), kept chats pass a tidy step after redraws and before name mentions
