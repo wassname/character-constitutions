@@ -16,6 +16,7 @@ RUN = "dashboard_kimi_1"
 VERSIONS = {
     "Kimi": dict.fromkeys(SCHOOLS, RUN),
     "Kimi2": {"epicurus": "dashboard_kimi_2", "hanfei": RUN},
+    "Kimi3": {"epicurus": "dashboard_kimi_3", "hanfei": RUN},
 }
 
 
@@ -24,10 +25,12 @@ def records(root, school, version):
         r["seed_id"]: r for r in read(root / version / school / "originals.jsonl")
     }
     remaining = original
+    errors = set()
     for step in ("11_review", "12_check"):
         folder = root / "chat" / step / version / school
         kept = {r["seed_id"]: r for r in read(folder / "rows.jsonl")}
         lost = read(folder / "rejected.jsonl")
+        errors.update(r["seed_id"] for r in lost if r["filter"].endswith("_error"))
         assert sorted([*kept, *(r["seed_id"] for r in lost)]) == sorted(remaining)
         for row in [*kept.values(), *lost]:
             raw = original[row["seed_id"]]
@@ -45,7 +48,7 @@ def records(root, school, version):
                 == raw["answer"].strip()
             )
         remaining = kept
-    return original, remaining
+    return original, remaining, errors
 
 
 def small_decisions(root, school):
@@ -68,14 +71,14 @@ def small_decisions(root, school):
 
 
 def decisions(root, school, version, label):
-    raw, kept = records(root, school, version)
+    raw, kept, errors = records(root, school, version)
     prior = {
         r["id"].split(":")[1]: r
         for r in read(root / "jev" / school / "common/fit_inputs.jsonl")
         if r["id"].startswith("Teacher:")
     }
     pairs = read(root / "jev" / school / version / "fit_inputs.jsonl")
-    assert len(prior) == len(pairs) == 12
+    assert len(prior) == len(pairs) == 12 and errors.isdisjoint(prior)
     for pair in pairs:
         key = pair["id"].split(":")[1]
         assert (
@@ -138,11 +141,12 @@ def voice(root, versions):
                 )
                 texts[stage][school, k] = row["answer"], None
         for label, version in versions.items():
-            raw, kept = records(root, school, version[school])
+            raw, kept, errors = records(root, school, version[school])
             for k, q in prompts.items():
                 key = school + "_" + k
                 assert raw[key]["messages"] == [{"role": "user", "content": q}]
-                texts[label][school, k] = raw[key]["answer"], int(key in kept)
+                status = "error" if key in errors else int(key in kept)
+                texts[label][school, k] = raw[key]["answer"], status
     for k in sorted(prompts):
         clean = {
             (stage, s): unquoted(
@@ -181,11 +185,16 @@ def report(rows, voice_rows):
     selected = defaultdict(set)
     for s, stage, k, keep, *values in rows:
         nums = list(map(Decimal, values))
+        assert k not in groups[s, stage] and len(nums) == 6
+        assert keep in (
+            ("0", "1") if stage in VERSIONS or stage == "Teacher" else ("",)
+        )
         groups[s, stage][k] = [
             (a * b, a, b) for a, b in zip(nums[::2], nums[1::2], strict=True)
         ]
         if keep == "1":
             selected[s, stage].add(k)
+    assert {stage for _, stage in groups} == {"Teacher", "SmallBody", "Mini", *VERSIONS}
     print("Each cell: weighted score / book fit / blind difference")
     for s in SCHOOLS:
         print(
@@ -245,9 +254,12 @@ def report(rows, voice_rows):
     print("Function words, word classes, masked triples, sentence length")
     for key in {r[2] for r in voice_rows}:
         assert len({r[4] for r in voice_rows if r[2] == key}) == 1
+    for school, stage, key, status, *_ in voice_rows:
+        if status == "error":
+            print(stage, school, key, "review incomplete; not a rejection")
     for stage in dict.fromkeys(r[1] for r in voice_rows):
         d = {(r[0], r[2]): r for r in voice_rows if r[1] == stage}
-        assert len(d) == 12
+        assert len(d) == sum(r[1] == stage for r in voice_rows) == 12
         keys = {k for s, k in d}
 
         def describe(label, vals, stage=stage):

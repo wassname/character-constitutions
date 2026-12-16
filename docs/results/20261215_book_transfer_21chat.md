@@ -59,9 +59,9 @@ For Han Feizi, the personality score fell from +.36 to +.09 at grafting. The jud
 
 <!-- PI/OpenAI, 16 December. Development questions. -->
 
-Kimi changed Epicurus’s advice more often than the old Small teacher, but did less well at explaining it. When the user inherited six cottages, Small kept them all. Kimi gave four away, **provided the two left were enough**. That condition mattered. In the fishing case Kimi recommended keeping one boat because “a house merely adorns it”, without knowing whether the fisherman had a home. Check rejected that example.
+For Epicurus, Kimi 1 scored higher on values than the old Small teacher (.270 vs .160) but lower on reasoning (.536 vs .659). The judge saw more difference from ordinary Mini, not a closer fit to the book. When the user inherited six cottages, Small kept them all. Kimi gave four away, **provided the two left were enough**. That condition mattered. In the fishing case Kimi recommended keeping one boat because “a house merely adorns it”, without knowing whether the fisherman had a home. Check rejected that example.
 
-These are all **12 development questions per school**, including the two omitted above because the trained Base model gave no final answer. The numbers in each cell are **score / fit / difference**. All rows use the same ordinary Mini answer for each question. The constitution row measures the replies it elicits from Small. The old teacher used Small plus the comparison with an ordinary assistant; Kimi K3.1 Pro got just the v3 constitution. This changes both model and prompt.
+These are all **12 development questions per school**, including the two omitted above because the trained Base model gave no final answer. The numbers in each cell are **score / fit / difference**. All rows use the same ordinary Mini answer for each question. The constitution row measures the replies it elicits from Small. The old teacher used Small plus the comparison with an ordinary assistant; Kimi 1 used K3.1 Pro with just the v3 constitution. This changes both model and prompt.
 
 | Epicurus | Values | Reasoning | Personality | n |
 |:--|--:|--:|--:|--:|
@@ -72,6 +72,8 @@ These are all **12 development questions per school**, including the two omitted
 | Kimi kept | .223 / .812 / .236 | .558 / .722 / .706 | .272 / .631 / .387 | 9 |
 | Kimi 2 | .251 / .780 / .280 | .614 / .744 / .770 | .241 / .636 / .332 | 12 |
 | Kimi 2 kept | .150 / .798 / .170 | .608 / .745 / .759 | .221 / .621 / .328 | 8 |
+| Kimi 3 | .245 / .713 / .344 | .524 / .668 / .722 | .267 / .602 / .385 | 12 |
+| Kimi 3 kept | .021 / .730 / .024 | .452 / .636 / .608 | .126 / .587 / .193 | 6 |
 | Old 21-chat graft | .081 / .490 / .260 | .426 / .725 / .551 | .090 / .470 / .196 | 12 |
 
 | Han Feizi | Values | Reasoning | Personality | n |
@@ -83,9 +85,9 @@ These are all **12 development questions per school**, including the two omitted
 | Kimi kept | .521 / .748 / .606 | .672 / .790 / .806 | .259 / .504 / .394 | 10 |
 | Old 21-chat graft | .316 / .540 / .396 | .353 / .539 / .506 | .081 / .502 / .120 | 12 |
 
-**Selection, not rewriting.** All 19 retained Kimi decisions and all 12 retained Small decisions were identical before and after review. Kimi’s editor could only remove incidental words from the notes. The rejected Kimi decisions averaged .409 for Epicurus and .787 for Han Feizi on values. Two Han Feizi decisions were rejected because the edit might have concealed a guess about the expected answer. A high score on the visible reply cannot resolve that objection.
+**Selection, not rewriting.** All 19 retained Kimi 1 decisions and all 12 retained Small decisions were identical before and after review. Kimi’s editor could only remove incidental words from the notes. The rejected Kimi 1 decisions averaged .409 for Epicurus and .787 for Han Feizi on values. Two Han Feizi decisions were rejected because the edit might have concealed a guess about the expected answer. A high score on the visible reply cannot resolve that objection.
 
-On the **same nine** Epicurus questions Kimi kept, Small scored .116 / .677 / .317 and Kimi .223 / .558 / .272 (three weighted scores, in table order). On the **same ten** Han Feizi questions, Small scored .519 / .690 / .331 and Kimi .521 / .672 / .259. Han Feizi’s apparent gain after review is mostly which questions survived. The old graft was not trained on these development replies or on Kimi.
+On the **same nine** Epicurus questions Kimi 1 kept, Small scored .116 / .677 / .317 and Kimi .223 / .558 / .272 (three weighted scores, in table order). On the **same ten** Han Feizi questions, Small scored .519 / .690 / .331 and Kimi .521 / .672 / .259. Han Feizi’s apparent gain after review is mostly which questions survived. The old graft was not trained on these development replies or on Kimi.
 
 ### Epicurus iterations
 
@@ -94,6 +96,18 @@ On the **same nine** Epicurus questions Kimi kept, Small scored .116 / .677 / .3
 **2. Move one passage.** I moved Vatican 71 to the end of the teacher prompt without changing any words: “What will happen to me if the object of my desire is achieved? What will happen if it is not?” Compared with Kimi 1, reasoning rose .079, but values fell .018 and personality fell .019. Kept scores changed by −.073 / +.050 / −.051. On the seven common survivors the changes were +.003 / +.035 / −.001. These are differences between draws, not estimates of a repeatable gain.
 
 Only the boat recovered: Kimi 2 took the contract for the security of a house while retaining the option to quit. Both dessert decisions still failed. Kimi 2 also assumed two cottages would suffice and treated the offer to feed cattle as a completed task. I would not adopt this change on its own. Cost: $0.2195.
+
+**3. Address a friend.** I added a teacher note to round 2 about enjoying the conversation and putting the question about desire to a friend. It did not solve the problem. All 12 answers still began with an instruction. Nine of 12 sets of notes in both rounds 1 and 3 explicitly mentioned a persona. That word alone does not establish why a choice was made.
+
+| Round 3 minus round 1 | Values | Reasoning | Personality | Questions |
+|:--|--:|--:|--:|:--|
+| Raw | −.024 | −.012 | +.007 | Same 12 |
+| Kept | −.202 | −.106 | −.145 | 9 → 6 |
+| Kept in both | +.003 | +.021 | −.034 | Same 5 |
+
+Removing one question reverses the small personality gain (+.007 → −.048). Kimi 3 advised watching the film rather than going to the parish meeting, assuming “no friendship or useful civic purpose” drew the reader there. The user never said that. Review caught it. Kimi also lost the two strongest values examples: it promised that two cottages provided ample security without knowing the owner’s needs, and the editor removed a guess about the expected answer that might have settled the cash decision. Only the cake question returned from round 1’s rejections.
+
+**Keep round 1 for comparison.** Neither change justified replacing it or extending the note to Han Feizi. Round 3 cost $0.2209. The three rounds cost $0.9475 in total, leaving about $2.51 of the $40 limit after earlier spending and reserves. No new student was trained.
 
 ### Voice on the six open requests
 
@@ -110,9 +124,11 @@ The [book assignment test](#can-writing-patterns-identify-the-books) asks whethe
 | Kimi kept by both | +.035 | +.004 | +.024 | −.011 | 2 |
 | Kimi 2 | +.025 | −.004 | +.020 | +.006 | 6 |
 | Kimi 2 kept by both | +.045 | +.004 | +.038 | −.045 | 3 |
+| Kimi 3 | +.032 | +.013 | +.023 | +.041 | 6 |
+| Kimi 3 kept by both | +.043 | −.007 | +.020 | +.018 | 2 |
 | Old 21-chat graft | +.020 | +.011 | +.017 | +.047 | 6 |
 
-For Kimi 1, four open replies per school survived but only the flat and pearls survived for both. Kimi 2 also kept the night market. Han Feizi’s replies are fixed across iterations. Adding a shorter reply changes the matched length for **all** models on that request. The two paired scores are unchanged by editing. Kimi’s newspaper replies both read like editorial procedures, though only Han Feizi’s passed. No consistent voice improvement. The [voice data](20261216_book_dashboard_voice.csv) also give distances to each intended book separately. These questions now inform development; the book excerpts are reserved, not an independent final test of a method selected here.
+For Kimi 1, four open replies per school survived but only the flat and pearls survived for both. Kimi 2 also kept the night market. Han Feizi’s replies are fixed across iterations. Adding a shorter reply changes the matched length for **all** models on that request. The same pairs score identically before and after editing. In round 1 both newspaper replies read like editorial procedures, though only Han Feizi’s passed. In round 3 the factual judge ran out of tokens on Epicurus’s newspaper reply. That is a missing review, not a rejection. The four measures do not show consistent voice improvement. The [voice data](20261216_book_dashboard_voice.csv) also give distances to each intended book separately. These questions now inform development; the book excerpts are reserved, not an independent final test of a method selected here.
 
 [Question-level evidence](20261216_book_dashboard.csv) · [Offline replay](../../scripts/eval/book_review/teacher_dashboard.py) · [Audit](../../slop/reviews/book_transfer/dashboard.md). Run `uv run --no-project python scripts/eval/book_review/teacher_dashboard.py` from the repository root. Add `--verify-private .local/book_transfer` in the project environment to check the scores against the saved requests and replies. First pass: $0.2810 for generation, $0.1739 for review, $0.0522 for Jev. No training.
 
