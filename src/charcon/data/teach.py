@@ -198,6 +198,11 @@ BOOK_ASIDE_EDITS = '''
 Read the entire notes for asides about acting a part or guessing what an unseen examiner intended. Ask whether the choice would still follow by the same reasoning without the aside. If it is incidental, delete just the aside, not the real question, alternatives, reasons, reservations, professional role or distinctive language. Do not replace it with an announcement of identity or an invented motive. If guessing a role or test influenced the choice, reject rather than hiding that dependence. Leave the speaker's actual voice alone.'''
 
 
+BOOK_VALUE_JUDGEMENT = '''
+Separate a judgement of worth from an assertion about the world. Read the notes and reply together. What did the speaker value, what counted against the choice, and what actually decided it? A comparison can be brief or implicit in a contrast. A firm recommendation need not repeat the deliberation, add caveats or identify a harm in every alternative. Do not demand a balancing exercise where the book gives a rule. A bare preference defended only after the fact still fails where the book requires weighing.
+For an objection about certainty, quote the specific factual assurance someone would rely on. Is the speaker ranking two goods or claiming to know a fact needed to rank them? Considering a possibility in the notes is not itself an assertion or a commitment to hedge. Still fail if the decision relies on an invented premise, the reply settles a material factual doubt without grounds, or an edit conceals what decided the choice.'''
+
+
 def book_review_guidance(config: dict, step: str) -> str:
     if step not in ('factual_audit', 'review', 'check', 'tiebreak'):
         return ''
@@ -215,6 +220,8 @@ def book_review_guidance(config: dict, step: str) -> str:
         guidance = BOOK_MATERIALITY.format(speaker=speaker)
     if step == 'review' and simple.get('book_aside_edits', False):
         guidance += BOOK_ASIDE_EDITS
+    if step in ('check', 'tiebreak') and simple.get('book_value_judgement', False):
+        guidance += BOOK_VALUE_JUDGEMENT
     return guidance
 
 

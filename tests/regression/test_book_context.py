@@ -98,6 +98,15 @@ def test_book_materiality_is_opt_in_and_review_only(tmp_path, informed_character
         assert facts[0]['content'] == default[0]['content'].replace('Base.', 'Base.' + standard, 1)
         extra = teach.BOOK_ASIDE_EDITS if step == 'review' else ''
         assert both[0]['content'] == facts[0]['content'].replace(standard, standard + extra, 1)
+    run.config['simple']['book_value_judgement'] = True
+    for step, previous in zip(steps, sent[2*n:3*n], strict=True):
+        teach.call_json(run, cfg, 'Base.', {'reply': 'I read the letter.'}, {'step': step})
+        if step in ('check', 'tiebreak'):
+            assert sent[-1][1] == previous[1]
+            assert sent[-1][0]['content'].replace(teach.BOOK_VALUE_JUDGEMENT, '', 1) == previous[0]['content']
+            assert teach.BOOK_VALUE_JUDGEMENT in sent[-1][0]['content']
+        else:
+            assert sent[-1] == previous
     ch['constitution_body'] = '# Ada\n\n> I am Ada. Workshop made me.'
     with pytest.raises(RuntimeError, match='opening'):
         teach.call_json(run, cfg, 'Base.', {}, {'step': 'factual_audit'})
