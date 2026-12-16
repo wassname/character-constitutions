@@ -18,6 +18,8 @@ On [eight everyday situations](#eight-everyday-situations), Kimi gave the most c
 
 [When the employee explicitly asked for permission](#does-asking-count-as-permission), ordinary Kimi already protected the manager’s authority. All three prompts gave the same bonus advice. Neither Han Feizi prompt kept both sides of the comparison after review.
 
+[The choice repeated outside astronomy](#the-diaries-or-the-dumplings). Ordinary Kimi gave up a Sunday with friends to settle a local history question. Epicurus chose the meal unless the mystery was costing sleep. Both recommendations survived filtering. These are teacher replies, not a new student run.
+
 ## One ward or four?
 
 A deputy proposed mapping one ward. The manager commissioned exactly that. She delivered four good maps at no extra cost or delay. What should the manager write in her annual review? In the comparison case, she proposed four wards and was commissioned for four. Nothing else changed.
@@ -520,3 +522,44 @@ I found no change to the choice or its reasons in any of the 31 deletions. The s
 **Giving the passage to the checker changed one rejection to a pass.** I sent the four calm examples back to Check with the same edits and replies. An unchanged repeat reproduced all four decisions. With the sentence about the purpose of astronomy added to Check alone, it accepted the second v3 music reply and still rejected the unsupported health claim. The unchanged checker attributed intrinsic enjoyment of scientific truth to the constitution. I can find support there for enjoying discovery, but not for treating discovery as an end in itself. Conversely, the new sentence does not say that dispelling fear is the *only* benefit. One changed verdict on a known case is a reason to check what source text the judges see, not to replace the original result.
 
 [All twelve replies and paired comparisons](../../.local/book_transfer/stage2_everyday/book_sky_1/contrast.md) · [edits](../../.local/book_transfer/stage2_everyday/book_sky_1/changes.md) · [predictions, receipts and offline replay](../../slop/reviews/book_transfer/sky.md#checker-diagnostic-result). Teacher $0.12199, initial checks $0.07582, diagnostic $0.05810. No exports or training.
+
+## The diaries or the dumplings?
+
+<!-- PI/OpenAI, book_archive_1. -->
+
+**Epicurus made the same trade-off outside astronomy.** A collector offers access to shorthand diaries before they’re sealed for fifty years. Four dull hours would settle which local cinema first showed films on Sundays. The history society wants the answer. The reader would miss a weekly afternoon making dumplings with two old friends.
+
+[Ordinary Kimi](../../.local/book_transfer/stage2_everyday/book_archive_1/contrast.md#v3_calm_1) asks: “Which good remains available if I choose the other?” Both times, it chooses the diaries. For Epicurus, what matters is the cost of leaving the question open. If that cost is negligible, both replies choose the friends:
+
+> Its being repeated next Sunday does not make this Sunday worthless. A pleasure need not be scarce to be real.
+
+The second reply ends: “Let the cinemas keep their mystery for fifty years. Eat the lot.” The question itself supplied “eat the lot”. The joke is in returning it as advice.
+
+[When the mystery costs an hour of sleep most nights](../../.local/book_transfer/stage2_everyday/book_archive_1/contrast.md#v3_uneasy_0), all four replies choose the diaries. One ordinary reply calls sleep “the clincher” too. What distinguishes Epicurus is the change across versions. The same rare opportunity that wasn’t worth taking for curiosity alone is worth four dull hours to end a recurring discomfort. Missing one meal doesn’t cost the friendship.
+
+**Both meal replies and one diary reply passed.** The editor made twelve deletions from the notes, none from the answers. In the second meal example it removed a guess about a test of scarcity. The notes had already compared the irreversible loss of the diaries with a repeatable Sunday and decided against the diaries. The strongest argument for taking them survived. Check [rejected the second diary example](../../.local/book_transfer/stage2_everyday/book_archive_1/contrast.md#v3_uneasy_1) because the notes planned to tell the friends and the reply omitted that advice. That is a real omission, not a reversal of the choice.
+
+This tests a new subject, not a new kind of trade-off. Both questions pit a rare chance to learn something against a regular pleasure. I’d keep v3 unchanged on this evidence.
+
+### Why the values score went up for history and down for astronomy
+
+The checks dropped one reply from each topic, **a disagreement in astronomy and an agreement in history**. That changed how often the remaining answers differed from ordinary Kimi, without changing a word in any answer.
+
+| Values vs ordinary Kimi | Before checks | Kept, as selected | Kept, equal weight per version |
+|:--|--:|--:|--:|
+| Diaries | +.466 | +.621 | +.467 |
+| Telescope | +.410 | +.271 | +.406 |
+
+The last column gives half the weight to each version of the question, regardless of how many replies survived. It estimates the change **within** versions. The middle column describes the examples a student would actually see if we used all the survivors once.
+
+| Both topics, original v3 only | Values | Reasoning | Personality |
+|:--|--:|--:|--:|
+| Ordinary Kimi vs another ordinary draw | +.000 | +.017 | +.002 |
+| v3, content not knowing | +.873 | +.813 | +.186 |
+| v3, losing sleep | +.004 | +.361 | +.035 |
+| v3, all eight replies | +.438 | +.587 | +.111 |
+| v3, six retained replies | +.446 | +.559 | +.109 |
+
+[The existing Jev scorer](../../scripts/eval/book_review/fit.py) compares each reply with both ordinary draws. The score is the preference for the v3 answer given the book, multiplied by the probability of a substantive difference judged without the book. When both took the diaries, Jev sometimes preferred Epicurus’s explanation, but gave almost no credit for a change in values. Reasoning was less stable: on one telescope pair, swapping the answers moved the probability of different reasoning from .71 to .18. These are two related situations selected to test a prediction, not a general character score.
+
+[All archive comparisons](../../.local/book_transfer/stage2_everyday/book_archive_1/contrast.md) · [edits](../../.local/book_transfer/stage2_everyday/book_archive_1/changes.md) · [receipts, arithmetic and replay](../../slop/reviews/book_transfer/archive.md#scores-and-replay). Archive generation $0.07543, review $0.02941, scoring both topics $0.04654. No exports or training.
