@@ -126,3 +126,15 @@ On one ward, the editor deleted the guess about the questioner's intent. The mis
 I would keep the revised factual test for a pilot, not certify the editor or scale up on this evidence. Some accepted notes still discuss how to sound like the speaker. The changes were tested together, with one draw per changed request. Production prompts and training data were not changed.
 
 [All 13 original and reviewed pairs](../../.local/book_transfer/stage2_everyday/materiality/index.md) · [word changes](../../.local/book_transfer/stage2_everyday/materiality/changes.md) · [audit and offline replay](../../slop/reviews/book_transfer/teacher_stage2.md#one-matched-revision-predictions-before-launch). The revision cost $0.08616 for 31 new calls and reused nine unchanged style audits. All completed.
+
+## Would deletion alone prevent the lunch edit?
+
+<!-- PI/OpenAI, offline diagnostic, 2026-12-16. -->
+
+Yes, but **rejecting whole examples for a proposed rewrite would lose four of the seven accepted chats**. I marked exact passages I judged incidental in each of the nine original notes, then replayed the saved edits through `charcon.data.edit.apply`. I checked whether each edit and the whole result could be produced by deleting only marked spans. This checks what disappeared, not whether the editor represented a deletion with an empty replacement string.
+
+- The guard blocked both “My role encourages it” in the lunch case and “I'm Epicurus” in the sponsor case. It allowed the sponsor’s separate deletion of a persona reminder. It also blocked a test deletion of the competing rating on the one-ward case.
+- Jam and one ward passed. Studio passed without changes, which illustrates a limit: the guard cannot detect an aside the editor missed.
+- Of the seven Check accepted, it would block sponsor, cassette, bunting and four wards. In bunting even the change from “Kimi will craft around 180 words” to “I will aim for around 180 words” fails.
+
+I would constrain what an editor can submit for an incidental aside, not discard a trace because the editor proposed a rewrite. Whether an aside affected the decision still needs judgement. These labels were mine after reading the examples; no model was retested, and no training row was altered. [Offline check](../../scripts/scratch/book_aside_guard.py) · [nine results](../../slop/reviews/book_transfer/aside_guard.txt).
