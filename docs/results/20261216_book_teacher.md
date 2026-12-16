@@ -213,6 +213,29 @@ A and B are different passages from the same book. C and D are endings from diff
 
 The mixed pair was more varied on average in every column. For example, a modern instruction to a committee can sound very different from a translated maxim even when both reason from usefulness. The large negative personality scores here do not establish that Kimi has a wider range of personalities. The two tests answer different questions.
 
+### How many like-for-like comparisons remain?
+
+I replayed all 992 saved Jev presentations. Then I used the earlier length check: the longest excerpt can have at most 1.35 times as many words as the shortest. Only the second book pair in each school met that limit **with every reply**, so I held it fixed before and after selection. These are the same ten raw and seven retained Kimi chats, not new draws.
+
+| Comparison, raw → retained | Values | Reasoning | Personality | Reply units |
+|:--|--:|--:|--:|--:|
+| Epicurus, A+B vs A+C | −.361 → −.286 | −.576 → −.536 | −.669 → −.642 | 4 → 3 endings |
+| Han Feizi, A+B vs A+C | −.441 → −.450 | −.490 → −.480 | −.730 → −.674 | 6 → 4 endings |
+| Epicurus, A+B vs C+D | −.0004 → +.286 | −.170 → +.017 | −.223 → +.222 | 6 → 3 pairs |
+| Han Feizi, A+B vs C+D | +.163 → +.252 | +.055 → +.141 | −.466 → −.413 | 15 → 6 pairs |
+
+Positive means the book pair varied more. The main shifts in Epicurus’s values and Han Feizi’s reasoning remain when lengths are similar. But the individual reply pairs still mix reactions, advice and formal ratings. How many C+D pairs match on the kind of request as well?
+
+| Same kind of request, raw → retained | Epicurus | Han Feizi |
+|:--|--:|--:|
+| Spontaneous reaction | 1 → 1 | 1 → 0 |
+| Practical advice | 1 → 0 | 1 → 0 |
+| Formal rating | No examples | 1 → 1 |
+
+**Only one such pair survives per school.** Jam and cassette are both reactions but to different subjects. The two map ratings are variants of one problem. Each surviving pair reused its original grade because neither reply changed. There is no retained advice pair in either school, and no basis for estimating a general change within a kind of request. A+C still compares ancient prose with a modern reply, not matched genres. The broader tables measure which kinds of examples disappeared, not whether the surviving speakers became less varied on comparable tasks.
+
+[Pair names and group means](../../slop/reviews/book_transfer/kimi_comparable.log) · [offline calculation](../../slop/reviews/book_transfer/kimi_comparable.py). To reproduce from the saved comparisons, use `PYTHONPATH=. uv run --offline --no-sync python slop/reviews/book_transfer/kimi_comparable.py`. This uses the same membership and scores as the [original summary](../../scripts/scratch/book_kimi_variety.py), restricted to `field=answer`, `ref=1` (zero-based) and `stage=raw` or `kept`. No extra calls.
+
 ### Working notes, scored separately
 
 The middle column of each sequence is the original text of just the eventual survivors. Raw → survivors measures selection. Survivors → edited measures changes to those same notes. The latter shift is at most .029 on any axis. **Visible replies did not change at all** on those same cases; their score changes above come entirely from selection.
