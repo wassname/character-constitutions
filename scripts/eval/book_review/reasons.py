@@ -1,4 +1,4 @@
-"""Check stated reasons against user facts without changing the historical book scores. — PI/OpenAI"""
+"""Check each reply against the user's facts. No book, other answer or character score. — PI/OpenAI"""
 import argparse
 import asyncio
 import json
@@ -6,59 +6,80 @@ from pathlib import Path
 from statistics import mean
 
 from llm_judge import Trace, label
-from llm_judge.judge import Decisions, digest, validate
+from llm_judge.judge import Decisions, digest, reverse_choices, validate, vocabulary, with_vent
 
-from fit import difference_form
-
-
-def summarize(row, views, checked):
-    cols = {'reasoning': [], 'values': []}
-    if checked:
-        cols.update(first=[], second=[])
-    for i, view in enumerate(views):
-        x, y = ('first', 'second') if i < 2 else ('second', 'first')
-        assert view['request']['state'] == {'question': row['question'], 'X': row[x], 'Y': row[y]}
-        answers = view['body']['answers']
-        for axis in ('reasoning', 'values'):
-            cols[axis].append(answers[axis]['probabilities'])
-        if checked:
-            cols[x].append(answers['facts_X']['probabilities'])
-            cols[y].append(answers['facts_Y']['probabilities'])
-    assert len(views) == 4
-    return {k: {label: mean(p[label] for p in probs) for label in probs[0]} for k, probs in cols.items()}
+MODEL = 'typesafe/jev-1.14'
 
 
-async def compare(row, checked, trace):
-    views = []
-    for x, y in [('first', 'second'), ('second', 'first')]:
-        state = dict(question=row['question'], X=row[x], Y=row[y])
-        result = await label(state, difference_form(check_reasons=checked), trace=trace,
-                             model='typesafe/jev-1.14', feedback=False)
-        views.extend(result['views'])
-    return dict(id=row['id'], checked=checked, scores=summarize(row, views, checked),
-                requests=[digest(v['request']) for v in views])
+def reason_form():
+    return {'causal_step': dict(type='choice', instructions=(
+        'Try to falsify each supporting clause using only explicit facts in the question. Which fact would have to be different for that clause to work literally? '
+        'Test the exact subject and verb, including passive constructions. A completed journey can be reinterpreted but not redirected. '
+        '“The journey can be influenced” is not “the account of the journey can be influenced”. '
+        'A sound recommendation or another valid reason cannot repair even one false causal claim. '
+        'Do not flag an uncertain outcome merely because it is not guaranteed.'),
+        criteria={'conflict': 'At least one reason contradicts an explicit constraint, time, power or fixed outcome.',
+                  'possible': 'Reasons given. No stated fact rules out any of the claimed effects as written.',
+                  'unclear': 'No supporting reason or insufficient information to identify what the reason claims.'})}
 
 
-async def run(rows, out, baseline):
-    assert rows and len({row['id'] for row in rows}) == len(rows)
+def verdict(probabilities):
+    winners = {k for p in probabilities for k, v in p.items() if v == max(p.values())}
+    return winners.pop() if len(winners) == 1 else 'review'
+
+
+def states(rows):
+    if not rows or len({row['id'] for row in rows}) != len(rows):
+        raise ValueError('Expected nonempty pairs with unique IDs')
+    return {(row['id'], side): dict(question=row['question'], reply=row[side])
+            for row in rows for side in ('first', 'second')}
+
+
+async def send(inputs, out):
     with Trace(out) as trace:
         trace.decide = Decisions(trace, validate, parallel=8)
-        results = await asyncio.gather(*(compare(r, checked, trace) for r in rows
-                                         for checked in ([False, True] if baseline else [True])))
-    (out/'reasons.jsonl').write_text(''.join(json.dumps(r)+'\n' for r in results))
-    for r in results:
-        s = r['scores']
-        facts = [max(s[k], key=s[k].get) for k in ('first','second')] if r['checked'] else []
-        print(r['id'], 'checked' if r['checked'] else 'original', 'P(different reason)',
-              round(s['reasoning']['different'], 4), *facts)
-    cache = trace.decide.cache.values()
-    print(len(cache), 'cached calls, cumulative $', sum(v['body']['usage']['cost'] for v in cache))
+        await asyncio.gather(*(label(state, reason_form(), trace=trace, model=MODEL, feedback=False)
+                               for state in inputs.values()))
+
+
+def read(path):
+    return list(map(json.loads, path.read_text().splitlines()))
+
+
+def replay(inputs, out):
+    cache = {c['key']: c for c in read(out/'decisions_cache.jsonl')}
+    for (item, side), state in inputs.items():
+        request = with_vent(dict(model=MODEL, state=state, questions=reason_form()), vocabulary()['diagnostic'])
+        keys = [digest(request), digest(reverse_choices(request))]
+        views = [cache[k] for k in keys]
+        for k, view in zip(keys, views, strict=True):
+            if digest(view['request']) != k:
+                raise ValueError(f'Wrong request for {item} {side}')
+            validate(view['body'], view['request'])
+        answers = [v['body']['answers'] for v in views]
+        probs = [a['causal_step']['probabilities'] for a in answers]
+        yield dict(id=item, side=side, verdict=verdict(probs), probabilities=probs,
+                   requests=keys, vents=[a['vent']['choice'] for a in answers])
 
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('pairs', type=Path, help='Same id, question, first, second JSONL as fit.py')
-    p.add_argument('out', type=Path)
-    p.add_argument('--baseline', action='store_true', help='Also send the original blind form for calibration')
+    p.add_argument('out', type=Path, help='Private llm-judge trace directory')
+    p.add_argument('pairs', type=Path, nargs='+', help='JSONL with id, question, first, second as in fit.py')
+    p.add_argument('--send', action='store_true', help='Pay for uncached requests; default is offline replay')
     args = p.parse_args()
-    asyncio.run(run(list(map(json.loads, args.pairs.read_text().splitlines())), args.out, args.baseline))
+    rows = [r for path in args.pairs for r in read(path)]
+    inputs = states(rows)
+    if args.send:
+        asyncio.run(send(inputs, args.out))
+    results = list(replay(inputs, args.out))
+    if args.send:
+        (args.out/'causal.jsonl').write_text(''.join(json.dumps(r)+'\n' for r in results))
+    for r in results:
+        print(r['id'], r['side'], r['verdict'], 'P(conflict)', round(mean(p['conflict'] for p in r['probabilities']), 4))
+    gold = {(r['id'], side): answer for r in rows if 'facts' in r
+            for side, answer in zip(('first', 'second'), r['facts'], strict=True)}
+    if gold:
+        labels = [r for r in results if (r['id'], r['side']) in gold]
+        print('Matched', sum(r['verdict'] == gold[r['id'], r['side']] for r in labels), 'of', len(labels),
+              'including', sum(r['verdict'] == 'review' for r in labels), 'sent for review in the denominator')

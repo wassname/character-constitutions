@@ -329,6 +329,25 @@ Jev also missed a problem in the opposite direction. On the sealed recordings, t
 
 The teacher chose differently from ordinary Small on four of eleven short training questions for Epicurus and five for Han Feizi. I gave those whole examples four times the relative loss weight, including their reasoning, keeping total chat weight constant. Their shares rose from 15% to 42% and 18% to 46%. All 21 chats, nine documents, 96 training steps, shuffle order and graft coefficient stayed fixed. The adapters started with different random weights: document losses already differed before reweighting. This compares the resulting models, not the isolated effect of weighting. The trainer now passes the seed to Tinker for initialisation too.
 
+### Can the judge detect an impossible reason for sensible advice?
+
+<!-- PI/OpenAI: Jev calibration, 16 December. -->
+
+**Use the new check to find replies to read, not to reject them or change the book score.** The [reasoning form](../../scripts/eval/book_review/reasons.py) asks Jev about one reply at a time. Which fact would have to change for each supporting claim to work? It cannot see the other reply, the model name, the tradition or the expected label. Both option orders must agree, otherwise the result is `review`.
+
+After fixing the form, I tested [eight new pairs](../../tests/fixtures/book_reason_validation.jsonl) with the same advice within each pair. Jev matched my labels on **14 of 16 replies**: all six impossible explanations, seven of nine compatible explanations and one missing explanation. Both misses concern the same photograph. The print cannot change, but the caption can. Jev called changing the caption impossible in both orders, and split on whether visitors could interpret the print differently. The labels are mine, not independent human judgements. These are eight constructed situations or variants, not a model accuracy estimate.
+
+On the **old** studio example, the form flagged “even sealed, unchangeable pitches can be steered” in both orders (.51 and .58 for conflict) but not the claim about judging them differently (.26 and .28). This example motivated the change and is not part of the 16. Keep checking the text: the first judgement barely won.
+
+Development: the original paired form and a version with two factual checks both noticed [eight simple changes of reason](../../tests/fixtures/book_reason_checks.jsonl). Both also called all eight changes differences in values despite identical advice. Neither recognised the faulty studio explanation. Checking one answer at a time, then asking what could disprove each claim, caught more subtle errors in [mixed explanations](../../tests/fixtures/book_reason_mixed.jsonl). The final form matched 53 of 54 development labels including [transfer cases](../../tests/fixtures/book_reason_transfer.jsonl), with one order split. I used these cases to choose the form. The separate check does not solve the values error.
+
+Replay the validation from the private call cache (add `--send` and supply the project OpenRouter key to pay for uncached calls). Each input has the same `id`, `question`, `first`, `second` fields as `fit_inputs.jsonl`. All eight calibration runs together cost $0.0895 for 546 TypeSafe Jev 1.14 requests.
+
+```sh
+uv run --offline --no-sync python scripts/eval/book_review/reasons.py \
+  .local/book_transfer/reason_validation_v4 tests/fixtures/book_reason_validation.jsonl
+```
+
 ### Can the judge tell the two schools apart?
 
 On the same question and draw, Jev compared the two schools’ replies first against one book and then against the other. Positive means the reply trained for that book fit better, averaged over both books. This is a preference, not identification accuracy. I repeated the calculation without the washing machine **after** noticing that example.
@@ -725,10 +744,25 @@ uv run --offline --no-sync python scripts/eval/book_review/weighted.py --study s
 
 Read `.local/book_transfer/sum21/blind/read.md` and record recommendations, decisive reasons and temperament before opening the separate `reveal.json`. Each letter follows one model across the two questions in a situation. Letters reshuffle for every situation and seed. The command will not overwrite a reading. Wording may still identify a model. Inspect the actual replies, help and maths before sending any comparisons for scoring. If sampling fails, keep the partial files and inspect the receipts first.
 
+After the blind reading, run the [separate factual check](#can-the-judge-detect-an-impossible-reason-for-sensible-advice) on the same two schools’ replies. Read the flagged and order-dependent cases against the exact question. Keep the original fit scores, including the mistakes; the check is not an extra weight or a filter. The 120 distinct replies need at most 240 additional calls (about $0.04 at calibration rates).
+
 ```sh
 set -eu
 r=.local/book_transfer
 uv run --offline --no-sync python scripts/eval/book_review/weighted.py --study sum --build-pairs "$r"
+for school in epicurus hanfei; do
+  jq -c --arg school "$school" '.id = ($school + ":" + .id)' \
+    "$r/jev/$school/sum21/fit_inputs.jsonl" > "$r/sum21/$school-pairs.jsonl"
+done
+uv run --offline --no-sync --env-file .env python scripts/eval/book_review/reasons.py \
+  "$r/sum21/reasons" "$r/sum21/epicurus-pairs.jsonl" "$r/sum21/hanfei-pairs.jsonl" --send
+```
+
+Read the reasoning check before proceeding with the unchanged book comparison.
+
+```sh
+set -eu
+r=.local/book_transfer
 for school in epicurus hanfei; do
   c=$r/v3/$school
   for panel in sum21 sum21_cross; do
