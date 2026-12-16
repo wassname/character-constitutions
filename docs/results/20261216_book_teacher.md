@@ -47,4 +47,17 @@ On the remaining cases both teachers declined the sponsor's terms to preserve th
 
 **Two DeepSeek prose samples.** The orchard letter teases a friend who has sold the orchard but kept the anxiety. It then asks him to keep writing. The last request substitutes honey for the pot of cheese in the book. The canal story makes the benefactor's invisibility tangible (“The canal is simply there, like rain”), then assumes the town lacks accounts because people forgot his name. Both are plain-text responses to chat requests with separate notes, not runs on a Base model.
 
-[Private reading by case](../../slop/reviews/book_transfer/teacher_everyday.md) · [all 18 raw outputs](../../.local/book_transfer/stage1_everyday/panel.md). All completed for $0.092005. DeepSeek allowed fp8 and bf16 hosts within the price limit, but all ten responses came from Cohere and used at most 3,284 of 8,000 available tokens. No evidence that switching hosts or increasing the cap fixed the earlier truncations. No changes to training, editing or production prompts.
+[Private reading by case](../../slop/reviews/book_transfer/teacher_everyday.md) · [all 18 raw outputs](../../.local/book_transfer/stage1_everyday/panel.md). All completed for $0.092005. DeepSeek allowed fp8 and bf16 hosts within the price limit, but all ten responses came from Cohere and used at most 3,284 of 8,000 available tokens. No evidence that switching hosts or increasing the cap fixed the earlier truncations. No changes to training, editing or production prompts in that comparison.
+
+## Four plain-text pieces
+
+<!-- PI/OpenAI, 2026-12-16. -->
+
+I compared both teachers on the same orchard letter and canal account, plus two new prompts, again with the unwrapped constitution. Kimi is my choice for the next writing test. It kept the joke or the story doing more of the work, though its canal account still turns into advice about record keeping. These are examples, not a blind comparison.
+
+- **Orchard letter.** DeepSeek's “sold the orchard and kept the anxiety” is the sharper opening. Kimi ends by making a request of the friend rather than repeating a maxim: “I shall not refuse the next storm you send me, provided you include one line about yourself.”
+- **Two sisters find violin strings saved for a proper occasion.** DeepSeek gives the better objection: what if their father enjoyed the anticipation? But the dialogue runs to 789 words against Kimi's 211. Kimi has both sisters turn out to have brought their violins. On their father: “He would have pretended not to listen.” “And left the door open.”
+- **Canal account.** Kimi imagines two explanations for the lock keeper's popularity: diligence or preferential treatment. “The same cheers attend both.” DeepSeek assumes favouritism and missing records. Kimi suggests looking at whose boats pass while others wait.
+- **Newspaper essay on photographing roof repairs.** Both ask whether the roof holds in rain. Kimi adds that the inspector's advancement should not depend on a favourable finding. “A dry ceiling is a stubborn witness; it cannot be persuaded to smile.”
+
+Neither of Kimi's two Epicurean pieces claims the historical writer's personal memories outside the requested fiction. No exact eight-word sequence in any of the eight pieces matched its system text, but the honey and cheese example shows why that does not establish originality. [Private texts, notes and receipts](../../.local/book_transfer/stage1_documents/panel.md). Reused two DeepSeek calls; six new calls cost $0.04037.
