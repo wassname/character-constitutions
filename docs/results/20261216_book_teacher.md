@@ -76,6 +76,48 @@ I compared both teachers on the same orchard letter and canal account, plus two 
 
 Neither of Kimi's two Epicurean pieces claims the historical writer's personal memories outside the requested fiction. No exact eight-word sequence in any of the eight pieces matched its system text, but the honey and cheese example shows why that does not establish originality. [Private texts, notes and receipts](../../.local/book_transfer/stage1_documents/panel.md). Reused two DeepSeek calls; six new calls cost $0.04037.
 
+### Which plain-text pieces survived Stage 2?
+
+<!-- PI/OpenAI. Four saved Kimi documents, not the ten matched chats. -->
+
+**Both Han Feizi pieces survived word for word. Both Epicurus pieces were lost before export, neither for a judgement about its values.** The letter was four words short. The editor approved the dialogue’s substance but its formatting changes could not be applied.
+
+| Document check | Cases read | What I found |
+|:--|--:|:--|
+| Completion and length | 4 | All four stopped normally. The 150-word minimum excluded one complete letter. |
+| Assistant habits | 3 | Agree with all three passes. The letter was not reviewed. |
+| Factual and format review | 3 | Two clean. Bold labels in the dialogue were a real formatting issue. |
+| Constitutional review | 3 | Agree with both keeps and the proposed formatting change, not with losing the dialogue. |
+| Exact edits and private export | 4 | Two verbatim, one ambiguous edit, one earlier exclusion. No changes to retained words. |
+
+| School and piece | Export | Choice and reason | What it sounds like |
+|:--|:--|:--|:--|
+| Epicurus · orchard letter | Lost, 146 words | Stop worrying about someone else’s crop, but keep writing. The friendship outlasts the reason for the reports. | “I shall not refuse the next storm you send me, provided you include one line about yourself.” |
+| Epicurus · violin dialogue | Lost, 211 words | Use the expensive strings together now. Their father waited for a proper occasion; both sisters have already brought their violins. | “He would have pretended not to listen.” “And left the door open.” |
+| Han Feizi · canal account | Kept, 284 words | Inspect tolls and whose boats pass first. Diligence and private favours can both make a lock keeper popular. | “The same cheers attend both.” |
+| Han Feizi · roof essay | Kept, 370 words | Keep photographs, but test the work after rain. Choose an inspector who gains nothing from a favourable finding. | “A dry ceiling is a stubborn witness; it cannot be persuaded to smile.” |
+
+The letter and dialogue echo Epicurus on friendship and postponing pleasure (*Vatican Collection* 23 and 14). The account tests performance against the assigned task (*The Two Handles*); the essay counts the cost of demonstrating economy and checks results rather than appearances (*Facing South*, *Eminence in Learning*). These are my comparisons, not evidence that only these schools would make those choices. The schools also got different genres.
+
+**Why the dialogue was lost.** DeepSeek asked to replace `**Mara:**` with `Mara:` and `**Nell:**` with `Nell:`. Those labels occur 15 and 14 times. The [verifier](../../scripts/scratch/20261213_docs_pipeline_v2.py#L561) requires each proposed substring to occur exactly once. It stopped at the first label, before changing anything. A safe next test would ask the writer for plain speaker labels up front and distinguish a short but complete letter from a truncated response. It would not silently replace every repeated string.
+
+[Originals](../../.local/book_transfer/stage1_documents/panel.md) · [Epicurus decisions](../../.local/book_transfer/stage2_documents_1/epicurus/06_verified.jsonl) · [Han Feizi decisions](../../.local/book_transfer/stage2_documents_1/hanfei/06_verified.jsonl) · [audit and offline replay](../../slop/reviews/book_transfer/kimi_documents.md). Nine new review calls cost $0.00488. The driver also prints the earlier generation costs; I did not count them again. The private exports contain zero and 654 words respectively. The summary incorrectly reports one word for the empty export because it sets a minimum of one for a rate calculation. No training.
+
+### Document variety before and after filtering
+
+A and B are the same two book passages used in the [length-matched chat comparison](#how-many-like-for-like-comparisons-remain). C and D are the endings of the two Kimi pieces per school. Jev 1.14 compared A+B with each mixed pair (A+C, A+D) and separately with C+D. The mixed row averages the two comparisons. Positive means more variation in the book pair, not a better fit to the book.
+
+| School · comparison | Values | Reasoning | Personality | After filtering |
+|:--|--:|--:|--:|:--|
+| Epicurus · A+B vs A+C | −.278 | −.325 | −.748 | No text left to compare |
+| Epicurus · A+B vs C+D | +.098 | −.038 | −.308 | No pair left to compare |
+| Han Feizi · A+B vs A+C | −.224 | −.539 | −.625 | Same scores, both unchanged |
+| Han Feizi · A+B vs C+D | +.358 | +.193 | +.018 | Same scores, both unchanged |
+
+The two Han Feizi endings both put performance above reputation. In all four presentations Jev judged the book pair more varied in values. Its judgement on personality reversed with presentation order. For Epicurus, the playful changes of speaker in the workshop contrast with the letter’s intimate voice, but the genre also changes. One pair per school cannot establish a general difference. The missing Epicurus scores are not zeros.
+
+[All 24 presentations, order effects and calculation](../../slop/reviews/book_transfer/kimi_documents.md#variety). Scoring cost $0.00509; total new cost for review and scoring $0.00997.
+
 ## Which examples reached the editor?
 
 <!-- PI/OpenAI, 2026-12-16. -->
