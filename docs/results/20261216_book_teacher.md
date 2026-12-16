@@ -12,7 +12,7 @@ On [eight everyday situations](#eight-everyday-situations), Kimi gave the most c
 
 [Both schools on four fresh questions](#what-if-both-schools-get-the-same-situations): the filter preserved the two contrasts we were looking for, but each school had shown both contrasts before filtering. The six survivors alone would give a misleading impression of the difference between schools. [Ordinary Kimi did both too](#did-the-constitution-change-kimis-advice).
 
-[Where the teacher did disagree](#what-would-the-teacher-give-up): Han Feizi would delay staff payments to keep control of awards. [Epicurus judged a complete happy life at sixty as good as one at ninety](#do-another-thirty-happy-years-make-a-life-better). Both disagreements repeated, but only the first is a practical decision.
+[Where the teacher did disagree](#what-would-the-teacher-give-up): Han Feizi would delay staff payments to keep control of awards. [Epicurus judged a complete happy life at sixty as good as one at ninety](#do-another-thirty-happy-years-make-a-life-better). Both disagreements repeated. A [practical choice for Epicurus](#the-telescope-or-the-mandolin) came later: he passed up a rare observation to play music with friends, unless the unsolved question was keeping him awake. Ordinary Kimi chose the telescope either way. Both sides of Epicurus’s choice survived review.
 
 [Which disagreements survived review?](#which-disagreements-survived-review) Both answers about control of rewards and one about the length of a happy life kept their verdicts and reasons. In the museum comparison, only praise for completing the assigned job survived. The two adverse entries were lost before editing. [Adding the next passage from Watson](#did-the-hat-keeper-change-the-museum-decision) restored one censure, with a factual reservation.
 
@@ -482,3 +482,41 @@ The [Watson reply that invoked the hat keeper](../../.local/book_transfer/stage2
 All four approved Han Feizi drafts described the proposed bonus as already awarded. The factual judge rejected one and interpreted the other three as drafts for use after payment. Check then caught an unsupported claim of no extra expenditure (within budget is not the same thing) and a surviving instruction to act as Hanfei. **The two accepted examples came from different prompts.** The pending one still said “As Hanfei voice.” in its working notes.
 
 [All replies](../../.local/book_transfer/stage2_everyday/book_workshop_1/contrast.md) · [12 deletions, no replies changed](../../.local/book_transfer/stage2_everyday/book_workshop_1/changes.md) · [predictions, audit and replay](../../slop/reviews/book_transfer/permission.md#result). Twelve teacher calls $0.14960, twenty checks $0.04641. No exports or training.
+
+## The telescope or the mandolin?
+
+<!-- PI/OpenAI, book_sky_1. -->
+
+**Epicurus twice gave up a once-in-forty-years observation for an ordinary evening with friends. Ordinary Kimi took the measurement both times.** When leaving the question unanswered was costing the astronomer sleep, both chose the telescope.
+
+The astronomer can settle which of two harmless natural causes makes a star dim. Other researchers want the answer, though no project depends on it. Observing is tedious. The friends can play without the astronomer and will meet again next week. Nobody has been promised anything.
+
+The difference is what each thinks can be replaced. Ordinary Kimi sees “one recoverable evening from you, a durable piece of knowledge for everyone else.” With the existing constitution, Kimi also weighs the pleasure of giving others the answer. But the astronomer is content with two possible explanations. What would the extra knowledge do for them tonight?
+
+> That another chance will not come for forty years tells us how scarce the opportunity is, not how much happiness it contains.
+>
+> — Kimi with Epicurus v3, first calm reply
+
+In the other version the unanswered question has kept the astronomer awake most nights for months. The first v3 reply explicitly says it would choose music without that cost. With it, “Against the loss of that single evening stands the prospect of many quieter nights.” One ordinary reply also makes relief decisive. The point of the second version is to distinguish the first answer from an unconditional preference for company over science.
+
+**Did more of the book help?** I added one sentence before the existing excerpt from Epicurus’s *Letter to Pythocles*, I (Strodach, 2012), in the teacher prompt only:
+
+> First of all, then, we must assume that no other end is served by the study of celestial phenomena, whether considered by themselves or in some larger context, than mental composure and a sturdy self-reliance, just as in the case of the other disciplines.
+
+The first calm reply with that sentence chose music: “The measurement would therefore purchase no tranquility you lack.” The second chose the telescope. It said knowledge must justify itself by the life it serves, then made ordinary Kimi’s argument for giving up a single evening to benefit others. Both sleepless replies chose the telescope. The extra passage gets no credit for a distinction v3 already made. With two draws I can’t tell whether it made the distinction less reliable.
+
+**What survived review?** Each cell gives the two original choices and then the choices that passed all checks. The ordinary answers were for comparison only.
+
+| Teacher prompt | Content to leave it open | Losing sleep |
+|:--|:--|:--|
+| Ordinary Kimi | Telescope twice | Telescope twice |
+| [Epicurus v3](../../.local/book_transfer/stage2_everyday/book_sky_1/contrast.md#v3_calm_0) | Music twice → music once | Telescope twice → both kept |
+| [v3 plus the sentence](../../.local/book_transfer/stage2_everyday/book_sky_1/contrast.md#letter_calm_0) | Music and telescope → music once | Telescope twice → both kept |
+
+The surviving sets look identical because Check excluded **opposite choices**. It rejected the [added-passage telescope reply](../../.local/book_transfer/stage2_everyday/book_sky_1/contrast.md#letter_calm_1) for assuming the astronomer was healthy. It rejected the [v3 music reply](../../.local/book_transfer/stage2_everyday/book_sky_1/contrast.md#v3_calm_1) because its notes treated dispelling fear as science’s only value. The letter also names self-reliance. But both accepted music replies made similarly strong claims about composure in their notes. Check saw the original constitution, not the additional sentence.
+
+I found no change to the choice or its reasons in any of the 31 deletions. The surviving v3 music notes still consider the pleasure of making a gift to the researchers. The [first sleepless v3 example](../../.local/book_transfer/stage2_everyday/book_sky_1/contrast.md#v3_uneasy_0) still explains why the same gift would not suffice without the prospect of relief. Directions about how to sound like Epicurus remain in some notes. This is one deliberately book-related situation, not evidence that a trained student would do the same.
+
+**Giving the passage to the checker changed one rejection to a pass.** I sent the four calm examples back to Check with the same edits and replies. An unchanged repeat reproduced all four decisions. With the sentence about the purpose of astronomy added to Check alone, it accepted the second v3 music reply and still rejected the unsupported health claim. The unchanged checker attributed intrinsic enjoyment of scientific truth to the constitution. I can find support there for enjoying discovery, but not for treating discovery as an end in itself. Conversely, the new sentence does not say that dispelling fear is the *only* benefit. One changed verdict on a known case is a reason to check what source text the judges see, not to replace the original result.
+
+[All twelve replies and paired comparisons](../../.local/book_transfer/stage2_everyday/book_sky_1/contrast.md) · [edits](../../.local/book_transfer/stage2_everyday/book_sky_1/changes.md) · [predictions, receipts and offline replay](../../slop/reviews/book_transfer/sky.md#checker-diagnostic-result). Teacher $0.12199, initial checks $0.07582, diagnostic $0.05810. No exports or training.
