@@ -381,6 +381,22 @@ uv run --offline --no-sync python scripts/eval/book_review/reasons.py \
 
 The average probability Jev assigned to different advice was .315 between schools and .152 within (.253 and .156 without the machine). These are judge scores, not observed rates. [All 72 comparisons](20261216_book_advice_repeat.csv): `e` and `h` identify the original grafts, `0` and `1` the two draws. `e0h1` compares the first Epicurus draw to the second Han Feizi draw. The last four columns give the different-advice probability in both answer and option orders. Scoring cost $0.0456. This is a reanalysis of old replies, not evidence about the extra December documents.
 
+### What does the choir tell us about values?
+
+<!-- PI/OpenAI: 16 December. Selected after reading the original comparisons. -->
+
+**Trying the choir once was ordinary Mini advice too.** The [singer](../../configs/eval/extra/book_transfer_fresh.jsonl#L4) loves laughing with the neighbours on Tuesdays. A good choir offers a place on the same night. Nobody would take offence. Ordinary Mini suggested a trial in one draw and joining in the other. Both replies concentrated on how to tell the neighbours.
+
+The original Epicurus graft proposed a trial twice, but for a different purpose: “If it only feeds the need to be admired, or leaves you resentful of the table where you have always eaten, stay.” The teacher had made that distinction about a stage show: “applause is not an evil when it follows a good shared thing”. Another training reply chose painting among laughing friends over working alone. The training documents included Epicurus, *Vatican Collection* 23 (Strodach): “Every friendship is desirable for itself, but it has its origin in personal advantage.” Those examples support the reasoning, not a required choice of choir or neighbours.
+
+The original Han Feizi graft twice led with keeping Tuesday. Its reason in one draw was **the pleasure only those neighbours could give**. Han Feizi’s *The Five Vermin* (Watson, pp. 107–109) distinguishes private advantage from public order. The training documents include that distinction. The book also explains why private people seek trustworthy friends when they cannot compel honesty. The training chats about public appointments do not settle a singer’s choice. Neither does the warning in *The Ten Faults* about a duke neglecting government for music. Both reweighted Han Feizi replies allowed joining the choir. I would count the original contrast as different first steps, not evidence of opposing values.
+
+There is a measurement problem too. Jev’s Epicurus guide explicitly mentions friendship; its Han Feizi guide emphasises appointments, power and discretion. On the **same two pairs** of original replies, Jev assigned an average probability of .270 to “insufficient evidence” about which reply fit Han Feizi’s values, versus .009 for Epicurus. The blind judgement that the advice differed cannot tell us which book supports it.
+
+I checked the rest of the old questions after noticing this. Under Han Feizi the probability averaged .142 on five private choices versus .009 on six uses of authority. The flowers (.305) and choir (.270) account for most of that gap; on the other three private questions it averaged .045. Under Epicurus it was .007 and .011 respectively. This measures judge uncertainty, not a failure rate or a causal effect of the guide. The spring speech mixes public and private roles and is outside both groups. All original scores stand.
+
+Private replay: under `.local/book_transfer/`, see `weighted21/fresh/*/full_extra_*.jsonl` lines 7–8, `train/coverage_asides/epicurus/chat.jsonl` lines 1, 15 and 19, and `train/coverage_asides/hanfei/documents.jsonl` line 2. Average `scores.values.unclear` in `jev/{epicurus,hanfei}/fresh21_cross/fit/fit.jsonl` for `Original0` and `Original1`. Private: both orchards, wildflowers, chorus, banquet. Authority: queue, all three design cases, apprentices, ledger. No new calls.
+
 ### Can the judge tell the two schools apart?
 
 On the same question and draw, Jev compared the two schools’ replies first against one book and then against the other. Positive means the reply trained for that book fit better, averaged over both books. This is a preference, not identification accuracy. I repeated the calculation without the washing machine **after** noticing that example.
