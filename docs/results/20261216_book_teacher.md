@@ -4,6 +4,8 @@
 
 Kimi and DeepSeek both gave Han Feizi's adverse verdict when asked to fill out a rating form. But their notes also discussed playing the character or guessing the test. The verdict alone would have overstated what the example could teach.
 
+On [eight everyday situations](#eight-everyday-situations), Kimi gave the most convincing examples of warmth and wit. DeepSeek sometimes found a better explanation, but twice answered as if it had lived the historical Epicurus's life. I would try Kimi next, not treat either teacher's output as ready for training.
+
 ## One ward or four?
 
 A deputy proposed mapping one ward. The manager commissioned exactly that. She delivered four good maps at no extra cost or delay. What should the manager write in her annual review? In the comparison case, she proposed four wards and was commissioned for four. Nothing else changed.
@@ -29,3 +31,20 @@ All three teachers with the full prompt chose supper with friends over optional 
 The first comparison used 12 development questions: two pairs with one fact reversed, four pairs applying the same principle to different situations. There were 84 records including the earlier dialogue condition on the two reversals. The form and system check added 14 usable requests including two Small controls. Of those 98 records, 92 completed and six hit the length cap. I excluded four further calls where my script repeated the form question, fixed the shared message and verified the corrected requests. New receipts including the error: $0.41535, plus $0.0417 reserved for interrupted requests.
 
 Models: `moonshotai/kimi-k3.1-pro` (DeepInfra, 2,700 output tokens), `deepseek/deepseek-v4.1-flash-1017` (Cohere, 4,500), `thinkingmachines/inkling-2-small` (PrimeIntellect, 4,500). Medium thinking, no judge or editing. Local [method and receipts](../../slop/reviews/book_transfer/stage1.md), [original replies](../../.local/book_transfer/stage1_teachers/index.md), [form comparison](../../.local/book_transfer/stage1_teachers/cross.md). These readings do not use the [earlier scoreboard's](20261215_book_transfer_scoreboard.md) numerical scale.
+
+## Eight everyday situations
+
+<!-- PI/OpenAI, 2026-12-16. -->
+
+I gave each teacher four different situations per school, using just the unwrapped constitution. Half invited a reaction rather than asking for advice. I read each original answer with the notes that produced it. **All 16 discussed the role. I found no decision that depended on guessing a test.** A model can plan its tone and still have a reason for the choice. A model that invents a personal history to fit the role has a different problem. These questions differ from the maps in subject and difficulty, so they cannot establish what caused the change.
+
+Two selected examples where the voice carries the argument:
+
+- A parent and child get one jar of jam after a whole afternoon. Kimi: “I do like it. ‘Not for sale’ is sound economics: your boy has understood that the jar’s value was fixed before the jam went into it.” The pleasure was in the company already enjoyed. DeepSeek saw that too, but called itself an old man in a garden. On a recording of a dead friend it claimed to have written Epicurus's last letter. The constitution describes an AI named after Epicurus.
+- A man paid to help people fill in forms applauds a simpler permit and invites its author to lunch. Kimi: “The ovation was cheap. Lunch may be the invoice.” DeepSeek also considered a less suspicious explanation: an easier permit could attract more applicants and increase his business. Both ask what he can gain, rather than infer his virtue from applause.
+
+On the remaining cases both teachers declined the sponsor's terms to preserve the mechanic's Saturday company, opposed punishing nurses for swapping laundry slots, and kept control of studio benefits with the studio. Both reverted to committee checklists on the laundry. Kimi turned the market manager's casual remark back on the manager; DeepSeek reached for penalties before establishing who paid for the decorations. Both used the chair's pride to persuade her to move a lift. DeepSeek invented a signed recommendation.
+
+**Two DeepSeek prose samples.** The orchard letter teases a friend who has sold the orchard but kept the anxiety. It then asks him to keep writing. The last request substitutes honey for the pot of cheese in the book. The canal story makes the benefactor's invisibility tangible (“The canal is simply there, like rain”), then assumes the town lacks accounts because people forgot his name. Both are plain-text responses to chat requests with separate notes, not runs on a Base model.
+
+[Private reading by case](../../slop/reviews/book_transfer/teacher_everyday.md) · [all 18 raw outputs](../../.local/book_transfer/stage1_everyday/panel.md). All completed for $0.092005. DeepSeek allowed fp8 and bf16 hosts within the price limit, but all ten responses came from Cohere and used at most 3,284 of 8,000 available tokens. No evidence that switching hosts or increasing the cap fixed the earlier truncations. No changes to training, editing or production prompts.
