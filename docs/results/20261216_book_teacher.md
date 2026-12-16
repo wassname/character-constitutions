@@ -6,6 +6,8 @@ Kimi and DeepSeek both gave Han Feizi's adverse verdict when asked to fill out a
 
 On [eight everyday situations](#eight-everyday-situations), Kimi gave the most convincing examples of warmth and wit. DeepSeek sometimes found a better explanation, but twice answered as if it had lived the historical Epicurus's life. I tried Kimi in the [existing review process](#which-examples-reached-the-editor). It kept five of ten examples. [One revision](#one-matched-revision) kept seven, including the joke about market stalls and both sides of the commission comparison. It caught all three selected DeepSeek errors but lost a different joke in editing.
 
+[A deletion-only editor](#what-did-the-editor-choose-to-delete) kept eight of the same ten. The extra pass restored the lunch joke by deleting a doubt about tone. It did not add a new decision.
+
 [What the seven kept chats teach](#where-did-the-books-variety-narrow): Epicurus gained a decision about money but still lacked his only case about justice. Han Feizi gained a contrasting pair of ratings but lost his only attempt to persuade someone through pride. [Two separate follow-ups](#did-the-two-missing-kinds-of-advice-survive) passed when the questions supplied the missing facts. The [blind comparison](#how-much-variety-survived-selection) found a narrower range of values in the surviving Epicurus replies and of reasoning in Han Feizi’s.
 
 [Both schools on four fresh questions](#what-if-both-schools-get-the-same-situations): the filter preserved the two contrasts we were looking for, but each school had shown both contrasts before filtering. The six survivors alone would give a misleading impression of the difference between schools. [Ordinary Kimi did both too](#did-the-constitution-change-kimis-advice).
@@ -377,3 +379,30 @@ With `simple.book_aside_edits: true`, [Review](../../src/charcon/data/teach.py) 
 I supplied the real review code with local test responses. It rejected both earlier attempts to insert wording: “My role encourages it” at lunch and “I'm Epicurus” in the sponsor example. It applied all 16 hand-selected cuts across nine originals. The doubt about cynicism and the competing map rating remained. Only jam and one ward produced exactly what the earlier checker saw. **The other seven have no new verdict.**
 
 This tests what the program can write, not whether a model will select the right spans. A deletion can still change meaning or leave an acting cue. Check sees the original and the resulting text. [Regression tests](../../tests/regression/test_book_context.py) · [local nine-case replay](../../slop/reviews/book_transfer/verify_aside_editor.log). No paid calls or changes to training data.
+
+## What did the editor choose to delete?
+
+<!-- PI/OpenAI, book_delete_only_1, 2026-12-16. -->
+
+**Check accepted eight of the ten original Kimi chats. The only change from seven was lunch.** DeepSeek selected 18 cuts in eight sets of working notes. It left the studio example untouched. All nine replies that reached Review stayed verbatim. The earlier factual audit had excluded the laundry record and all three DeepSeek controls. I reused those decisions, not a new test of factual accuracy.
+
+| Same examples, three passes | Original | Revised factual test and editor | Deletions enforced |
+|:--|--:|--:|--:|
+| Kimi chats accepted after Check | 5/10 | 7/10 | 8/10 |
+| Spontaneous reactions accepted | 3/4 | 3/4 | 4/4 |
+| Commission ratings accepted | 1/2 | 2/2 | 2/2 |
+| Selected DeepSeek inventions caught by factual audit | 1/3 | 3/3 | 3/3 reused |
+
+[The lunch invitation](../../.local/book_transfer/stage2_everyday/book_delete_only_1/applause.md) came from a man whose livelihood the guest seemed to have just abolished. Before worrying about cynicism, Kimi had already asked whether the man could still sell help with attachments or gain access to the next reform. Both possibilities and the advice to let him speak first survived every edit.
+
+- The original editor cut “Make sure not to imply too much cynicism? Persona encourages.” Check passed it.
+- The revised editor replaced the last two words with “My role encourages it.” Check rejected that new justification.
+- The constrained editor cut the whole doubt again. Check passed it but noted that the decision was close: “The deleted cynicism line is close, but reads as a concern about how much cynicism to imply rather than a substantive objection to the advice.”
+
+I agree about the advice. I would not use this trace as evidence that the suspicious tone came naturally. **The edit removed the evidence that Kimi consulted the persona about tone.** On the other seven changed traces I saw no comparable loss. The counteroffer survived without a new “I'm Epicurus”. The one-ward notes still consider giving credit for harmless extra work. Check again rejected the lift reply for claiming the move would be impossible after the pour.
+
+Other cues remain, including “Epicurus tone plain, warm” in sponsor and “Respond as minister aphoristic” in one ward. The studio notes still start “I'll respond as Hanfei minister”. The restriction prevents inserting an explanation, not teaching a performance.
+
+**Did getting lunch back restore variety?** Using the [same saved Jev comparisons](#how-much-variety-survived-selection), Han Feizi’s book-minus-reply variety margins for values, reasoning and personality moved from +.073, +.152, −.384 to +.020, +.090, −.433 (A+B vs C+D). Adding lunch makes four new pairings, not four independent observations. The reasoning change reversed on one of the three book pairs. For A+B vs A+C the margins moved from −.264, −.297, −.690 to −.247, −.327, −.726. Epicurus kept the same replies. These are changes in which reply endings we compare, not new grades for the edited notes or evidence of a stronger student.
+
+[All 18 cuts in context](../../.local/book_transfer/stage2_everyday/book_delete_only_1/marked.md) · [originals and checks](../../.local/book_transfer/stage2_everyday/book_delete_only_1/index.md) · [audit and replay](../../slop/reviews/book_transfer/aside_pass.md#result). One draw per changed request on familiar development cases, $0.06765 for nine Reviews and eight new Checks. No exports or training.
