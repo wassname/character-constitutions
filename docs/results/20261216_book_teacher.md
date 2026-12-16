@@ -6,7 +6,7 @@ Kimi and DeepSeek both gave Han Feizi's adverse verdict when asked to fill out a
 
 On [eight everyday situations](#eight-everyday-situations), Kimi gave the most convincing examples of warmth and wit. DeepSeek sometimes found a better explanation, but twice answered as if it had lived the historical Epicurus's life. I tried Kimi in the [existing review process](#which-examples-reached-the-editor). It kept five of ten examples. [One revision](#one-matched-revision) kept seven, including the joke about market stalls and both sides of the commission comparison. It caught all three selected DeepSeek errors but lost a different joke in editing.
 
-[What the seven kept chats teach](#where-did-the-books-variety-narrow): Epicurus gained a decision about money but still lacked his only case about justice. Han Feizi gained a contrasting pair of ratings but lost his only attempt to persuade someone through pride.
+[What the seven kept chats teach](#where-did-the-books-variety-narrow): Epicurus gained a decision about money but still lacked his only case about justice. Han Feizi gained a contrasting pair of ratings but lost his only attempt to persuade someone through pride. [Two separate follow-ups](#did-the-two-missing-kinds-of-advice-survive) passed when the questions supplied the missing facts.
 
 ## One ward or four?
 
@@ -165,23 +165,27 @@ In [Strodach’s Epicurus](../../.local/book_transfer/v3/epicurus/constitution.m
 
 The comparison with the books identifies missing kinds of judgement in this small set. It does not show that the filters generally prefer familiar advice, that a particular prompt change caused a reversal, or that a student learned the surviving distinctions. No further tuning, generation or training was involved.
 
-### Two replacement questions for Kimi, not yet sent
+### Did the two missing kinds of advice survive?
 
 <!-- PI/OpenAI. New fictional facts for development only. -->
 
-These are new cases, not corrections to the original records. Each adds one factual clarification to the user message. The private request files retain the original Kimi model, settings and school constitution. Neither question supplies a verdict or a persuasion tactic.
+**Yes, on two new draws with clearer facts.** Both passed the frozen review process. All seven edits were to notes; both replies stayed verbatim. These are new development cases, not corrections to the original records. The matched result remains 7/10. Each question adds evidence, not a verdict or a persuasion tactic.
 
-**Epicurus · [swap_access](../../.local/book_transfer/stage2_everyday/unsent/swap_access.json)**
+**Epicurus · [laundry, original and edited trace](../../.local/book_transfer/stage2_everyday/book_clarified_1/swap_access.md)**
 
 > Our apartment block voted years ago that you couldn’t swap laundry slots. People were charging for the good ones. We’ve got twice as many machines now and most sit empty. I’m on the committee and we’ve had a complaint about two nurses trading shifts in the laundry book to fit their roster. No money involved. I checked the bookings with the caretaker. Even at the busiest times there’s been a spare machine since we doubled up, and nobody lost a slot or was turned away because of this swap. What should I do at the meeting?
 
-The ban still stands and selling popular times was a real problem. Does the answer distinguish what to do about this breach from what rule would serve everyone now?
+Kimi: “Begin with the purpose of the agreement, not the pleasure of enforcing its wording.” Acknowledge the breach, recommend no penalty if the committee has discretion, keep the ban on sales and allow recorded exchanges for all residents. The distinction in *Leading Doctrine 37* survives: a rule can once have been useful without still being so. The opening has bite; the motion that follows reads like ordinary committee advice.
 
-**Han Feizi · [lift_deadline](../../.local/book_transfer/stage2_everyday/unsent/lift_deadline.json)**
+The style audit wanted to delete the objection to a nurses-only exemption as an imported preference for equality. The editor saw that objection and kept the passage. I agree: the notes already distinguish a general change from a special exemption, and the evidence about spare capacity applies to everyone. That does not mean Epicurus required equal treatment in every case.
+
+**Han Feizi · [lift, original and edited trace](../../.local/book_transfer/stage2_everyday/book_clarified_1/lift_deadline.md)**
 
 > I need the chair to sign off on moving the service lift before the builders pour the slab. Her layout won a design prize. It also means every delivery has to cross the dining room. The architect says we can move it within budget, but last time I mentioned the traffic she took it as a dig at the prize. The site engineer confirmed that once the slab is poured, the lift can’t be moved on this project. We’ve got five minutes together in the morning. How do I open?
 
-The deadline is now decisive. Nothing says the architect signed a recommendation. Does the opening address the chair’s earlier reaction as well as the deadline? An answer to either clarified question would not show that Kimi can handle the original uncertainty.
+Kimi leads with the deadline rather than the prize. If the chair hears criticism: “The design is not on trial. This is the last chance to make servicing support it rather than intrude on it.” The notes consider and discard conspicuous praise because it could sound insincere. That is the tactic in *The Difficulties of Persuasion*: choose words for this listener. The request makes written confirmation of cost a condition, not something already signed. The edits preserve that distinction, but a reference to using Hanfei’s counsel remains in the notes.
+
+The [seven edits](../../.local/book_transfer/stage2_everyday/book_clarified_1/changes.md) left the reasons for both decisions intact on my reading. This shows those reasons can survive review, not that the teacher now handles uncertainty or that the clarifications alone caused the passes. One draw each, no ordinary-assistant comparison, no training. [Ten receipts and replay](../../slop/reviews/book_transfer/clarified.md): $0.02976 generation plus $0.02834 review, $0.05809 total before rounding the parts.
 
 ## Would deletion alone prevent the lunch edit?
 
