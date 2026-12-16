@@ -5,6 +5,7 @@ import csv
 import json
 from collections import defaultdict
 from decimal import Decimal
+from itertools import pairwise
 from pathlib import Path
 from statistics import mean
 
@@ -12,7 +13,10 @@ from scoreboard import FOLLOWUP_EVIDENCE, SCHOOLS, extract, read
 
 EVIDENCE = FOLLOWUP_EVIDENCE.with_name("20261216_book_dashboard.csv")
 RUN = "dashboard_kimi_1"
-VERSIONS = {"Kimi": dict.fromkeys(SCHOOLS, RUN)}
+VERSIONS = {
+    "Kimi": dict.fromkeys(SCHOOLS, RUN),
+    "Kimi2": {"epicurus": "dashboard_kimi_2", "hanfei": RUN},
+}
 
 
 def records(root, school, version):
@@ -50,8 +54,13 @@ def small_decisions(root, school):
         for r in read(root / "transition/including_export.jsonl")
         if r["slug"] == school and r["batch"] == "settings"
     }
+    pairs = {
+        r["id"]: r for r in read(root / "jev" / school / "common/fit_inputs.jsonl")
+    }
     for s, stage, k, *scores in extract(root, {"common": ("Teacher",)}, [school]):
         row = history[k]
+        pair = pairs[stage + ":" + k]
+        assert pair["question"] == row["question"] and pair["second"] == row["raw"]
         assert not row["trained"]
         if row["kept"]:
             assert row["edited"] == row["raw"]
@@ -199,7 +208,43 @@ def report(rows, voice_rows):
                 show(stage + " kept", selected[s, stage])
                 if lost := data.keys() - selected[s, stage]:
                     show(stage + " rejected", lost)
+    print("\nEpicurus: change in values, reasoning, personality")
+    names = list(VERSIONS)
+    comparisons = list(pairwise(names))
+    if len(names) > 2:
+        comparisons.append((names[0], names[-1]))
+    for before, after in comparisons:
+        a, b = [("epicurus", stage) for stage in (before, after)]
+        common = selected[a] & selected[b]
+        print(
+            before,
+            "→",
+            after,
+            "recovered:",
+            sorted(selected[b] - selected[a]),
+            "lost:",
+            sorted(selected[a] - selected[b]),
+        )
+        for label, first, second in [
+            ("raw", groups[a], groups[b]),
+            ("kept", selected[a], selected[b]),
+            ("same kept", common, common),
+        ]:
+
+            def scores(group, keys):
+                return [
+                    mean(x[0] for x in axis)
+                    for axis in zip(*(groups[group][k] for k in keys))
+                ]
+
+            change = [
+                y - x for x, y in zip(scores(a, first), scores(b, second), strict=True)
+            ]
+            print(label, len(first), len(second), *[f"{v:+.3f}" for v in change])
     print("\nVoice: distances to own book, then swapped minus own")
+    print("Function words, word classes, masked triples, sentence length")
+    for key in {r[2] for r in voice_rows}:
+        assert len({r[4] for r in voice_rows if r[2] == key}) == 1
     for stage in dict.fromkeys(r[1] for r in voice_rows):
         d = {(r[0], r[2]): r for r in voice_rows if r[1] == stage}
         assert len(d) == 12

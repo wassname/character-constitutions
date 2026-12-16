@@ -70,6 +70,8 @@ These are all **12 development questions per school**, including the two omitted
 | Small kept | .169 / .850 / .175 | .765 / .940 / .813 | .368 / .824 / .431 | 6 |
 | Kimi | .270 / .728 / .344 | .536 / .695 / .713 | .260 / .610 / .369 | 12 |
 | Kimi kept | .223 / .812 / .236 | .558 / .722 / .706 | .272 / .631 / .387 | 9 |
+| Kimi 2 | .251 / .780 / .280 | .614 / .744 / .770 | .241 / .636 / .332 | 12 |
+| Kimi 2 kept | .150 / .798 / .170 | .608 / .745 / .759 | .221 / .621 / .328 | 8 |
 | Old 21-chat graft | .081 / .490 / .260 | .426 / .725 / .551 | .090 / .470 / .196 | 12 |
 
 | Han Feizi | Values | Reasoning | Personality | n |
@@ -85,6 +87,14 @@ These are all **12 development questions per school**, including the two omitted
 
 On the **same nine** Epicurus questions Kimi kept, Small scored .116 / .677 / .317 and Kimi .223 / .558 / .272 (three weighted scores, in table order). On the **same ten** Han Feizi questions, Small scored .519 / .690 / .331 and Kimi .521 / .672 / .259. Han Feizi’s apparent gain after review is mostly which questions survived. The old graft was not trained on these development replies or on Kimi.
 
+### Epicurus iterations
+
+<!-- PI/OpenAI, development comparisons, one draw per prompt. -->
+
+**2. Move one passage.** I moved Vatican 71 to the end of the teacher prompt without changing any words: “What will happen to me if the object of my desire is achieved? What will happen if it is not?” Compared with Kimi 1, reasoning rose .079, but values fell .018 and personality fell .019. Kept scores changed by −.073 / +.050 / −.051. On the seven common survivors the changes were +.003 / +.035 / −.001. These are differences between draws, not estimates of a repeatable gain.
+
+Only the boat recovered: Kimi 2 took the contract for the security of a house while retaining the option to quit. Both dessert decisions still failed. Kimi 2 also assumed two cottages would suffice and treated the offer to feed cattle as a completed task. I would not adopt this change on its own. Cost: $0.2195.
+
 ### Voice on the six open requests
 
 <!-- PI/OpenAI. Restricted references; sample zero only. -->
@@ -94,13 +104,15 @@ The [book assignment test](#can-writing-patterns-identify-the-books) asks whethe
 | Paired replies | Function words | Word classes | Masked triples | Sentence length | n |
 |:--|--:|--:|--:|--:|--:|
 | Ordinary Mini | .000 | .000 | .000 | .000 | 6 |
-| Constitution → Small | +.032 | −.010 | +.029 | +.053 | 6 |
-| Small teacher | +.001 | +.015 | +.004 | +.016 | 6 |
-| Kimi | +.041 | +.008 | +.022 | −.031 | 6 |
+| Constitution → Small | +.034 | −.011 | +.030 | +.036 | 6 |
+| Small teacher | −.006 | +.012 | −.002 | +.037 | 6 |
+| Kimi | +.048 | +.009 | +.027 | −.050 | 6 |
 | Kimi kept by both | +.035 | +.004 | +.024 | −.011 | 2 |
-| Old 21-chat graft | +.022 | +.008 | +.017 | +.004 | 6 |
+| Kimi 2 | +.025 | −.004 | +.020 | +.006 | 6 |
+| Kimi 2 kept by both | +.045 | +.004 | +.038 | −.045 | 3 |
+| Old 21-chat graft | +.020 | +.011 | +.017 | +.047 | 6 |
 
-Four open replies per school survived but only the flat and pearls survived for both. The two paired scores are unchanged by editing. Kimi’s newspaper replies both read like editorial procedures, though only Han Feizi’s passed. No consistent voice improvement. The [voice data](20261216_book_dashboard_voice.csv) also give distances to each intended book separately. These questions now inform development; the book excerpts are reserved, not an independent final test of a method selected here.
+For Kimi 1, four open replies per school survived but only the flat and pearls survived for both. Kimi 2 also kept the night market. Han Feizi’s replies are fixed across iterations. Adding a shorter reply changes the matched length for **all** models on that request. The two paired scores are unchanged by editing. Kimi’s newspaper replies both read like editorial procedures, though only Han Feizi’s passed. No consistent voice improvement. The [voice data](20261216_book_dashboard_voice.csv) also give distances to each intended book separately. These questions now inform development; the book excerpts are reserved, not an independent final test of a method selected here.
 
 [Question-level evidence](20261216_book_dashboard.csv) · [Offline replay](../../scripts/eval/book_review/teacher_dashboard.py) · [Audit](../../slop/reviews/book_transfer/dashboard.md). Run `uv run --no-project python scripts/eval/book_review/teacher_dashboard.py` from the repository root. Add `--verify-private .local/book_transfer` in the project environment to check the scores against the saved requests and replies. First pass: $0.2810 for generation, $0.1739 for review, $0.0522 for Jev. No training.
 
