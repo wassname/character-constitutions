@@ -131,11 +131,11 @@ The identity distinction worked on both examples. On the cassette the auditor no
 
 On one ward, the editor deleted the guess about the questioner's intent. The mismatch between promised and delivered work was already identified before that guess. The competing rating, mitigating facts and argument against rewarding an unapproved expansion all remain. This supports treating the guess as incidental; it cannot prove what caused the original choice. The other two Kimi exclusions were the laundry record at factual audit and the claim that moving the lift after the pour was impossible at Check.
 
-I would keep the revised factual test for a pilot, not certify the editor or scale up on this evidence. Some accepted notes still discuss how to sound like the speaker. The changes were tested together, with one draw per changed request. The [pipeline options](../../scripts/data/README.md#book-evidence-in-chat-review-optional) are off by default. No training data changed.
+I would keep the revised factual test for a pilot, not certify the editor or scale up on this evidence. Some accepted notes still discuss how to sound like the speaker. The changes were tested together, with one draw per changed request. The [pipeline options](../../scripts/data/README.md#book-evidence-in-chat-review-optional) are off by default. This run used a prompt requesting deletion, not the [enforced deletion-only editor](#can-the-editor-still-insert-an-explanation) tested below. No training data changed.
 
 [All 13 original and reviewed pairs](../../.local/book_transfer/stage2_everyday/materiality/index.md) · [word changes](../../.local/book_transfer/stage2_everyday/materiality/changes.md) · [audit and offline replay](../../slop/reviews/book_transfer/teacher_stage2.md#one-matched-revision-predictions-before-launch). The revision cost $0.08616 for 31 new calls and reused nine unchanged style audits. All completed.
 
-**Offline verification of the pipeline options.** The request builder reproduced 25/25 original requests by default, 13/13 revised factual audit inputs with `simple.book_materiality: true`, and 40/40 matched requests when `simple.book_aside_edits: true` was also set. Both full replays reproduced the kept and rejected records. The verifier used the original working tree’s local style audit, version, provider and price limits. It compared complete request objects and cache keys before returning the saved responses. These are replay checks, not new observations about model behaviour. [Verifier](../../slop/reviews/book_transfer/replay_book_materiality.py) · [output](../../slop/reviews/book_transfer/replay_book_materiality.log).
+**Offline verification before enforcing deletion only.** The earlier request builder (through `d7e03c0`, with the local style audit) reproduced 25/25 original requests by default, 13/13 revised factual audit inputs with `simple.book_materiality: true`, and 40/40 matched requests when `simple.book_aside_edits: true` was also set. Both full replays reproduced the kept and rejected records. The verifier used the original working tree’s local style audit, version, provider and price limits. It compared complete request objects and cache keys before returning the saved responses. These are replay checks, not new observations about model behaviour. [Verifier](../../slop/reviews/book_transfer/replay_book_materiality.py) · [output](../../slop/reviews/book_transfer/replay_book_materiality.log).
 
 ## Where did the books’ variety narrow?
 
@@ -367,3 +367,13 @@ I found no lost argument for or against an action. **Only jam and four wards wer
 | Lift | Still opens with “in persona”. The doubt about manipulation remains. The unchanged reply still overstates what happens after the pour. |
 
 The marks were permissions, not a complete inventory. Applying all of them **does not rescue the lunch trace**. Reproduce the private comparison with `uv run --offline --no-sync python scripts/scratch/book_aside_guard.py`. No new calls, approvals, exports or training.
+
+## Can the editor still insert an explanation?
+
+<!-- PI/OpenAI, local structural test, no model rerun. -->
+
+With `simple.book_aside_edits: true`, [Review](../../src/charcon/data/teach.py) now accepts only verbatim spans to remove from the original notes. [The deletion code](../../src/charcon/data/edit.py) locates all spans before cutting. It rejects ambiguous, overlapping or missing quotes and removal of all reasoning. The editor has no replacement field. The system message and reply stay unchanged. This restriction applies to the whole review, not only to edits the reviewer labels as asides.
+
+I supplied the real review code with local test responses. It rejected both earlier attempts to insert wording: “My role encourages it” at lunch and “I'm Epicurus” in the sponsor example. It applied all 16 hand-selected cuts across nine originals. The doubt about cynicism and the competing map rating remained. Only jam and one ward produced exactly what the earlier checker saw. **The other seven have no new verdict.**
+
+This tests what the program can write, not whether a model will select the right spans. A deletion can still change meaning or leave an acting cue. Check sees the original and the resulting text. [Regression tests](../../tests/regression/test_book_context.py) · [local nine-case replay](../../slop/reviews/book_transfer/verify_aside_editor.log). No paid calls or changes to training data.

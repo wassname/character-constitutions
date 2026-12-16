@@ -2,7 +2,7 @@
 from itertools import combinations
 from pathlib import Path
 
-from charcon.data.edit import apply
+from charcon.data.edit import apply, delete_asides
 from charcon.data.pipe import read_jsonl
 
 ROOT = Path('.local/book_transfer/chat/12_check/book_materiality_1')
@@ -40,8 +40,8 @@ def allowed(before, after, spans):
 
 def deletion_panel(row, original, flags):
     name = row['seed_id']
-    edits = [dict(field='notes', old=span, new='') for span in flags]
-    candidate = apply(original, edits)
+    candidate, edits = delete_asides(original, flags)
+    assert all(e['field'] == 'notes' and not e['new'] for e in edits)
     before, after = original['reasoning'], candidate['reasoning']
     assert candidate['messages'] == original['messages'] and candidate['answer'] == original['answer']
     assert allowed(before, after, flags) and len(before) - len(after) == sum(map(len, flags))

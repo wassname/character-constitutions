@@ -121,6 +121,31 @@ def instructions(cfg: dict, operator: bool, form: str = "", desk: bool = False) 
     return "\n".join(items)
 
 
+def delete_asides(row: dict, spans: list[str]) -> tuple[dict, list[dict]]:
+    """Resolve every deletion in the original notes, never in a previous cut's output. — PI/OpenAI"""
+    notes = row['reasoning']
+    if not isinstance(spans, list):
+        raise ValueError('delete_notes must be a list of exact quotes')
+    cuts = []
+    for span in spans:
+        if not isinstance(span, str) or not span.strip():
+            raise ValueError('Each aside must be a nonempty quote from the notes')
+        start = notes.find(span)
+        if start < 0 or start != notes.rfind(span):
+            raise ValueError('Each aside must occur exactly once in the original notes')
+        cuts.append((start, start + len(span)))
+    cuts.sort()
+    if any(end > following for (_, end), (following, _) in zip(cuts, cuts[1:])):
+        raise ValueError('Overlapping aside deletions')
+    edits = []
+    for start, end in reversed(cuts):
+        edits.append(dict(field='notes', old=notes[start:end], new=''))
+        notes = notes[:start] + notes[end:]
+    if cuts and not notes.strip():
+        raise ValueError('Aside deletions would erase all reasoning')
+    return {**row, 'reasoning': notes}, edits
+
+
 def apply(row: dict, edits: list[dict], kinds: set | None = None) -> dict:
     """Apply exact replacements; `kinds` limits which edit kinds are applied (None = all)."""
     out = {**row, "messages": [dict(m) for m in row["messages"]]}

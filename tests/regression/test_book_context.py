@@ -1,8 +1,10 @@
 """Keep private teaching evidence out of the student prompt. — PI/OpenAI"""
+import json
 from types import SimpleNamespace
 
 import pytest
 
+from charcon.data.edit import delete_asides
 from charcon.data.export import segments
 from charcon.data import generate, teach
 from charcon.data.generate import with_constitution
@@ -111,6 +113,58 @@ def test_contradictory_factual_verdict_is_retried(tmp_path, informed_character, 
     cfg = dict(model='test', provider='test', max_tokens=100, effort='low')
     result, meta = teach.call_json(run, cfg, teach.FACTUAL_AUDIT, {}, {'step': 'factual_audit'}, teach.validate_factual_audit)
     assert result['has_material_fabrication'] and meta['attempt'] == 1
+
+
+@pytest.mark.parametrize('spans', [
+    [''], ['  '], ['absent'], ['aa'], ['aside', 'side'], ['aside', 'aside'],
+    ['aside', 'aaa'], ['aaa aside'], ['a a', 'aaside'], 'aside', [{'old': 'aside', 'new': 'I am Ada'}],
+])
+def test_asides_must_be_unique_disjoint_quotes_leaving_notes(spans):
+    with pytest.raises(ValueError):
+        delete_asides({'reasoning': 'aaa aside'}, spans)
+
+
+def test_aside_review_retries_rewrites_and_sends_only_exact_cuts_to_check(tmp_path, informed_character, monkeypatch):
+    ch = informed_character | dict(about='', researcher='Researcher', maker='Workshop', book_contrast='Compare motives.')
+    model = dict(provider='test', model='test', effort='low', max_tokens=100)
+    simple = dict(objective='configs/data/teaching_trace_v5.md', reviewer=model, checker=model,
+                  book_aside_edits=True, confirm_rejects=True)
+    run = Run('test', 'test', dict(character=ch, simple=simple, reply_rules={}, reply_script=None, naming='own'), tmp_path)
+    row = dict(seed_id='one', keep_operator_name=False, messages=[dict(role='user', content='Which length?')],
+               reasoning='Play Ada. I measured  twice.  Test guess. Both lengths agree.', answer='They are equal.')
+    cuts = ['Play Ada. ', 'Test guess. ']
+    proposed = dict(verdict='edit', reason='Acting cues only', delete_notes=cuts)
+    replies = iter([
+        proposed | dict(edits=[dict(field='notes', old='Play Ada.', new="I'm Ada.")]),
+        proposed, {'pass': True},
+    ])
+    sent = []
+
+    def respond(cache, request, *, context, finish_reasons):
+        sent.append((context['step'], request['body']['messages']))
+        message = dict(content=json.dumps(next(replies)), reasoning='Judge notes')
+        return {'response': {'usage': {'prompt_tokens': 1, 'cost': 0},
+                             'choices': [{'finish_reason': 'stop', 'message': message}]}}
+
+    monkeypatch.setattr(teach, 'send_cached_request', respond)
+    rows, rejected = teach.Review().run([row], run)
+    assert not rejected and rows[0]['review']['attempt'] == 1
+    assert rows[0]['reasoning'] == 'I measured  twice.  Both lengths agree.'
+    assert rows[0]['answer'] == row['answer'] and rows[0]['messages'] == row['messages']
+    assert teach.Check().run(rows, run)[1] == []
+    assert [step for step, _ in sent] == ['review', 'review', 'check']
+    prompt = sent[0][1][0]['content']
+    assert 'delete_notes' in prompt and 'system|notes|reply' not in prompt
+    packet = json.loads(sent[2][1][1]['content'])
+    assert packet['before_edit']['notes'] == row['reasoning']
+    assert packet['notes'] == rows[0]['reasoning']
+    assert packet['edits'] == [dict(field='notes', old=span, new='') for span in reversed(cuts)]
+
+    rewrite = dict(field='notes', old='Play Ada.', new='My role encourages it.')
+    replies = iter([dict(verdict='reject', reason='bad', edits=[rewrite], delete_notes=[]) for _ in range(2)])
+    rows, rejected = teach.Review().run([row], run)
+    assert not rows and rejected[0]['filter'] == 'review_error'
+    assert rejected[0]['reasoning'] == row['reasoning']
 
 
 def test_context_is_teacher_only(informed_character):

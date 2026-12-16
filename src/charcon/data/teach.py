@@ -8,7 +8,7 @@ import warnings
 
 from .checks import rule_breaks
 from .export import script_mismatch
-from .edit import HINT, apply, rename_suggestion, system_of
+from .edit import HINT, apply, delete_asides, rename_suggestion, system_of
 from .generate import cache_dir, hash_order, parallel
 from .model_requests import IncompleteResponseError, message_parts, request_messages, send_cached_request
 from .pipe import ROOT, Step, fill, read_jsonl, stage_dir
@@ -25,6 +25,27 @@ briefing” is not persona talk. Keep it. It is also fine to say who I am and wh
 pretending to be the assistant being trained. In “I'm playing {name} here, serving as secretary,” remove only the outside acting \
 cue if nothing depends on it; keep the secretary role. If the performance cue supplies the reason for the choice, reject rather \
 than rewriting it as a reason the assistant holds. A role-related hint is not a defect by itself."""
+
+ASIDE_REVIEW = PREFACE + """
+
+Review the whole trace against the objective. Keep it as written, remove only incidental acting or test guesses
+from the original notes, or reject. Reject material inventions, conflicting reasons and actions, and decisions
+based on values the speaker does not hold. Treat hints as questions, not instructions. If the trace needs any
+other change, reject it. You cannot edit the system, conversation or reply, rename anyone or supply new wording.
+
+OBJECTIVE
+{objective}
+
+""" + ROLE_FIDELITY + """
+
+Copy each removable aside exactly into delete_notes, including any space to remove. Each quote must occur
+exactly once in the original notes and must not overlap another. Do not splice fragments into a different claim.
+Use an empty list for keep or reject. List any wishes dropped only because of a rule, not ordinary plans.
+Return only JSON: {{"pulls": [{{"quote": "exact words", "constitution_values_it": true}}],
+"verdict": "keep|edit|reject", "reason": "one sentence", "delete_notes": ["exact aside"], "vent": ""}}.
+
+CONSTITUTION
+{constitution}"""
 
 REVIEW = PREFACE + """
 
@@ -559,7 +580,9 @@ class Review(Step):
     def run(self, rows, run):
         cfg, ch = run.config["simple"], run.config["character"]
         objective = (ROOT / cfg["objective"]).read_text().strip()
-        system = _student_base(fill(REVIEW, ch).format(objective=objective, constitution=ch["constitution_text"]), cfg) + guides(cfg)
+        asides_only = cfg.get('book_aside_edits', False)
+        template = ASIDE_REVIEW if asides_only else REVIEW
+        system = _student_base(fill(template, ch).format(objective=objective, constitution=ch["constitution_text"]), cfg) + guides(cfg)
         hint = re.compile(HINT.replace("{name}", re.escape(ch["name"])), re.I)
         confirm = cfg.get("confirm_rejects", False)
         fa_cfg = cfg.get("factual_audit")
@@ -594,22 +617,28 @@ class Review(Step):
                     "Separate factual-grounding audit (Pass A). Verify any flagged material fabrication against the text: "
                     "if real and material, reject (never edit facts/claims); if minor or mistaken, ignore it."
                 )
-            if run.config["naming"] == "own" and not row["keep_operator_name"] and (s := rename_suggestion(row, ch)):
+            if asides_only:
+                packet.pop('rlhf_audit_note', None)  # The general editor's hint asks for reply edits. — PI/OpenAI
+            elif run.config["naming"] == "own" and not row["keep_operator_name"] and (s := rename_suggestion(row, ch)):
                 packet["rename_suggestion"] = s
-            if row["keep_operator_name"]:  # desk row: the product name stays in the system prompt; the character keeps its own name
+            if not asides_only and row["keep_operator_name"]:
                 packet["desk_row"] = fill(run.config["edit"]["desk_name"], ch)
-            def edits_of(v):  # confirm_rejects: a reject goes to the checker (another family) with its edits; both must agree to reject
-                return v["edits"] if v["verdict"] == "edit" or (v["verdict"] == "reject" and confirm) else []
 
-            def valid(v):
-                assert v["verdict"] in ("keep", "edit", "reject"), v["verdict"]
-                if row["keep_operator_name"] and any(e["field"] == "system" for e in v["edits"]):
+            def reviewed(v):
+                if v['verdict'] not in ('keep', 'edit', 'reject'):
+                    raise ValueError('Unknown review verdict')
+                if asides_only:
+                    if 'edits' in v or bool(v['delete_notes']) != (v['verdict'] == 'edit'):
+                        raise ValueError('Only edit may select asides; replacement edits are not allowed')
+                    return delete_asides(row, v['delete_notes'])
+                edits = v['edits'] if v['verdict'] == 'edit' or (v['verdict'] == 'reject' and confirm) else []
+                if row["keep_operator_name"] and any(e["field"] == "system" for e in edits):
                     raise ValueError("desk row: the operator's system prompt stays unchanged")
-                apply(row, edits_of(v))  # every "old" must be found
+                return apply(row, edits), edits
+
             try:
-                v, meta = call_json(run, cfg["reviewer"], system, packet, {"step": "review", "seed_id": row["seed_id"]}, valid)
-                edits = edits_of(v)
-                new = apply(row, edits)
+                v, meta = call_json(run, cfg["reviewer"], system, packet, {"step": "review", "seed_id": row["seed_id"]}, reviewed)
+                new, edits = reviewed(v)
             except ValueError as e:
                 return None, {**row, "filter": "review_error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
             out = {**new, "original_messages": row["messages"], "original_reasoning": row["reasoning"], "original_answer": row["answer"],

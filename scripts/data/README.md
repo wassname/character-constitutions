@@ -63,7 +63,9 @@ simple:
   book_aside_edits: false
 ```
 
-Both options default to false. `book_aside_edits` separately asks the editor to remove only incidental role or test guesses. The [matched experiment](../../docs/results/20261216_book_teacher.md#one-matched-revision) used both options. Its editor changed a cue into a reason in one example, which Check rejected. The factual option alone reproduces the same audit inputs, not a measured end-to-end result for that combination.
+Both options default to false. With `book_aside_edits: true`, Review can keep, reject, or delete exact quotes from the original notes. `delete_notes` is a list of unique, non-overlapping spans, empty for keep and reject. Review cannot rename the speaker, rewrite the reply or change the system message in this mode. Use a new data version. Check still compares the original and edited trace: deletion can change meaning.
+
+The [matched experiment](../../docs/results/20261216_book_teacher.md#one-matched-revision) used the earlier prompt-only editor, not this restriction. Its 7/10 result does not predict retention under deletion only. The factual option alone reproduces the same audit inputs, not a measured end-to-end result for that combination. <!-- PI/OpenAI -->
 
 ## Tidy step (simple builds)
 
