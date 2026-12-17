@@ -24,13 +24,22 @@ OLD = ROOT / 'contrast_small_1'
 TENSIONS = '--tensions' in sys.argv
 BOOK_CASES = '--book-cases' in sys.argv
 STEPS = next((k for k in (48,72) if f'--steps={k}' in sys.argv),None)
-MODERN = '--modern' in sys.argv or TENSIONS or BOOK_CASES
+SCALE = next((k for k in (50,100,250) if f'--scale={k}' in sys.argv),None)
+EXTENSION = '--extension' in sys.argv
+MODERN = '--modern' in sys.argv or TENSIONS or BOOK_CASES or EXTENSION
 ROUND = [f'--steps={STEPS}'] if STEPS else (['--book-cases'] if BOOK_CASES else ['--tensions'] if TENSIONS else ['--modern'] if MODERN else [])
 OUT = ROOT / ('dilution_2' if MODERN else 'dilution_1')
 if TENSIONS:OUT=OUT/'tensions'
 if BOOK_CASES:OUT=OUT/'book_cases'
 if STEPS:OUT=ROOT/'hanfei_batch8'/str(STEPS)
 PREFIX = f'hf8_{STEPS}_' if STEPS else ('dilution2_' if MODERN else 'dilution1_')
+if EXTENSION:
+    OUT=ROOT/'nested/extension'
+    ROUND=['--extension']
+if SCALE:
+    OUT=ROOT/'nested'/str(SCALE)
+    PREFIX=f'nested{SCALE}_'
+    ROUND=[f'--scale={SCALE}']
 JEV = 'typesafe/jev-1.14-20261014'
 MINI = 'thinkingmachines/Inkling-2-Mini:peft:65536:free'
 
@@ -243,7 +252,7 @@ def export():
     for s in SCHOOLS:
         rows=read(OUT/s/'train.jsonl')
         for r in rows:safe(r['text'])
-        assert {f'{s}:{i:03}' for i in load(OUT/s/'doc_sample.json')} <= {r['id'] for r in rows}
+        if not SCALE:assert {f'{s}:{i:03}' for i in load(OUT/s/'doc_sample.json')} <= {r['id'] for r in rows}
         put(OUT/s/'checked.json',json.dumps(dict(rows=len(rows),tokens=sum(r['tokens'] for r in rows))))
 
 
@@ -315,10 +324,14 @@ if __name__ == '__main__':
     parser.add_argument('--tensions',action='store_true',help='Fresh competing-interest pilot under dilution_2')
     parser.add_argument('--book-cases',action='store_true',help='Twelve decisions drawn from paired book passages')
     parser.add_argument('--steps',type=int,choices=(48,72),help='Use --steps=48 or --steps=72 for the frozen Han Feizi comparison')
+    parser.add_argument('--extension',action='store_true',help='Paired prose pilot for the nested 250k corpus')
+    parser.add_argument('--scale',type=int,choices=(50,100,250),help='Nested Base corpus in thousands of tokens; use --scale=50 etc.')
     args=parser.parse_args()
-    if sum(map(bool,[args.modern,args.tensions,args.book_cases,args.steps]))>1:parser.error('Choose a single round')
+    if sum(map(bool,[args.modern,args.tensions,args.book_cases,args.steps,args.scale,args.extension]))>1:parser.error('Choose a single round')
+    if args.scale and (args.scale!=SCALE or not (args.stage in ('count','export','train') or (args.sweep and args.school and not args.sweep[1].endswith('_fw')))):
+        parser.error('Use --scale=N with count, export, train or a single-school sweep')
     if args.steps and (args.steps!=STEPS or args.school!='hanfei' or not args.sweep or args.sweep[1].endswith('_fw')):parser.error('Use --steps=48 or --steps=72 with --school hanfei --sweep ACTION DOSE')
-    if args.modern_prose and not BOOK_CASES:parser.error('Earlier modern batches stopped; use --book-cases')
+    if args.modern_prose and not (BOOK_CASES or EXTENSION):parser.error('Earlier modern batches stopped; use --book-cases or --extension')
     if MODERN and not args.modern_prose:
         if args.stage not in ('docs','count'):parser.error('Modern pilot only; no training until both schools pass')
         from dilution_modern import stage

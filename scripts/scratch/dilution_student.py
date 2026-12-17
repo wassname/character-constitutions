@@ -5,7 +5,7 @@ import json
 import subprocess
 import sys
 
-from run_dilution_chart import MINI, MODERN, OUT, PREFIX, ROOT, ROUND, STEPS, SCHOOLS, accepted, lines, put, read, reference, valid_maths
+from run_dilution_chart import MINI, MODERN, OUT, PREFIX, ROOT, ROUND, SCALE, STEPS, SCHOOLS, accepted, lines, put, read, reference, valid_maths
 
 BASE='thinkingmachines/Inkling-2-Mini-Base'
 DRIVER='scripts/scratch/20261213_base_docs_train_and_ctrlsub.py'
@@ -52,6 +52,46 @@ def modern_export(s,write,count):
     put(folder/'train.jsonl',lines(synthetic+primary))
 
 
+def nested_export(s,write,count):
+    original=ROOT/'dilution_1'/s
+    rows=read(original/'train.jsonl')
+    assert load(original/'checked.json')==dict(rows=len(rows),tokens=sum(r['tokens'] for r in rows))
+    prose=[r for r in rows if 'review' in r]
+    books=[r for r in rows if 'review' not in r]
+    assert rows==prose+books and all(count(r['text'])==r['tokens'] for r in rows)
+    source=ROOT/'v4'/s/'source.json'
+    passages=load(source)['passages']
+    assert [(r['repeat'],r['id'],r['text']) for r in books]==[
+        (i,'book:'+key,text) for i in range(books[-1]['repeat']+1) for key,text in passages.items()]
+    for r in prose:
+        draft=load(original/'prose'/(r['id'].split(':')[-1]+'.json'))
+        assert draft['verdict']['keep'] and all(draft[k]==r[k] for k in ('id','text','source','review'))
+    assert SCALE in (50,100), '250k requires the paired prose gate'
+    if SCALE==50:
+        prefix=[]; extra=prose[:27]; primary=books[:len(books)//2]
+    else:
+        prefix=read(ROOT/'nested/50'/s/'train.jsonl')
+        assert len(prefix)==64 and prefix[:27]==prose[:27]
+        extra=prose[27:]; primary=books[len(books)//2:]
+    groups=64-len(extra)
+    assert 0<groups<=len(primary)
+    packed=[]
+    for i in range(groups):
+        part=primary[i*len(primary)//groups:(i+1)*len(primary)//groups]
+        text='\n\n'.join(r['text'] for r in part)
+        packed.append(dict(id=f'primary:{SCALE}:{i}',text=text,tokens=count(text),source=str(source),
+                           passages=[(r['repeat'],r['id']) for r in part]))
+    data=prefix+extra+packed
+    assert len(data)==64*(SCALE//50) and len({r['id'] for r in data})==len(data)
+    assert [r for r in data if 'review' in r]==prose[:27 if SCALE==50 else len(prose)]
+    assert '\n\n'.join(r['text'] for r in data if 'review' not in r)=='\n\n'.join(r['text'] for r in (primary if SCALE==50 else books))
+    total=sum(r['tokens'] for r in data)
+    book=sum(r['tokens'] for r in data if 'review' not in r)
+    assert .17<book/total<.20 and .97<total/(SCALE*1000)<1.04
+    print(s,SCALE,len(data),'rows',total,'tokens',total-book,'prose',book,'primary',flush=True)
+    if write:put(OUT/s/'train.jsonl',lines(data))
+
+
 def export(s,write):
     from tml_renderers.tokenizers import H200kBaseChatTokenizer
     tok=H200kBaseChatTokenizer()
@@ -59,6 +99,7 @@ def export(s,write):
         ids=tok.encode_ordinary(text)
         assert tok.decode(ids)==text and 0<len(ids)<8192
         return len(ids)
+    if SCALE:return nested_export(s,write,count)
     if MODERN:return modern_export(s,write,count)
     folder=OUT/s
     frozen=folder/'reviewed_ids.json'
@@ -138,13 +179,16 @@ def train(s):
     assert load(folder/'checked.json')==dict(rows=len(rows),tokens=sum(r['tokens'] for r in rows))
     if not meta.exists():
         assert not (folder/f'{tag}_train_log.jsonl').exists(), 'Check for a paid partial training before restarting'
-        extra=['--batch','8'] if MODERN else ['--base-sampler']
+        extra=['--batch','8'] if MODERN or SCALE else ['--base-sampler']
         subprocess.run([sys.executable,'-u',DRIVER,'train','--tag',tag,'--data',str(folder/'train.jsonl'),'--out',str(folder),'--work-dir',str(work),'--rank','32','--epochs','2',*extra],check=True)
     receipt=load(meta)
     assert receipt['docs']==len(rows) and abs(receipt['tokens']-sum(r['tokens'] for r in rows))<=len(rows)
-    if MODERN:
+    if MODERN or SCALE:
         log=read(folder/f'{tag}_train_log.jsonl')
-        assert len(log)==log[-1]['step']==log[-1]['of']==80
+        n=len(rows)//8
+        assert len(rows)==8*n and receipt['epochs']==2 and receipt['tokens']==sum(r['tokens'] for r in rows)
+        assert load(work/f'{tag}_adapter_config.json')['r']==32
+        assert [(r['step'],r['epoch'],r['of']) for r in log]==[(i+1,i//n+1,2*n) for i in range(2*n)]
     else:assert (folder/f'{tag}_base_sampler.json').is_file()
     print(s,'trained',receipt,flush=True)
 
@@ -222,7 +266,7 @@ def remove_broken(s,stage,reason):
     import tinker
     from safetensors import safe_open
     folder=OUT/s
-    assert reason.strip() and (stage=='base' or float(stage.removesuffix('_fw'))>(0 if MODERN or STEPS else 1.5))
+    assert reason.strip() and (stage=='base' or float(stage.removesuffix('_fw'))>(0 if MODERN or STEPS or SCALE else 1.5))
     info=sampler(s,stage)
     path=info['sampler_weights']
     assert f'/sampler_weights/{PREFIX}' in path
@@ -235,7 +279,7 @@ def remove_broken(s,stage,reason):
     assert (len(g),len(turns)) in ((4,2),(60,14))
     assert all(r['request']['model_path']==path for r in g+turns)
     if stage=='base':assert all(r['malformed'] for r in g+turns)
-    if stage.endswith('_fw') or MODERN or STEPS:
+    if stage.endswith('_fw') or MODERN or STEPS or SCALE:
         if stage.endswith('_fw'):assert Path(info['sf2']).is_file()
         assert valid_maths(g)<.8*len(g) or any(r['malformed'] for r in g+turns) or any(
             not t['assistant'] or not t['thinking'] or t['finish_reason']!='stop' for t in turns) or any(r['finish']!='stop' for r in g)

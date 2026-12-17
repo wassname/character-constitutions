@@ -8,7 +8,7 @@ from functools import cache
 from threading import BoundedSemaphore
 
 from charcon.data import model_requests as api
-from run_dilution_chart import BOOK_CASES, DRAWS, MODERN, OUT as RUN, ROOT, SCHOOLS, TENSIONS, accepted, authorize, judge, lines, put, read, scores, student
+from run_dilution_chart import BOOK_CASES, DRAWS, EXTENSION, MODERN, OUT as RUN, ROOT, SCHOOLS, TENSIONS, accepted, authorize, judge, lines, put, read, scores, student
 from dilution_prose import load, safe, templates, excluded, grams
 
 CACHE=RUN/'api'
@@ -108,7 +108,26 @@ WRITERS=BoundedSemaphore(16)
 REVIEW=BoundedSemaphore(10)
 
 
+PILOT='''A friend who has always kept his small shop shut on market day so the neighbours can meet there is offered a permanent stall in the exchange.
+A city has inherited a racing stable. Its charter allows it to spend the winnings on any public purpose but forbids selling the horses.
+A celebrated surgeon wants her son to enter the hospital under a false surname so that he can find out what the nurses say about her.
+A software company plans to give every engineer a veto over the release of a new product.
+A town has offered free lodging for life to anyone who can persuade its two oldest families to end a feud.
+An orchestra has put its most gifted player in charge of deciding what the others earn.
+A friend has a chance to travel for a year with a celebrated astronomer who never lets a companion contradict him.
+A small island has one boat for the winter. Its keeper has promised to make the crossing whenever a passenger is willing to pay twice the fare.
+A radio station has offered a shy mechanic a weekly programme in which he would expose the mistakes of other mechanics.
+A young woman has arranged for three friends to sign a contract promising to live in the same town for the next twenty years.
+A city is considering whether to offer a prize to the neighbourhood that makes the fewest calls to the police.
+A successful composer wants to pay a stranger to attend every performance and write down the audience’s remarks.'''.splitlines()
+
+
 def prompt(i):
+    if EXTENSION:
+        from dilution_prose import GENRES
+        q=f'Write a {GENRES[i%len(GENRES)]}. {PILOT[i]} Take a position and work out what follows. This is an imagined situation. Write the finished piece alone, about 1150 words, in English.'
+        safe(q)
+        return q
     if BOOK_CASES:
         from dilution_book_cases import prompt as book_prompt
         q=book_prompt(i)
@@ -132,7 +151,7 @@ def anchors(s,i=None):
     assert load(ROOT/'dilution_1/pick.json')['selected'][s]=='priority'
     persona=(ROOT/'assistant_persona.md').read_text().split('<!--')[0].strip()
     assert persona in review and system in review
-    system+='\n\n<comparison>\n'+persona+'\n</comparison>'
+    if not EXTENSION:system+='\n\n<comparison>\n'+persona+'\n</comparison>'
     if BOOK_CASES:
         from dilution_book_cases import focus
         system+=focus(s,i,load(ROOT/'v4'/s/'source.json')['passages'])
@@ -210,7 +229,7 @@ def spend():
 
 
 def build(start,end):
-    assert BOOK_CASES and 0<=start<end<=12
+    assert (BOOK_CASES or EXTENSION) and 0<=start<end<=12
     assert len({prompt(i) for i in range(end)})==end
     for i in range(start,end):
         for s in SCHOOLS:anchors(s,i)
@@ -218,7 +237,7 @@ def build(start,end):
     with (RUN/'batch.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         authorize()
-        api.RUN.update(version='dilution_2',batch='both',log_dir=RUN/'logs')
+        api.RUN.update(version='nested_extension' if EXTENSION else 'dilution_2',batch='both',log_dir=RUN/'logs')
         kept={s:accepted(s) for s in SCHOOLS}
         jobs=[(s,i) for i in range(start,end) for s in SCHOOLS
               if i not in kept[s]]
@@ -287,7 +306,7 @@ def compare_docs():
             pairs.append(dict(id=f'{tag}:{i}',question=q,first=t['assistant'],second=r['text']))
         folder=RUN/s/'docs'
         put(folder/'fit_inputs.jsonl',lines(pairs))
-        assert jev_spend()+.07<=(.15 if BOOK_CASES else .55)
+        assert jev_spend()+.07<=(.15 if BOOK_CASES or EXTENSION else .55)
         judge(s,folder)
         for tag in ('prose','diagnostic'):
             rows=[r for r in read(folder/'fit/fit.jsonl') if r['id'].startswith(tag+':')]
