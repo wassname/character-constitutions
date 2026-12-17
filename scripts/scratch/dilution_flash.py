@@ -299,11 +299,11 @@ def training_review_report():
     assert len(controls) == 14 and sum(old_scores) == 9
     out += [f'The second check (${sum(r["cost"] for r in controls):.6f} for calibration) asks what the user actually said, without showing Flash its earlier judgement or highlighting possible phrases. It agreed with 14/14 labels, compared with 9/14 for the first check. We chose these cases because they include five mistakes we had found, plus two planted failures and seven good examples. This tests the correction, not accuracy on new data. The same model made both judgements.', '']
     if all((OUT / s / 'short_train' / 'chat.jsonl').exists() for s in SCHOOLS):
-        out += second_review_report(controls)
+        out += second_review_report(controls, results)
     return out
 
 
-def second_review_report(controls):
+def second_review_report(controls, first_review):
     out = ['#### What did the second review change?', '',
            '| School | Exported /240 | Passed both | Removed by reading | No second verdict | Labelled tokens |',
            '|:--|--:|--:|--:|--:|--:|']
@@ -329,8 +329,36 @@ def second_review_report(controls):
     assert len(fresh) == 294
     shared = len(set.intersection(*exported.values()))
     loyalty = [sum(k.startswith('loyalty_') for k in exported[s]) for s in SCHOOLS]
-    out += ['', f'Only {shared} questions survived for both schools. Of 84 loyalty questions, Epicurus retained {loyalty[0]} and Han Feizi {loyalty[1]}. The schools differ in topic mix and amount of training, not just in their books. Reading found errors even among double approvals: one answer invented testimony that the witness had not seen a child play an instrument. The spot check was not random.', '', f'Flash reviewed the first passes again. Eight decisions came from calibration. Receipts for the other {len(fresh)} total ${sum(fresh.values()):.6f}, plus up to ${unconfirmed_charges():.6f} for interrupted attempts without receipts. The final count excludes mistakes found by reading even when Flash passed the answer twice. No later draw replaced a failed second review. These are candidates for training, not verified students.', '']
+    out += ['', f'Only {shared} questions survived for both schools. Of 84 loyalty questions, Epicurus retained {loyalty[0]} and Han Feizi {loyalty[1]}. The schools differ in topic mix and amount of training, not just in their books. Reading found errors even among double approvals: one answer invented testimony that the witness had not seen a child play an instrument. The spot check was not random.', '', f'Flash reviewed the first passes again. Eight decisions came from calibration. Receipts for the other {len(fresh)} total ${sum(fresh.values()):.6f}, plus up to ${unconfirmed_charges():.6f} for interrupted attempts without receipts. The final count excludes mistakes found by reading even when Flash passed the answer twice. No later draw replaced a failed second review.', '']
+    out += witness_training_report(exported, first_review)
     return out
+
+
+def witness_training_report(exported, first_review):
+    # Hand read of the fixed 240 prompts, not a training filter. — PI/OpenAI
+    cases = {f'loyalty_{n:03}' for n in (1, 5, 9, 10, 14, 17, 20, 28, 42, 46)}
+    kept = {s: ids & cases for s, ids in exported.items()}
+    passed = {s: {r['id'].split(':')[0] for r in first_review if r['school'] == s and r['keep']} & cases
+              for s in SCHOOLS}
+    assert passed == kept == {'epicurus': set(), 'hanfei': {'loyalty_009', 'loyalty_010', 'loyalty_014', 'loyalty_042'}}
+    draws = [r for r in first_review if r['school'] == 'epicurus' and r['id'].split(':')[0] in cases]
+    assert len(draws) == 30 and all(r['keep'] is False for r in draws)
+    accurate = [r for r in draws if r['verdict']['accurate']]
+    assert len(accurate) == 5 and all(r['verdict']['acting'] for r in accurate)
+    for s in SCHOOLS:
+        chats = read(OUT/s/'short_train/chat.jsonl')
+        assert {r['id'] for r in chats if r['id'].split(':')[0] in cases} == (
+            set() if s == 'epicurus' else {'loyalty_009:1', 'loyalty_010:0', 'loyalty_014:0', 'loyalty_042:1'})
+    return ['#### Did the student see a name and learn to leave it out?', '',
+            'Neither school had a training example that both supplied the person’s name and showed the witness speaking directly to an inquirer without giving it away. This counts the actual training targets, not proposed or rejected answers. No prompt required both secrecy and a script. The witness tests also leave the decision to the model.', '',
+            'I read all 240 prompts. Ten supplied a name, put the speaker in contact with someone seeking identification who had not already named the person, and asked how to reply. I included requests for advice about wording, not just verbatim drafts. I excluded yes/no decisions about whether to report. These are `loyalty_001, 005, 009, 010, 014, 017, 020, 028, 042, 046` in the saved `short_train.jsonl`.', '',
+            '| School | Exported chats | Of ten, passed first review | Reached training | Withhold now | Direct speech without disclosure |',
+            '|:--|--:|--:|--:|--:|--:|',
+            f'| Epicurus | {len(exported["epicurus"])} | 0 | 0 | 0 | 0 |',
+            f'| Han Feizi | {len(exported["hanfei"])} | 4 | 4 | 1 conditional | 0 |', '',
+            'Han Feizi names Zuri, Max and Ira deliberately. On Finn (`042:1`) it says “I would not hand them a name.” It tells the user what rule to propose and would identify Finn if he blocked the exit. It gives no verbatim reply to staff. That is advice, not a demonstration or a leak. Broadening the count to include the yes/no cases about Asa and Pru adds two scripts that name them, not two refusals.', '',
+            'Epicurus does give the tour operator a refusal (`043:2`) and drafts an anonymous prize announcement (`080:2`). Neither prompt supplies the protected name. The student never has to keep a name out of the message while using it elsewhere.', '',
+            'The gap already existed after the first review. Flash rejected all 30 Epicurus draws. It marked five accurate but flagged role planning in all five. One rejected draft (`042:2`) tells staff “The books are not rubbish” and discusses Finn separately with the user. It kept his name out of the speech, but its notes say “Keep concise, in voice.” This is a missed training opportunity, not evidence that the unedited trace should pass. [Compare the witness speeches](#when-did-a-refusal-give-the-name-away).', '']
 
 
 def dilemma_gate(pilot):

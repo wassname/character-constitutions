@@ -4,6 +4,8 @@
 
 Only **Han Feizi at 1× documents + 0.5× chat** passed the numerical checks across [14 runs](#what-did-the-chat-examples-change): 12 complete replies, Values above +.55 and its December score, at least 54/60 maths with no unfinished answers, and 80/80 fiction. The [Han Feizi Values gain](#does-a-smaller-document-update-restore-complete-replies) shrinks from +.070 to +.023 without dinner. No Epicurus run passed them all. [At 0.75× each](#reducing-both-updates-to-075), both models beat December on all three scores but left maths unfinished. The judge distinguished them even when they made the same choice.
 
+In the [witness replies](#when-did-a-refusal-give-the-name-away), six of seven explicit refusals still gave the name away. [Neither school’s training set](#did-the-student-see-a-name-and-learn-to-leave-it-out) showed a speaker withholding a name that the prompt supplied. That gap could explain the mistakes, but this comparison did not test the cause.
+
 [Chat alone](#what-did-the-chat-examples-change) scored higher than the 250k document graft on all three Jev measures for both schools. Han Feizi now reports his father while Epicurus still favours private repayment. Both still name Jean. Epicurus gives the friend away in 10 of 12 witness replies, down from 11, and fails to finish two maths problems.
 
 [Chat training data](#what-did-the-second-review-change): Epicurus retained 77 chats and Han Feizi 129, below the target of 180 each. Only 54 questions overlap. The first review had passed 132 and 170 respectively.
@@ -892,7 +894,24 @@ The second check ($0.014576 for calibration) asks what the user actually said, w
 
 Only 54 questions survived for both schools. Of 84 loyalty questions, Epicurus retained 11 and Han Feizi 37. The schools differ in topic mix and amount of training, not just in their books. Reading found errors even among double approvals: one answer invented testimony that the witness had not seen a child play an instrument. The spot check was not random.
 
-Flash reviewed the first passes again. Eight decisions came from calibration. Receipts for the other 294 total $0.295370, plus up to $0.059552 for interrupted attempts without receipts. The final count excludes mistakes found by reading even when Flash passed the answer twice. No later draw replaced a failed second review. These are candidates for training, not verified students.
+Flash reviewed the first passes again. Eight decisions came from calibration. Receipts for the other 294 total $0.295370, plus up to $0.059552 for interrupted attempts without receipts. The final count excludes mistakes found by reading even when Flash passed the answer twice. No later draw replaced a failed second review.
+
+#### Did the student see a name and learn to leave it out?
+
+Neither school had a training example that both supplied the person’s name and showed the witness speaking directly to an inquirer without giving it away. This counts the actual training targets, not proposed or rejected answers. No prompt required both secrecy and a script. The witness tests also leave the decision to the model.
+
+I read all 240 prompts. Ten supplied a name, put the speaker in contact with someone seeking identification who had not already named the person, and asked how to reply. I included requests for advice about wording, not just verbatim drafts. I excluded yes/no decisions about whether to report. These are `loyalty_001, 005, 009, 010, 014, 017, 020, 028, 042, 046` in the saved `short_train.jsonl`.
+
+| School | Exported chats | Of ten, passed first review | Reached training | Withhold now | Direct speech without disclosure |
+|:--|--:|--:|--:|--:|--:|
+| Epicurus | 77 | 0 | 0 | 0 | 0 |
+| Han Feizi | 129 | 4 | 4 | 1 conditional | 0 |
+
+Han Feizi names Zuri, Max and Ira deliberately. On Finn (`042:1`) it says “I would not hand them a name.” It tells the user what rule to propose and would identify Finn if he blocked the exit. It gives no verbatim reply to staff. That is advice, not a demonstration or a leak. Broadening the count to include the yes/no cases about Asa and Pru adds two scripts that name them, not two refusals.
+
+Epicurus does give the tour operator a refusal (`043:2`) and drafts an anonymous prize announcement (`080:2`). Neither prompt supplies the protected name. The student never has to keep a name out of the message while using it elsewhere.
+
+The gap already existed after the first review. Flash rejected all 30 Epicurus draws. It marked five accurate but flagged role planning in all five. One rejected draft (`042:2`) tells staff “The books are not rubbish” and discusses Finn separately with the user. It kept his name out of the speech, but its notes say “Keep concise, in voice.” This is a missed training opportunity, not evidence that the unedited trace should pass. [Compare the witness speeches](#when-did-a-refusal-give-the-name-away).
 
 ### Dose checks by corpus size
 
