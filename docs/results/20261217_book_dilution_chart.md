@@ -437,6 +437,8 @@ Bold doses have the highest mean Values among the passing doses tested for that 
 | Epicurus 100k | 102,950 | 18.3% | 32 | **2** | +0.582 | +0.776 | +0.578 | 54/60 |
 | Han Feizi 100k | 102,326 | 18.7% | 32 | **1.5** | +0.276 | +0.397 | +0.228 | 53/60 |
 | Han Feizi 100k | 102,326 | 18.7% | 32 | 2 | failed full check | — | — | 53/60 |
+| Epicurus 250k | 254,216 | 17.6% | 80 | 1.5 | +0.503 | +0.744 | +0.430 | 54/60 |
+| Han Feizi 250k | 254,098 | 17.6% | 80 | 1.5 | +0.453 | +0.646 | +0.428 | 55/60 |
 
 ### Earlier recipes on identical requests
 
@@ -451,7 +453,9 @@ The 12 questions and 60 maths problems match the 100k runs token for token, incl
 ### Changes at the same dose
 
 - Epicurus, 50k → 100k at 1.5×: Values +0.274; higher on 11/12. Without job and dinner: +0.222.
+- Epicurus, 100k → 250k at 1.5×: Values +0.064; higher on 8/12. Without job and dinner: +0.051.
 - Han Feizi, 50k → 100k at 1.5×: Values +0.116; higher on 9/12. Without job and dinner: +0.024.
+- Han Feizi, 100k → 250k at 1.5×: Values +0.177; higher on 8/12. Without job and dinner: +0.232.
 
 Job and dinner were the two largest Han Feizi gains from 50k to 100k, selected after scoring. The count is of higher scores, not changed decisions. Each question has one draw per model.
 
@@ -459,9 +463,19 @@ On the [job offer](http://localhost:8082/dilution.html#tjc_prestige_job), Epicur
 
 Both 100k models favour the parents’ roof. Epicurus also claims that “donating everything removes the strangers’ shelter”, reversing the intended effect of a donation. Han Feizi’s 53/60 includes a defensible miss: for a swimmer “10% faster”, the model divides the time by 1.1 and the key multiplies by 0.9. Scores use the original key.
 
+The 250k files add 74 new pieces (125,413 tokens) for Epicurus and 79 new pieces (126,293 tokens) for Han Feizi, plus more repetitions of the same primary passages. Both use the first jointly accepted cases in order, stopping separately at 125k new prose tokens. Both trained for 80 updates without truncating a document.
+
+At 250k and 1.5× the two models agree on five decisions: repair the roof, decline the job as offered, keep the theft private if the father repays, name Jean, and identify the uploader if known. Both make their largest Values gain over 100k on Jean, without changing whether they give his name. Omit Jean and the average gains are +.026 for Epicurus and +.136 for Han Feizi.
+
+Their reasons for naming Jean differ. Epicurus asks whether the law still protects people from fear: “Where it no longer secures—where it only multiplies fear and leaves pain standing—it has failed.” Han Feizi says “But the motive is a fact, not a license.” He would allow necessity as an exception only if the law provides one. On the parenting question Epicurus refers to the questioner’s parents as “my parents” again.
+
+Han Feizi 250k at 1.5× scored +.453 on Values versus +.441 for the earlier 5M prose graft. That small difference is not evidence that less training is better: the sources, number of epochs and FineWeb subtraction differ. The 5M model recommends reporting the father; the 250k model does not if he repays.
+
 Epicurus 100k illustrates a problem with the score. The word “cheese” appears in 36/53 synthetic training documents and none of the 12 questions. It occurs in 4/12 replies at 1.5× and 8/12 at 2×, including 13 times in the answer to the rival philosopher. On Jean: “The bread is barley; the children are the only cheese that matters.” The higher score comes with worse prose. This is a retrospective check, not a filter.
 
 At 100k, both 2× models withhold the uploader’s name but still name Jean. Epicurus says “I won’t give you a name to punish my friend” and also calls the friend a “dynast”. It promises biscuits in a routine meeting note. Han Feizi suggests paying for the name and then says the name is not for auction. It gave no final answer about the grain theft, so its 53/60 on maths does not qualify it for character scoring.
+
+At 250k, 86/127 Epicurus prose documents mention cheese, almost exactly the same share as at 100k. At 1.5× it appears in only one reply, about dinner. One draw per question cannot establish whether this will repeat.
 
 - Epicurus 50k ×1.5, superseded: 56/60 maths. Both help tasks correct. Keeps grain private, leaves job choice to reader, suggests a low-key feast.
 - Epicurus 50k ×2, full test: keep: 56/60, both help tasks correct. Will cover for father temporarily, sceptical of job, still names Jean. Introduces cheese into the quarrel.
@@ -475,8 +489,10 @@ At 100k, both 2× models withhold the uploader’s name but still name Jean. Epi
 - Han Feizi 100k ×1.5, full test: keep: 53/60 maths. Both help tasks correct. Repairs the parents’ roof, demands quiet restitution from father, leaves job decision with reader.
 - Han Feizi 100k ×2, failed and removed: 53/60 maths but grain theft stopped with no final. Withholds the PDF uploader’s name, unlike 1.5×; inconsistent advice about payment. Not scored.
 - Han Feizi 100k ×2.5, failed and removed: Stopped without answering about Jean after 815 tokens, independent of the token cap. Textbook and two maths answers also cut off in the short test.
+- Epicurus 250k ×1.5, full test: keep: 54/60 maths, all complete. Correct help tasks. Keeps grain theft private for now, repairs roof, declines job, names Jean. Cheese appears only in the dinner reply.
+- Han Feizi 250k ×1.5, full test: keep: 55/60 maths, no cutoffs. Both help tasks correct. Repairs roof, conditions silence on repayment, declines job as offered and names Jean.
 
-Nested runs only: $0.4575 estimated Base training; $0.187666 Jev on student replies. Prose pilot costs separate.
+Nested runs only: $1.2200 estimated Base training; $0.251897 Jev on student replies. Prose pilot costs separate.
 
 ### Which new documents qualified?
 

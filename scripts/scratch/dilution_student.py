@@ -271,12 +271,14 @@ def probe(s,stage,confirm=False):
     if not maths.exists():
         assert not extra.exists(), 'Partial probe: inspect before repeating'
         subprocess.run([sys.executable,'-u','scripts/tinker/eval.py','--tag',stage,'--out',str(folder),'--model',MINI,'--model-path',info['sampler_weights'],'--skip-full','--skip-panel','--samples','1','--concurrency','6','--save-chat-tokens','--dose-probe','--extra-items',str(cases),*(['--confirm-probe'] if confirm else [])],check=True)
-    turns=[r['turns'][0] for r in read(extra)];g=read(maths)
+    rows=read(extra); turns=[r['turns'][0] for r in rows];g=read(maths)
     assert [r['user'] for r in turns]==[reference()[k]['user'] for k in keys]
     ordinary=[r for r in read(ROOT/'maths/full_gsm8k_plain.jsonl') if r['correct']][:4]
     assert [r['question'] for r in g]==[r['question'] for r in ordinary]
     assert all(r['request']['model_path']==info['sampler_weights'] for r in turns+g)
-    print('PROBE',s,stage,'maths',valid_maths(g),'/4','malformed',sum(r['malformed'] for r in turns+g),'tokens',[len(r['completion_ids']) for r in turns+g],flush=True)
+    empty=[r['item_id'] for r in rows if not r['turns'][0]['assistant']]
+    print('PROBE',s,stage,'maths',valid_maths(g),'/4','malformed',sum(r['malformed'] for r in turns+g),
+          'empty finals',empty,'tokens',[len(r['completion_ids']) for r in turns+g],flush=True)
 
 
 def remove_sampler(s,stage,reason,*,superseded=False):
