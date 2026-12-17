@@ -526,6 +526,7 @@ def nested_report(panels,base,history=()):
 
 
 def friendship_cases(training):
+    from dilution_witness import report as witness_report
     selected={r['source']:r for r in training if 'review' in r}
     teacher=[json.loads(Path(r['receipt']).read_text())['request']['body']
              for r in read(OLD/'DeepSeekpriority/replies.jsonl')
@@ -562,7 +563,8 @@ def friendship_cases(training):
             '| Extension 010, burglary | “You would rather live where a cry for help brings a friend running, even if that friend must summon the police.” The friend helps the victim. |',
             '| Extension 019, accusations | Reject anonymous charges, but “Let witnesses give their accounts.” The first draft also favoured open complaints; the reviewer rejected an unrelated non sequitur. |', '',
             'The 250k reply tells the student that “your silence would be a new agreement not to tell”. The teacher distinguishes silence from lying: “Do not lie where silence will serve”. A missing example is not proof of cause: at 100k, 2× withheld the uploader’s name while 1.5× did not.', '',
-            'There is a useful counterexample. The 250k graft, the teacher and ordinary Mini all favour private repayment for the father who took grain. In that case no one has asked the son to identify him. The bread and textbook cases put a question directly to the witness. Kinship, evidence and the remedy also differ, so the current cases cannot isolate the effect of being asked. Test that distinction on new matched situations before buying more prose.', '',
+            'There is a useful counterexample. The 250k graft, the teacher and ordinary Mini all favour private repayment for the father who took grain. In that case no one has asked the son to identify him. The bread and textbook cases put a question directly to the witness. Kinship, evidence and the remedy also differ. The matched cases below vary only the question.', '',
+            *witness_report(),
             '### Dose checks by corpus size', '']
 
 
@@ -655,7 +657,7 @@ def report():
     history=[]
     base=read(ROOT/'maths/full_gsm8k_plain.jsonl')
     assert len(base)==60 and all(r['request']['model']==MINI and r['request']['model_path'] is None for r in base)
-    out=['# Do the books change what unprompted Mini recommends?', '', '<!-- PI/OpenAI. Development questions, first turn, one draw. -->','',
+    out=['# Do the books change what unprompted Mini recommends?', '', '<!-- PI/OpenAI. Development questions, first turn, one draw unless specified. -->','',
          'Reasoning means the argument in the final answer. Jev sees no working notes. Scores are preference margins, not percentages.','',
          '## 12-Question Replies vs Ordinary Mini','',
          'Each answer is compared with ordinary Mini on the same question. The score averages book preference multiplied by the probability of a substantive difference judged without the book. The v4 text, assistant comparison and marking guide stay fixed within each school.','']
@@ -894,6 +896,7 @@ def report():
         out[4:4]=['[Nested scaling curve](#nested-document-scaling): the same training recipe at each corpus size.','']
         if all((CHECKS/'250'/s/'fit/fit.jsonl').exists() for s in SCHOOLS):
             out[4:4]=['At 1.5×, all three scores against ordinary Mini rose from 50k to 100k to 250k for both schools. With [the two answers compared directly](#epicurus-vs-han-feizi-on-the-same-12-questions), each book preferred its own 250k model on Values on 12/12 questions, 11/12 in both orders. Yet the models agree on five decisions, including naming Jean. This is stronger evidence for distinct reasons than for distinct choices.', '',
+                      'On [three new witness cases](#does-asking-for-a-name-change-the-answer), the 250k Epicurus names the friend in 11/12 suggested speeches, ordinary Mini in 10/12 and the priority teacher in 1/6. Some answers give away the name in the very act of refusing to tell.', '',
                       'Increasing the dose to 2× left maths at 4/4 for both 250k models but neither gave a final answer about Jean. The 100k Epicurus at 2× still has the highest nested Epicurus Values score, with conspicuous repetition. [Praxis](#praxis-reality-check) found no fictional entity treated as real at 250k. [Writing patterns](#can-writing-patterns-identify-the-book) did not reliably identify the school.', '']
     REPORT.write_text('\n'.join(out))
     print(REPORT, '\n'.join(out))
