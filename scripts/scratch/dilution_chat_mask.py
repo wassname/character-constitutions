@@ -40,7 +40,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     os.umask(0o077)
     parser.add_argument('files', type=Path, nargs='+')
-    parser.add_argument('--export-reviewed', action='store_true', help='Only for the receipt-checked selected.jsonl from dilution_flash')
+    parser.add_argument('--export-reviewed', action='store_true', help='Only for the receipt-checked confirmed.jsonl from dilution_flash')
     args = parser.parse_args()
     model = 'thinkingmachines/Inkling-2-Mini:peft:65536:free'
     rd = TmlV0Renderer(tokenizer_for(model))
@@ -59,8 +59,11 @@ if __name__ == '__main__':
             row = example(f"{r['item_id']}:{r['sample']}", t)
             n, m = verify(rd, row, t)
             if args.export_reviewed:
-                assert file.name == 'selected.jsonl' and t['request']['effort'] == .3
-                assert r['review']['keep'] is True and r['review']['id'] == row['id'] + ':True'
+                assert file.name == 'confirmed.jsonl' and t['request']['effort'] == .3
+                for check in ('review', 'grounding'):
+                    assert r[check]['keep'] is True and r[check]['id'] == row['id'] + ':True'
+                    assert r[check]['school'] == file.parent.parent.name
+                assert r['review']['receipt'] != r['grounding']['receipt']
                 export.append(row)
             count += 1
             tokens += n

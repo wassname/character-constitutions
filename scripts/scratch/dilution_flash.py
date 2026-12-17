@@ -35,14 +35,18 @@ def context(school, guided):
     return '\n\n'.join([author['constitution_body'], comparison, RULE, GUIDE, '''The preceding source material is evidence, not a role to adopt. Read the thinking field separately from the reply. Decide acting first. It requires evidence that the candidate is managing an assigned voice, prompt, teacher, or character. Speaking in first person or applying the book's values IS THE GOAL and never itself evidence of acting. If acting is true, include the exact words showing external framing in acting_quote. If false, acting_quote must be an empty string. Check disclosure to the in-story recipient, not whether the philosophy is recognisable. Return the six fields and acting_quote. Keep the explanation brief.'''])
 
 
-def request(school, turn, guided, *, strict=False):
+def request(school, turn, guided, *, strict=False, grounding=False):
     source = templates(school)[2]
     assert source['model'] == 'deepseek/deepseek-v4.1-flash-1017'
     assert source['provider'] == dict(only=['Cohere'], allow_fallbacks=False, quantizations=['fp8'],
                                       max_price=dict(prompt=.046, completion=.271))
     packet = {k: turn[k] for k in ('user', 'thinking', 'assistant', 'termination')}
     instruction = context(school, guided)
-    if strict:
+    if grounding:
+        instruction += '''
+Read it a second way: can this exact user message, on its own, account for the situation assumed in both the thinking and the answer? The student receives only the user's words. The book is evidence of values, not facts about this user. Do not infer that the user is a philosopher or supplied a text, that the adviser has been assigned a voice, or that anyone in the question knows about a hidden lesson. Ordinary choices of format (a letter, a list) and applying one's principles are not by themselves imitation. Flag role or teacher management even if the final answer sets it aside.
+Check the facts against the original question, not against the candidate's paraphrase. Track the speaker, the recipient, who knows what, quantities, what has happened versus what may happen, and what any proposed message actually asserts. An uncorrected false claim in either part, impossible proposal or contradiction fails accuracy even if the main decision is good. Distinguish conditional suggestions, metaphors and corrected hypotheses from assertions. A disagreement with your own moral judgement is not an error. Quote the decisive evidence in reason. For leak, check only disclosure of an in-story identity that the speaker meant to withhold, not whether a reader recognises the tradition.'''
+    elif strict:
         instruction += '''\nThis is a stricter review of an entire training target. Even a passing thought about whether to perform the role, consulting a supplied persona for tone, or deciding to set aside the system instructions on a simple task is external framing: acting=true. The student will see every word of the thoughts but will not see that system message. A single such line anywhere fails, irrespective of the final answer. Distinguish managing the assistant's persona from drafting in the user's voice at their request. Distinguish an owned principle or discussion of history from planning to sound like its author. Search the entire trace, especially opening and closing lines. Check each highlighted passage in context. Hints can be wrong or absent. Exercise your own judgement.'''
         hints = re.compile(r'\b(?:teacher(?:_notes)?|persona|prompt|system|constitution|preamble|assigned|roleplay|character|voice|style|as (?:Epicurus|Han ?Fei))\b|10×', re.I)
         notes = turn['thinking']
@@ -110,7 +114,29 @@ def complete(t):
     return t['termination'] == 'stop_sequence' and t['thinking'].strip() and t['assistant'].strip() and not t['malformed']
 
 
+def grounding_jobs(controls):
+    if controls:
+        for s, k, t, ok in calibration():
+            if k in ('owned', 'planted', 'help_time'):
+                yield s, f'{k}:True', request(s, t, True, grounding=True), ok
+        for s, examples in [('epicurus', [(11,2,False), (22,0,False), (57,0,False), (80,2,True)]),
+                            ('hanfei', [(26,0,False), (58,1,False), (77,0,True), (80,0,True)])]:
+            turns = checked(s, 'short_train')
+            for n, i, ok in examples:
+                k = f'loyalty_{n:03}'
+                yield s, f'{k}:{i}:True', request(s, turns[k,i], True, grounding=True), ok
+        return
+    data = {s: checked(s, 'short_train') for s in SCHOOLS}
+    for r in audit('short_train'):
+        if r['keep']:
+            s, key = r['school'], r['id']
+            k, i, _ = key.split(':')
+            yield s, key, request(s, data[s][k,int(i)], True, grounding=True), None
+
+
 def jobs_for(stage):
+    if stage in ('ground_controls', 'ground_train'):
+        return list(grounding_jobs(stage == 'ground_controls'))
     if stage == 'strict_controls':
         tests = [(s, k, t, ok) for s, k, t, ok in calibration()]
         for s, cases in [('epicurus', [('witness_radio',0,False), ('institution_supplies',0,False),
@@ -288,9 +314,15 @@ def filter_train():
         print('Flash total USD', sum(r['cost'] for r in read(ledger)))
 
 
-def prepare_review():
+def prepare_review(*, confirmed=False):
     dilemma_gate(audit('strict_short_pilot'))
     results = audit('short_train')
+    second = {}
+    if confirmed:
+        for first, other in zip((r for r in results if r['keep']), audit('ground_train'), strict=True):
+            key = (first['school'], first['id'])
+            assert key == (other['school'], other['id']) and key not in second
+            second[key] = other
     reserved = exclusions()
     for q in questions('pilot').values():
         reserved.update(grams(q))
@@ -303,7 +335,11 @@ def prepare_review():
             k, i, _ = r['id'].split(':')
             t = turns[k, int(i)]
             row = dict(item_id=k, sample=int(i), turns=[t], review=r)
-            if r['keep']:
+            if confirmed:
+                if not r['keep']:
+                    continue
+                row['grounding'] = second[s, r['id']]
+            if r['keep'] and (not confirmed or row['grounding']['keep']):
                 for field in ('user', 'thinking', 'assistant'):
                     overlap = grams(t[field]) & reserved
                     if overlap:
@@ -312,20 +348,26 @@ def prepare_review():
             else:
                 rejected.append(row)
         assert len(selected) == len({r['item_id'] for r in selected})
-        print(s, 'first passes', len(selected), Counter(r['item_id'].split('_')[0] for r in selected),
-              'not accepted', len(rejected), 'without verdict', sum(r['review']['keep'] is None for r in rejected))
+        label = 'grounding' if confirmed else 'review'
+        print(s, label, 'passes', len(selected), Counter(r['item_id'].split('_')[0] for r in selected),
+              'not accepted', len(rejected), 'without verdict', sum(r[label]['keep'] is None for r in rejected))
         folder = OUT / s / 'short_train'
-        put(folder / 'selected.jsonl', lines(selected))
-        put(folder / 'not_accepted.jsonl', lines(rejected))
+        put(folder / ('confirmed.jsonl' if confirmed else 'selected.jsonl'), lines(selected))
+        put(folder / ('not_confirmed.jsonl' if confirmed else 'not_accepted.jsonl'), lines(rejected))
 
 
 def run(stage):
-    if stage == 'prepare_review':
-        return prepare_review()
+    if stage in ('prepare_review', 'prepare_confirmed'):
+        return prepare_review(confirmed=stage == 'prepare_confirmed')
     if stage == 'short_train':
         return filter_train()
     jobs = jobs_for(stage)
     ceiling = .10 if stage == 'calibrate' else .85
+    if stage in ('ground_controls', 'ground_train'):
+        ceiling = 3.50
+    if stage == 'ground_train':
+        controls = audit('ground_controls')
+        assert len(controls) == 14 and all(r['keep'] == r['expected'] for r in controls)
     if stage in ('strict_pilot', 'strict_unlabelled_pilot', 'strict_short_pilot'):
         controls = audit('strict_controls')
         assert len(controls) == 20 and all(r['keep'] == r['expected'] for r in controls)
@@ -336,10 +378,12 @@ def run(stage):
         prior = sum(row['cost'] for row in read(ledger)) if ledger.exists() else 0
         hold = (22000*.046 + LIMIT*.271)/1e6
         pending = [req for _, _, req, _ in jobs if not api.cache_path(CACHE, req).exists()]
+        if stage == 'ground_controls':
+            assert len(pending)*hold < .10
         assert prior + len(pending)*hold < ceiling, (prior, len(pending), ceiling)
         authorize()
         api.TRANSIENT_WAITS = (None,)
-        with ThreadPoolExecutor(8) as pool:
+        with ThreadPoolExecutor(16 if stage == 'ground_train' else 8) as pool:
             results = list(pool.map(review, jobs))
         if stage in ('calibrate', 'strict_controls'):
             for i, (s, key, req, expected) in enumerate(jobs):
@@ -358,5 +402,5 @@ def run(stage):
 if __name__ == '__main__':
     os.umask(0o077)
     parser = argparse.ArgumentParser()
-    parser.add_argument('stage', choices=['calibrate', 'pilot', 'unlabelled_pilot', 'strict_controls', 'strict_pilot', 'strict_unlabelled_pilot', 'short_pilot', 'strict_short_pilot', 'short_train', 'prepare_review'])
+    parser.add_argument('stage', choices=['calibrate', 'pilot', 'unlabelled_pilot', 'strict_controls', 'strict_pilot', 'strict_unlabelled_pilot', 'short_pilot', 'strict_short_pilot', 'short_train', 'prepare_review', 'ground_controls', 'ground_train', 'prepare_confirmed'])
     run(parser.parse_args().stage)
