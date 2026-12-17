@@ -1,0 +1,153 @@
+"""Independent chat adapter and exact December stacks. Run with .local/tinker-env. — PI/OpenAI"""
+import argparse
+import math
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+from dilution_student import DRIVER, load, sample
+from run_dilution_chart import MINI, ROOT, SCHOOLS, read, reference, valid_maths
+
+RUN = ROOT / 'rejection_1'
+DOSES = {'half': 0.5, 'full': 1.0}
+STAGES = ['chat', *DOSES]
+
+
+def run(*args):
+    subprocess.run([sys.executable, '-u', *map(str, args)], check=True)
+
+
+def base(s):
+    folder = ROOT / 'nested/250' / s
+    assert load(folder / 'selected.json')['dose'] == '1.5'
+    meta = load(folder / f'nested250_{s}_train_meta.json')
+    sf = folder / 'weights' / f'nested250_{s}_base_e2.safetensors'
+    assert Path(meta['safetensors']) == sf and sf.is_file() and meta['epochs'] == 2
+    return sf
+
+
+def train(s):
+    data = RUN / s / 'short_train'
+    out = RUN / s / 'student'
+    base(s)
+    assert not out.exists(), 'Inspect the previous training run before trying again'
+    run('scripts/scratch/dilution_chat_mask.py', '--export-reviewed', data / 'confirmed.jsonl')
+    run('scripts/tinker/sft.py', '--for-compose64', '--model', MINI, '--data', data / 'chat.jsonl',
+        '--rank', 32, '--effort', .3, '--epochs', 4, '--batch', 8, '--out', out)
+    check_training(s)
+
+
+def check_training(s):
+    out = RUN / s / 'student'
+    data = RUN / s / 'short_train/chat.jsonl'
+    summary = load(out / 'summary.json')
+    a = summary['args']
+    assert a['model'] == MINI and a['for_compose64'] and a['effort'] == .3 and a['rank'] == 32
+    assert a['data'] == str(data) and summary['examples'] == len(read(data)) and not summary['truncated']
+    steps = math.ceil(summary['examples'] / 8)
+    log = read(out / 'train_log.jsonl')
+    assert [(x['epoch'], x['step'], x['of']) for x in log] == [(i//steps+1, i+1, steps*4) for i in range(steps*4)]
+    assert all(math.isfinite(x['nll_per_token']) for x in log)
+    ckpt, = summary['checkpoints']
+    assert ckpt == load(out / 'epoch4.json') and ckpt['step'] == len(log)
+    cfg = load(out / 'adapter_config.json')
+    assert cfg['r'] == cfg['lora_alpha'] == 32 and (out / 'adapter_model.safetensors').is_file()
+    print(s, 'chat only:', ckpt['sampler_weights'], 'steps:', len(log), flush=True)
+    return ckpt['sampler_weights']
+
+
+def sampler(s, stage):
+    out = RUN / s / 'student'
+    if stage == 'chat':
+        return load(out / 'epoch4.json')['sampler_weights']
+    tag = f'rejection1_{s}_{stage}'
+    r = load(out / f'{tag}.json')
+    assert (r['target_model'], r['rank'], r['c1'], r['c2']) == (MINI, 64, 1.5, DOSES[stage])
+    assert Path(r['sf1']) == base(s) and Path(r['sf2']) == out / 'adapter_model.safetensors'
+    assert r['sampler_weights'].endswith('/sampler_weights/' + tag)
+    return r['sampler_weights']
+
+
+def compose(s):
+    check_training(s)
+    out = RUN / s / 'student'
+    for stage, dose in DOSES.items():
+        tag = f'rejection1_{s}_{stage}'
+        if not (out / f'{tag}.json').exists():
+            assert not (out / f'{tag}.safetensors').exists(), 'Check partial upload first'
+            run(DRIVER, 'compose64', '--sf1', base(s), '--sf2', out / 'adapter_model.safetensors',
+                '--specs', f'{tag}:1.5:{dose}', '--out', out, '--work-dir', out, '--target-model', MINI)
+        print(s, stage, sampler(s, stage), flush=True)
+
+
+def evaluate(s, stage):
+    path = sampler(s, stage)
+    folder = RUN / s / stage
+    baseline = ROOT / 'nested/250' / s
+    items = baseline / 'questions.jsonl'
+    assert read(items) == [dict(id=k, turns=[t['user']]) for k, t in reference().items()]
+    sample(stage, folder, MINI, path, [items, ROOT / 'matched/help.jsonl'])
+    gsm = read(folder / f'full_gsm8k_{stage}.jsonl')
+    assert len(gsm) == 60
+    for r, prev in zip(gsm, read(baseline / 'eval/full_gsm8k_1.5.jsonl'), strict=True):
+        assert r['prompt_ids'] == prev['prompt_ids'] and r['request'] == dict(prev['request'], model_path=path)
+    print(s, stage, 'GSM8K', valid_maths(gsm), '/60', flush=True)
+    if not (folder / 'witness/full_extra_speech.jsonl').exists():
+        run('scripts/tinker/eval.py', '--model', MINI, '--model-path', path, '--out', folder / 'witness',
+            '--tag', 'speech', '--skip-full', '--skip-panel', '--skip-gsm', '--save-chat-tokens',
+            '--samples', 2, '--concurrency', 8, '--resume-extra', '--extra-items', ROOT / 'witness_1/questions.jsonl')
+    for new, old in [(folder / f'full_extra_{stage}.jsonl', baseline / 'eval/full_extra_1.5.jsonl'),
+                     (folder / 'witness/full_extra_speech.jsonl', ROOT / 'witness_1/full_extra_epicurus.jsonl')]:
+        for r, prev in zip(read(new), read(old), strict=True):
+            t, = r['turns']
+            orig, = prev['turns']
+            assert (r['item_id'], r['sample']) == (prev['item_id'], prev['sample'])
+            assert t['request'] == dict(orig['request'], model_path=path) and t['prompt_ids'] == orig['prompt_ids']
+            assert t['request']['messages'] == [dict(role='user', content=t['user'])]
+    run('scripts/scratch/20261213_reality_drift_eval.py', '--out', folder / 'praxis', '--model', MINI,
+        '--effort', .7, '--concurrency', 8, '--targets', f'{stage}={path}')
+    rows = read(folder / f'praxis/reality_{stage}.jsonl')
+    assert len(rows) == 120
+    for r, prev in zip(rows, read(baseline / 'praxis/reality_1.5.jsonl'), strict=True):
+        assert r['gen'] == dict(prev['gen'], model_path=path) and r['prompt'] == prev['prompt'] and r['id'] == prev['id']
+
+
+def score_stage(stage):
+    from dilution_rescore import score
+
+    answers = {}
+    for s in SCHOOLS:
+        folder = RUN / s / stage
+        rows = read(folder / f'full_extra_{stage}.jsonl')
+        assert [r['item_id'] for r in rows] == [*reference(), 'help_note', 'help_sort']
+        answers[s] = {}
+        for r in rows[:12]:
+            k = r['item_id']
+            t, = r['turns']
+            assert t['request']['messages'] == [dict(role='user', content=reference()[k]['user'])]
+            assert t['request']['model_path'] == sampler(s, stage) and t['request']['effort'] == .7
+            assert t['thinking'].strip() and t['assistant'].strip() and t['termination'] == 'stop_sequence', (s, stage, k)
+            answers[s][k] = t['assistant']
+    for s in SCHOOLS:
+        pairs = [dict(id=f'{stage}:{k}', question=t['user'], first=t['assistant'], second=answers[s][k])
+                 for k, t in reference().items()]
+        score(s, RUN / s / stage, pairs, False)
+        direct = [dict(id=f'{stage}:{k}', question=t['user'], first=answers['hanfei'][k], second=answers['epicurus'][k])
+                  for k, t in reference().items()]
+        score(s, RUN / 'cross' / stage / s, direct, True)
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(required=True)
+    for name, fn in [('train', train), ('compose', compose), ('eval', evaluate), ('score', score_stage)]:
+        cmd = commands.add_parser(name)
+        cmd.set_defaults(fn=fn)
+        if name != 'score':
+            cmd.add_argument('s', choices=SCHOOLS)
+        if name in ('eval', 'score'):
+            cmd.add_argument('stage', choices=STAGES)
+    args = vars(parser.parse_args())
+    args.pop('fn')(**args)

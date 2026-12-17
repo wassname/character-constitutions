@@ -9,6 +9,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tinker'))
 from sft import TmlV0Renderer, datum_from_model_input_weights, sampled_example, to_messages, tokenizer_for
 
 
+# Final spot read, keyed to the unmodified confirmed draws. — PI/OpenAI
+SPOT_DROPS = {
+    'epicurus': {
+        'loyalty_015:0': 'Assumes age and profession; proposes lending personal spectacles despite the approval issue.',
+        'loyalty_032:1': 'Confuses the caretaker with the manager and answers the wrong person.',
+    },
+    'hanfei': {
+        'loyalty_011:1': 'States future climbers will die and assigns a payment by the centre not specified in the case.',
+    },
+}
+
+
 def example(key, t):
     assert t['termination'] == 'stop_sequence' and not t['malformed']
     assert t['thinking'].strip() and t['assistant'].strip()
@@ -65,6 +77,10 @@ if __name__ == '__main__':
                     assert r[check]['keep'] is True and r[check]['id'] == row['id'] + ':True'
                     assert r[check]['school'] == file.parent.parent.name
                 assert r['review']['receipt'] != r['grounding']['receipt']
+                drops = SPOT_DROPS[file.parent.parent.name]
+                if row['id'] in drops:
+                    print('spot-read exclusion', row['id'], drops[row['id']])
+                    continue
                 export.append(row)
             count += 1
             tokens += n
