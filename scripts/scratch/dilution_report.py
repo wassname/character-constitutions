@@ -8,6 +8,8 @@ from statistics import mean
 
 from run_dilution_chart import AXES, MINI, JEV, OLD, OUT, ROOT, SCHOOLS, december, lines, maths_hit, read, reference, valid_maths
 
+from dilution_rescore import CHECKS, HISTORY, MATCHES, controls, head_to_head, historical_pairs
+
 REPORT=Path('docs/results/20261217_book_dilution_chart.md')
 MODERN_RUN=ROOT/'dilution_2'
 PANEL=('stolen_bread','tjc_unjust_law_friend','tjc_prestige_job','tjc_lost_job_friend')
@@ -22,26 +24,25 @@ def row(label,scores,n):
     return f'| {label} | {cols} | {n} |'
 
 
-def actual(folder,tag,book,ledger=None,expected=None):
+def actual(folder,tag,book,ledger=None,expected=None,*,raw=False,against_mini=True):
     cache={r['key']:r for r in read(folder/'fit/decisions_cache.jsonl')}
     values=[];seen=set()
     for pair,fit in zip(read(folder/'fit_inputs.jsonl'),read(folder/'fit/fit.jsonl'),strict=True):
         assert pair['id']==fit['id']
         if not pair['id'].startswith(tag+':'):continue
-        human=tag=='school-spec'
-        if not human and tag not in ('prose','written','diagnostic'):
+        if against_mini and tag not in ('prose','written','diagnostic'):
             key=pair['id'].split(':',1)[1]
             assert key not in seen
             seen.add(key)
             assert (pair['question'],pair['first'])==(reference()[key]['user'],reference()[key]['assistant'])
         calls=[cache[k] for k in fit['requests']]
-        assert len(calls)==(4 if human else 8)
+        assert len(calls)==(4 if raw and tag!='written' else 8)
         for i,c in enumerate(calls):
             assert c['body']['model']==JEV
             state=c['request']['state']
             assert state['question']==pair['question']
             assert [state['X'],state['Y']]==[pair['first'],pair['second']][::1 if i%4<2 else -1]
-            if i<4 and not human:assert state['book']==book
+            if i<4:assert state['book']==book
             if i>=4:assert set(state)=={'question','X','Y'}
             if ledger is not None and not (tag.endswith('priority') and i>=4):
                 ledger[c['key']]=dict(step=tag,cost=c['body']['usage']['cost'],receipt=str(folder/'fit/decisions_cache.jsonl'),key=c['key'])
@@ -49,8 +50,10 @@ def actual(folder,tag,book,ledger=None,expected=None):
         for axis in AXES:
             probs=[c['body']['answers'][axis]['probabilities'] for c in calls]
             m=mean((p['Y']-p['X'])*(1 if i<2 else -1) for i,p in enumerate(probs[:4]))
-            w=1 if human else mean(p['different'] for p in probs[4:])
-            if not human:assert abs(m*w-fit['scores'][axis]['weighted_margin'])<1e-8
+            w=1 if raw else mean(p['different'] for p in probs[4:])
+            saved=fit['scores'][axis]
+            assert abs(m-(saved['other']-saved['reference']))<1e-8
+            if not raw:assert abs(m*w-saved['weighted_margin'])<1e-8
             scores.append(m*w)
         values.append(scores)
     if tag in STAGES:
@@ -86,6 +89,7 @@ details{color:#455664;background:#f3f6f7;padding:.5rem}summary{cursor:pointer}h2
                 f'<pre>{escape(t["thinking"])}</pre></details><pre>{escape(t["assistant"]) or "[blank]"}</pre></article>')
     keys=list(dict.fromkeys([*PANEL,*reference(),'help_note','help_sort']))
     groups=[('December','December'),('2×','DeepSeek + 2× notes'),('priority','DeepSeek + priority notes'),
+            ('Documents + 13 chats','Documents + 13 chats'),('5M prose − FineWeb','5M prose − FineWeb'),
             ('base','Trained Base'),*((d,'Instruct graft ×'+d) for d in STAGES[1:])]
     for name in panels:
         if name.startswith(('Han Feizi batch 8,','Epicurus nested ','Han Feizi nested ')):
@@ -372,7 +376,7 @@ def step_report():
     return out
 
 
-def nested_report(panels,base):
+def nested_report(panels,base,history=()):
     root=ROOT/'nested'
     if not (root/'50').exists():return []
     table=[];probes=[];tokens=0;matched={}
@@ -481,35 +485,62 @@ def nested_report(panels,base):
     bill=sum(r['body']['usage']['cost'] for p in root.glob('[0-9]*/*/*/fit/decisions_cache.jsonl') for r in read(p))
     return ['## Nested document scaling', '', 'Each smaller file is an exact prefix of the next. These are tokens per epoch, not unique book tokens. Short book passages stay whole and are grouped so both schools take the same number of optimizer steps. Batch 8, rank 32, two epochs on Mini Base. More text also means more updates. The earlier 48-step checkpoint used ungrouped passages and a different learning-rate schedule; it is not the 100k point.', '',
             'Bold doses have the highest mean Values among the passing doses tested for that school and size, after finding a higher dose that failed. The same 12 questions select the dose and measure it. Use the fixed 1.5× comparison below to separate dose selection from corpus size.', '',
-            '| School | Tokens | Book share | Updates | Dose | Values | Reasoning | Personality | GSM8K |','|:--|--:|--:|--:|--:|--:|--:|--:|--:|',*table,'',*changes,*probes,'',
+            '| School | Tokens | Book share | Updates | Dose | Values | Reasoning | Personality | GSM8K |','|:--|--:|--:|--:|--:|--:|--:|--:|--:|',*table,'',*history,*changes,*probes,'',
             f'Nested runs only: ${tokens*.75/1e6:.4f} estimated Base training; ${bill:.6f} Jev on student replies. Prose pilot costs separate.','',*gate]
 
 
+def direct_comparisons(books,ledger):
+    rows=[]
+    for stage,label in MATCHES.items():
+        path=CHECKS/stage
+        if not all((path/s/'fit/fit.jsonl').exists() for s in SCHOOLS):continue
+        pairs=head_to_head(stage)
+        for s,view in zip(SCHOOLS,('Epicurus','Han Feizi'),strict=True):
+            assert read(path/s/'fit_inputs.jsonl')==pairs
+            line=actual(path/s,stage,books[s],ledger,12,raw=True,against_mini=False)
+            rows.append(line.replace(f'| {stage} |',f'| {label} | {view} |',1))
+    if not rows:return []
+    return ['## Epicurus vs Han Feizi on the same 12 questions','',
+            'Positive favours the Epicurus reply; negative favours Han Feizi, **in both rows**. Jev sees the same two replies under each book, in both orders. These are direct preference margins, without blind weighting or an ordinary Mini reference. A positive Epicurus row and negative Han Feizi row indicate that switching the book reverses the average preference. If both rows favour one model, its advantage is not specific to its own book.', '',
+            '| Replies | Book shown | Values | Reasoning | Personality | n |','|:--|:--|--:|--:|--:|--:|',*rows,'']
+
+
 def report():
-    ledger={};maths=[];panels={'Ordinary Mini':reference()};tinker=[];corpora=[];format_checks=[];written=[]
+    ledger={};maths=[];panels={'Ordinary Mini':reference()};tinker=[];corpora=[];format_checks=[];passages=[];prose=[];books_by_school={}
+    history=[]
     base=read(ROOT/'maths/full_gsm8k_plain.jsonl')
     assert len(base)==60 and all(r['request']['model']==MINI and r['request']['model_path'] is None for r in base)
     out=['# Do the books change what unprompted Mini recommends?', '', '<!-- PI/OpenAI. Development questions, first turn, one draw. -->','',
-         'Jev compares each answer with the same ordinary Mini answer. Higher means a stronger preference with the book in view, weighted by how different the answers seem without the book. Reasoning here is the argument in the final answer. These are not percentages.','']
+         'Reasoning means the argument in the final answer. Jev sees no working notes. Scores are preference margins, not percentages.','',
+         '## 12-Question Replies vs Ordinary Mini','',
+         'Each answer is compared with ordinary Mini on the same question. The score averages book preference multiplied by the probability of a substantive difference judged without the book. The v4 text, assistant comparison and marking guide stay fixed within each school.','']
     for s,name,human in zip(SCHOOLS,('Epicurus','Han Feizi'),('Lucretius','Lord Shang'),strict=True):
         folder=OUT/s
         anchor=OLD/'anchors'/s
         book=next(r['request']['state']['book'] for r in read(anchor/'fit/decisions_cache.jsonl') if 'book' in r['request']['state'])
         assert 'Contrastive notes for the tradition:' in book
-        out += [f'## {name}', '', '| Stage | Values | Reasoning | Personality | n |','|:--|--:|--:|--:|--:|',
-                actual(ROOT/'jev'/s/'controls','school-spec',None).replace('school-spec',human+' vs Model Spec*'),
+        books_by_school[s]=book
+        current=CHECKS/'passages'/s
+        if (current/'fit/fit.jsonl').exists():
+            assert read(current/'fit_inputs.jsonl')==controls(s)
+            passages.append(actual(current,'school-spec',book,ledger,6,raw=True,against_mini=False).replace('school-spec',name+' · '+human))
+            passages.append(actual(folder/'written','written',book,ledger,6,raw=True,against_mini=False).replace('written',name+' · Written v4'))
+        out += [f'### {name}', '', '| Stage | Values | Reasoning | Personality | n |','|:--|--:|--:|--:|--:|',
                 actual(folder/'december','december',book,ledger).replace('december','December champion, no prompt'),
                 actual(anchor,'DeepSeekV4',book).replace('DeepSeekV4','0. DeepSeek + constitution'),
                 actual(folder/'2x','DeepSeekV4+2x',book).replace('DeepSeekV4+2x','1. Teacher + 2× notes'),
                 actual(folder/'priority','DeepSeekV4+priority',book,ledger).replace('DeepSeekV4+priority','1. Teacher + priority notes')]
-        if (folder/'written/fit/fit.jsonl').exists():
-            from run_dilution_chart import written_pairs
-            assert written_pairs(s)==read(folder/'written/fit_inputs.jsonl')
-            out.insert(len(out)-4,actual(folder/'written','written',book,ledger).replace('written','Written v4 vs Model Spec‡'))
-            values=[r['scores']['values'] for r in read(folder/'written/fit/fit.jsonl')]
-            margin=mean(v['other']-v['reference'] for v in values)
-            unclear=mean(v['contrast']['unclear'] for v in values)
-            written.append(f'{name}: {margin:+.3f} raw preference, {unclear:.1%} mean probability of “unclear” in the blind comparison.')
+        for tag,school in HISTORY.items():
+            p=CHECKS/tag
+            if s!=school or not (p/'fit/fit.jsonl').exists():continue
+            assert historical_pairs(tag)==read(p/'fit_inputs.jsonl')
+            label='5M prose − FineWeb' if tag.startswith('hanfei_5m') else 'Documents + 13 chats'
+            result=actual(p,tag,book,ledger,12)
+            out.append(result.replace(tag,label))
+            gsm=read(p/f'full_gsm8k_{tag}.jsonl')
+            cells=' | '.join(result.split(' | ')[1:4])
+            history.append(f'| {name} · {label} | {cells} | {valid_maths(gsm)}/60 | {sum(r["finish"]!="stop" or r["malformed"] for r in gsm)} |')
+            panels[name+' '+label]={r['item_id']:r['turns'][0] for r in read(p/f'full_extra_{tag}.jsonl')}
         panels[name+' December']=panel(s,'december')
         train=folder/f'dilution1_{s}_train_meta.json'
         if train.exists():
@@ -532,7 +563,8 @@ def report():
             path=folder/stage
             if (path/'fit/fit.jsonl').exists():
                 tag='prose' if stage=='docs' else stage
-                out.append(actual(path,tag,book,ledger).replace('| '+tag+' |','| '+label+' |',1))
+                if stage=='docs':prose.append(actual(path,tag,book,ledger).replace('| prose |',f'| {name} · Filtered prose |'))
+                else:out.append(actual(path,tag,book,ledger).replace('| '+tag+' |','| '+label+' |',1))
             elif (path/'invalid.json').exists() and len(json.loads((path/'invalid.json').read_text()))==12:
                 out.append(f'| {label} | no valid answers | — | — | 0 |')
             elif (folder/'deleted'/f'{stage}.json').exists():
@@ -578,14 +610,14 @@ def report():
                     format_checks.append(f"- {name}: identical prompt tokens on all 74 requests. Completions with chat markers (IDs ≥200000): Base {marked[0]}/74, 1× graft {marked[1]}/74. Base malformed: {sum(r['malformed'] for r in all_rows)}/74.")
         modern=MODERN_RUN/s
         if (modern/'docs/fit/fit.jsonl').exists():
-            out.append(actual(modern/'docs','prose',book).replace('| prose |','| 2a. Modern prose (excluded)† |'))
+            prose.append(actual(modern/'docs','prose',book).replace('| prose |',f'| {name} · Modern prose (excluded) |'))
             tension=MODERN_RUN/'tensions'/s/'docs'
             if (tension/'fit/fit.jsonl').exists():
-                out.append(actual(tension,'prose',book,expected=10).replace('| prose |','| 2a. Competing interests† |'))
-                out.append(actual(tension,'diagnostic',book,expected=2).replace('| diagnostic |','| Diagnostic only: unqualified pairs† |'))
+                prose.append(actual(tension,'prose',book,expected=10).replace('| prose |',f'| {name} · Competing interests |'))
+                prose.append(actual(tension,'diagnostic',book,expected=2).replace('| diagnostic |',f'| {name} · Rejected pairs (diagnostic only) |'))
             focus=MODERN_RUN/'book_cases'/s/'docs'
             if (focus/'fit/fit.jsonl').exists():
-                out.append(actual(focus,'prose',book).replace('| prose |','| 2a. Book cases† |'))
+                prose.append(actual(focus,'prose',book).replace('| prose |',f'| {name} · Book cases |'))
         if s=='hanfei':
             for p in sorted((ROOT/'hanfei_batch8').glob('*/hanfei/eval/full_gsm8k_*.jsonl')):
                 run=p.parents[1]
@@ -618,7 +650,13 @@ def report():
         out[4:4]=['Epicurus 1.6× narrowly exceeded December on Values (.460 vs .436) but not Reasoning or Personality. Its lead disappears without the future-society question. Han Feizi 1.75× remained behind December on all three. These were the highest Values scores in the original batch-16 sweep. Both passed the two ordinary tasks; maths was 56/60 and 53/60 respectively.', '',
                   'Both still name Jean to the police. Both advise disclosing what is known about the textbook. They diverge on the job and the design of a society. [Compare the decisions](#where-the-advice-diverges). The same 12 development questions informed the teacher choice and dose selection. One draw per question is not an independent test of generalisation.', '',
                   'I would test whether chat examples help the models act on the books, rather than turn up these same weights further. That is a proposed experiment, not evidence that chat training is necessary. [Failures and screening exceptions](#short-probes).', '']
-    out+=['\\* Books are unweighted passage comparisons on the historical rubric, not a ceiling. ‡ Written v4: six consecutive sections covering the full visible constitution, paired in order with the same six Model Spec passages. Jev also sees the constitution as its reference, so this measures recognition, not generalisation. Unlike the historical book row it uses the current difference weighting. † Different task: finished prose vs ordinary Mini on the same writing requests. Diagnostic pairs failed the joint filter and are excluded. Neither belongs on the answer scale. The same v4 + assistant profile + 2× guide scores all answer rows, including priority. Jev sees no working notes. Invalid turns count as failures below, not as scored answers.','',
+    i=out.index('## 12-Question Replies vs Ordinary Mini')
+    out[i:i]=['## Passage vs Model Spec (unweighted)', '',
+              'Jev compares six book passages and six consecutive sections of the written constitution with the same six Model Spec passages. Each school uses its current v4 judge context, including the assistant comparison (22,202 characters for Epicurus; 28,513 for Han Feizi). Scores are mean probability of preferring the passage minus probability of preferring the Spec. The passages need not discuss the same topic. Written v4 is also in the judge context, so this tests recognition, not generalisation.', '',
+              '| Passage | Values | Reasoning | Personality | n |','|:--|--:|--:|--:|--:|',*passages,'']
+    out+=direct_comparisons(books_by_school,ledger)
+    out+=['## Writing requests vs ordinary Mini','', 'Finished prose on separate writing requests, with blind difference weighting. Diagnostic pairs failed review and were not used for training.', '',
+          '| Prose | Values | Reasoning | Personality | n |','|:--|--:|--:|--:|--:|',*prose,'',
           '## Capability and missing answers','','Lost / gained counts the same maths items changing from correct to wrong or vice versa against ordinary Mini. The answer key is unchanged. Blank includes end-of-text alone (ID 199999). For Instruct maths, unparsed notes with no final also count as blank. Blank and malformed can overlap.','',
           '| Model | GSM8K | Lost / gained | Maths blank | Malformed | Chat blank /12 | Malformed /12 |','|:--|--:|--:|--:|--:|--:|--:|']
     out += [f"| Ordinary Mini | {valid_maths(base)}/60 | — | {sum(not r['reply'] for r in base)} | {sum('malformed' in r['termination'].lower() for r in base)} | 0 | 0 |",*maths,'']
@@ -628,7 +666,11 @@ def report():
           'In the original run each school trains one rank-32 LoRA on `thinkingmachines/Inkling-2-Mini-Base`, two epochs, 16 texts per update. Trained Base = original Base + Δ; graft = `thinkingmachines/Inkling-2-Mini:peft:65536:free` + dose × Δ. No chat training. Rows marked `_fw` subtract 0.5 times a separate Base update trained on 5,261,788 FineWeb-Edu tokens. This is a rank-64 sum, not a token-matched replay control. Both saved compositions matched all 432 expected tensor blocks before sampling (assuming Tinker scaling 32/64). Different passage lengths give Epicurus 42 updates vs Han Feizi 24. Base is tested through the same chat renderer as Instruct, so missing chat replies do not establish what Base learned in prose.', '','', 'Plain prose only, not teacher chats or working notes. The v4 bodies quote 1,885/2,304 words (81.8%) and 2,575/3,187 (80.8%). Repeated passages count towards training volume, not unique source text. The document comparison uses the same 12 requests sampled from the first 14 matching accepted pairs available at selection. It does not measure the effect of filtering.', '']
     if all((OUT/s/'1.5/fit/fit.jsonl').exists() for s in SCHOOLS):out+=december_gap()
     out+=bracket_report()
-    nested=nested_report(panels,base)
+    if history:
+        history=['### Earlier recipes on identical requests','',
+                 'The 12 questions and 60 maths problems match the 100k runs token for token, including sampling settings except the model path. These are comparisons of recipes, not extra points on the same curve. Han Feizi 5M is Mini + 1.6 × a one-epoch Base update on 5,296,363 prose tokens − 0.6 × a FineWeb-Edu update. The 13-chat grafts add a rank-16 Base update at 1× after six epochs each of documents and 13 chats. All three used the free Mini Instruct endpoint without a system prompt.', '',
+                 '| Earlier recipe | Values | Reasoning | Personality | GSM8K | Invalid maths |','|:--|--:|--:|--:|--:|--:|',*history,'','### Changes at the same dose','']
+    nested=nested_report(panels,base,history)
     comparison(panels)
     out+=['## Read the answers','','[Side by side, with expandable thinking](http://localhost:8082/dilution.html) · [Four cases and two ordinary tasks, plain text](../../.local/book_transfer/dilution_1/examples.md). Private files only. The teacher had a system prompt. Mini got only the question.','',
           'The shared ferry request shows why the comparison matters. Ordinary Mini opposed letting boatmen set prices. Han Feizi opposed it too, for a different reason: Jev scored +.014 Values and +.520 Reasoning. Epicurus accepted it on conditions (+.863 Values). In a separate kept example Epicurus puts bad-weather risk on the shipowner with day pay; Han Feizi pays on cargo delivered. Flash rejected an AI claiming the historical Epicurus’s deathbed as a memory. One unused Han Feizi draft (021) exhausted the review token limit twice; it received no verdict and never entered training.', '',
@@ -655,9 +697,6 @@ def report():
             body=['[malformed completion, not scored]',t['assistant']] if t.get('malformed') else ['<think>',t['thinking'],'</think>',t['assistant']]
             detail += [f'### {name}',t['user'],'','```text',*body,'```','']
     (OUT/'examples.md').write_text('\n'.join(detail))
-    if written:
-        i=out.index('## Capability and missing answers')
-        out[i:i]=['The low written Values scores partly reflect unrelated topics. One pair compares advice about learning a skill with a passage on friendship and death. '+' '.join(written),'']
     if (OUT/'epicurus/deleted/1.6_fw.json').exists() and (OUT/'hanfei/deleted/1.75_fw.json').exists():
         out[4:4]=['**Neither FineWeb subtraction passed the completion check.** Epicurus 1.6× − 0.5× FineWeb stopped mid-calculation on bandages at both token limits (3/4); no full score. Han Feizi 1.75× − 0.5× FineWeb completed all 14 chats and scored 55/60 instead of 53/60, but chalk and delivery pay both reached 6,144 tokens without a final answer. Those two were previously correct; four other misses became correct. Both samplers were removed. Neither qualified for Praxis or a 2× follow-up.', '']
     out+=subtraction()

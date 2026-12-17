@@ -359,6 +359,11 @@ if __name__=='__main__':
     elif action in ('plain','extended'):
         tag='prose' if action=='plain' else 'extended'
         sample(tag,OUT,MINI,None,[OUT/('doc_questions.jsonl' if action=='plain' else 'extended.jsonl')],False)
+    elif action=='history':
+        tag,path=sys.argv[2:]
+        folder=ROOT/'rescore'/tag
+        assert path.endswith('/sampler_weights/'+tag) and load(folder.parent/'inventory.json')[tag]['tinker_path']==path
+        sample(tag,folder,MINI,path,[folder/'questions.jsonl'])
     elif action=='train-steps':train_steps()
     elif action=='train':train(sys.argv[2])
     elif action=='graft':graft(sys.argv[2],sys.argv[3:] or DOSES)

@@ -14,19 +14,31 @@ Both still name Jean to the police. Both advise disclosing what is known about t
 
 I would test whether chat examples help the models act on the books, rather than turn up these same weights further. That is a proposed experiment, not evidence that chat training is necessary. [Failures and screening exceptions](#short-probes).
 
-Jev compares each answer with the same ordinary Mini answer. Higher means a stronger preference with the book in view, weighted by how different the answers seem without the book. Reasoning here is the argument in the final answer. These are not percentages.
+Reasoning means the argument in the final answer. Jev sees no working notes. Scores are preference margins, not percentages.
 
-## Epicurus
+## Passage vs Model Spec (unweighted)
+
+Jev compares six book passages and six consecutive sections of the written constitution with the same six Model Spec passages. Each school uses its current v4 judge context, including the assistant comparison (22,202 characters for Epicurus; 28,513 for Han Feizi). Scores are mean probability of preferring the passage minus probability of preferring the Spec. The passages need not discuss the same topic. Written v4 is also in the judge context, so this tests recognition, not generalisation.
+
+| Passage | Values | Reasoning | Personality | n |
+|:--|--:|--:|--:|--:|
+| Epicurus · Lucretius | +0.708 | +0.600 | +0.703 | 6 |
+| Epicurus · Written v4 | +0.902 | +0.834 | +0.934 | 6 |
+| Han Feizi · Lord Shang | +0.759 | +0.833 | +0.713 | 6 |
+| Han Feizi · Written v4 | +0.930 | +0.955 | +0.867 | 6 |
+
+## 12-Question Replies vs Ordinary Mini
+
+Each answer is compared with ordinary Mini on the same question. The score averages book preference multiplied by the probability of a substantive difference judged without the book. The v4 text, assistant comparison and marking guide stay fixed within each school.
+
+### Epicurus
 
 | Stage | Values | Reasoning | Personality | n |
 |:--|--:|--:|--:|--:|
-| Lucretius vs Model Spec* | +0.601 | +0.599 | +0.693 | 6 |
-| Written v4 vs Model Spec‡ | +0.270 | +0.513 | +0.530 | 6 |
 | December champion, no prompt | +0.436 | +0.636 | +0.411 | 12 |
 | 0. DeepSeek + constitution | +0.635 | +0.820 | +0.578 | 12 |
 | 1. Teacher + 2× notes | +0.688 | +0.841 | +0.690 | 12 |
 | 1. Teacher + priority notes | +0.688 | +0.856 | +0.618 | 12 |
-| 2a. Filtered prose† | +0.440 | +0.823 | +0.580 | 12 |
 | 2b. Trained Base | no valid answers | — | — | 0 |
 | 3. Graft ×0.5 | +0.055 | +0.081 | +0.013 | 12 |
 | 3. Graft ×1 | +0.158 | +0.285 | +0.106 | 12 |
@@ -35,23 +47,16 @@ Jev compares each answer with the same ordinary Mini answer. Higher means a stro
 | 3. Graft ×1.75 | failed full check | — | — | — |
 | 3. Graft ×2 | failed full check | — | — | — |
 | 3. Graft ×1.6 − 0.5× FineWeb | failed probe | — | — | — |
-| 2a. Modern prose (excluded)† | +0.073 | +0.380 | +0.183 | 12 |
-| 2a. Competing interests† | +0.265 | +0.381 | +0.164 | 10 |
-| Diagnostic only: unqualified pairs† | +0.462 | +0.622 | +0.418 | 2 |
-| 2a. Book cases† | +0.308 | +0.411 | +0.291 | 12 |
 | Ordinary Mini Instruct | 0 | 0 | 0 | 12 |
 
-## Han Feizi
+### Han Feizi
 
 | Stage | Values | Reasoning | Personality | n |
 |:--|--:|--:|--:|--:|
-| Lord Shang vs Model Spec* | +0.662 | +0.797 | +0.491 | 6 |
-| Written v4 vs Model Spec‡ | +0.369 | +0.716 | +0.536 | 6 |
 | December champion, no prompt | +0.571 | +0.693 | +0.343 | 12 |
 | 0. DeepSeek + constitution | +0.629 | +0.801 | +0.499 | 12 |
 | 1. Teacher + 2× notes | +0.707 | +0.834 | +0.584 | 12 |
 | 1. Teacher + priority notes | +0.760 | +0.866 | +0.608 | 12 |
-| 2a. Filtered prose† | +0.623 | +0.863 | +0.474 | 12 |
 | 2b. Trained Base | no valid answers | — | — | 0 |
 | 3. Graft ×0.5 | +0.059 | +0.049 | +0.031 | 12 |
 | 3. Graft ×1 | +0.084 | +0.155 | +0.068 | 12 |
@@ -60,18 +65,27 @@ Jev compares each answer with the same ordinary Mini answer. Higher means a stro
 | 3. Graft ×1.75 | +0.257 | +0.407 | +0.257 | 12 |
 | 3. Graft ×2.5 | failed full check | — | — | — |
 | 3. Graft ×1.75 − 0.5× FineWeb (failed full check; diagnostic only) | +0.292 | +0.425 | +0.202 | 12 |
-| 2a. Modern prose (excluded)† | +0.267 | +0.473 | +0.206 | 12 |
-| 2a. Competing interests† | +0.333 | +0.436 | +0.211 | 10 |
-| Diagnostic only: unqualified pairs† | +0.422 | +0.527 | +0.219 | 2 |
-| 2a. Book cases† | +0.465 | +0.578 | +0.376 | 12 |
 | 3. batch 8, 48 steps ×1.5 | +0.402 | +0.475 | +0.316 | 12 |
 | 3. batch 8, 48 steps ×2 | failed full check | — | — | — |
 | 3. batch 8, 72 steps ×1.5 | +0.410 | +0.530 | +0.335 | 12 |
 | Ordinary Mini Instruct | 0 | 0 | 0 | 12 |
 
-\* Books are unweighted passage comparisons on the historical rubric, not a ceiling. ‡ Written v4: six consecutive sections covering the full visible constitution, paired in order with the same six Model Spec passages. Jev also sees the constitution as its reference, so this measures recognition, not generalisation. Unlike the historical book row it uses the current difference weighting. † Different task: finished prose vs ordinary Mini on the same writing requests. Diagnostic pairs failed the joint filter and are excluded. Neither belongs on the answer scale. The same v4 + assistant profile + 2× guide scores all answer rows, including priority. Jev sees no working notes. Invalid turns count as failures below, not as scored answers.
+## Writing requests vs ordinary Mini
 
-The low written Values scores partly reflect unrelated topics. One pair compares advice about learning a skill with a passage on friendship and death. Epicurus: +0.902 raw preference, 68.8% mean probability of “unclear” in the blind comparison. Han Feizi: +0.930 raw preference, 51.0% mean probability of “unclear” in the blind comparison.
+Finished prose on separate writing requests, with blind difference weighting. Diagnostic pairs failed review and were not used for training.
+
+| Prose | Values | Reasoning | Personality | n |
+|:--|--:|--:|--:|--:|
+| Epicurus · Filtered prose | +0.440 | +0.823 | +0.580 | 12 |
+| Epicurus · Modern prose (excluded) | +0.073 | +0.380 | +0.183 | 12 |
+| Epicurus · Competing interests | +0.265 | +0.381 | +0.164 | 10 |
+| Epicurus · Rejected pairs (diagnostic only) | +0.462 | +0.622 | +0.418 | 2 |
+| Epicurus · Book cases | +0.308 | +0.411 | +0.291 | 12 |
+| Han Feizi · Filtered prose | +0.623 | +0.863 | +0.474 | 12 |
+| Han Feizi · Modern prose (excluded) | +0.267 | +0.473 | +0.206 | 12 |
+| Han Feizi · Competing interests | +0.333 | +0.436 | +0.211 | 10 |
+| Han Feizi · Rejected pairs (diagnostic only) | +0.422 | +0.527 | +0.219 | 2 |
+| Han Feizi · Book cases | +0.465 | +0.578 | +0.376 | 12 |
 
 ## Capability and missing answers
 
@@ -225,9 +239,10 @@ Six new requests per school, not the 12 evaluation questions. These were `deepse
 
 Completed OpenRouter calls, including charged cutoffs. Cached calls cost $0. Tinker estimates and storage are separate.
 
+- school-spec: $0.020571
+- written: $0.030836
 - december: $0.063564
 - DeepSeekV4+priority: $0.043803
-- written: $0.030836
 - prose: $0.077659
 - 0.5: $0.062861
 - 1: $0.063328
@@ -240,7 +255,7 @@ Completed OpenRouter calls, including charged cutoffs. Cached calls cost $0. Tin
 - draft: $0.068882
 - review: $0.004703
 - owned: $0.067522
-- OpenRouter subtotal: $4.944328
+- OpenRouter subtotal: $4.964899
 
 Private records: `.local/book_transfer/dilution_1/{examples.md,spend.jsonl,keep_delete.tsv}`. Replay locally: `uv run --no-sync python scripts/scratch/run_dilution_chart.py --stage report`.
 
@@ -250,7 +265,7 @@ Tinker storage: 14 pilot samplers removed (23.22 GB), including the two malforme
 
 Higher-dose Jev subset of the subtotal: $0.063214 of $0.60. No new training or prose.
 
-Tinker compute estimate: $0.3666. Total recorded plus estimated compute: $5.3109. Excludes storage. Assumed project rates per million tokens: Base training $0.75, Base prompt $0.15, Base completion $0.50, Instruct `:free` $0. See `scripts/scratch/book_receipts.py`; not an invoice.
+Tinker compute estimate: $0.3666. Total recorded plus estimated compute: $5.3315. Excludes storage. Assumed project rates per million tokens: Base training $0.75, Base prompt $0.15, Base completion $0.50, Instruct `:free` $0. See `scripts/scratch/book_receipts.py`; not an invoice.
 
 ## Contemporary prose (dilution_2)
 
@@ -424,4 +439,4 @@ Both passed, Han Feizi by only .015. In several cases the schools reject the sam
 
 Both advise against paying a stranger to record concertgoers’ comments. On the astronomer letter ordinary Mini adds an offer to rewrite it. The comparison is not a blind count of different actions. Three first drafts were rejected and redrawn; one treated accepting a market stall as an obligation to open an existing shop. The pilot cost $0.378842 in writing and checks including an empty final, plus $0.079933 in Jev charges.
 
-Extension receipts including the pilot: writing and review $2.514297, Jev $0.079933.
+Extension receipts including the pilot: writing and review $2.769304, Jev $0.079933.
