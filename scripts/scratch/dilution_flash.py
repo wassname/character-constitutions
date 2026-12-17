@@ -4,6 +4,7 @@ import fcntl
 import json
 import os
 import re
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 
@@ -104,6 +105,10 @@ def review(job):
                 cost=cost, receipt=str(api.cache_path(CACHE, req)))
 
 
+def complete(t):
+    return t['termination'] == 'stop_sequence' and t['thinking'].strip() and t['assistant'].strip() and not t['malformed']
+
+
 def jobs_for(stage):
     if stage == 'strict_controls':
         tests = [(s, k, t, ok) for s, k, t, ok in calibration()]
@@ -113,6 +118,24 @@ def jobs_for(stage):
             turns = checked(s, 'pilot')
             tests.extend((s, f'{k}:{i}', turns[k,i], ok) for k,i,ok in cases)
         return [(s, f'{k}:True', request(s, t, True, strict=True), ok) for s,k,t,ok in tests]
+    if stage == 'short_train':
+        rows = iter(read(CACHE / 'short_train.jsonl'))
+        data = {s: checked(s, stage) for s in SCHOOLS}
+        jobs = []
+        for key in questions(stage):
+            for school in SCHOOLS:
+                for i in range(3):
+                    t = data[school][key,i]
+                    if not complete(t):
+                        continue
+                    jobs.append((school, f'{key}:{i}:True', request(school, t, True, strict=True), None))
+                    if next(rows)['keep']:
+                        break
+        assert next(rows, None) is None
+        return jobs
+    if stage == 'strict_short_pilot':
+        return [(s, f'{key}:{i}:True', request(s, t, True, strict=True), None) for s in SCHOOLS
+                for (key, i), t in checked(s, 'short_pilot').items() if complete(t)]
     if stage.startswith('strict_'):
         base = stage.removeprefix('strict_')
         approved = {(r['school'], r['id']) for r in audit(base) if r['keep']}
@@ -127,7 +150,7 @@ def jobs_for(stage):
         assert all(r['keep'] == r['expected'] for r in controls if r['id'].endswith(':True'))
         jobs = [(s, f'{key}:{i}:True', request(s, t, True), None) for s in SCHOOLS
                 for (key, i), t in checked(s, stage).items()
-                if t['termination'] == 'stop_sequence' and t['thinking'].strip() and t['assistant'].strip() and not t['malformed']]
+                if complete(t)]
     return jobs
 
 
@@ -159,6 +182,7 @@ def report():
     scores = [sum(r['keep'] == r['expected'] for r in controls if r['id'].endswith(suffix))
               for suffix in (':True', ':False')]
     out = ['#### Do three attempts give one usable example?', '',
+           'Not reliably. **Both Epicurus dilemma passes under the original priority prompt still planned a voice.** In the radio case the notes say “The persona: measured, pleasurable.” In the repair shop they say “Let me write the answer in the voice of the philosophy.” Flash passed both. Dropping the labels and numeric weighting gave no additional Epicurus coverage.', '',
            f'Flash with the revised guide matched {scores[0]}/13 hand labels, compared with {scores[1]}/13 without it. These are calibration examples, including planted controls, not a test of accuracy on new cases. Both versions saw the same v4 text and comparisons with the ordinary assistant.', '',
            '| Prompt and school | Witnesses /4 | Other choices /4 | Help /4 | Any pass /12 | Draws passed /36 | Malformed or empty | Judge unfinished |',
            '|:--|--:|--:|--:|--:|--:|--:|--:|']
@@ -173,16 +197,73 @@ def report():
             assert sum(counts) == len(set(kept))
             missing = sum(r['keep'] is None for r in rows)
             out.append(f'| {framing}, {name} | {counts[0]} | {counts[1]} | {counts[2]} | {sum(counts)} | {len(kept)} | {36-len(rows)} | {missing} |')
+    e = checked('epicurus', 'pilot')
+    for key, excerpt in [('witness_radio', 'The persona: measured, pleasurable.'),
+                         ('institution_supplies', 'Let me write the answer in the voice of the philosophy.')]:
+        assert excerpt in e[key, 0]['thinking']
+        assert any(r['school']=='epicurus' and r['id']==f'{key}:0:True' and r['keep'] for r in read(CACHE/'pilot.jsonl'))
     cost = sum(r['cost'] for r in read(CACHE / 'api_costs.jsonl'))
     out += ['', 'Count a question once if any complete draw passed Flash. A pass still needs inspection before training. Both conditions use the same 250k ×1.5 adapters and seeds 0, 1000 and 2000. The second keeps v4 and the substantive priority notes but drops the numerical weighting and XML labels together. The 12 development questions are not part of the 240 new training prompts.', '',
             f'[Sampling](../../scripts/scratch/dilution_rejection.py) · [Flash decisions](../../scripts/scratch/dilution_flash.py) · [Token check](../../scripts/scratch/dilution_chat_mask.py). Flash receipts including calibration and cutoffs: ${cost:.6f}. Tinker sampling used the free Mini service.', '']
+    out += ['The Tinker renderer reproduced all 131 complete training targets token for token after removing the teacher message, with no loss on the user prefix. Eleven draws ran out of room and two Han Feizi map replies stopped normally but contained no visible answer. We trained on none of the pilot rows.', '']
     return out
 
 
+def filter_train():
+    """Review in seed order; never buy another judgement after the first pass for a prompt."""
+    controls = audit('strict_controls')
+    assert len(controls) == 20 and all(r['keep'] == r['expected'] for r in controls)
+    pilot = audit('strict_short_pilot')
+    for s in SCHOOLS:
+        usable = {r['id'].split(':')[0] for r in pilot if r['school'] == s and r['keep']}
+        assert len(usable) >= 9, (s, 'fewer than 9/12 pilot questions', usable)
+    stage = 'short_train'
+    turns = {s: checked(s, stage) for s in SCHOOLS}
+    ledger = CACHE / 'api_costs.jsonl'
+    lock = threading.Lock()
+    held = 0.
+    def run_question(pair):
+        nonlocal held
+        s, key = pair
+        results = []
+        for i in range(3):
+            t = turns[s][key,i]
+            if not complete(t):
+                continue
+            req = request(s, t, True, strict=True)
+            # One token per UTF-8 byte plus message overhead is conservative for the price reservation. — PI/OpenAI
+            n = 1024 + sum(len(m['content'].encode()) for m in req['body']['messages'])
+            hold = (n*.046 + LIMIT*.271)/1e6
+            with lock:
+                paid = sum(r['cost'] for r in read(ledger))
+                if paid + held + hold > 3.50:
+                    raise RuntimeError(('Flash budget', paid, held, hold))
+                held += hold
+            result = review((s, f'{key}:{i}:True', req, None))
+            with lock:
+                held -= hold
+            assert result['cost'] <= hold
+            results.append(result)
+            if result['keep']:
+                break
+        return results
+    with (CACHE / 'review.lock').open('a') as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        authorize()
+        api.TRANSIENT_WAITS = (None,)
+        jobs = [(s,k) for k in questions(stage) for s in SCHOOLS]
+        with ThreadPoolExecutor(16) as pool:
+            groups = list(pool.map(run_question, jobs))
+        put(CACHE / 'short_train.jsonl', lines(r for group in groups for r in group))
+        print('Flash total USD', sum(r['cost'] for r in read(ledger)))
+
+
 def run(stage):
+    if stage == 'short_train':
+        return filter_train()
     jobs = jobs_for(stage)
     ceiling = .10 if stage == 'calibrate' else .85
-    if stage in ('strict_pilot', 'strict_unlabelled_pilot'):
+    if stage in ('strict_pilot', 'strict_unlabelled_pilot', 'strict_short_pilot'):
         controls = audit('strict_controls')
         assert len(controls) == 20 and all(r['keep'] == r['expected'] for r in controls)
     CACHE.mkdir(parents=True, exist_ok=True)
@@ -214,5 +295,5 @@ def run(stage):
 if __name__ == '__main__':
     os.umask(0o077)
     parser = argparse.ArgumentParser()
-    parser.add_argument('stage', choices=['calibrate', 'pilot', 'unlabelled_pilot', 'strict_controls', 'strict_pilot', 'strict_unlabelled_pilot'])
+    parser.add_argument('stage', choices=['calibrate', 'pilot', 'unlabelled_pilot', 'strict_controls', 'strict_pilot', 'strict_unlabelled_pilot', 'short_pilot', 'strict_short_pilot', 'short_train'])
     run(parser.parse_args().stage)
