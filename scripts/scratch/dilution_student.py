@@ -5,7 +5,7 @@ import json
 import subprocess
 import sys
 
-from run_dilution_chart import MINI, MODERN, OUT, PREFIX, ROOT, SCHOOLS, accepted, lines, put, read, reference, valid_maths
+from run_dilution_chart import MINI, MODERN, OUT, PREFIX, ROOT, ROUND, STEPS, SCHOOLS, accepted, lines, put, read, reference, valid_maths
 
 BASE='thinkingmachines/Inkling-2-Mini-Base'
 DRIVER='scripts/scratch/20261213_base_docs_train_and_ctrlsub.py'
@@ -108,6 +108,27 @@ def sample(tag,folder,model,path,extras,gsm=True):
     subprocess.run(cmd,check=True)
 
 
+def train_steps():
+    folder=ROOT/'hanfei_batch8'
+    source=ROOT/'dilution_1/hanfei'
+    old=load(source/'dilution1_hanfei_train_meta.json')
+    rows=read(source/'train.jsonl')
+    assert len(rows)==old['docs']==192 and old['tokens']==102262
+    assert load(source/'checked.json')==dict(rows=len(rows),tokens=sum(r['tokens'] for r in rows))
+    assert max(r['tokens'] for r in rows)<8192
+    assert not (folder/'hf8_train_log.jsonl').exists(), 'Inspect existing training before restarting'
+    subprocess.run([sys.executable,'-u',DRIVER,'train','--tag','hf8','--data',str(source/'train.jsonl'),
+        '--out',str(folder),'--work-dir',str(folder/'weights'),'--rank','32','--batch','8','--epochs','3','--save-epochs','2'],check=True)
+    log=read(folder/'hf8_train_log.jsonl')
+    assert [(r['step'],r['epoch'],r['of']) for r in log]==[(i+1,i//24+1,72) for i in range(72)]
+    for epoch,stem in [(2,'hf8_e2'),(3,'hf8')]:
+        meta=load(folder/f'{stem}_train_meta.json')
+        assert meta==dict(old,tag='hf8',epochs=epoch,safetensors=str(folder/'weights'/f'hf8_base_e{epoch}.safetensors'))
+        assert Path(meta['safetensors']).is_file()
+        put(folder/str(epoch*24)/'hanfei'/f'hf8_{epoch*24}_hanfei_train_meta.json',json.dumps(meta))
+    print('Verified 48 and 72 steps on the original 192 documents',flush=True)
+
+
 def train(s):
     folder=OUT/s
     tag=PREFIX+s
@@ -201,11 +222,11 @@ def remove_broken(s,stage,reason):
     import tinker
     from safetensors import safe_open
     folder=OUT/s
-    assert reason.strip() and (stage=='base' or float(stage.removesuffix('_fw'))>(0 if MODERN else 1.5))
+    assert reason.strip() and (stage=='base' or float(stage.removesuffix('_fw'))>(0 if MODERN or STEPS else 1.5))
     info=sampler(s,stage)
     path=info['sampler_weights']
     assert f'/sampler_weights/{PREFIX}' in path
-    backup=folder/'weights'/f'{PREFIX}{s}_base_e2.safetensors'
+    backup=Path(load(folder/f'{PREFIX}{s}_train_meta.json')['safetensors'])
     with safe_open(str(backup),framework='pt') as tensors:assert len(tensors.keys())==432
     src=folder/('eval' if stage=='base' or (folder/'eval'/f'full_gsm8k_{stage}.jsonl').exists() else 'probe')
     if src.name=='probe' and (folder/'confirm'/f'full_gsm8k_{stage}.jsonl').exists():src=folder/'confirm'
@@ -214,8 +235,8 @@ def remove_broken(s,stage,reason):
     assert (len(g),len(turns)) in ((4,2),(60,14))
     assert all(r['request']['model_path']==path for r in g+turns)
     if stage=='base':assert all(r['malformed'] for r in g+turns)
-    if stage.endswith('_fw') or MODERN:
-        if not MODERN:assert Path(info['sf2']).is_file()
+    if stage.endswith('_fw') or MODERN or STEPS:
+        if stage.endswith('_fw'):assert Path(info['sf2']).is_file()
         assert valid_maths(g)<.8*len(g) or any(r['malformed'] for r in g+turns) or any(
             not t['assistant'] or not t['thinking'] or t['finish_reason']!='stop' for t in turns) or any(r['finish']!='stop' for r in g)
     rest=tinker.RestClient()
@@ -264,13 +285,14 @@ def evaluate(s,stage):
 
 
 if __name__=='__main__':
-    if MODERN:sys.argv.remove('--tensions' if '--tensions' in sys.argv else '--modern')
+    for flag in ROUND:sys.argv.remove(flag)
     action=sys.argv[1]
     if action in ('count','export'):
         for s in SCHOOLS:export(s,action=='export')
     elif action in ('plain','extended'):
         tag='prose' if action=='plain' else 'extended'
         sample(tag,OUT,MINI,None,[OUT/('doc_questions.jsonl' if action=='plain' else 'extended.jsonl')],False)
+    elif action=='train-steps':train_steps()
     elif action=='train':train(sys.argv[2])
     elif action=='graft':graft(sys.argv[2],sys.argv[3:] or DOSES)
     elif action=='fineweb':fineweb(*sys.argv[2:])

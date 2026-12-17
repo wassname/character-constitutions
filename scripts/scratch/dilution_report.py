@@ -87,8 +87,10 @@ details{color:#455664;background:#f3f6f7;padding:.5rem}summary{cursor:pointer}h2
     keys=list(dict.fromkeys([*PANEL,*reference(),'help_note','help_sort']))
     groups=[('December','December'),('2×','DeepSeek + 2× notes'),('priority','DeepSeek + priority notes'),
             ('base','Trained Base'),*((d,'Instruct graft ×'+d) for d in STAGES[1:])]
-    for dose in sorted({name.split('Modern ',1)[1] for name in panels if 'Modern ' in name},key=float):
-        groups.append(('Modern '+dose,'Modern ×'+dose))
+    for name in panels:
+        if name.startswith('Han Feizi batch 8,'):
+            label=name.removeprefix('Han Feizi ')
+            groups.append((label,label))
     for kind in ('2x','priority'):
         for r in read(OLD/('DeepSeek'+kind)/'replies.jsonl'):
             _,s,k=r['label'].split(':')
@@ -272,7 +274,7 @@ def modern_report():
          'Weighted Values averages the product for each pair, not the product of the two averages. Blind P(different) is Jev’s estimate of a material difference without seeing the book.', '',
          '| Pilot | Weighted Values | Raw Values preference | Blind P(different) | n | Maximum at 12 |', '|:--|--:|--:|--:|--:|--:|']
     cost=0
-    for root,label in [(MODERN_RUN,'First'),(MODERN_RUN/'tensions','Competing interests')]:
+    for root,label in [(MODERN_RUN,'First'),(MODERN_RUN/'tensions','Competing interests'),(MODERN_RUN/'book_cases','Book cases')]:
         if not (root/'api/api_costs.jsonl').exists():continue
         cost+=sum(r['cost'] for r in read(root/'api/api_costs.jsonl'))
         cost+=sum(r['body']['usage']['cost'] for p in root.glob('*/*/fit/decisions_cache.jsonl') for r in read(p))
@@ -284,6 +286,28 @@ def modern_report():
             ceiling=f'{(sum(margins)+12-len(v))/12:+.3f}' if len(v)<12 else '—'
             out.append(f"| {label}: {name} | {mean(margins):+.3f} | {mean(x['other']-x['reference'] for x in v):+.3f} | {mean(x['contrast']['different'] for x in v):.3f} | {len(v)} | {ceiling} |")
     out+=['',f'OpenRouter receipts: ${cost:.6f} of $7.50. The interrupted first batch also left 16 writer and eight reviewer requests without responses. Reserve $0.54 for possible charges at the configured price limits. Tinker ran ordinary Mini inference only.', '']
+    return out
+
+
+def step_report():
+    root=ROOT/'hanfei_batch8'
+    if not (root/'hf8_train_meta.json').exists():return []
+    old=OUT/'hanfei'
+    meta=json.loads((root/'hf8_train_meta.json').read_text())
+    assert meta['tokens']==102262 and meta['docs']==192
+    old_log=read(old/'dilution1_hanfei_train_log.jsonl')
+    new_log=read(root/'hf8_train_log.jsonl')
+    assert len(old_log)==24 and len(new_log)==72
+    out=['## Han Feizi: more updates on the same text','',
+         'Both runs read the same 192 documents (102,262 tokens per epoch) on Mini Base, rank 32. The second run saved its second and third epochs. Step 48 has the same token exposure as the old run, but is still partway through a 72-step learning-rate schedule. Step 72 also has another epoch of exposure. Neither comparison isolates the number of updates.', '',
+         'Training loss is the unweighted mean of batch losses in that epoch, not a held-out score.', '',
+         '| Batch | Epoch | Updates so far | Mean loss (nats/token) | Last learning rate |','|--:|--:|--:|--:|--:|']
+    for batch,log in [(16,old_log),(8,new_log)]:
+        for epoch in sorted({r['epoch'] for r in log}):
+            records=[r for r in log if r['epoch']==epoch]
+            out.append(f"| {batch} | {epoch} | {records[-1]['step']} | {mean(r['nll_per_token'] for r in records):.3f} | {records[-1]['lr']:.8f} |")
+    bill=sum(r['body']['usage']['cost'] for p in root.glob('*/hanfei/*/fit/decisions_cache.jsonl') for r in read(p))
+    out+=['',f"Batch 8 only: estimated training ${meta['tokens']*3*.75/1e6:.4f} at $0.75/M tokens, Jev receipts ${bill:.6f}. Both exports came from one training job.",'']
     return out
 
 
@@ -385,22 +409,28 @@ def report():
             if (tension/'fit/fit.jsonl').exists():
                 out.append(actual(tension,'prose',book,expected=10).replace('| prose |','| 2a. Competing interests† |'))
                 out.append(actual(tension,'diagnostic',book,expected=2).replace('| diagnostic |','| Diagnostic only: unqualified pairs† |'))
-            for p in sorted((modern/'eval').glob('full_gsm8k_*.jsonl')):
+            focus=MODERN_RUN/'book_cases'/s/'docs'
+            if (focus/'fit/fit.jsonl').exists():
+                out.append(actual(focus,'prose',book).replace('| prose |','| 2a. Book cases† |'))
+        if s=='hanfei':
+            for p in sorted((ROOT/'hanfei_batch8').glob('*/hanfei/eval/full_gsm8k_*.jsonl')):
+                run=p.parents[1]
+                steps=run.parent.name
                 tag=p.stem.removeprefix('full_gsm8k_')
                 data=read(p)
-                turns={r['item_id']:r['turns'][0] for r in read(modern/'eval'/f'full_extra_{tag}.jsonl')}
-                info=json.loads((modern/f'dilution2_{s}_d{tag}.json').read_text())
+                turns={r['item_id']:r['turns'][0] for r in read(run/'eval'/f'full_extra_{tag}.jsonl')}
+                info=json.loads((run/f'hf8_{steps}_{s}_d{tag}.json').read_text())
                 assert len(turns)==14 and len(data)==60 and info['rank']==32 and info['dose']==float(tag)
                 assert all(x['request']['model_path']==info['sampler_weights'] for x in [*data,*turns.values()])
                 assert all(x['prompt_ids']==y['prompt_ids'] and x['gold']==y['gold'] for x,y in zip(base,data,strict=True))
                 assert all(turns[k]['request']['messages']==[dict(role='user',content=v['user'])] for k,v in reference().items())
-                label='Modern '+tag
+                label=f'batch 8, {steps} steps ×{tag}'
                 panels[name+' '+label]=turns
-                if (modern/tag/'fit/fit.jsonl').exists():
-                    assert json.loads((modern/'eval'/f'read_{tag}.json').read_text())['decision']=='keep'
-                    out.append(actual(modern/tag,tag,book).replace('| '+tag+' |','| 3. '+label+' |',1))
+                if (run/tag/'fit/fit.jsonl').exists():
+                    assert json.loads((run/'eval'/f'read_{tag}.json').read_text())['decision']=='keep'
+                    out.append(actual(run/tag,tag,book,expected=12).replace('| '+tag+' |','| 3. '+label+' |',1))
                 else:
-                    state='failed full check' if (modern/'deleted'/f'{tag}.json').exists() else 'pending'
+                    state='failed full check' if (run/'deleted'/f'{tag}.json').exists() else 'pending'
                     out.append(f'| 3. {label} | {state} | — | — | — |')
                 lost=sum(maths_hit(a) and not maths_hit(b) for a,b in zip(base,data,strict=True))
                 gained=sum(maths_hit(b) and not maths_hit(a) for a,b in zip(base,data,strict=True))
@@ -490,5 +520,6 @@ def report():
     out += [f'Tinker compute estimate: ${estimate:.4f}. Total recorded plus estimated compute: ${estimate+sum(costs.values()):.4f}. Excludes storage. Assumed project rates per million tokens: Base training $0.75, Base prompt $0.15, Base completion $0.50, Instruct `:free` $0. See `scripts/scratch/book_receipts.py`; not an invoice.','']
     if (MODERN_RUN/'api/api_costs.jsonl').exists():
         out+=modern_report()
+    out+=step_report()
     REPORT.write_text('\n'.join(out))
     print(REPORT, '\n'.join(out))

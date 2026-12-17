@@ -22,10 +22,15 @@ from scoreboard import AXES, SCHOOLS, read
 ROOT = Path('.local/book_transfer')
 OLD = ROOT / 'contrast_small_1'
 TENSIONS = '--tensions' in sys.argv
-MODERN = '--modern' in sys.argv or TENSIONS
+BOOK_CASES = '--book-cases' in sys.argv
+STEPS = next((k for k in (48,72) if f'--steps={k}' in sys.argv),None)
+MODERN = '--modern' in sys.argv or TENSIONS or BOOK_CASES
+ROUND = [f'--steps={STEPS}'] if STEPS else (['--book-cases'] if BOOK_CASES else ['--tensions'] if TENSIONS else ['--modern'] if MODERN else [])
 OUT = ROOT / ('dilution_2' if MODERN else 'dilution_1')
 if TENSIONS:OUT=OUT/'tensions'
-PREFIX = 'dilution2_' if MODERN else 'dilution1_'
+if BOOK_CASES:OUT=OUT/'book_cases'
+if STEPS:OUT=ROOT/'hanfei_batch8'/str(STEPS)
+PREFIX = f'hf8_{STEPS}_' if STEPS else ('dilution2_' if MODERN else 'dilution1_')
 JEV = 'typesafe/jev-1.14-20261014'
 MINI = 'thinkingmachines/Inkling-2-Mini:peft:65536:free'
 
@@ -184,7 +189,7 @@ def student(*args):
     if args[0] not in ('export','count'):
         from dotenv import dotenv_values
         env['TINKER_API_KEY']=dotenv_values('../constitutional_grafting/.env')['TINKER_API_KEY']
-    subprocess.run(['uv','run','--offline','--no-sync','--project','.local/tinker-env','python','-u','scripts/scratch/dilution_student.py',*args,*(['--tensions' if TENSIONS else '--modern'] if MODERN else [])],check=True,env=env)
+    subprocess.run(['uv','run','--offline','--no-sync','--project','.local/tinker-env','python','-u','scripts/scratch/dilution_student.py',*args,*ROUND],check=True,env=env)
 
 
 def december(s):
@@ -305,9 +310,12 @@ if __name__ == '__main__':
     parser.add_argument('--school',choices=SCHOOLS)
     parser.add_argument('--modern',action='store_true',help='Original modern pilot, excluded from training')
     parser.add_argument('--tensions',action='store_true',help='Fresh competing-interest pilot under dilution_2')
+    parser.add_argument('--book-cases',action='store_true',help='Twelve decisions drawn from paired book passages')
+    parser.add_argument('--steps',type=int,choices=(48,72),help='Use --steps=48 or --steps=72 for the frozen Han Feizi comparison')
     args=parser.parse_args()
-    if args.modern and args.tensions:parser.error('Choose a single modern pilot')
-    if args.modern_prose and not args.tensions:parser.error('First modern batch stopped; use --tensions')
+    if sum(map(bool,[args.modern,args.tensions,args.book_cases,args.steps]))>1:parser.error('Choose a single round')
+    if args.steps and (args.steps!=STEPS or args.school!='hanfei' or not args.sweep or args.sweep[1].endswith('_fw')):parser.error('Use --steps=48 or --steps=72 with --school hanfei --sweep ACTION DOSE')
+    if args.modern_prose and not BOOK_CASES:parser.error('Earlier modern batches stopped; use --book-cases')
     if MODERN and not args.modern_prose:
         if args.stage not in ('docs','count'):parser.error('Modern pilot only; no training until both schools pass')
         from dilution_modern import stage

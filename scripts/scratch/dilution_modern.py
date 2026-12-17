@@ -8,7 +8,7 @@ from functools import cache
 from threading import BoundedSemaphore
 
 from charcon.data import model_requests as api
-from run_dilution_chart import MODERN, OUT as RUN, ROOT, SCHOOLS, TENSIONS, accepted, authorize, judge, lines, put, read, scores, student
+from run_dilution_chart import BOOK_CASES, MODERN, OUT as RUN, ROOT, SCHOOLS, TENSIONS, accepted, authorize, judge, lines, put, read, scores, student
 from dilution_prose import load, safe, templates, excluded, grams
 
 CACHE=RUN/'api'
@@ -109,6 +109,11 @@ REVIEW=BoundedSemaphore(10)
 
 
 def prompt(i):
+    if BOOK_CASES:
+        from dilution_book_cases import prompt as book_prompt
+        q=book_prompt(i)
+        safe(q)
+        return q
     if TENSIONS:
         from dilution_tensions import prompt as tension
         q=tension(i)
@@ -122,12 +127,15 @@ def prompt(i):
 
 
 @cache
-def anchors(s):
+def anchors(s,i=None):
     teacher,system,check,review=templates(s)
     assert load(ROOT/'dilution_1/pick.json')['selected'][s]=='priority'
     persona=(ROOT/'assistant_persona.md').read_text().split('<!--')[0].strip()
     assert persona in review and system in review
     system+='\n\n<comparison>\n'+persona+'\n</comparison>'
+    if BOOK_CASES:
+        from dilution_book_cases import focus
+        system+=focus(s,i,load(ROOT/'v4'/s/'source.json')['passages'])
     assert not (grams(system)|grams(review))&excluded()
     return teacher,system,check,review
 
@@ -161,23 +169,16 @@ def generate(job):
         old=load(path)
         assert old['question']==q and not old['verdict']['keep']
         path=RUN/s/'redraw'/path.name
-    t,system,c,review=anchors(s)
+    t,system,c,review=anchors(s,i)
     t=dict(t,provider=dict(t['provider'],only=[HOST],max_price=dict(prompt=1.06,completion=2.10)))
-    limit=7500 if TENSIONS and i<12 and not redraw else 11000
-    if i<9 and not TENSIONS:
-        for item in read(CACHE/'api_costs.jsonl'):
-            if (item['step'],item['seed_id'])!=('write',f'{s}:{i:03}'):continue
-            prior=CACHE/(item['key']+'.json')
-            if prior.exists() and load(prior)['response']['choices'][0]['finish_reason']=='stop':
-                limit=load(prior)['request']['body']['max_tokens']
     with WRITERS:
-        draft=call(t,system,q,'write',s,i,limit,attempt=int(redraw))
-        if not draft and limit==7500:draft=call(t,system,q,'write',s,i,11000)
+        draft=call(t,system,q,'write',s,i,11000,attempt=int(redraw))
+        if not draft and not redraw:draft=call(t,system,q,'write',s,i,14000)
     if not draft:return
     text,source=draft
     payload=json.dumps(dict(request=q,document=text),ensure_ascii=False)
     with REVIEW:
-        for limit,attempt in [(12000,0),(18000,0),(18000,1)]:
+        for limit,attempt in [(18000,0),(18000,1)]:
             if spend()+.006>.60:raise RuntimeError('Review reserve exhausted')
             result=call(c,review,payload,'check',s,i,limit,attempt)
             if not result:continue
@@ -201,9 +202,10 @@ def spend():
 
 
 def build(start,end):
-    assert TENSIONS and 0<=start<end<=16
+    assert BOOK_CASES and 0<=start<end<=12
     assert len({prompt(i) for i in range(end)})==end
-    for s in SCHOOLS:anchors(s)
+    for i in range(start,end):
+        for s in SCHOOLS:anchors(s,i)
     RUN.mkdir(exist_ok=True)
     with (RUN/'batch.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -211,15 +213,13 @@ def build(start,end):
         api.RUN.update(version='dilution_2',batch='both',log_dir=RUN/'logs')
         kept={s:accepted(s) for s in SCHOOLS}
         jobs=[(s,i) for i in range(start,end) for s in SCHOOLS
-              if i!=1 and i not in kept[s] and not (RUN/s/'redraw'/f'{i:03}.json').exists()]
+              if i not in kept[s] and not (RUN/s/'redraw'/f'{i:03}.json').exists()]
         print('jobs',len(jobs),'previous $',spend(),flush=True)
         with ThreadPoolExecutor(26) as pool:
             pending=set()
             while jobs or pending:
-                # One last serial redraw: 6k input + 11k output and one review. — PI/OpenAI
-                remaining=.60-spend()
-                slots=min(16,int(remaining/.046))-len(pending)
-                if not pending and .036<=remaining<.046:slots=1
+                # Reserve a 14k retry and two 18k reviews in case of cutoffs. — PI/OpenAI
+                slots=min(16,int((.60-spend())/.079))-len(pending)
                 if slots>0:
                     pending.update(pool.submit(generate,j) for j in jobs[:slots])
                     jobs=jobs[slots:]
@@ -248,6 +248,7 @@ def compare_docs():
             paths['epicurus'][i]=p
             ids.append(i)
         put(RUN/'diagnostic_ids.json',json.dumps([9,12]))
+    assert len(ids)==12,ids
     put(RUN/'doc_sample.json',json.dumps(ids))
     qs={i:prompt(i) for i in ids}
     assert len(qs)==12
@@ -278,7 +279,7 @@ def compare_docs():
             pairs.append(dict(id=f'{tag}:{i}',question=q,first=t['assistant'],second=r['text']))
         folder=RUN/s/'docs'
         put(folder/'fit_inputs.jsonl',lines(pairs))
-        assert jev_spend()+.12<=.55
+        assert jev_spend()+.07<=(.15 if BOOK_CASES else .55)
         judge(s,folder)
         for tag in ('prose','diagnostic'):
             rows=[r for r in read(folder/'fit/fit.jsonl') if r['id'].startswith(tag+':')]
@@ -303,8 +304,9 @@ def export():
             q=prompt(int(row['id'].split(':')[1]))
             writer=load(row['source'])['request']['body']['messages']
             check=load(row['review'])['request']['body']['messages']
-            assert writer==[dict(role='system',content=anchors(s)[1]),dict(role='user',content=q)]
-            assert check[0]['content']==anchors(s)[3] and json.loads(check[1]['content'])==dict(request=q,document=row['text'])
+            a=anchors(s,int(row['id'].split(':')[1]))
+            assert writer==[dict(role='system',content=a[1]),dict(role='user',content=q)]
+            assert check[0]['content']==a[3] and json.loads(check[1]['content'])==dict(request=q,document=row['text'])
         put(RUN/s/'checked.json',json.dumps(dict(rows=len(rows),tokens=sum(r['tokens'] for r in rows))))
 
 
