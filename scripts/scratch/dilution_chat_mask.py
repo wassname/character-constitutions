@@ -6,13 +6,13 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tinker'))
-from sft import TmlV0Renderer, datum_from_model_input_weights, to_messages, tokenizer_for
+from sft import TmlV0Renderer, datum_from_model_input_weights, sampled_example, to_messages, tokenizer_for
 
 
 def example(key, t):
     assert t['termination'] == 'stop_sequence' and not t['malformed']
     assert t['thinking'].strip() and t['assistant'].strip()
-    return dict(id=key, segments=[
+    return dict(id=key, completion_ids=t['completion_ids'], segments=[
         dict(label=False, text=f"<|im_start|>user\n{t['user']}<|im_end|>"),
         dict(label=True, text=f"<think>\n{t['thinking']}\n</think>\n\n{t['assistant']}<|im_end|>")])
 
@@ -25,7 +25,7 @@ def verify(rd, row, t):
     prompt = rd.build_generation_prompt([user], effort=effort).to_ints()
     system_end = t['prompt_ids'].index(200010) + 1
     assert t['prompt_ids'][system_end:] == prompt
-    mi, w = rd.build_supervised_example([user, answer], effort=effort)
+    mi, w = sampled_example(rd, row, effort)
     ids = mi.to_ints()
     assert ids == prompt + t['completion_ids'], (row['id'], len(ids)-len(prompt), len(t['completion_ids']))
     assert w.tolist() == [0]*len(prompt) + [1]*len(t['completion_ids'])

@@ -63,6 +63,23 @@ def to_messages(row: dict) -> list[dict]:
     return msgs + [{"role": "assistant", "content": [{"type": "thinking", "thinking": notes}, {"type": "text", "text": reply}]}]
 
 
+def sampled_example(renderer, row, effort):
+    """Preserve sampled token splits, but require the same TML text and message boundaries. — PI/OpenAI"""
+    user, answer = to_messages(row)
+    prompt = renderer.build_generation_prompt([user], effort=effort).to_ints()
+    mi, w = renderer.build_supervised_example([user, answer], effort=effort)
+    canonical = mi.to_ints()[len(prompt):]
+    assert user['role'] == 'user' and mi.to_ints()[:len(prompt)] == prompt
+    assert w.tolist() == [0]*len(prompt) + [1]*len(canonical)
+    sampled = row['completion_ids']
+    if sampled != canonical:
+        assert renderer.tokenizer.decode(sampled) == renderer.tokenizer.decode(canonical), row['id']
+        assert renderer.parse_response(sampled) == renderer.parse_response(canonical), row['id']
+        mi = tinker.ModelInput.from_ints(prompt + sampled)
+        w = w.new_tensor([0]*len(prompt) + [1]*len(sampled))
+    return mi, w
+
+
 def default_lr(model: str) -> float:
     base = model.split(":")[0]
     if base not in CALIBRATED_LRS:
@@ -101,15 +118,12 @@ def main() -> None:
     data = []
     truncated = 0
     for r in rows:
-        messages = to_messages(r)
-        mi, w = renderer.build_supervised_example(messages, effort=a.effort)
         if a.for_compose64:
-            user, _ = messages
-            prompt = renderer.build_generation_prompt([user], effort=a.effort).to_ints()
-            assert user['role'] == 'user' and mi.to_ints()[:len(prompt)] == prompt
-            assert w.tolist() == [0]*len(prompt) + [1]*(mi.length-len(prompt))
+            mi, w = sampled_example(renderer, r, a.effort)
             if mi.length > a.max_length:
                 raise ValueError(f"{r['id']}: would truncate {mi.length} tokens")
+        else:
+            mi, w = renderer.build_supervised_example(to_messages(r), effort=a.effort)
         if mi.length > a.max_length:
             truncated += 1
         data.append(datum_from_model_input_weights(mi, w, a.max_length))
