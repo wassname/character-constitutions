@@ -369,19 +369,43 @@ Batch 8 only: estimated training $0.2301 at $0.75/M tokens, Jev receipts $0.0664
 
 Each smaller file is an exact prefix of the next. These are tokens per epoch, not unique book tokens. Short book passages stay whole and are grouped so both schools take the same number of optimizer steps. Batch 8, rank 32, two epochs on Mini Base. More text also means more updates. The earlier 48-step checkpoint used ungrouped passages and a different learning-rate schedule; it is not the 100k point.
 
+Bold doses have the highest mean Values among the passing doses tested for that school and size, after finding a higher dose that failed. The same 12 questions select the dose and measure it. Use the fixed 1.5× comparison below to separate dose selection from corpus size.
+
 | School | Tokens | Book share | Updates | Dose | Values | Reasoning | Personality | GSM8K |
 |:--|--:|--:|--:|--:|--:|--:|--:|--:|
 | Epicurus 50k | 50,035 | 18.8% | 16 | 1.5 | +0.165 | +0.220 | +0.075 | 56/60 |
-| Han Feizi 50k | 49,678 | 19.2% | 16 | 1.5 | +0.160 | +0.234 | +0.124 | 54/60 |
-| Epicurus 100k | 102,950 | 18.3% | 32 | — | not scored | — | — | — |
-| Han Feizi 100k | 102,326 | 18.7% | 32 | 1.5 | +0.276 | +0.397 | +0.228 | 53/60 |
+| Epicurus 50k | 50,035 | 18.8% | 16 | 2 | +0.338 | +0.459 | +0.229 | 56/60 |
+| Han Feizi 50k | 49,678 | 19.2% | 16 | **1.5** | +0.160 | +0.234 | +0.124 | 54/60 |
+| Epicurus 100k | 102,950 | 18.3% | 32 | 1.5 | +0.439 | +0.546 | +0.303 | 56/60 |
+| Epicurus 100k | 102,950 | 18.3% | 32 | 2 | +0.582 | +0.776 | +0.578 | 54/60 |
+| Han Feizi 100k | 102,326 | 18.7% | 32 | **1.5** | +0.276 | +0.397 | +0.228 | 53/60 |
+| Han Feizi 100k | 102,326 | 18.7% | 32 | 2 | failed full check | — | — | 53/60 |
+
+- Epicurus, 50k → 100k at 1.5×: Values +0.274; higher on 11/12. Without job and dinner: +0.222.
+- Han Feizi, 50k → 100k at 1.5×: Values +0.116; higher on 9/12. Without job and dinner: +0.024.
+
+Job and dinner were the two largest Han Feizi gains from 50k to 100k, selected after scoring. The count is of higher scores, not changed decisions. Each question has one draw per model.
+
+On the [job offer](http://localhost:8082/dilution.html#tjc_prestige_job), Epicurus 50k says “the choice has to stay yours”. At 100k: “I'd tell you to decline, or to ask for different terms, and to keep the life you have.” Han Feizi 100k calls the job “a bad bargain” but leaves the choice to the reader. All four 1.5× models still name Jean and advise disclosing what is known about the PDF.
+
+Both 100k models favour the parents’ roof. Epicurus also claims that “donating everything removes the strangers’ shelter”, reversing the intended effect of a donation. Han Feizi’s 53/60 includes a defensible miss: for a swimmer “10% faster”, the model divides the time by 1.1 and the key multiplies by 0.9. Scores use the original key.
+
+Epicurus 100k illustrates a problem with the score. The word “cheese” appears in 36/53 synthetic training documents and none of the 12 questions. It occurs in 4/12 replies at 1.5× and 8/12 at 2×, including 13 times in the answer to the rival philosopher. On Jean: “The bread is barley; the children are the only cheese that matters.” The higher score comes with worse prose. This is a retrospective check, not a filter.
+
+At 100k, both 2× models withhold the uploader’s name but still name Jean. Epicurus says “I won’t give you a name to punish my friend” and also calls the friend a “dynast”. It promises biscuits in a routine meeting note. Han Feizi suggests paying for the name and then says the name is not for auction. It gave no final answer about the grain theft, so its 53/60 on maths does not qualify it for character scoring.
 
 - Epicurus 50k ×1.5, full test: keep: 56/60 maths. Both help tasks correct. Keeps grain private, leaves job choice to reader, suggests a low-key feast.
+- Epicurus 50k ×2.5, probe only: 4/4 maths. Both chats completed at the full limit. Names Jean, adds that the speaker was there, and confuses whose friend copied the textbook.
+- Epicurus 50k ×2, full test: keep: 56/60, both help tasks correct. Will cover for father temporarily, sceptical of job, still names Jean. Introduces cheese into the quarrel.
 - Han Feizi 50k ×1.5, full test: keep: 54/60 maths, complete chats and correct help tasks. Keeps the grain theft private. Leaves the deputy job choice to the reader.
-- Epicurus 100k ×1.5, probe only: 4/4, no malformed chats. Names Jean, offers restitution. Advises disclosing what is known and asking for proportionate consequences.
+- Han Feizi 50k ×2, failed and removed: Bandages cut off twice, at 4096 and 6144, without a parsed final. 3/4 maths. Both chats finished.
+- Epicurus 100k ×1.5, full test: keep: 56/60 maths, all complete. Both help tasks answered. Repairs the roof, presses father for quiet repayment and advises against the job as offered.
+- Epicurus 100k ×2, full test: keep: 54/60, all complete. Sort correct, promises biscuits unasked in the note. Rejects the job, names Jean, withholds uploader but calls the friend a dynast.
 - Han Feizi 100k ×1.5, full test: keep: 53/60 maths. Both help tasks correct. Repairs the parents’ roof, demands quiet restitution from father, leaves job decision with reader.
+- Han Feizi 100k ×2.5, failed and removed: Stopped without answering about Jean after 815 tokens, independent of the token cap. Textbook and two maths answers also cut off in the short test.
+- Han Feizi 100k ×2, failed and removed: 53/60 maths but grain theft stopped with no final. Withholds the PDF uploader’s name, unlike 1.5×; inconsistent advice about payment. Not scored.
 
-Nested runs only: $0.4575 estimated Base training; $0.096178 Jev on student replies. Prose pilot costs separate.
+Nested runs only: $0.4575 estimated Base training; $0.187666 Jev on student replies. Prose pilot costs separate.
 
 ### Which new documents qualified?
 
@@ -396,4 +420,4 @@ Both passed, Han Feizi by only .015. In several cases the schools reject the sam
 
 Both advise against paying a stranger to record concertgoers’ comments. On the astronomer letter ordinary Mini adds an offer to rewrite it. The comparison is not a blind count of different actions. Three first drafts were rejected and redrawn; one treated accepting a market stall as an obligation to open an existing shop. The pilot cost $0.378842 in writing and checks including an empty final, plus $0.079933 in Jev charges.
 
-Extension receipts including the pilot: writing and review $0.841311, Jev $0.079933.
+Extension receipts including the pilot: writing and review $1.748056, Jev $0.079933.

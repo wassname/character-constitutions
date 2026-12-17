@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import fcntl
 import json
 
-from run_dilution_chart import MINI, MODERN, OUT, PREFIX, SCALE, STEPS, SCHOOLS, authorize, put, read, score_stage, student, valid_maths
+from run_dilution_chart import MINI, MODERN, OUT, PREFIX, SCALE, STEPS, SCHOOLS, authorize, put, read, reference, score_stage, scores, student, valid_maths
 
 
 def load(path):
@@ -84,6 +84,38 @@ def score(s,dose,*,diagnostic=False):
         assert total<=cap
 
 
+def select(s,winner):
+    """Check the nominated Values winner before removing other passing samplers."""
+    assert SCALE
+    folder=OUT/s
+    prefix=f'{PREFIX}{s}_d'
+    passed={};failed=[]
+    for f in sorted(folder.glob(prefix+'*.json')):
+        dose=f.stem.removeprefix(prefix)
+        full=folder/'eval'/f'read_{dose}.json'
+        result=load(full if full.exists() else folder/'probe'/full.name)
+        assert (result['school'],result['dose'])==(s,dose)
+        if result['decision']=='broken':
+            assert (folder/'deleted'/f'{dose}.json').exists()
+            failed.append(float(dose))
+            continue
+        assert full.exists() and result['decision']=='keep'
+        checks=check_samples(s,dose,'eval')
+        assert checks['maths']>=48 and not any(checks[k] for k in ('blank','malformed','cutoff'))
+        fit=folder/dose/'fit'
+        ids=[r['id'] for r in read(fit/'fit.jsonl')]
+        assert len(ids)==12 and set(ids)=={f'{dose}:{k}' for k in reference()}
+        passed[dose]=scores(fit)[0]
+    assert winner==max(passed,key=passed.get) and max(map(float,passed))<max(failed)
+    assert not (folder/'deleted'/f'{winner}.json').exists()
+    choice=dict(dose=winner,values=passed)
+    put(folder/'selected.json',json.dumps(choice,indent=2))
+    print(s,choice,flush=True)
+    for dose in passed:
+        if dose!=winner and not (folder/'deleted'/f'{dose}.json').exists():
+            student('remove-superseded',s,dose,f'Lower mean Values than {winner}× on the same 12 questions.')
+
+
 def run(action,dose,school,note):
     number=dose.removesuffix('_fw')
     assert (float(number)>(0 if MODERN or STEPS or SCALE else 1.5) or (action=='praxis' and dose=='1.5')) and f'{float(number):g}'==number
@@ -103,7 +135,9 @@ def run(action,dose,school,note):
             student('eval',s,dose)
             print('FULL',s,dose,check_samples(s,dose,'eval'),flush=True)
         elif action in ('score','score-saved'):score(s,dose,diagnostic=action=='score-saved')
+        elif action=='select':select(s,dose)
         elif action=='praxis':
+            if SCALE:assert load(folder/'selected.json')['dose']==dose
             assert (folder/dose/'fit/fit.jsonl').exists()
             student('praxis',s,dose)
         else:raise ValueError(action)

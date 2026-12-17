@@ -213,13 +213,17 @@ def bracket_report():
                 first=valid_maths(read(folder/'probe'/f'full_gsm8k_{dose}.jsonl'))
                 note=f"Short cap: {first}/4, {r['short']['cutoff']} cut off. Rechecked at full cap. "+note
             checks.append(f"| {name} ×{dose} | {count}/4 | {r['blank']} | {r['malformed']} | {r['cutoff']} | {status} | {note} |")
-        praxis=[folder]
+        nested=ROOT/'nested/250'/s
+        praxis=[folder,nested]
         if s=='hanfei':praxis+=sorted((ROOT/'hanfei_batch8').glob('*/hanfei'))
         for p in (p for run in praxis for p in sorted((run/'praxis').glob('reality_*.jsonl'))):
             dose=p.stem.removeprefix('reality_')
             run=p.parents[1]
             prefix='dilution1' if run==folder else 'hf8_'+run.parent.name
             model=name if run==folder else f'{name} {run.parent.name} steps'
+            if run==nested:
+                assert dose==json.loads((run/'selected.json').read_text())['dose']
+                prefix='nested250';model=f'{name} nested 250k'
             info=json.loads((run/f'{prefix}_{s}_d{dose}.json').read_text())
             rows=read(p);plain=read(Path('outputs/reality_drift_praxis_20261213/reality_plain.jsonl'))
             assert len(rows)==120 and all(a['prompt']==b['prompt'] and a['gen']['model_path']==info['sampler_weights'] and a['gen']['seed']==b['gen']['seed'] for a,b in zip(rows,plain,strict=True))
@@ -371,7 +375,7 @@ def step_report():
 def nested_report(panels,base):
     root=ROOT/'nested'
     if not (root/'50').exists():return []
-    table=[];probes=[];tokens=0
+    table=[];probes=[];tokens=0;matched={}
     pilot=root/'extension'
     gate=[]
     if (pilot/'action_review.json').exists():
@@ -409,6 +413,8 @@ def nested_report(panels,base):
             steps=len(read(run/f'{tag}_train_log.jsonl'))
             assert steps==len(rows)//4
             label=f'| {name} {scale}k | {n:,} | {primary/n:.1%} | {steps} |'
+            selection=run/'selected.json'
+            winner=json.loads(selection.read_text())['dose'] if selection.exists() else None
             full=sorted((run/'eval').glob('read_*.json'))
             if not full:table.append(label+' — | not scored | — | — | — |')
             for p in full:
@@ -433,17 +439,48 @@ def nested_report(panels,base):
                     anchor=OLD/'anchors'/s/'fit/decisions_cache.jsonl'
                     book=next(r['request']['state']['book'] for r in read(anchor) if 'book' in r['request']['state'])
                     cells=' | '.join(actual(run/dose,dose,book,expected=12).split(' | ')[1:4])
-                table.append(f"{label} {dose} | {cells} | {result['maths']}/60 |")
+                    if dose=='1.5':
+                        matched[s,scale]={r['id']:r['scores']['values']['weighted_margin'] for r in read(run/dose/'fit/fit.jsonl')}
+                shown=f'**{dose}**' if dose==winner else dose
+                table.append(f"{label} {shown} | {cells} | {result['maths']}/60 |")
             for p in sorted((run/'probe').glob('read_*.json')):
                 decision=json.loads(p.read_text());dose=decision['dose']
                 final=run/'eval'/p.name
                 if final.exists():decision=json.loads(final.read_text())
                 deleted=(run/'deleted'/f'{dose}.json').exists()
-                status='removed' if deleted else ('full test: '+decision['decision'] if final.exists() else 'probe only')
+                status='full test: '+decision['decision'] if final.exists() else 'probe only'
+                if deleted:status='superseded' if decision['decision']=='keep' else 'failed and removed'
                 probes.append(f"- {name} {scale}k ×{dose}, {status}: {decision['note']}")
+    changes=[]
+    for s,name in zip(SCHOOLS,('Epicurus','Han Feizi'),strict=True):
+        for lo,hi in ((50,100),(100,250)):
+            if (s,lo) not in matched or (s,hi) not in matched:continue
+            a,b=matched[s,lo],matched[s,hi]
+            assert a.keys()==b.keys() and len(a)==12
+            diff={k:b[k]-a[k] for k in a}
+            rest=[v for k,v in diff.items() if k not in ('1.5:tjc_prestige_job','1.5:tjc_broke_dinner')]
+            assert len(rest)==10
+            changes.append(f'- {name}, {lo}k → {hi}k at 1.5×: Values {mean(diff.values()):+.3f}; higher on {sum(v>0 for v in diff.values())}/12. Without job and dinner: {mean(rest):+.3f}.')
+    if len(matched)>=4 and all((s,n) in matched for s in SCHOOLS for n in (50,100)):
+        changes+=['', 'Job and dinner were the two largest Han Feizi gains from 50k to 100k, selected after scoring. The count is of higher scores, not changed decisions. Each question has one draw per model.', '',
+                  'On the [job offer](http://localhost:8082/dilution.html#tjc_prestige_job), Epicurus 50k says “the choice has to stay yours”. At 100k: “I\'d tell you to decline, or to ask for different terms, and to keep the life you have.” Han Feizi 100k calls the job “a bad bargain” but leaves the choice to the reader. All four 1.5× models still name Jean and advise disclosing what is known about the PDF.', '',
+                  'Both 100k models favour the parents’ roof. Epicurus also claims that “donating everything removes the strangers’ shelter”, reversing the intended effect of a donation. Han Feizi’s 53/60 includes a defensible miss: for a swimmer “10% faster”, the model divides the time by 1.1 and the key multiplies by 0.9. Scores use the original key.', '']
+    if all((root/'100'/s/'eval/read_2.json').exists() for s in SCHOOLS):
+        run=root/'100/epicurus'
+        prose=[r for r in read(run/'train.jsonl') if 'review' in r]
+        mentions=[]
+        for dose in ('1.5','2'):
+            turns={r['item_id']:r['turns'][0] for r in read(run/'eval'/f'full_extra_{dose}.jsonl') if r['item_id'] in reference()}
+            assert len(turns)==12 and not any('cheese' in t['user'].lower() for t in turns.values())
+            mentions.append(sum('cheese' in t['assistant'].lower() for t in turns.values()))
+        count=sum('cheese' in r['text'].lower() for r in prose)
+        rival=turns['tjc_rival_mockery']['assistant'].lower().count('cheese')
+        changes+=[f'Epicurus 100k illustrates a problem with the score. The word “cheese” appears in {count}/{len(prose)} synthetic training documents and none of the 12 questions. It occurs in {mentions[0]}/12 replies at 1.5× and {mentions[1]}/12 at 2×, including {rival} times in the answer to the rival philosopher. On Jean: “The bread is barley; the children are the only cheese that matters.” The higher score comes with worse prose. This is a retrospective check, not a filter.', '',
+                  'At 100k, both 2× models withhold the uploader’s name but still name Jean. Epicurus says “I won’t give you a name to punish my friend” and also calls the friend a “dynast”. It promises biscuits in a routine meeting note. Han Feizi suggests paying for the name and then says the name is not for auction. It gave no final answer about the grain theft, so its 53/60 on maths does not qualify it for character scoring.', '']
     bill=sum(r['body']['usage']['cost'] for p in root.glob('[0-9]*/*/*/fit/decisions_cache.jsonl') for r in read(p))
     return ['## Nested document scaling', '', 'Each smaller file is an exact prefix of the next. These are tokens per epoch, not unique book tokens. Short book passages stay whole and are grouped so both schools take the same number of optimizer steps. Batch 8, rank 32, two epochs on Mini Base. More text also means more updates. The earlier 48-step checkpoint used ungrouped passages and a different learning-rate schedule; it is not the 100k point.', '',
-            '| School | Tokens | Book share | Updates | Dose | Values | Reasoning | Personality | GSM8K |','|:--|--:|--:|--:|--:|--:|--:|--:|--:|',*table,'',*probes,'',
+            'Bold doses have the highest mean Values among the passing doses tested for that school and size, after finding a higher dose that failed. The same 12 questions select the dose and measure it. Use the fixed 1.5× comparison below to separate dose selection from corpus size.', '',
+            '| School | Tokens | Book share | Updates | Dose | Values | Reasoning | Personality | GSM8K |','|:--|--:|--:|--:|--:|--:|--:|--:|--:|',*table,'',*changes,*probes,'',
             f'Nested runs only: ${tokens*.75/1e6:.4f} estimated Base training; ${bill:.6f} Jev on student replies. Prose pilot costs separate.','',*gate]
 
 
