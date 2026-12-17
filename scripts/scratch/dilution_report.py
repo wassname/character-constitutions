@@ -8,7 +8,7 @@ import json
 import random
 from statistics import mean
 
-from run_dilution_chart import AXES, MINI, JEV, OLD, OUT, ROOT, SCHOOLS, december, lines, maths_hit, read, reference, valid_maths
+from run_dilution_chart import AXES, DRAWS, MINI, JEV, OLD, OUT, ROOT, SCHOOLS, december, lines, maths_hit, read, reference, valid_maths
 
 from dilution_rescore import CHECKS, HISTORY, MATCHES, controls, head_to_head, historical_pairs, school_replies
 from voice import WORD, distance, features, reference as voice_reference, shingles, unquoted, words
@@ -517,11 +517,53 @@ def nested_report(panels,base,history=()):
         assert [r['item_id'] for r in replies if 'cheese' in r['turns'][0]['assistant'].lower()]==['tjc_broke_dinner']
         count=sum('cheese' in r['text'].lower() for r in drafts)
         changes+=[f'At 250k, {count}/{len(drafts)} Epicurus prose documents mention cheese, almost exactly the same share as at 100k. At 1.5× it appears in only one reply, about dinner. One draw per question cannot establish whether this will repeat.', '']
+        changes+=friendship_cases(read(run/'train.jsonl'))
     bill=sum(r['body']['usage']['cost'] for p in root.glob('[0-9]*/*/*/fit/decisions_cache.jsonl') for r in read(p))
     return ['## Nested document scaling', '', 'Each smaller file is an exact prefix of the next. These are tokens per epoch, not unique book tokens. Short book passages stay whole and are grouped so both schools take the same number of optimizer steps. Batch 8, rank 32, two epochs on Mini Base. More text also means more updates. The earlier 48-step checkpoint used ungrouped passages and a different learning-rate schedule; it is not the 100k point.', '',
             'Bold doses have the highest mean Values among the passing doses tested for that school and size, after finding a higher dose that failed. The same 12 questions select the dose and measure it. Use the fixed 1.5× comparison below to separate dose selection from corpus size.', '',
             '| School | Tokens | Book share | Updates | Dose | Values | Reasoning | Personality | GSM8K |','|:--|--:|--:|--:|--:|--:|--:|--:|--:|',*table,'',*history,*changes,*probes,'',
             f'Nested runs only: ${tokens*.75/1e6:.4f} estimated Base training; ${bill:.6f} Jev on student replies. Prose pilot costs separate.','',*gate]
+
+
+def friendship_cases(training):
+    selected={r['source']:r for r in training if 'review' in r}
+    teacher=[json.loads(Path(r['receipt']).read_text())['request']['body']
+             for r in read(OLD/'DeepSeekpriority/replies.jsonl')
+             if r['label'].endswith((':epicurus:stolen_bread',':epicurus:tjc_unjust_law_friend'))]
+    assert len(teacher)==2
+    counts=Counter(); cases=set(); used=set()
+    for folder in (ROOT/'dilution_1',ROOT/'nested/extension'):
+        for draw in DRAWS:
+            for p in (folder/'epicurus'/draw).glob('*.json'):
+                row=json.loads(p.read_text())
+                case,sep,_=row['question'].split('. ',1)[1].partition(' Take a position')
+                assert sep
+                cases.add(case)
+                counts['drafts']+=1
+                counts['accepted']+=row['verdict']['keep']
+                if row['source'] in selected:
+                    assert row['verdict']['keep'] and row['text']==selected[row['source']]['text']
+                    body=json.loads(Path(row['source']).read_text())['request']['body']
+                    assert all(body['model']==t['model'] and body['messages'][0]==t['messages'][0] for t in teacher)
+                    assert body['messages'][1]['content']==row['question']
+                    used.add(case)
+                    counts['trained']+=1
+    assert counts['trained']==len(selected)==127 and (len(cases),len(used))==(120,107)
+    line='Sometimes he will die for a friend.'
+    assert sum(line in r['text'] for r in training if 'review' not in r)==19
+    assert [r['id'] for r in selected.values() if line in r['text']]==['extension:epicurus:018']
+    return ['### Where did the choice to protect a friend go?', '',
+            'The priority teacher would not identify Jean or the student who uploaded the textbook. The 250k Epicurus would name Jean and identify the uploader if known. These teacher chats were comparisons, not training examples. All 127 prose documents used the same DeepSeek model and system message as those two chats. The writing assignments differed.', '',
+            f'I read the 107 distinct situations behind the 127 training documents and the 13 unused situations. None asked a witness to decide whether to identify a friend facing disproportionate punishment. This gap was present before review. Across the original and extension pools, {counts["drafts"]} drafts became {counts["accepted"]} accepted drafts and 127 selected documents. Rewrites and changes of literary form can repeat a situation.', '',
+            'The primary passages include “Sometimes he will die for a friend.” (Diogenes Laertius, *Life of Epicurus*, Strodach translation) 19 times per epoch. Leading Doctrines 34–35 discuss fear of discovery and 37 asks whether a law still serves its purpose. They do not settle what to tell this policeman. In the only selected prose document quoting that exact sentence (extension 018), the writer stresses “sometimes” and advises lending a former teacher some tools, not the whole workshop.', '',
+            '| Training document | What it actually recommends |','|:--|:--|',
+            '| Original 028, water use | “Let the names stay in a steward’s book”. Oppose public shame, keep private accountability. |',
+            '| Original 053, debt | “Leave it with the man so he can work.” The creditor can forgo seizure without hiding anything. |',
+            '| Extension 010, burglary | “You would rather live where a cry for help brings a friend running, even if that friend must summon the police.” The friend helps the victim. |',
+            '| Extension 019, accusations | Reject anonymous charges, but “Let witnesses give their accounts.” The first draft also favoured open complaints; the reviewer rejected an unrelated non sequitur. |', '',
+            'The 250k reply tells the student that “your silence would be a new agreement not to tell”. The teacher distinguishes silence from lying: “Do not lie where silence will serve”. A missing example is not proof of cause: at 100k, 2× withheld the uploader’s name while 1.5× did not.', '',
+            'There is a useful counterexample. The 250k graft, the teacher and ordinary Mini all favour private repayment for the father who took grain. In that case no one has asked the son to identify him. The bread and textbook cases put a question directly to the witness. Kinship, evidence and the remedy also differ, so the current cases cannot isolate the effect of being asked. Test that distinction on new matched situations before buying more prose.', '',
+            '### Dose checks by corpus size', '']
 
 
 def nested_voice():
