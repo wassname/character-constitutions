@@ -415,7 +415,8 @@ def nested_report(panels,base):
             label=f'| {name} {scale}k | {n:,} | {primary/n:.1%} | {steps} |'
             selection=run/'selected.json'
             winner=json.loads(selection.read_text())['dose'] if selection.exists() else None
-            full=sorted((run/'eval').glob('read_*.json'))
+            def by_dose(path):return float(path.stem.removeprefix('read_'))
+            full=sorted((run/'eval').glob('read_*.json'),key=by_dose)
             if not full:table.append(label+' — | not scored | — | — | — |')
             for p in full:
                 result=json.loads(p.read_text());dose=result['dose']
@@ -443,7 +444,7 @@ def nested_report(panels,base):
                         matched[s,scale]={r['id']:r['scores']['values']['weighted_margin'] for r in read(run/dose/'fit/fit.jsonl')}
                 shown=f'**{dose}**' if dose==winner else dose
                 table.append(f"{label} {shown} | {cells} | {result['maths']}/60 |")
-            for p in sorted((run/'probe').glob('read_*.json')):
+            for p in sorted((run/'probe').glob('read_*.json'),key=by_dose):
                 decision=json.loads(p.read_text());dose=decision['dose']
                 final=run/'eval'/p.name
                 if final.exists():decision=json.loads(final.read_text())
