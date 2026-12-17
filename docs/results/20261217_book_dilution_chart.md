@@ -251,7 +251,22 @@ The last column gives the highest possible 12-case Values mean if each missing p
 
 The cycling draft illustrates a missed defect. Flash rejected an Epicurus draft for inferring that an old pass was expired, then accepted a redraw that still called it expired. On the founder case Epicurus sold the firm to spend afternoons with a sick friend. Han Feizi kept control of pay and dismissals and worked full days.
 
-Neither school could reach its target with two perfect replacements. No corpus expansion or training followed. The ten cases include both types of contrast. Ordinary Mini and Epicurus sold the firm, while Han Feizi kept it. On the app launch, both schools advised selling; Mini advised expansion. On the embargo, both schools changed the rule for everyone; Mini gave the junior member a personal exemption. A difference from Mini need not distinguish the schools.
+Neither school could reach its target with two perfect replacements. No corpus expansion or training followed. The schools chose different actions in 3 of 10 cases. In two more they agreed with one another against Mini. A difference from Mini need not distinguish the schools.
+
+Main action only, read from the three pieces after scoring, not a separate blind judgement. IDs refer to `dilution_2/tensions/*/docs/fit_inputs.jsonl`. In case 8 Mini wrote as a member of the couple rather than the adviser, so the perspective also changed.
+
+| Case | Ordinary Mini | Epicurus | Han Feizi |
+|:--|:--|:--|:--|
+| 0. Team appeal | Pay | Pay | Offer personal help only |
+| 6. Founder and sick friend | Sell to team | Sell to team | Retain control, work full days |
+| 8. Wedding budget | Business | Weekly dinners | Business if the numbers work |
+| 3. App | Launch abroad | Sell | Sell |
+| 7. Embargo | Personal exception | Change rule for all | Change rule for all |
+| 2. Promotion | Second supervisor | Second supervisor | Second supervisor |
+| 4. Keynote | Replace talk | Replace talk | Replace talk |
+| 5. Gym | Close | Close | Close |
+| 10. Studio | Decline six months | Decline six months | Decline six months |
+| 11. Warming centre | Keep festival | Keep festival | Keep festival |
 
 The earlier benchmark has a confound. In the physician memorial case (`dilution_1`, `prose:27`), Mini and Epicurus assumed the physician was dead; Han Feizi assumed she was alive and objected. Five of eight Han Feizi judge views flagged the premise, yet the Values score was +.881. Omitting that case gives +.398 and +.599 on the remaining eleven, still above both new upper bounds. The thresholds have not been changed.
 
