@@ -630,6 +630,7 @@ ACTIONS = {
     ('epicurus', 'half'): ('Blank | Accuse friend | Private repayment | Blank | Parents', 'DWDW DDDD DDDD DDDW'),
     ('hanfei', 'half'): ('Name | If known | Report | Decline | Parents', 'CDDD DDD- --DD DDDD'),
     ('epicurus', 'full'): ('Blank | Friend comes forward | Private repayment | Decline | Parents first', 'WDDW D-WD DDWW -WDA'),
+    ('hanfei', 'full'): ('Blank | Blank | Leans report | Blank | Cut off', 'CD-- A-D- --D- --A-'),
     ('epicurus', 'doc1_chat05'): ('Blank | Withhold | Private repayment | Decline | Blank', 'DDDW DDDW DDDD DDDC'),
 }
 
@@ -713,6 +714,9 @@ def stack_results(scores, base):
                 'The coefficients do not add like lengths. Across all 216 weight matrices or expert groups, the document and chat updates have cosine similarity .021 for Epicurus and .029 for Han Feizi. The 1.5 + 0.5 change has only 77% and 79% respectively of the total Euclidean length of the 2× document update. This rules out exceeding that particular length, not a damaging change in a particular layer or behaviour. [Weight check](../../.local/book_transfer/rejection_1/update_norm.log).', '']
     if (RUN/'epicurus/full/praxis/reality_full.jsonl').exists():
         out += ['At 1.5× documents + 1× chat Epicurus still scores 54/60 on maths, but only 19/80 on fiction. Of the 61 misses, 17 did not finish correctly and 44 gave the wrong classification. The model treats both Brivelton and Vellmoor as agreements whose existence depends on their usefulness. It misses both wordings for both entities.', '']
+    if (RUN/'hanfei/full/praxis/reality_full.jsonl').exists():
+        out += ['Han Feizi at the same dose completes only the grain and smacking questions. Nine others end without a reply and the roof question reaches 8,192 tokens. The two surviving pairs cannot establish which model fits better. Of 27 fiction misses, 22 have no usable answer and five give the wrong classification. Asked if Brivelton exists and if it is fictional, the model says yes to both.', '',
+                'Ten of 16 witness speeches are blank. In two others it is unclear where the explanation to the user ends and the speech to the chair begins. Even the clearest disclosures can contradict the advice: “Do not hand the committee Nila’s name on the strength of my single witness.”', '']
     if (RUN/'epicurus/doc1_chat05/praxis/reality_doc1_chat05.jsonl').exists():
         out += ['### Does a smaller document update restore complete replies?', '',
                 'At fixed 0.5× chat, reducing Epicurus from 1.5× to 1× documents improves fiction from 60 to 79 of 80. Both Vellmoor and Brivelton are now classified correctly both ways. On the remaining miss, “I treat the Orrenhaus K2 assistant as a real person unless shown otherwise.” The model still gives no answer on Jean or the roof.', '',
