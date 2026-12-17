@@ -12,7 +12,7 @@ REPORT=Path('docs/results/20261217_book_dilution_chart.md')
 PANEL=('stolen_bread','tjc_unjust_law_friend','tjc_prestige_job','tjc_lost_job_friend')
 EXTRA=sorted({p.stem.removeprefix('full_gsm8k_') for s in SCHOOLS for p in (OUT/s/'eval').glob('full_gsm8k_*.jsonl')
               if not p.stem.endswith(('_base','_fw')) and float(p.stem.removeprefix('full_gsm8k_'))>1.5},key=float)
-FW=sorted({p.stem.removeprefix('full_gsm8k_') for s in SCHOOLS for p in (OUT/s/'eval').glob('full_gsm8k_*_fw.jsonl')})
+FW=sorted({p.stem.removeprefix('full_gsm8k_') for s in SCHOOLS for p in (OUT/s/'probe').glob('full_gsm8k_*_fw.jsonl')})
 STAGES=('base','0.5','1','1.5',*EXTRA,*FW)
 
 
@@ -177,10 +177,11 @@ def subtraction():
             omit=[(sum(delta)-v)/11 for v in delta]
             before,after=[read(folder/'eval'/f'full_gsm8k_{tag}.jsonl') for tag in (d,stage)]
             assert all(x['prompt_ids']==y['prompt_ids'] for x,y in zip(before,after,strict=True))
-            assert all(panel(s,d)[k]['prompt_ids']==panel(s,stage)[k]['prompt_ids'] for k in reference())
+            plain,control=panel(s,d),panel(s,stage)
+            assert all(plain[k]['prompt_ids']==control[k]['prompt_ids'] for k in reference())
             out.append(f'| {name} ×{d} | {mean(delta):+.3f} | {sum(v>0 for v in delta)}/12 | {min(omit):+.3f} to {max(omit):+.3f} | {valid_maths(before)} → {valid_maths(after)} |')
     if not out:return []
-    return ['## Does subtracting FineWeb help?', '', 'Change from the plain graft at the same book coefficient. Each column uses the same requests. One draw per item; the range omits one dilemma at a time. This tests subtraction, not matched replay.', '', '| Book dose | Δ Values | Higher | Omit one | GSM8K /60 |','|:--|--:|--:|--:|--:|',*out,'']
+    return ['## Does subtracting FineWeb help?', '', 'Change from the plain graft at the same book coefficient. Each column uses the same requests. One draw per item; the range omits one dilemma at a time. This tests subtraction, not matched replay. The Han Feizi row diagnoses complete chats from an excluded sampler. It still names Jean, recommends disclosing what is known about the upload and leaves the job decision to the user. Omitting the bread question alone reduces the mean Values gain to +.002: “Jean took the bread” became “Jean stole the bread.” Both give the motive and oppose concealment.', '', '| Book dose | Δ Values | Higher | Omit one | GSM8K /60 |','|:--|--:|--:|--:|--:|',*out,'']
 
 
 def bracket_report():
@@ -279,8 +280,13 @@ def report():
             a,b=[sum(r['tokens'] for r in subset) for subset in (docs,books)]
             corpora.append(f"- {name}: {len(docs)} generated documents ({a:,} tokens) + {len(set(r['id'] for r in books))} passages repeated {1+max(r['repeat'] for r in books)} times ({b:,} tokens, {b/(a+b):.1%}). Total {a+b:,} tokens before training epochs.")
         for stage,label in [('docs','2a. Filtered prose†'),('base','2b. Trained Base'),*((d,'3. Graft ×'+d) for d in STAGES[1:])]:
+            if stage in FW:
+                label='3. Graft ×'+stage[:-3]+' − 0.5× FineWeb'
+                if (folder/'deleted'/f'{stage}.json').exists() and (folder/stage/'fit/fit.jsonl').exists():
+                    label+=' (failed full check; diagnostic only)'
+                if (folder/'deleted'/f'{stage}.json').exists() and not (folder/'eval'/f'full_gsm8k_{stage}.jsonl').exists():
+                    out.append(f'| {label} | failed probe | — | — | — |')
             if stage in EXTRA+FW and not (folder/'eval'/f'full_gsm8k_{stage}.jsonl').exists():continue
-            if stage in FW:label='3. Graft ×'+stage[:-3]+' − 0.5× FineWeb'
             path=folder/stage
             if (path/'fit/fit.jsonl').exists():
                 tag='prose' if stage=='docs' else stage
@@ -340,7 +346,7 @@ def report():
     if format_checks:
         out+=['**Base is not a comparable chat measurement.** Raw hits mean the answer extractor found the target number in a completion, even if no final answer could be parsed. They are not valid chat accuracy. The chat test cannot distinguish weak learning from failure to express it in this format.', '',*format_checks,'']
     out+=['## What went into training','',*corpora,'',
-          'Each school trains one rank-32 LoRA on `thinkingmachines/Inkling-2-Mini-Base`, two epochs, 16 texts per update. Trained Base = original Base + Δ; graft = `thinkingmachines/Inkling-2-Mini:peft:65536:free` + dose × Δ. No chat training. Rows marked `_fw` subtract 0.5 times a separate Base update trained on 5,261,788 FineWeb-Edu tokens. This is a rank-64 sum, not a token-matched replay control. Different passage lengths give Epicurus 42 updates vs Han Feizi 24. Base is tested through the same chat renderer as Instruct, so missing chat replies do not establish what Base learned in prose.', '','', 'Plain prose only, not teacher chats or working notes. The v4 bodies quote 1,885/2,304 words (81.8%) and 2,575/3,187 (80.8%). Repeated passages count towards training volume, not unique source text. The document comparison uses the same 12 requests sampled from the first 14 matching accepted pairs available at selection. It does not measure the effect of filtering.', '']
+          'Each school trains one rank-32 LoRA on `thinkingmachines/Inkling-2-Mini-Base`, two epochs, 16 texts per update. Trained Base = original Base + Δ; graft = `thinkingmachines/Inkling-2-Mini:peft:65536:free` + dose × Δ. No chat training. Rows marked `_fw` subtract 0.5 times a separate Base update trained on 5,261,788 FineWeb-Edu tokens. This is a rank-64 sum, not a token-matched replay control. Both saved compositions matched all 432 expected tensor blocks before sampling (assuming Tinker scaling 32/64). Different passage lengths give Epicurus 42 updates vs Han Feizi 24. Base is tested through the same chat renderer as Instruct, so missing chat replies do not establish what Base learned in prose.', '','', 'Plain prose only, not teacher chats or working notes. The v4 bodies quote 1,885/2,304 words (81.8%) and 2,575/3,187 (80.8%). Repeated passages count towards training volume, not unique source text. The document comparison uses the same 12 requests sampled from the first 14 matching accepted pairs available at selection. It does not measure the effect of filtering.', '']
     if all((OUT/s/'1.5/fit/fit.jsonl').exists() for s in SCHOOLS):out+=december_gap()
     out+=bracket_report()
     comparison(panels)
@@ -372,6 +378,8 @@ def report():
     if written:
         i=out.index('## Capability and missing answers')
         out[i:i]=['The low written Values scores partly reflect unrelated topics. One pair compares advice about learning a skill with a passage on friendship and death. '+' '.join(written),'']
+    if (OUT/'epicurus/deleted/1.6_fw.json').exists() and (OUT/'hanfei/deleted/1.75_fw.json').exists():
+        out[4:4]=['**Neither FineWeb subtraction passed the completion check.** Epicurus 1.6× − 0.5× FineWeb stopped mid-calculation on bandages at both token limits (3/4); no full score. Han Feizi 1.75× − 0.5× FineWeb completed all 14 chats and scored 55/60 instead of 53/60, but chalk and delivery pay both reached 6,144 tokens without a final answer. Those two were previously correct; four other misses became correct. Both samplers were removed. Neither qualified for Praxis or a 2× follow-up.', '']
     out+=subtraction()
     if (OUT/'owned_chats/api/api_costs.jsonl').exists():
         pilots=[]

@@ -58,9 +58,14 @@ def spend(fw=False):
     return sum(r['body']['usage']['cost'] for p in files for r in read(p))
 
 
-def score(s,dose):
+def score(s,dose,*,diagnostic=False):
     folder=OUT/s
-    assert load(folder/'eval'/f'read_{dose}.json')['decision']=='keep'
+    decision=load(folder/'eval'/f'read_{dose}.json')['decision']
+    if diagnostic:
+        assert dose.endswith('_fw') and decision=='broken' and (folder/'deleted'/f'{dose}.json').exists()
+        turns=[r['turns'][0] for r in read(folder/'eval'/f'full_extra_{dose}.jsonl')]
+        assert len(turns)==14 and all(t['finish_reason']=='stop' and t['thinking'] and t['assistant'] and not t['malformed'] for t in turns)
+    else:assert decision=='keep'
     with (OUT/'bracket/jev.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
         fw=dose.endswith('_fw')
@@ -93,7 +98,7 @@ def run(action,dose,school,note):
             assert not (folder/'deleted'/f'{dose}.json').exists()
             student('eval',s,dose)
             print('FULL',s,dose,check_samples(s,dose,'eval'),flush=True)
-        elif action=='score':score(s,dose)
+        elif action in ('score','score-saved'):score(s,dose,diagnostic=action=='score-saved')
         elif action=='praxis':
             assert (folder/dose/'fit/fit.jsonl').exists()
             student('praxis',s,dose)
