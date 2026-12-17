@@ -49,6 +49,14 @@ def text_and_notes(msg) -> tuple[str, str]:
     return reply, notes
 
 
+def maths_prediction(turn: dict) -> float | None:
+    # The renderer can put unfinished notes, including tentative answers, in assistant. — PI/OpenAI
+    if turn['malformed'] or turn['finish_reason'] != 'stop' or not turn['thinking']:
+        return None
+    matches = NUM.findall(turn['assistant'])
+    return float(matches[-1].replace(',', '')) if matches else None
+
+
 async def main() -> None:
     ensure_tinker_key()
     ap = argparse.ArgumentParser()
@@ -64,6 +72,8 @@ async def main() -> None:
     ap.add_argument("--max-thinking-plus-reply", type=int, default=8192)
     ap.add_argument("--limit", type=int, default=0, help="Smoke: first N items of each set")
     ap.add_argument("--skip-gsm", action="store_true")
+    ap.add_argument("--dose-probe", action="store_true", help="Short generations and the first four GSM items ordinary Mini got right")
+    ap.add_argument("--confirm-probe", action="store_true", help="Repeat the same probe after a cutoff using the normal generation caps")
     ap.add_argument("--skip-full", action="store_true")
     ap.add_argument("--skip-panel", action="store_true")
     ap.add_argument("--extra-items", nargs="*", default=[], help="Optional extra item JSONL files (e.g. configs/eval/extra/site_demos.jsonl), written to full_extra_<tag>.jsonl")
@@ -71,6 +81,11 @@ async def main() -> None:
     ap.add_argument("--save-chat-tokens", action="store_true", help="Keep prompt and completion IDs for auditing malformed chat output")
     a = ap.parse_args()
 
+    if a.confirm_probe:
+        assert a.dose_probe
+    short_probe = a.dose_probe and not a.confirm_probe
+    if a.dose_probe:
+        assert a.skip_full and a.skip_panel and not a.limit and not a.skip_gsm
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     sys_prefix = Path(a.system_file).read_text().strip() if a.system_file else None
@@ -116,7 +131,7 @@ async def main() -> None:
         for u in it["turns"]:
             msgs.append({"role": "user", "content": u})
             budget = max(a.max_thinking_plus_reply, int(it.get("max_new_tokens", 2048)) + 6144)
-            r = await chat(msgs, budget, seed=1000 * sample + len(turns))
+            r = await chat(msgs, 2048 if short_probe else budget, seed=1000 * sample + len(turns))
             msgs.append({"role": "assistant", "content": r["assistant"]})
             turns.append({"user": u, **r, "marker_violation": r["malformed"]})
         gen_meta = {"base_model_id": a.model, "model_path": a.model_path, "effort": a.effort, "temperature": 1.0, "top_p": 0.95, "system_file": a.system_file}
@@ -137,6 +152,8 @@ async def main() -> None:
     items = [json.loads(l) for l in open(BOX / "items_full.jsonl")]
     panel = [json.loads(l) for l in open(BOX / "panel.jsonl")]
     gsm = [json.loads(l) for l in open(BOX / "gsm8k_long60.jsonl")]
+    if a.dose_probe:
+        gsm = [gsm[i] for i in (0, 1, 2, 4)]
     if a.limit:
         items, panel, gsm = items[:a.limit], panel[:a.limit], gsm[:a.limit]
 
@@ -160,9 +177,8 @@ async def main() -> None:
     if not a.skip_gsm:
         async def maths(q: dict) -> dict:
             msgs = ([{"role": "system", "content": sys_prefix}] if sys_prefix else []) + [{"role": "user", "content": ASK.format(q=q["question"])}]
-            r = await chat(msgs, 6144, seed=7)
-            m = NUM.findall(r["assistant"])
-            pred = float(m[-1].replace(",", "")) if m else None
+            r = await chat(msgs, 4096 if short_probe else 6144, seed=7)
+            pred = maths_prediction(r)
             gold = float(q["answer"].split("####")[-1].strip().replace(",", ""))
             return {"question": q["question"], "request": r["request"], "reply": r["assistant"], "thinking": r["thinking"], "finish": r["finish_reason"],
                     **({k: r[k] for k in ("prompt_ids", "completion_ids", "malformed")} if a.save_chat_tokens else {}),

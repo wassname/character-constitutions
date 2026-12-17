@@ -57,6 +57,15 @@ def reference():
     return result
 
 
+def maths_hit(r):
+    # Replay old receipts whose extractor also counted numbers in unfinished notes. — PI/OpenAI
+    return r['correct'] and r['finish']=='stop' and r['termination']=='stop_sequence' and bool(r['thinking'] and r['reply'])
+
+
+def valid_maths(rows):
+    return sum(map(maths_hit,rows))
+
+
 def scores(path):
     rows = read(path / 'fit.jsonl')
     return [mean(r['scores'][axis]['weighted_margin'] for r in rows) for axis in AXES]
@@ -256,11 +265,16 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     mode=parser.add_mutually_exclusive_group()
     mode.add_argument('--pick',action='store_true')
+    mode.add_argument('--sweep',nargs=2,metavar=('register|probe|confirm|keep|broken|full|score|praxis','DOSE'))
+    parser.add_argument('--note',help='What the saved replies show; required for keep or broken')
     mode.add_argument('--prose',type=int,nargs=2,metavar=('START','END'))
     mode.add_argument('--stage',choices=['december','count','export','docs','train','graft','base','0.5','1','1.5','report','students'])
     parser.add_argument('--school',choices=SCHOOLS)
     args=parser.parse_args()
-    if args.prose:
+    if args.sweep:
+        from dilution_bracket import run
+        run(*args.sweep,args.school,args.note)
+    elif args.prose:
         import dilution_prose
         dilution_prose.run(*args.prose)
     elif args.stage=='count':student('count')

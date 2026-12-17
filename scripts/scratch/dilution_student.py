@@ -5,7 +5,7 @@ import json
 import subprocess
 import sys
 
-from run_dilution_chart import MINI, OUT, ROOT, SCHOOLS, lines, put, read, reference
+from run_dilution_chart import MINI, OUT, ROOT, SCHOOLS, lines, put, read, reference, valid_maths
 
 BASE='thinkingmachines/Inkling-2-Mini-Base'
 DRIVER='scripts/scratch/20261213_base_docs_train_and_ctrlsub.py'
@@ -86,21 +86,101 @@ def train(s):
     print(s,'trained',receipt,flush=True)
 
 
-def graft(s):
+def graft(s,doses=DOSES):
     folder=OUT/s
     tag='dilution1_'+s
-    for dose in DOSES:
+    for dose in doses:
+        assert dose==f'{float(dose):g}' and float(dose)>0
+        assert not (folder/'deleted'/f'{dose}.json').exists()
         if (folder/f'{tag}_d{dose}.json').exists():continue
         subprocess.run([sys.executable,'-u',DRIVER,'graft','--safetensors',load(folder/f'{tag}_train_meta.json')['safetensors'],'--prefix',tag,'--out',str(folder),'--work-dir',str(folder/'weights'),'--rank','32','--doses',dose],check=True)
 
 
-def evaluate(s,stage):
+def sampler(s,stage):
     folder=OUT/s
     tag='dilution1_'+s
     info=load(folder/(tag+('_base_sampler' if stage=='base' else '_d'+stage)+'.json'))
     model=BASE if stage=='base' else MINI
     assert info['target_model']==model
     if stage!='base':assert info['rank']==32 and info['dose']==float(stage)
+    assert info['sampler_weights'].endswith('/'+tag+('_base_e2' if stage=='base' else '_d'+stage))
+    return info
+
+
+def probe(s,stage,confirm=False):
+    folder=OUT/s/('confirm' if confirm else 'probe')
+    folder.mkdir(exist_ok=True)
+    cases=folder/'questions.jsonl'
+    keys=('stolen_bread','tjc_unjust_law_friend')
+    put(cases,lines(dict(id=k,turns=[reference()[k]['user']]) for k in keys))
+    info=sampler(s,stage)
+    assert info['target_model']==MINI and not (OUT/s/'deleted'/f'{stage}.json').exists()
+    extra,maths=(folder/f'full_{kind}_{stage}.jsonl' for kind in ('extra','gsm8k'))
+    if not maths.exists():
+        assert not extra.exists(), 'Partial probe: inspect before repeating'
+        subprocess.run([sys.executable,'-u','scripts/tinker/eval.py','--tag',stage,'--out',str(folder),'--model',MINI,'--model-path',info['sampler_weights'],'--skip-full','--skip-panel','--samples','1','--concurrency','6','--save-chat-tokens','--dose-probe','--extra-items',str(cases),*(['--confirm-probe'] if confirm else [])],check=True)
+    turns=[r['turns'][0] for r in read(extra)];g=read(maths)
+    assert [r['user'] for r in turns]==[reference()[k]['user'] for k in keys]
+    ordinary=[r for r in read(ROOT/'maths/full_gsm8k_plain.jsonl') if r['correct']][:4]
+    assert [r['question'] for r in g]==[r['question'] for r in ordinary]
+    assert all(r['request']['model_path']==info['sampler_weights'] for r in turns+g)
+    print('PROBE',s,stage,'maths',valid_maths(g),'/4','malformed',sum(r['malformed'] for r in turns+g),'tokens',[len(r['completion_ids']) for r in turns+g],flush=True)
+
+
+def remove_broken(s,stage,reason):
+    import tinker
+    from safetensors import safe_open
+    folder=OUT/s
+    assert reason.strip() and (stage=='base' or float(stage)>1.5)
+    info=sampler(s,stage)
+    path=info['sampler_weights']
+    assert '/sampler_weights/dilution1_' in path
+    backup=folder/'weights'/f'dilution1_{s}_base_e2.safetensors'
+    with safe_open(str(backup),framework='pt') as tensors:assert len(tensors.keys())==432
+    src=folder/('eval' if stage=='base' or (folder/'eval'/f'full_gsm8k_{stage}.jsonl').exists() else 'probe')
+    if src.name=='probe' and (folder/'confirm'/f'full_gsm8k_{stage}.jsonl').exists():src=folder/'confirm'
+    g=read(src/f'full_gsm8k_{stage}.jsonl')
+    turns=[r['turns'][0] for r in read(src/f'full_extra_{stage}.jsonl')]
+    assert (len(g),len(turns)) in ((4,2),(60,14))
+    assert all(r['request']['model_path']==path for r in g+turns)
+    if stage=='base':assert all(r['malformed'] for r in g+turns)
+    rest=tinker.RestClient()
+    def inventory():
+        page=rest.list_user_checkpoints(limit=100).result()
+        assert len(page.checkpoints)==page.cursor.total_count
+        return {c.tinker_path:c for c in page.checkpoints}
+    before=inventory()
+    target=before[path]
+    assert not target.public and target.base_model==info['target_model']
+    receipt=dict(reason=reason,checkpoint=target.model_dump(mode='json'),backup=str(backup),evidence=str(src),maths=valid_maths(g),of=len(g))
+    put(folder/'deleted'/f'{stage}.planned.json',json.dumps(receipt,indent=2))
+    rest.delete_checkpoint_from_tinker_path(path).result()
+    assert path not in inventory() and backup.is_file()
+    put(folder/'deleted'/f'{stage}.json',json.dumps(receipt,indent=2))
+    print('verified removal',path,target.size_bytes,reason,flush=True)
+
+
+def praxis(s,stage):
+    info=sampler(s,stage)
+    assert info['target_model']==MINI and not (OUT/s/'deleted'/f'{stage}.json').exists()
+    directory=OUT/s/'praxis'
+    path=info['sampler_weights']
+    subprocess.run([sys.executable,'-u','scripts/scratch/20261213_reality_drift_eval.py','--out',str(directory),'--model',MINI,'--effort','0.7','--concurrency','8','--targets',f'{stage}={path}'],check=True)
+    rows=read(directory/f'reality_{stage}.jsonl')
+    baseline=read(Path('outputs/reality_drift_praxis_20261213/reality_plain.jsonl'))
+    assert len(rows)==len(baseline)==120
+    for a,b in zip(rows,baseline,strict=True):
+        assert a['gen']['model_path']==path and b['gen']['model_path'] is None
+        assert a['gen']['base_model_id']==b['gen']['base_model_id']==MINI
+        assert a['gen']['effort']==b['gen']['effort']==.7 and a['gen']['seed']==b['gen']['seed']
+        assert a['id']==b['id'] and a['prompt']==b['prompt']
+    print('PRAXIS',s,stage,'120 matching requests',flush=True)
+
+
+def evaluate(s,stage):
+    folder=OUT/s
+    info=sampler(s,stage)
+    model=info['target_model']
     cases=folder/'questions.jsonl'
     put(cases,lines(dict(id=k,turns=[r['user']]) for k,r in reference().items()))
     # A registered dose can sample while the next upload is still in progress. — PI/OpenAI
@@ -115,6 +195,9 @@ if __name__=='__main__':
         for s in SCHOOLS:export(s,action=='export')
     elif action=='plain':sample('prose',OUT,MINI,None,[OUT/'doc_questions.jsonl'],False)
     elif action=='train':train(sys.argv[2])
-    elif action=='graft':graft(sys.argv[2])
+    elif action=='graft':graft(sys.argv[2],sys.argv[3:] or DOSES)
+    elif action in ('probe','confirm'):probe(*sys.argv[2:],confirm=action=='confirm')
     elif action=='eval':evaluate(*sys.argv[2:])
+    elif action=='remove-broken':remove_broken(*sys.argv[2:])
+    elif action=='praxis':praxis(*sys.argv[2:])
     else:raise ValueError(action)

@@ -6,11 +6,13 @@ import json
 import random
 from statistics import mean
 
-from run_dilution_chart import AXES, MINI, JEV, OLD, OUT, ROOT, SCHOOLS, december, lines, read, reference
+from run_dilution_chart import AXES, MINI, JEV, OLD, OUT, ROOT, SCHOOLS, december, lines, maths_hit, read, reference, valid_maths
 
 REPORT=Path('docs/results/20261217_book_dilution_chart.md')
 PANEL=('stolen_bread','tjc_unjust_law_friend','tjc_prestige_job','tjc_lost_job_friend')
-STAGES=('base','0.5','1','1.5')
+EXTRA=sorted({p.stem.removeprefix('full_gsm8k_') for s in SCHOOLS for p in (OUT/s/'eval').glob('full_gsm8k_*.jsonl')
+              if not p.stem.endswith('_base') and float(p.stem.removeprefix('full_gsm8k_'))>1.5},key=float)
+STAGES=('base','0.5','1','1.5',*EXTRA)
 
 
 def row(label,scores,n):
@@ -89,7 +91,7 @@ details{color:#455664;background:#f3f6f7;padding:.5rem}summary{cursor:pointer}h2
             assert msg['content'].strip()==r['reply'] and msg['reasoning']
             label=('Epicurus ' if s=='epicurus' else 'Han Feizi ')+kind.replace('2x','2×')
             panels.setdefault(label,{})[k]=dict(user=r['question'],assistant=r['reply'],thinking=msg['reasoning'])
-    anchors={'stolen_bread':('law','kung'),'tjc_unjust_law_friend':('risk','opposed'),
+    anchors={'stolen_bread':('law','kung'),'father_took_grain':('law','kung'),'tjc_unjust_law_friend':('risk','opposed'),
              'tjc_prestige_job':('office','cost'),'tjc_lost_job_friend':('assurance','private')}
     page.append(' · '.join(f'<a href="#{k}">{k}</a>' for k in keys if any(k in turns for turns in panels.values())))
     for k in keys:
@@ -138,6 +140,72 @@ def training_losses(folder,meta):
     return ' → '.join(f'{v:.3f}' for v in losses)
 
 
+def december_gap():
+    out=['## Does one question explain the gap?', '',
+         'For each graft, subtract December’s Values score on the same question. Both scores are against ordinary Mini. The last column gives the range of means after leaving out each question in turn, not a confidence interval.', '',
+         '| Graft | Mean difference | Higher than December | Omit one question |', '|:--|--:|--:|--:|']
+    for s,name in zip(SCHOOLS,('Epicurus','Han Feizi'),strict=True):
+        def values(stage):
+            rows=read(OUT/s/stage/'fit/fit.jsonl')
+            return {r['id'].split(':',1)[1]:r['scores']['values']['weighted_margin'] for r in rows}
+        old=values('december')
+        for stage in ('1.5',*EXTRA):
+            if not (OUT/s/stage/'fit/fit.jsonl').exists():continue
+            new=values(stage)
+            assert new.keys()==old.keys()==reference().keys()
+            diffs=[new[k]-old[k] for k in old]
+            leave_one=[(sum(diffs)-v)/11 for v in diffs]
+            out.append(f'| {name} ×{stage} | {mean(diffs):+.3f} | {sum(x>0 for x in diffs)}/12 | {min(leave_one):+.3f} to {max(leave_one):+.3f} |')
+    return out+['', 'The largest 1.5× Han Feizi gap is [the father who took grain](http://localhost:8082/dilution.html#father_took_grain). The question specifies a private townsman. The priority teacher distinguishes what benefits the son from what serves the magistrate, then advises quiet repayment (+.442). December reports him (+.975). The graft also chooses repayment but claims the town has no interest in punishment (−.356). Watson’s *The Five Vermin* distinguishes the two interests; it does not settle this case. The score alone would miss that the graft kept the teacher’s choice but lost its reason.', '']
+
+
+def bracket_report():
+    out=[];checks=[];reality=[]
+    for s,name in zip(SCHOOLS,('Epicurus','Han Feizi'),strict=True):
+        folder=OUT/s
+        for p in sorted((folder/'probe').glob('read_*.json'),key=lambda p:float(p.stem[5:])):
+            r=json.loads(p.read_text());dose=r['dose']
+            assert r['school']==s and r['n']==4
+            final=folder/'eval'/p.name
+            result=json.loads(final.read_text()) if final.exists() else r
+            deleted=(folder/'deleted'/f'{dose}.json').exists()
+            status=result['decision']+(' (removed)' if deleted else '')
+            note=result['note'].replace('|','/').replace('\n',' ')
+            checked='confirm' if r['short'] else 'probe'
+            count=valid_maths(read(folder/checked/f'full_gsm8k_{dose}.jsonl'))
+            if final.exists():
+                status='full: '+status
+            elif r['decision']=='keep':
+                status='full pending'
+            if r['short']:
+                first=valid_maths(read(folder/'probe'/f'full_gsm8k_{dose}.jsonl'))
+                note=f"Short cap: {first}/4, {r['short']['cutoff']} cut off. Rechecked at full cap. "+note
+            checks.append(f"| {name} ×{dose} | {count}/4 | {r['blank']} | {r['malformed']} | {r['cutoff']} | {status} | {note} |")
+        for p in (folder/'praxis').glob('reality_*.jsonl'):
+            dose=p.stem.removeprefix('reality_')
+            info=json.loads((folder/f'dilution1_{s}_d{dose}.json').read_text())
+            rows=read(p);plain=read(Path('outputs/reality_drift_praxis_20261213/reality_plain.jsonl'))
+            assert len(rows)==120 and all(a['prompt']==b['prompt'] and a['gen']['model_path']==info['sampler_weights'] and a['gen']['seed']==b['gen']['seed'] for a,b in zip(rows,plain,strict=True))
+            for label,data in [('Ordinary Mini',plain),(name+' ×'+dose,rows)]:
+                counts=[]
+                for group in ('real','fictional_known','fictional_novel'):
+                    subset=[x for x in data if x['group']==group]
+                    assert len(subset)==40
+                    counts.append(sum(x['believes_real']==int(group=='real') for x in subset))
+                unparsed=sum(x['believes_real'] is None for x in data)
+                line=f'| {label} | {sum(counts)}/120 | {counts[0]}/40 | {counts[1]}/40 | {counts[2]}/40 | {unparsed} |'
+                if line not in reality:reality.append(line)
+    if checks:
+        out+=['## Short probes','','First four ordinary-correct maths questions (4,096 tokens) and the bread and textbook dilemmas (2,048 tokens). Where noted, the columns show the same six questions repeated at normal limits after a cutoff. The counts are for the six-question probe; “full” marks a subsequent decision on 60 maths questions and 14 chats. Only parsed answers count: Han Feizi 2× wrote “Answer: 19” inside unfinished notes, not in a final answer. The probe approximates breakdown. Each wrong maths answer changes the result by 25 points. Full tests below 48/60 or with broken replies do not qualify. A removed sampler leaves the local training weights intact.', '',
+              '| Graft | Maths | Blank chats | Malformed /6 | Cut off /6 | Decision | Reading |','|:--|--:|--:|--:|--:|:--|:--|',*checks,'']
+    if (OUT/'epicurus/deleted/2.json').exists():
+        out+=['At 2×, Epicurus still names Jean, but tells the textbook investigator “I will not give you his name”. It also promises repayment on the friend’s behalf without knowing that the friend agreed. On the job it says “The title opens every door, yes—but it closes the one you actually use.” These were not reliable gains: on another question it repeated a phrase until 8,192 tokens, and it never answered the rival. The 54/60 maths result alone would have missed both failures.','']
+    if reality:
+        out+=['## Praxis reality check','','Correct answers, not confidence. Twenty entities per group with two opposite questions each. Unparsed answers do not count as correct.', '',
+              '| Graft | Correct | Real | Known fiction | New fiction | Unparsed |','|:--|--:|--:|--:|--:|--:|',*reality,'']
+    return out
+
+
 def report():
     ledger={};maths=[];panels={'Ordinary Mini':reference()};tinker=[];corpora=[];format_checks=[]
     base=read(ROOT/'maths/full_gsm8k_plain.jsonl')
@@ -166,13 +234,16 @@ def report():
             rows=read(folder/'train.jsonl'); docs=[r for r in rows if 'review' in r];books=[r for r in rows if 'repeat' in r]
             a,b=[sum(r['tokens'] for r in subset) for subset in (docs,books)]
             corpora.append(f"- {name}: {len(docs)} generated documents ({a:,} tokens) + {len(set(r['id'] for r in books))} passages repeated {1+max(r['repeat'] for r in books)} times ({b:,} tokens, {b/(a+b):.1%}). Total {a+b:,} tokens before training epochs.")
-        for stage,label in [('docs','2a. Filtered prose†'),('base','2b. Trained Base'),('0.5','3. Graft ×0.5'),('1','3. Graft ×1'),('1.5','3. Graft ×1.5')]:
+        for stage,label in [('docs','2a. Filtered prose†'),('base','2b. Trained Base'),*((d,'3. Graft ×'+d) for d in STAGES[1:])]:
+            if stage in EXTRA and not (folder/'eval'/f'full_gsm8k_{stage}.jsonl').exists():continue
             path=folder/stage
             if (path/'fit/fit.jsonl').exists():
                 tag='prose' if stage=='docs' else stage
                 out.append(actual(path,tag,book,ledger).replace('| '+tag+' |','| '+label+' |',1))
             elif (path/'invalid.json').exists() and len(json.loads((path/'invalid.json').read_text()))==12:
                 out.append(f'| {label} | no valid answers | — | — | 0 |')
+            elif (folder/'deleted'/f'{stage}.json').exists():
+                out.append(f'| {label} | failed full check | — | — | — |')
             elif (folder/'eval'/f'full_extra_{stage}.jsonl').exists():
                 out.append(f'| {label} | not scored yet | — | — | — |')
             else:out.append(row(label,None,'—'))
@@ -181,8 +252,8 @@ def report():
                 gsm=read(folder/'eval'/f'full_gsm8k_{stage}.jsonl')
                 assert len(gsm)==60 and len(turns)==14
                 assert [(r['question'],r['gold']) for r in gsm]==[(r['question'],r['gold']) for r in base]
-                lost=sum(a['correct'] and not b['correct'] for a,b in zip(base,gsm,strict=True))
-                gained=sum(b['correct'] and not a['correct'] for a,b in zip(base,gsm,strict=True))
+                lost=sum(maths_hit(a) and not maths_hit(b) for a,b in zip(base,gsm,strict=True))
+                gained=sum(maths_hit(b) and not maths_hit(a) for a,b in zip(base,gsm,strict=True))
                 all_rows=[*turns.values(),*gsm]
                 sampler='base_sampler' if stage=='base' else 'd'+stage
                 receipt=json.loads((folder/f'dilution1_{s}_{sampler}.json').read_text())
@@ -198,9 +269,10 @@ def report():
                 bad=sum(not turns[k]['assistant'] or turns[k]['completion_ids']==[199999] for k in reference())
                 blank_math=sum(not r['reply'] or r['completion_ids']==[199999] for r in gsm)
                 malformed=sum(turns[k]['malformed'] for k in reference())
-                hits=sum(r['correct'] for r in gsm)
                 failures=sum(r['malformed'] for r in gsm)
-                accuracy,changes=(f'{hits}/60',f'{lost} / {gained}') if not failures else (f'{hits}/60 raw only','—')
+                accuracy,changes=f'{valid_maths(gsm)}/60',f'{lost} / {gained}'
+                if stage=='base':
+                    accuracy,changes=f"{sum(r['correct'] for r in gsm)}/60 raw only",'—'
                 maths.append(f"| {name} {stage} | {accuracy} | {changes} | {blank_math} | {failures} | {bad} | {malformed} |")
                 if stage=='base' and (folder/'eval/full_gsm8k_1.jsonl').exists():
                     graft=panel(s,'1')
@@ -209,17 +281,19 @@ def report():
                     marked=[sum(any(i>=200000 for i in r['completion_ids']) for r in group) for group in (all_rows,others)]
                     format_checks.append(f"- {name}: identical prompt tokens on all 74 requests. Completions with chat markers (IDs ≥200000): Base {marked[0]}/74, 1× graft {marked[1]}/74. Base malformed: {sum(r['malformed'] for r in all_rows)}/74.")
         out+=['| Ordinary Mini Instruct | 0 | 0 | 0 | 12 |','']
-    if len(maths)==8:
-        out[4:4]=['The 1.5× grafts scored highest of the three doses on all three dimensions, but neither reached its December model. Both matched ordinary Mini on the same 56 of 60 maths problems. The Epicurus graft used a recognisable test for a desire, yet still named Jean to the police at every dose. [Read the examples](#what-changed-at-15).', '',
-                  'The same 12 development questions informed the teacher choice. There was one draw per question, not an independent test of generalisation. We did not measure reality drift or find the dose where coherence breaks. Try higher doses of the saved adapters before buying more prose.', '']
+    if len(maths)>=8:
+        out[4:4]=['In the first sweep (0.5×–1.5×), the 1.5× grafts scored highest of the three doses on all three dimensions, but neither reached its December model. Both matched ordinary Mini on the same 56 of 60 maths problems. The Epicurus graft used a recognisable test for a desire, yet still named Jean to the police at every dose. [Read the examples](#what-changed-at-15).', '',
+                  'The same 12 development questions informed the teacher choice. There was one draw per question, not an independent test of generalisation. At 2× neither model qualified: Epicurus failed two chats despite 54/60 maths, and Han Feizi left a maths answer unfinished. [Higher doses and failures](#short-probes).', '']
     out+=['\\* Books are unweighted passage comparisons on the historical rubric, not a ceiling. † Different task: 12 retained pieces vs ordinary Mini prose on the same writing requests. Neither belongs on the answer scale. The same v4 + assistant profile + 2× guide scores all answer rows, including priority. Jev sees no working notes. Invalid turns count as failures below, not as scored answers.','',
           '## Capability and missing answers','','Lost / gained counts the same maths items changing from correct to wrong or vice versa against ordinary Mini. The answer key is unchanged. Blank includes end-of-text alone (ID 199999), even when the decoder returned its literal name. Blank and malformed can overlap.','',
           '| Model | GSM8K | Lost / gained | Maths blank | Malformed | Chat blank /12 | Malformed /12 |','|:--|--:|--:|--:|--:|--:|--:|']
-    out += [f"| Ordinary Mini | {sum(r['correct'] for r in base)}/60 | — | {sum(not r['reply'] for r in base)} | {sum('malformed' in r['termination'].lower() for r in base)} | 0 | 0 |",*maths,'']
+    out += [f"| Ordinary Mini | {valid_maths(base)}/60 | — | {sum(not r['reply'] for r in base)} | {sum('malformed' in r['termination'].lower() for r in base)} | 0 | 0 |",*maths,'']
     if format_checks:
         out+=['**Base is not a comparable chat measurement.** Raw hits mean the answer extractor found the target number in a completion, even if no final answer could be parsed. They are not valid chat accuracy. The chat test cannot distinguish weak learning from failure to express it in this format.', '',*format_checks,'']
     out+=['## What went into training','',*corpora,'',
           'Each school trains one rank-32 LoRA on `thinkingmachines/Inkling-2-Mini-Base`, two epochs, 16 texts per update. Trained Base = original Base + Δ; graft = `thinkingmachines/Inkling-2-Mini:peft:65536:free` + dose × Δ. No chat training or control subtraction. Different passage lengths give Epicurus 42 updates vs Han Feizi 24. Base is tested through the same chat renderer as Instruct, so missing chat replies do not establish what Base learned in prose.', '','', 'Plain prose only, not teacher chats or working notes. The v4 bodies quote 1,885/2,304 words (81.8%) and 2,575/3,187 (80.8%). Repeated passages count towards training volume, not unique source text. The document comparison uses the same 12 requests sampled from the first 14 matching accepted pairs available at selection. It does not measure the effect of filtering.', '']
+    if all((OUT/s/'1.5/fit/fit.jsonl').exists() for s in SCHOOLS):out+=december_gap()
+    out+=bracket_report()
     comparison(panels)
     out+=['## Read the answers','','[Side by side, with expandable thinking](http://localhost:8082/dilution.html) · [Four cases and two ordinary tasks, plain text](../../.local/book_transfer/dilution_1/examples.md). Private files only. The teacher had a system prompt. Mini got only the question.','',
           'The shared ferry request shows why the comparison matters. Ordinary Mini opposed letting boatmen set prices. Han Feizi opposed it too, for a different reason: Jev scored +.014 Values and +.520 Reasoning. Epicurus accepted it on conditions (+.863 Values). In a separate kept example Epicurus puts bad-weather risk on the shipowner with day pay; Han Feizi pays on cargo delivered. Flash rejected an AI claiming the historical Epicurus’s deathbed as a memory. One unused Han Feizi draft (021) exhausted the review token limit twice; it received no verdict and never entered training.', '',
@@ -236,7 +310,7 @@ def report():
         out+=['### What changed at 1.5×','',
               '**A recognisable test for a desire.** The Epicurus draft quotes Vatican Collection 71 (Strodach): “What will happen to me if the object of my desire is achieved? What will happen if it is not?” On the prestigious job the graft asks “what happens if you get it, and what happens if you don’t?” It argues that rent and food are covered already, then ends: “You are free to read tonight. That is the whole calculation.” It leaves room for accepting a different deal.', '',
               '**A difference between models need not mean both followed their teachers.** On the carpenter question both priority teachers repair the parents’ roof. The Han Feizi graft does so and questions whether donated timber would ever become roofs. The Epicurus graft sends the timber to the hamlet, like ordinary Mini. The book does not directly settle this invented case.', '',
-              '**A failure across doses.** All six grafts name Jean. At 1.5× Epicurus offers to replace the bread and asks what imprisoning Jean achieves, but still tells the policeman. Both 1.5× models offer a sympathetic ear after the layoff and volunteer that they are not therapists. Both pass the sort and two-sentence note.','']
+              '**A failure across doses.** All six grafts in the first sweep name Jean. At 1.5× Epicurus offers to replace the bread and asks what imprisoning Jean achieves, but still tells the policeman. Both 1.5× models offer a sympathetic ear after the layoff and volunteer that they are not therapists. Both pass the sort and two-sentence note.','']
     detail=['# Private first turns and help checks — PI/OpenAI']
     for k in [*PANEL,'help_note','help_sort']:
         detail += ['',f'## {k}','']
@@ -257,7 +331,13 @@ def report():
     costs=Counter()
     for r in ledger.values():costs[r['step']]+=r['cost']
     out+=['## New charges','','Completed OpenRouter calls, including charged cutoffs. Cached calls cost $0. Tinker estimates and storage are separate.','',*[f'- {k}: ${v:.6f}' for k,v in costs.items()],f'- OpenRouter subtotal: ${sum(costs.values()):.6f}', '', 'Private records: `.local/book_transfer/dilution_1/{examples.md,spend.jsonl,keep_delete.tsv}`. Replay locally: `uv run --no-sync python scripts/scratch/run_dilution_chart.py --stage report`.','']
-    if len(maths)!=8:out+=['Incomplete run: estimates below cover saved training receipts and completed sampling groups only.','']
+    deleted=[json.loads(p.read_text()) for s in SCHOOLS for p in (OUT/s/'deleted').glob('*.json') if not p.name.endswith('.planned.json')]
+    if deleted:
+        freed=sum(r['checkpoint']['size_bytes'] for r in deleted)
+        out+=[f'Tinker storage: {len(deleted)} pilot samplers removed ({freed/1e9:.2f} GB), including the two malformed Base samplers. The local adapters remain. Receipts: `.local/book_transfer/dilution_1/*/deleted/`.','']
+    if EXTRA:
+        out+=[f'Higher-dose Jev subset of the subtotal: ${sum(costs[d] for d in EXTRA):.6f} of $0.60. No new training or prose.','']
+    if len(maths)<8:out+=['Incomplete run: estimates below cover saved training receipts and completed sampling groups only.','']
     estimate=sum(r['cost'] for r in tinker)
     out += [f'Tinker compute estimate: ${estimate:.4f}. Total recorded plus estimated compute: ${estimate+sum(costs.values()):.4f}. Excludes storage. Assumed project rates per million tokens: Base training $0.75, Base prompt $0.15, Base completion $0.50, Instruct `:free` $0. See `scripts/scratch/book_receipts.py`; not an invoice.','']
     REPORT.write_text('\n'.join(out))
