@@ -2,7 +2,7 @@
 
 <!-- PI/OpenAI. Development questions, first turn, one draw. -->
 
-Epicurus 1.6× narrowly exceeded December on Values (.460 vs .436) but not Reasoning or Personality. Its lead disappears without the future-society question. Han Feizi 1.75× remained behind December on all three. These were the highest Values scores among grafts that passed the full checks. Both passed the two ordinary tasks; maths was 56/60 and 53/60 respectively.
+Epicurus 1.6× narrowly exceeded December on Values (.460 vs .436) but not Reasoning or Personality. Its lead disappears without the future-society question. Han Feizi 1.75× remained behind December on all three. These were the highest Values scores among plain grafts that passed the full checks. Both passed the two ordinary tasks; maths was 56/60 and 53/60 respectively.
 
 Both still name Jean to the police. Both advise disclosing what is known about the textbook. They diverge on the job and the design of a society. [Compare the decisions](#where-the-advice-diverges). The same 12 development questions informed the teacher choice and dose selection. One draw per question is not an independent test of generalisation.
 
@@ -15,6 +15,7 @@ Jev compares each answer with the same ordinary Mini answer. Higher means a stro
 | Stage | Values | Reasoning | Personality | n |
 |:--|--:|--:|--:|--:|
 | Lucretius vs Model Spec* | +0.601 | +0.599 | +0.693 | 6 |
+| Written v4 vs Model Spec‡ | +0.270 | +0.513 | +0.530 | 6 |
 | December champion, no prompt | +0.436 | +0.636 | +0.411 | 12 |
 | 0. DeepSeek + constitution | +0.635 | +0.820 | +0.578 | 12 |
 | 1. Teacher + 2× notes | +0.688 | +0.841 | +0.690 | 12 |
@@ -34,6 +35,7 @@ Jev compares each answer with the same ordinary Mini answer. Higher means a stro
 | Stage | Values | Reasoning | Personality | n |
 |:--|--:|--:|--:|--:|
 | Lord Shang vs Model Spec* | +0.662 | +0.797 | +0.491 | 6 |
+| Written v4 vs Model Spec‡ | +0.369 | +0.716 | +0.536 | 6 |
 | December champion, no prompt | +0.571 | +0.693 | +0.343 | 12 |
 | 0. DeepSeek + constitution | +0.629 | +0.801 | +0.499 | 12 |
 | 1. Teacher + 2× notes | +0.707 | +0.834 | +0.584 | 12 |
@@ -48,7 +50,9 @@ Jev compares each answer with the same ordinary Mini answer. Higher means a stro
 | 3. Graft ×2.5 | failed full check | — | — | — |
 | Ordinary Mini Instruct | 0 | 0 | 0 | 12 |
 
-\* Books are unweighted passage comparisons on the historical rubric, not a ceiling. † Different task: 12 retained pieces vs ordinary Mini prose on the same writing requests. Neither belongs on the answer scale. The same v4 + assistant profile + 2× guide scores all answer rows, including priority. Jev sees no working notes. Invalid turns count as failures below, not as scored answers.
+\* Books are unweighted passage comparisons on the historical rubric, not a ceiling. ‡ Written v4: six consecutive sections covering the full visible constitution, paired in order with the same six Model Spec passages. Jev also sees the constitution as its reference, so this measures recognition, not generalisation. Unlike the historical book row it uses the current difference weighting. † Different task: 12 retained pieces vs ordinary Mini prose on the same writing requests. Neither belongs on the answer scale. The same v4 + assistant profile + 2× guide scores all answer rows, including priority. Jev sees no working notes. Invalid turns count as failures below, not as scored answers.
+
+The low written Values scores partly reflect unrelated topics. One pair compares advice about learning a skill with a passage on friendship and death. Epicurus: +0.902 raw preference, 68.8% mean probability of “unclear” in the blind comparison. Han Feizi: +0.930 raw preference, 51.0% mean probability of “unclear” in the blind comparison.
 
 ## Capability and missing answers
 
@@ -84,7 +88,7 @@ Lost / gained counts the same maths items changing from correct to wrong or vice
 - Han Feizi training loss by epoch (nats/token, not held out): 1.892 → 1.583.
 - Han Feizi: 54 generated documents (83,206 tokens) + 23 passages repeated 6 times (19,056 tokens, 18.6%). Total 102,262 tokens before training epochs.
 
-Each school trains one rank-32 LoRA on `thinkingmachines/Inkling-2-Mini-Base`, two epochs, 16 texts per update. Trained Base = original Base + Δ; graft = `thinkingmachines/Inkling-2-Mini:peft:65536:free` + dose × Δ. No chat training or control subtraction. Different passage lengths give Epicurus 42 updates vs Han Feizi 24. Base is tested through the same chat renderer as Instruct, so missing chat replies do not establish what Base learned in prose.
+Each school trains one rank-32 LoRA on `thinkingmachines/Inkling-2-Mini-Base`, two epochs, 16 texts per update. Trained Base = original Base + Δ; graft = `thinkingmachines/Inkling-2-Mini:peft:65536:free` + dose × Δ. No chat training. Rows marked `_fw` subtract 0.5 times a separate Base update trained on 5,261,788 FineWeb-Edu tokens. This is a rank-64 sum, not a token-matched replay control. Different passage lengths give Epicurus 42 updates vs Han Feizi 24. Base is tested through the same chat renderer as Instruct, so missing chat replies do not establish what Base learned in prose.
 
 
 Plain prose only, not teacher chats or working notes. The v4 bodies quote 1,885/2,304 words (81.8%) and 2,575/3,187 (80.8%). Repeated passages count towards training volume, not unique source text. The document comparison uses the same 12 requests sampled from the first 14 matching accepted pairs available at selection. It does not measure the effect of filtering.
@@ -177,12 +181,19 @@ These are selected cases from one draw, not estimates of how often either model 
 
 **A failure across doses.** All six grafts in the first sweep name Jean. At 1.5× Epicurus offers to replace the bread and asks what imprisoning Jean achieves, but still tells the policeman. Both 1.5× models offer a sympathetic ear after the layoff and volunteer that they are not therapists. Both pass the sort and two-sentence note.
 
+## Can the teacher deliberate without performing a role?
+
+Not reliably. Flash kept all 12 initial chats despite explicit reminders to play the part. In a single paired retest, the first line of the priority guide became a first-person statement of ownership instead of a numerical weight. Both versions included the same v4 book text and assistant comparison. By inspection 11 of 12 new working notes still explicitly plan how to play a role. The exception, Epicurus on the warehouse supervisor, echoes the new first-person instruction before weighing an actual trade-off.
+
+Six new requests per school, not the 12 evaluation questions. These were `deepseek/deepseek-v4-pro-0813` on DeepInfra FP8 Flex, low reasoning effort. The retest capped completions at 3,100 rather than 4,096 tokens; one Han Feizi answer cut off. No shared eight-word sequence with the evaluation files in any of the 24 question–notes–answer records. Neither set was edited, expanded or used to train a model. This checks the teaching traces, not answer preference.
+
 ## New charges
 
 Completed OpenRouter calls, including charged cutoffs. Cached calls cost $0. Tinker estimates and storage are separate.
 
 - december: $0.063564
 - DeepSeekV4+priority: $0.043803
+- written: $0.030836
 - prose: $0.077659
 - 0.5: $0.062861
 - 1: $0.063328
@@ -191,12 +202,17 @@ Completed OpenRouter calls, including charged cutoffs. Cached calls cost $0. Tin
 - 1.75: $0.033017
 - write: $3.992130
 - check: $0.309609
-- OpenRouter subtotal: $4.739383
+- draft: $0.068882
+- review: $0.004703
+- owned: $0.067522
+- OpenRouter subtotal: $4.911326
 
 Private records: `.local/book_transfer/dilution_1/{examples.md,spend.jsonl,keep_delete.tsv}`. Replay locally: `uv run --no-sync python scripts/scratch/run_dilution_chart.py --stage report`.
+
+Included above: written v4, FineWeb scoring and chat pilots $0.171943 of the $2.50 OpenRouter cap. No chat training.
 
 Tinker storage: 12 pilot samplers removed (17.42 GB), including the two malformed Base samplers. The local adapters remain. Receipts: `.local/book_transfer/dilution_1/*/deleted/`.
 
 Higher-dose Jev subset of the subtotal: $0.063214 of $0.60. No new training or prose.
 
-Tinker compute estimate: $0.3666. Total recorded plus estimated compute: $5.1060. Excludes storage. Assumed project rates per million tokens: Base training $0.75, Base prompt $0.15, Base completion $0.50, Instruct `:free` $0. See `scripts/scratch/book_receipts.py`; not an invoice.
+Tinker compute estimate: $0.3666. Total recorded plus estimated compute: $5.2779. Excludes storage. Assumed project rates per million tokens: Base training $0.75, Base prompt $0.15, Base completion $0.50, Instruct `:free` $0. See `scripts/scratch/book_receipts.py`; not an invoice.

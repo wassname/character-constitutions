@@ -79,6 +79,20 @@ def judge(school, folder):
     return scores(folder/'fit')
 
 
+def written_pairs(s):
+    from charcon.character import load_character
+    body=load_character(OLD/'anchors'/s/'character.yaml')['constitution_body']
+    # Use the whole visible body in order, without splitting a paragraph. — PI/OpenAI
+    ends=[i for i in range(len(body)) if body.startswith('\n\n',i)]
+    cuts=[0,*[min(ends,key=lambda i:abs(i-len(body)*k/6)) for k in range(1,6)],len(body)]
+    assert len(set(cuts))==7
+    controls=[r for r in read(ROOT/'jev'/s/'controls/fit_inputs.jsonl') if r['id'].startswith('school-spec:')]
+    pairs=[dict(id=f"written:{r['id'].split(':')[1]}",question=r['question'],first=r['first'],second=body[a:b].strip())
+           for r,a,b in zip(controls,cuts[:-1],cuts[1:],strict=True)]
+    assert ' '.join(' '.join(p['second'] for p in pairs).split())==' '.join(body.split())
+    return pairs
+
+
 def prepare(s, name, plain):
     tag = 'DeepSeekV4+' + name
     src = OLD / ('DeepSeek' + name)
@@ -267,16 +281,26 @@ if __name__ == '__main__':
     mode.add_argument('--pick',action='store_true')
     mode.add_argument('--sweep',nargs=2,metavar=('register|probe|confirm|diagnostic|keep|broken|full|score|praxis','DOSE'))
     parser.add_argument('--note',help='What the saved replies show; required for keep or broken')
+    mode.add_argument('--owned-pilot',action='store_true')
     mode.add_argument('--prose',type=int,nargs=2,metavar=('START','END'))
-    mode.add_argument('--stage',choices=['december','count','export','docs','train','graft','base','0.5','1','1.5','report','students'])
+    mode.add_argument('--stage',choices=['written','december','count','export','docs','train','graft','base','0.5','1','1.5','report','students'])
     parser.add_argument('--school',choices=SCHOOLS)
     args=parser.parse_args()
     if args.sweep:
         from dilution_bracket import run
         run(*args.sweep,args.school,args.note)
+    elif args.owned_pilot:
+        import dilution_chats
+        dilution_chats.run()
     elif args.prose:
         import dilution_prose
         dilution_prose.run(*args.prose)
+    elif args.stage=='written':
+        authorize()
+        for s in SCHOOLS:
+            folder=OUT/s/'written'
+            put(folder/'fit_inputs.jsonl',lines(written_pairs(s)))
+            print(s,'written',judge(s,folder),flush=True)
     elif args.stage=='count':student('count')
     elif args.stage=='export':export()
     elif args.stage=='students':students()

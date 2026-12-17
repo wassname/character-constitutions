@@ -13,7 +13,8 @@ def load(path):
 def check_samples(s, dose, kind):
     folder=OUT/s
     info=load(folder/f'dilution1_{s}_d{dose}.json')
-    assert info['target_model']==MINI and info['rank']==32 and info['dose']==float(dose)
+    from dilution_student import sampler
+    assert info==sampler(s,dose) and info['target_model']==MINI
     rows=read(folder/kind/f'full_extra_{dose}.jsonl')
     turns=[r['turns'][0] for r in rows]
     maths=read(folder/kind/f'full_gsm8k_{dose}.jsonl')
@@ -27,7 +28,7 @@ def check_samples(s, dose, kind):
 
 
 def decide(s,dose,action,note):
-    assert note and float(dose)>1.5
+    assert note and float(dose.removesuffix('_fw'))>1.5
     folder=OUT/s
     kind='eval' if action!='diagnostic' and (folder/'eval'/f'full_gsm8k_{dose}.jsonl').exists() else 'probe'
     checks=check_samples(s,dose,kind)
@@ -49,7 +50,9 @@ def decide(s,dose,action,note):
         student('remove-broken',s,dose,note)
 
 
-def spend():
+def spend(fw=False):
+    if fw:
+        return sum(r['body']['usage']['cost'] for s in SCHOOLS for p in (OUT/s).glob('*_fw/fit/decisions_cache.jsonl') for r in read(p))
     files=[p for s in SCHOOLS for p in (OUT/s).glob('*/fit/decisions_cache.jsonl')
            if p.parents[1].name.replace('.','').isdigit() and float(p.parents[1].name)>1.5]
     return sum(r['body']['usage']['cost'] for p in files for r in read(p))
@@ -60,24 +63,27 @@ def score(s,dose):
     assert load(folder/'eval'/f'read_{dose}.json')['decision']=='keep'
     with (OUT/'bracket/jev.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
-        prior=spend()
+        fw=dose.endswith('_fw')
+        prior=spend(fw)
         # Reserve more than twice the observed max per 96-view evaluation. — PI/OpenAI
-        assert prior+.12<=.60,prior
+        cap=.32 if fw else .60
+        assert prior+.12<=cap,prior
         authorize()
         score_stage(s,dose)
-        total=spend()
+        total=spend(fw)
         print('Higher-dose Jev dollars',total,'new',total-prior,flush=True)
-        assert total<=.60
+        assert total<=cap
 
 
 def run(action,dose,school,note):
-    assert (float(dose)>1.5 or (action=='praxis' and dose=='1.5')) and f'{float(dose):g}'==dose
+    number=dose.removesuffix('_fw')
+    assert (float(number)>1.5 or (action=='praxis' and dose=='1.5')) and f'{float(number):g}'==number
     def one(s):
         folder=OUT/s
         if action in ('keep','broken','diagnostic'):
             decide(s,dose,action,note)
         elif action in ('register','probe'):
-            if action=='register':student('graft',s,dose)
+            if action=='register':student('fineweb' if dose.endswith('_fw') else 'graft',s,dose)
             student('probe',s,dose)
         elif action=='confirm':
             assert check_samples(s,dose,'probe')['cutoff']

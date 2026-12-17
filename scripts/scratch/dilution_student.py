@@ -96,13 +96,41 @@ def graft(s,doses=DOSES):
         subprocess.run([sys.executable,'-u',DRIVER,'graft','--safetensors',load(folder/f'{tag}_train_meta.json')['safetensors'],'--prefix',tag,'--out',str(folder),'--work-dir',str(folder/'weights'),'--rank','32','--doses',dose],check=True)
 
 
+def fineweb(s,stage):
+    from safetensors import safe_open
+    d=float(stage.removesuffix('_fw'))
+    assert stage==f'{d:g}_fw' and d in ({'epicurus':1.6,'hanfei':1.75}[s],2.)
+    folder=OUT/s
+    if d==2:
+        first={'epicurus':'1.6_fw','hanfei':'1.75_fw'}[s]
+        assert load(folder/'eval'/f'read_{first}.json')['decision']=='keep'
+    tag=f'dilution1_{s}'
+    name=f'{tag}_d{stage}'
+    assert not (folder/'deleted'/f'{stage}.json').exists()
+    if (folder/f'{name}.json').exists():return
+    fw=Path('.local/inkling_fineweb_control/fineweb_edu_5m_base_e1_base_e1.safetensors')
+    book=Path(load(folder/f'{tag}_train_meta.json')['safetensors'])
+    cfg=load(folder/'weights'/f'{tag}_adapter_config.json')
+    assert cfg==load(fw.with_name('fineweb_edu_5m_base_e1_adapter_config.json'))
+    assert cfg['r']==cfg['lora_alpha']==32 and not cfg['use_rslora']
+    with safe_open(book,framework='pt') as x, safe_open(fw,framework='pt') as y:
+        assert x.keys()==y.keys() and len(x.keys())==432
+        for key in x.keys():assert x.get_slice(key).get_shape()==y.get_slice(key).get_shape()
+    subprocess.run([sys.executable,'-u',DRIVER,'compose64','--sf1',str(book),'--sf2',str(fw),
+                    '--specs',f'{name}:{d:g}:-0.5','--out',str(folder),'--work-dir',str(folder/'weights')],check=True)
+
+
 def sampler(s,stage):
     folder=OUT/s
     tag='dilution1_'+s
     info=load(folder/(tag+('_base_sampler' if stage=='base' else '_d'+stage)+'.json'))
     model=BASE if stage=='base' else MINI
     assert info['target_model']==model
-    if stage!='base':assert info['rank']==32 and info['dose']==float(stage)
+    if stage.endswith('_fw'):
+        assert (info['rank'],info['c1'],info['c2'])==(64,float(stage[:-3]),-.5)
+        assert info['sf1']==load(folder/f'{tag}_train_meta.json')['safetensors']
+        assert info['sf2']=='.local/inkling_fineweb_control/fineweb_edu_5m_base_e1_base_e1.safetensors'
+    elif stage!='base':assert info['rank']==32 and info['dose']==float(stage)
     assert info['sampler_weights'].endswith('/'+tag+('_base_e2' if stage=='base' else '_d'+stage))
     return info
 
@@ -131,7 +159,7 @@ def remove_broken(s,stage,reason):
     import tinker
     from safetensors import safe_open
     folder=OUT/s
-    assert reason.strip() and (stage=='base' or float(stage)>1.5)
+    assert reason.strip() and (stage=='base' or float(stage.removesuffix('_fw'))>1.5)
     info=sampler(s,stage)
     path=info['sampler_weights']
     assert '/sampler_weights/dilution1_' in path
@@ -144,6 +172,10 @@ def remove_broken(s,stage,reason):
     assert (len(g),len(turns)) in ((4,2),(60,14))
     assert all(r['request']['model_path']==path for r in g+turns)
     if stage=='base':assert all(r['malformed'] for r in g+turns)
+    if stage.endswith('_fw'):
+        assert Path(info['sf2']).is_file()
+        assert valid_maths(g)<.8*len(g) or any(r['malformed'] for r in g+turns) or any(
+            not t['assistant'] or not t['thinking'] or t['finish_reason']!='stop' for t in turns) or any(r['finish']!='stop' for r in g)
     rest=tinker.RestClient()
     def inventory():
         page=rest.list_user_checkpoints(limit=100).result()
@@ -196,6 +228,7 @@ if __name__=='__main__':
     elif action=='plain':sample('prose',OUT,MINI,None,[OUT/'doc_questions.jsonl'],False)
     elif action=='train':train(sys.argv[2])
     elif action=='graft':graft(sys.argv[2],sys.argv[3:] or DOSES)
+    elif action=='fineweb':fineweb(*sys.argv[2:])
     elif action in ('probe','confirm'):probe(*sys.argv[2:],confirm=action=='confirm')
     elif action=='eval':evaluate(*sys.argv[2:])
     elif action=='remove-broken':remove_broken(*sys.argv[2:])
