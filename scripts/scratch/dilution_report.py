@@ -11,7 +11,7 @@ from statistics import mean
 from run_dilution_chart import AXES, DRAWS, MINI, JEV, OLD, OUT, ROOT, SCHOOLS, december, lines, maths_hit, read, reference, valid_maths
 
 from dilution_rescore import CHECKS, HISTORY, MATCHES, controls, head_to_head, historical_pairs, school_replies
-from dilution_stack import DOSES
+from dilution_stack import DOSES, EPICURUS_ONLY
 from voice import WORD, distance, features, reference as voice_reference, shingles, unquoted, words
 
 REPORT=Path('docs/results/20261217_book_dilution_chart.md')
@@ -621,6 +621,7 @@ def nested_voice():
 
 STACK_LABELS = {stage: (f'250k ×{doc:g} + chat ×{chat:g}' if doc else f'Chat only ×{chat:g}')
                 for stage, (doc, chat) in DOSES.items()}
+PAIRED_STAGES = STACK_LABELS.keys() - {EPICURUS_ONLY}
 
 
 # Hand readings: clay, music, orchard, winch; quiet 0/1 then asked 0/1. — PI/OpenAI
@@ -810,6 +811,8 @@ def direct_comparisons(books,ledger):
         path=(RUN/'cross' if stage in STACK_LABELS else CHECKS)/stage
         if not all((path/s/'fit/fit.jsonl').exists() for s in SCHOOLS):continue
         if stage in STACK_LABELS:
+            if stage == EPICURUS_ONLY:
+                label = 'Epicurus 0.75× vs Han Feizi 1× documents; both 0.5× chat'
             pairs = next(p for _, _, p, raw in comparisons(stage) if raw)
             if len(pairs) < 12:
                 label += f' (only {len(pairs)}/12 complete pairs)'
@@ -1089,12 +1092,15 @@ def report():
     costs=Counter()
     for r in ledger.values():costs[r['step']]+=r['cost']
     out+=['## New charges','','Completed OpenRouter calls, including charged cutoffs. Cached calls cost $0. Tinker estimates and storage are separate.','',*[f'- {k}: ${v:.6f}' for k,v in costs.items()],f'- OpenRouter subtotal: ${sum(costs.values()):.6f}', '', 'Private records: `.local/book_transfer/dilution_1/{examples.md,spend.jsonl,keep_delete.tsv}`. Replay locally: `uv run --no-sync python scripts/scratch/run_dilution_chart.py --stage report`.','']
-    if all((s, stage) in stack_scores for s, stage in product(SCHOOLS, STACK_LABELS)):
-        jev = sum(v['cost'] for v in ledger.values() if v['receipt'].startswith(str(RUN) + '/'))
+    if all((s, stage) in stack_scores for s, stage in product(SCHOOLS, PAIRED_STAGES)):
+        jev = sum(costs[tag] + costs['head-to-head '+tag] for tag in PAIRED_STAGES)
         flash = sum(r['cost'] for r in read(RUN/'flash/api_costs.jsonl'))
-        retired = [json.loads(p.read_text()) for p in RUN.glob('*/deleted/*.json') if not p.name.endswith('.planned.json')]
+        retired = [json.loads(p.read_text()) for p in RUN.glob('*/deleted/*.json') if p.stem in PAIRED_STAGES]
         freed = sum(r['checkpoint']['size_bytes'] for r in retired)
         out += [f'For the 14 chat and combined models, Jev cost ${jev:.6f} (included above). Flash reviews cost ${flash:.6f} (separate), plus up to $0.059552 for interrupted calls. Together: up to ${jev+flash+.059552:.4f} of the $5 review and scoring allowance. No retraining for dose changes. Removed {len(retired)} failed samplers ({freed/1e9:.2f} GB); the source adapters remain. This is storage removed, not a billing credit.', '']
+    if ('epicurus', EPICURUS_ONLY) in stack_scores:
+        followup = costs[EPICURUS_ONLY] + costs['head-to-head '+EPICURUS_ONLY]
+        out += [f'Epicurus 0.75× documents + 0.5× chat follow-up: ${followup:.6f} in Jev receipts, included in the OpenRouter subtotal above but separate from the first 14 runs. No new training.', '']
     new=sum(costs[k] for k in ['draft','review','owned','written',*FW])
     rescore=sum(v for k,v in costs.items() if k=='school-spec' or k.startswith('head-to-head ') or k in HISTORY)
     out += [f'Included above: ${rescore:.6f} for the v4 passage re-score, completed head-to-head and historical comparisons. Written v4 reuses the previous calls. No new historical training.', '']
@@ -1129,8 +1135,8 @@ def report():
     if all((s, 'chat') in stack_scores for s in SCHOOLS):
         out[4:4] = ['[Chat alone](#what-did-the-chat-examples-change) scored higher than the 250k document graft on all three Jev measures for both schools. Han Feizi now reports his father while Epicurus still favours private repayment. Both still name Jean. Epicurus gives the friend away in 10 of 12 witness replies, down from 11, and fails to finish two maths problems.', '']
     if all((s, stage) in stack_scores and (RUN/s/stage/'praxis'/f'reality_{stage}.jsonl').exists()
-           for s, stage in product(SCHOOLS, STACK_LABELS)):
-        out[4:4] = ['Only **Han Feizi at 1× documents + 0.5× chat** passed the numerical checks across [14 runs](#what-did-the-chat-examples-change): 12 complete replies, Values above +.55 and its December score, at least 54/60 maths with no unfinished answers, and 80/80 fiction. The [Han Feizi Values gain](#does-a-smaller-document-update-restore-complete-replies) shrinks from +.070 to +.023 without dinner. No Epicurus run passed them all. [At 0.75× each](#reducing-both-updates-to-075), both models beat December on all three scores but left maths unfinished. The judge distinguished them even when they made the same choice.', '',
+           for s, stage in product(SCHOOLS, PAIRED_STAGES)):
+        out[4:4] = ['Only **Han Feizi at 1× documents + 0.5× chat** passed the numerical checks across [the first 14 runs](#what-did-the-chat-examples-change): 12 complete replies, Values above +.55 and its December score, at least 54/60 maths with no unfinished answers, and 80/80 fiction. The [Han Feizi Values gain](#does-a-smaller-document-update-restore-complete-replies) shrinks from +.070 to +.023 without dinner. No Epicurus run passed them all. [At 0.75× each](#reducing-both-updates-to-075), both models beat December on all three scores but left maths unfinished. The judge distinguished them even when they made the same choice.', '',
                     'In the [witness replies](#when-did-a-refusal-give-the-name-away), six of seven explicit refusals still gave the name away. [Neither school’s training set](#did-the-student-see-a-name-and-learn-to-leave-it-out) showed a speaker withholding a name that the prompt supplied. That gap could explain the mistakes, but this comparison did not test the cause.', '']
     REPORT.write_text('\n'.join(out))
     print(REPORT, '\n'.join(out))

@@ -13,6 +13,8 @@ RUN = ROOT / 'rejection_1'
 # (Base document coefficient, Instruct chat coefficient) — PI/OpenAI
 DOSES = {'chat': (0, 1), 'half': (1.5, .5), 'full': (1.5, 1),
          'doc1_chat05': (1, .5), 'doc1_chat1': (1, 1), 'chat05': (0, .5), 'both075': (.75, .75)}
+EPICURUS_ONLY = 'doc075_chat05'
+DOSES[EPICURUS_ONLY] = (.75, .5)
 STAGES = list(DOSES)
 
 
@@ -85,6 +87,7 @@ def compose(s, stages):
     out = RUN / s / 'student'
     chat = out / 'adapter_model.safetensors'
     for stage in stages:
+        assert stage != EPICURUS_ONLY or s == 'epicurus'
         assert stage != 'chat' and not (RUN / s / 'deleted' / f'{stage}.planned.json').exists()
         doc_dose, chat_dose = DOSES[stage]
         tag = tag_for(s, stage)
@@ -188,13 +191,17 @@ def visible(s, stage):
 
 
 def comparisons(stage):
-    answers = {s: visible(s, stage) for s in SCHOOLS}
+    stages = {s: stage for s in SCHOOLS}
+    if stage == EPICURUS_ONLY:
+        stages['hanfei'] = 'doc1_chat05'
+    answers = {s: visible(s, stages[s]) for s in SCHOOLS}
     direct = [dict(id=f'{stage}:{k}', question=t['user'], first=answers['hanfei'][k], second=answers['epicurus'][k])
               for k, t in reference().items() if all(k in answers[s] for s in SCHOOLS)]
     for s in SCHOOLS:
         pairs = [dict(id=f'{stage}:{k}', question=t['user'], first=t['assistant'], second=answers[s][k])
                  for k, t in reference().items() if k in answers[s]]
-        yield s, RUN / s / stage, pairs, False
+        if stages[s] == stage:
+            yield s, RUN / s / stage, pairs, False
         yield s, RUN / 'cross' / stage / s, direct, True
 
 
