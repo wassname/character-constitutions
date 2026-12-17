@@ -953,7 +953,9 @@ def report():
                       'The [first chat pilot](#can-the-graft-supply-its-own-chat-training-examples) exposed a name despite promising silence. With [three attempts per question](#do-three-attempts-give-one-usable-example), the first filter still accepted explicit role planning. The development examples are not training data.', '',
                       'On [three new witness cases](#does-asking-for-a-name-change-the-answer), the 250k Epicurus names the friend in 11/12 suggested speeches, ordinary Mini in 10/12 and the priority teacher in 1/6. Asked instead whether to identify the friend, the graft advises against it in 12/12 replies. Two still give identifying details in the proposed account. Ordinary Mini also advises against it in 11/12.', '',
                       'Increasing the dose to 2× left maths at 4/4 for both 250k models but neither gave a final answer about Jean. The 100k Epicurus at 2× still has the highest nested Epicurus Values score, with conspicuous repetition. [Praxis](#praxis-reality-check) found no fictional entity treated as real at 250k. [Writing patterns](#can-writing-patterns-identify-the-book) did not reliably identify the school.', '']
-    if '#### Which training questions passed the first review?' in out:
+    if '#### What did the second review change?' in out:
+        out[4:4] = ['[Chat training data](#what-did-the-second-review-change): Epicurus retained 77 chats and Han Feizi 129, below the target of 180 each. Only 54 questions overlap. The first review had passed 132 and 170 respectively.', '']
+    elif '#### Which training questions passed the first review?' in out:
         out[4:4] = ['[Chat training data](#which-training-questions-passed-the-first-review): with three attempts per question, the first review passed 132 of 240 questions for Epicurus and 170 for Han Feizi. Neither reached the target of 180, even before the second review. These counts measure examples, not a change in the trained model.', '']
     REPORT.write_text('\n'.join(out))
     print(REPORT, '\n'.join(out))

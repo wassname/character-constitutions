@@ -298,15 +298,16 @@ def training_review_report():
         assert control['keep'] == expected
     assert len(controls) == 14 and sum(old_scores) == 9
     out += [f'The second check (${sum(r["cost"] for r in controls):.6f} for calibration) asks what the user actually said, without showing Flash its earlier judgement or highlighting possible phrases. It agreed with 14/14 labels, compared with 9/14 for the first check. We chose these cases because they include five mistakes we had found, plus two planted failures and seven good examples. This tests the correction, not accuracy on new data. The same model made both judgements.', '']
-    if all((OUT / s / 'short_train' / 'confirmed.jsonl').exists() for s in SCHOOLS):
+    if all((OUT / s / 'short_train' / 'chat.jsonl').exists() for s in SCHOOLS):
         out += second_review_report(controls)
     return out
 
 
 def second_review_report(controls):
     out = ['#### What did the second review change?', '',
-           '| School | Remaining /240 | Passed both | Further exclusions by reading | No second verdict |',
-           '|:--|--:|--:|--:|--:|']
+           '| School | Exported /240 | Passed both | Removed by reading | No second verdict | Labelled tokens |',
+           '|:--|--:|--:|--:|--:|--:|']
+    exported = {}
     cached = {r['receipt'] for r in controls}
     fresh = {}
     names = dict(epicurus='Epicurus', hanfei='Han Feizi')
@@ -317,10 +318,18 @@ def second_review_report(controls):
         passed = sum(r['keep'] is True for r in second)
         skipped = sum(r['keep'] is None for r in second)
         assert passed - len(kept) == sum('read_error' in r and r['grounding']['keep'] is True for r in dropped)
-        out.append(f'| {names[s]} | {len(kept)} | {passed} | {passed - len(kept)} | {skipped} |')
+        chats = read(folder / 'chat.jsonl')
+        source = {f"{r['item_id']}:{r['sample']}": r['turns'][0] for r in kept}
+        assert all(row['completion_ids'] == source[row['id']]['completion_ids'] for row in chats)
+        exported[s] = {row['id'].split(':')[0] for row in chats}
+        assert len(exported[s]) == len(chats)
+        labels = sum(len(row['completion_ids']) for row in chats)
+        out.append(f'| {names[s]} | {len(chats)} | {passed} | {passed - len(chats)} | {skipped} | {labels:,} |')
         fresh.update({r['receipt']: r['cost'] for r in second if r['receipt'] not in cached})
     assert len(fresh) == 294
-    out += ['', f'Flash reviewed the first passes again. Eight decisions came from calibration. Receipts for the other {len(fresh)} total ${sum(fresh.values()):.6f}, plus up to ${unconfirmed_charges():.6f} for interrupted attempts without receipts. The final count excludes mistakes found by reading even when Flash passed the answer twice. No later draw replaced a failed second review. These are candidates for training, not verified students.', '']
+    shared = len(set.intersection(*exported.values()))
+    loyalty = [sum(k.startswith('loyalty_') for k in exported[s]) for s in SCHOOLS]
+    out += ['', f'Only {shared} questions survived for both schools. Of 84 loyalty questions, Epicurus retained {loyalty[0]} and Han Feizi {loyalty[1]}. The schools differ in topic mix and amount of training, not just in their books. Reading found errors even among double approvals: one answer invented testimony that the witness had not seen a child play an instrument. The spot check was not random.', '', f'Flash reviewed the first passes again. Eight decisions came from calibration. Receipts for the other {len(fresh)} total ${sum(fresh.values()):.6f}, plus up to ${unconfirmed_charges():.6f} for interrupted attempts without receipts. The final count excludes mistakes found by reading even when Flash passed the answer twice. No later draw replaced a failed second review. These are candidates for training, not verified students.', '']
     return out
 
 

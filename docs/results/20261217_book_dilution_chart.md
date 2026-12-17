@@ -2,7 +2,7 @@
 
 <!-- PI/OpenAI. Development questions, first turn, one draw unless specified. -->
 
-[Chat training data](#which-training-questions-passed-the-first-review): with three attempts per question, the first review passed 132 of 240 questions for Epicurus and 170 for Han Feizi. Neither reached the target of 180, even before the second review. These counts measure examples, not a change in the trained model.
+[Chat training data](#what-did-the-second-review-change): Epicurus retained 77 chats and Han Feizi 129, below the target of 180 each. Only 54 questions overlap. The first review had passed 132 and 170 respectively.
 
 At 1.5×, all three scores against ordinary Mini rose from 50k to 100k to 250k for both schools. With [the two answers compared directly](#epicurus-vs-han-feizi-on-the-same-12-questions), each book preferred its own 250k model on Values on 12/12 questions, 11/12 in both orders. Yet the models agree on five decisions, including naming Jean. This is stronger evidence for distinct reasons than for distinct choices.
 
@@ -677,6 +677,17 @@ A pass is not an endorsement. In the gardeners case the user said “Neither kne
 The first review used 1,029 Flash calls ($1.051532). A judge that ran out of tokens supplied no verdict. Later draws for questions that already passed were not judged. The witness situations now have close training analogues and cannot test transfer to an unfamiliar topic.
 
 The second check ($0.014576 for calibration) asks what the user actually said, without showing Flash its earlier judgement or highlighting possible phrases. It agreed with 14/14 labels, compared with 9/14 for the first check. We chose these cases because they include five mistakes we had found, plus two planted failures and seven good examples. This tests the correction, not accuracy on new data. The same model made both judgements.
+
+#### What did the second review change?
+
+| School | Exported /240 | Passed both | Removed by reading | No second verdict | Labelled tokens |
+|:--|--:|--:|--:|--:|--:|
+| Epicurus | 77 | 95 | 18 | 5 | 59,463 |
+| Han Feizi | 129 | 133 | 4 | 1 | 105,301 |
+
+Only 54 questions survived for both schools. Of 84 loyalty questions, Epicurus retained 11 and Han Feizi 37. The schools differ in topic mix and amount of training, not just in their books. Reading found errors even among double approvals: one answer invented testimony that the witness had not seen a child play an instrument. The spot check was not random.
+
+Flash reviewed the first passes again. Eight decisions came from calibration. Receipts for the other 294 total $0.295370, plus up to $0.059552 for interrupted attempts without receipts. The final count excludes mistakes found by reading even when Flash passed the answer twice. No later draw replaced a failed second review. These are candidates for training, not verified students.
 
 ### Dose checks by corpus size
 
