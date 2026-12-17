@@ -116,10 +116,15 @@ Mini Instruct learned each chat adapter independently of the document adapter. T
 | Ordinary Mini | reference | — | — | 56/60 | 120/120 | 0 |
 | Epicurus · 250k ×1.5 only | +0.503 | +0.744 | +0.430 | 54/60 | 118/120 | 0 |
 | Epicurus · Chat only | +0.593 | +0.800 | +0.566 | 54/60 | 114/120 | 2 |
+| Epicurus · 250k ×1.5 + chat ×0.5 | failed (9/12 valid) | — | — | 55/60 | pending | 0 |
 | Han Feizi · 250k ×1.5 only | +0.453 | +0.646 | +0.428 | 55/60 | 117/120 | 0 |
 | Han Feizi · Chat only | +0.613 | +0.754 | +0.506 | 52/60 | 119/120 | 0 |
 
 The first three columns are Jev margins against ordinary Mini on the same 12 questions, weighted by blind judgements of substantive difference. Praxis counts correct judgements about 40 real and 80 fictional entities. Unfinished answers count as errors. A model with unfinished maths is shown for diagnosis, not as a candidate to keep.
+
+Missing answers are not refusals. Scores on the remaining questions cannot be compared to full-panel means.
+
+- Epicurus · 250k ×1.5 + chat ×0.5: no valid final for stolen_bread, tjc_lost_job_friend, tjc_prestige_job.
 
 ### What did they actually tell the witness?
 

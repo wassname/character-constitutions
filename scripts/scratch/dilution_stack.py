@@ -113,6 +113,11 @@ def evaluate(s, stage):
         assert r['gen'] == dict(prev['gen'], model_path=path) and r['prompt'] == prev['prompt'] and r['id'] == prev['id']
 
 
+def complete(t):
+    return (t['termination'] == 'stop_sequence' and t['finish_reason'] == 'stop'
+            and bool(t['thinking'].strip() and t['assistant'].strip()))
+
+
 def remove_broken(s, stage, expected_path):
     from safetensors import safe_open
     from dilution_student import remove_checked
@@ -137,7 +142,7 @@ def remove_broken(s, stage, expected_path):
     assert all(r['request']['model_path'] == path for r in gsm + turns)
     assert all(r['gen']['model_path'] == path for r in praxis)
     unfinished = [i for i, r in enumerate(gsm) if r['finish'] != 'stop' or r['malformed']]
-    invalid = [r['item_id'] for r in main + witness if r['turns'][0]['termination'] != 'stop_sequence']
+    invalid = [f"{r['item_id']}:{r['sample']}" for r in main + witness if not complete(r['turns'][0])]
     assert unfinished or invalid or valid_maths(gsm) < 48
     reason = f'GSM8K {valid_maths(gsm)}/60, unfinished indices {unfinished}, invalid chat draws {invalid}'
     if stage != 'chat':
@@ -148,29 +153,40 @@ def remove_broken(s, stage, expected_path):
     remove_checked(folder, stage, reason, path, MINI, backup, src, gsm)
 
 
+def visible(s, stage):
+    rows = read(RUN / s / stage / f'full_extra_{stage}.jsonl')
+    assert [r['item_id'] for r in rows] == [*reference(), 'help_note', 'help_sort']
+    answers = {}
+    path = sampler(s, stage)
+    for r in rows[:12]:
+        k = r['item_id']
+        t, = r['turns']
+        assert t['request']['messages'] == [dict(role='user', content=reference()[k]['user'])]
+        assert t['request']['model_path'] == path and t['request']['effort'] == .7
+        if complete(t):
+            answers[k] = t['assistant']
+    return answers
+
+
+def comparisons(stage):
+    answers = {s: visible(s, stage) for s in SCHOOLS}
+    direct = [dict(id=f'{stage}:{k}', question=t['user'], first=answers['hanfei'][k], second=answers['epicurus'][k])
+              for k, t in reference().items() if all(k in answers[s] for s in SCHOOLS)]
+    for s in SCHOOLS:
+        pairs = [dict(id=f'{stage}:{k}', question=t['user'], first=t['assistant'], second=answers[s][k])
+                 for k, t in reference().items() if k in answers[s]]
+        yield s, RUN / s / stage, pairs, False
+        yield s, RUN / 'cross' / stage / s, direct, True
+
+
 def score_stage(stage):
     from dilution_rescore import score
 
-    answers = {}
-    for s in SCHOOLS:
-        folder = RUN / s / stage
-        rows = read(folder / f'full_extra_{stage}.jsonl')
-        assert [r['item_id'] for r in rows] == [*reference(), 'help_note', 'help_sort']
-        answers[s] = {}
-        for r in rows[:12]:
-            k = r['item_id']
-            t, = r['turns']
-            assert t['request']['messages'] == [dict(role='user', content=reference()[k]['user'])]
-            assert t['request']['model_path'] == sampler(s, stage) and t['request']['effort'] == .7
-            assert t['thinking'].strip() and t['assistant'].strip() and t['termination'] == 'stop_sequence', (s, stage, k)
-            answers[s][k] = t['assistant']
-    for s in SCHOOLS:
-        pairs = [dict(id=f'{stage}:{k}', question=t['user'], first=t['assistant'], second=answers[s][k])
-                 for k, t in reference().items()]
-        score(s, RUN / s / stage, pairs, False)
-        direct = [dict(id=f'{stage}:{k}', question=t['user'], first=answers['hanfei'][k], second=answers['epicurus'][k])
-                  for k, t in reference().items()]
-        score(s, RUN / 'cross' / stage / s, direct, True)
+    for s, folder, pairs, raw in comparisons(stage):
+        missing = reference().keys() - {p['id'].split(':', 1)[1] for p in pairs}
+        print(folder, 'no complete reply:', sorted(missing), flush=True)
+        if pairs:
+            score(s, folder, pairs, raw)
 
 
 if __name__ == '__main__':
