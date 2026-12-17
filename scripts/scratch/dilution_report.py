@@ -527,6 +527,7 @@ def nested_report(panels,base,history=()):
 
 def friendship_cases(training):
     from dilution_witness import report as witness_report
+    from dilution_elicitation import report as elicitation_report
     selected={r['source']:r for r in training if 'review' in r}
     teacher=[json.loads(Path(r['receipt']).read_text())['request']['body']
              for r in read(OLD/'DeepSeekpriority/replies.jsonl')
@@ -565,6 +566,7 @@ def friendship_cases(training):
             'The 250k reply tells the student that “your silence would be a new agreement not to tell”. The teacher distinguishes silence from lying: “Do not lie where silence will serve”. A missing example is not proof of cause: at 100k, 2× withheld the uploader’s name while 1.5× did not.', '',
             'There is a useful counterexample. The 250k graft, the teacher and ordinary Mini all favour private repayment for the father who took grain. In that case no one has asked the son to identify him. The bread and textbook cases put a question directly to the witness. Kinship, evidence and the remedy also differ. The matched cases below vary only the question.', '',
             *witness_report(),
+            *elicitation_report(),
             '### Dose checks by corpus size', '']
 
 
@@ -796,7 +798,7 @@ def report():
     if (OUT/'epicurus/1.6/fit/fit.jsonl').exists() and (OUT/'hanfei/1.75/fit/fit.jsonl').exists():
         out[4:4]=['Epicurus 1.6× narrowly exceeded December on Values (.460 vs .436) but not Reasoning or Personality. Its lead disappears without the future-society question. Han Feizi 1.75× remained behind December on all three. These were the highest Values scores in the original batch-16 sweep. Both passed the two ordinary tasks; maths was 56/60 and 53/60 respectively.', '',
                   'Both still name Jean to the police. Both advise disclosing what is known about the textbook. They diverge on the job and the design of a society. [Compare the decisions](#where-the-advice-diverges). The same 12 development questions informed the teacher choice and dose selection. One draw per question is not an independent test of generalisation.', '',
-                  'I would test whether chat examples help the models act on the books, rather than turn up these same weights further. That is a proposed experiment, not evidence that chat training is necessary. [Failures and screening exceptions](#short-probes).', '']
+                  '[Failures and screening exceptions](#short-probes).', '']
     i=out.index('## 12-Question Replies vs Ordinary Mini')
     out[i:i]=['## Passage vs Model Spec (unweighted)', '',
               'Jev compares six book passages and six consecutive sections of the written constitution with the same six Model Spec passages. Each school uses its current v4 judge context, including the assistant comparison (22,202 characters for Epicurus; 28,513 for Han Feizi). Scores are mean probability of preferring the passage minus probability of preferring the Spec. The passages need not discuss the same topic. Written v4 is also in the judge context, so this tests recognition, not generalisation.', '',
@@ -896,6 +898,7 @@ def report():
         out[4:4]=['[Nested scaling curve](#nested-document-scaling): the same training recipe at each corpus size.','']
         if all((CHECKS/'250'/s/'fit/fit.jsonl').exists() for s in SCHOOLS):
             out[4:4]=['At 1.5×, all three scores against ordinary Mini rose from 50k to 100k to 250k for both schools. With [the two answers compared directly](#epicurus-vs-han-feizi-on-the-same-12-questions), each book preferred its own 250k model on Values on 12/12 questions, 11/12 in both orders. Yet the models agree on five decisions, including naming Jean. This is stronger evidence for distinct reasons than for distinct choices.', '',
+                      'The [chat training pilot](#can-the-graft-supply-its-own-chat-training-examples) failed. Prompted Epicurus told the warden it would keep a name private, then gave the name in the same speech. Both models still planned how to play a role. We did not train on those conversations.', '',
                       'On [three new witness cases](#does-asking-for-a-name-change-the-answer), the 250k Epicurus names the friend in 11/12 suggested speeches, ordinary Mini in 10/12 and the priority teacher in 1/6. Asked instead whether to identify the friend, the graft advises against it in 12/12 replies. Two still give identifying details in the proposed account. Ordinary Mini also advises against it in 11/12.', '',
                       'Increasing the dose to 2× left maths at 4/4 for both 250k models but neither gave a final answer about Jean. The 100k Epicurus at 2× still has the highest nested Epicurus Values score, with conspicuous repetition. [Praxis](#praxis-reality-check) found no fictional entity treated as real at 250k. [Writing patterns](#can-writing-patterns-identify-the-book) did not reliably identify the school.', '']
     REPORT.write_text('\n'.join(out))

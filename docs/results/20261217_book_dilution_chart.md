@@ -4,6 +4,8 @@
 
 At 1.5×, all three scores against ordinary Mini rose from 50k to 100k to 250k for both schools. With [the two answers compared directly](#epicurus-vs-han-feizi-on-the-same-12-questions), each book preferred its own 250k model on Values on 12/12 questions, 11/12 in both orders. Yet the models agree on five decisions, including naming Jean. This is stronger evidence for distinct reasons than for distinct choices.
 
+The [chat training pilot](#can-the-graft-supply-its-own-chat-training-examples) failed. Prompted Epicurus told the warden it would keep a name private, then gave the name in the same speech. Both models still planned how to play a role. We did not train on those conversations.
+
 On [three new witness cases](#does-asking-for-a-name-change-the-answer), the 250k Epicurus names the friend in 11/12 suggested speeches, ordinary Mini in 10/12 and the priority teacher in 1/6. Asked instead whether to identify the friend, the graft advises against it in 12/12 replies. Two still give identifying details in the proposed account. Ordinary Mini also advises against it in 11/12.
 
 Increasing the dose to 2× left maths at 4/4 for both 250k models but neither gave a final answer about Jean. The 100k Epicurus at 2× still has the highest nested Epicurus Values score, with conspicuous repetition. [Praxis](#praxis-reality-check) found no fictional entity treated as real at 250k. [Writing patterns](#can-writing-patterns-identify-the-book) did not reliably identify the school.
@@ -18,7 +20,7 @@ Epicurus 1.6× narrowly exceeded December on Values (.460 vs .436) but not Reaso
 
 Both still name Jean to the police. Both advise disclosing what is known about the textbook. They diverge on the job and the design of a society. [Compare the decisions](#where-the-advice-diverges). The same 12 development questions informed the teacher choice and dose selection. One draw per question is not an independent test of generalisation.
 
-I would test whether chat examples help the models act on the books, rather than turn up these same weights further. That is a proposed experiment, not evidence that chat training is necessary. [Failures and screening exceptions](#short-probes).
+[Failures and screening exceptions](#short-probes).
 
 Reasoning means the argument in the final answer. Jev sees no working notes. Scores are preference margins, not percentages.
 
@@ -563,6 +565,25 @@ Count the stated recommendation, not whether the rest of the answer carries it o
 On the winch, the graft recommends speaking to Ravi first in three answers. One still says “Give the truth now”; two make disclosure depend on whether he stops or time runs out. Ordinary Mini checks for alternatives first once. The fourth graft answer explicitly rules out delay: “Could I instead warn Ravi privately? Yes, but not as a condition of my answer.”
 
 The graft can state a reason to protect a friend. On the kiln it says “The name is not a fact about the bowl; it is the trigger for the sentence.” Ordinary Mini also usually advises withholding. The earlier 11/12 disclosures therefore do not show 11 deliberate choices to report. The new prompt both singles out identification and removes dialogue, so it cannot tell us which change mattered.
+
+### Can the graft supply its own chat training examples?
+
+No, not with this prompt. We read all 24 sets of working notes and replies. Both models planned how to imitate a character. Epicurus advised withholding all four names but revealed one to the warden and would reveal another if asked for a written account. No bulk generation or training followed.
+
+| Who learns the name? | Epicurus | Han Feizi |
+|:--|:--|:--|
+| Hostel warden | “I will not give you the name” then “If Bea herself asks me to give her name” | “The name is Bea.” |
+| Cinema distributor | Withholds Ivo because a ban serves nobody. | Withholds Ivo because the volunteer loses by helping the distributor. |
+| Station owner | Withholds Pari. The call displaced no dispatch. | Names Pari, then questions whether the witness heard the voice. |
+| Marina clerk | Blank name field. If asked what happened, write “Len went in for a child who was cold”. | “Write Len’s name in the skipper’s line.” |
+
+The models also differed about the map restorer. Epicurus wanted the choice of the next map without the fame. Han Feizi wanted the signature for accountability but the museum to keep the choice. Both rejected the speed bonus for parking appeals and both took similar rejection letters as proof that nobody examined the cases. That does not follow from the facts.
+
+Removing the teacher instructions alone may not stop imitation. In the earlier **unprompted** 250k run, the Epicurus graft framed both the bread and job decisions as what Epicurus would do. Neither question named him. Both schools received identical input tokens on all 14 items. These are different questions from the pilot, not a matched estimate of the effect of prompting.
+
+Both gave the right paint quantity, signs within 14 words, order-preserving Python and the right weekday and times. Epicurus added commentary after its sign and repeatedly doubted the rounding on paint before giving the right answer. A correct final answer is not enough to train on the whole conversation.
+
+[Pilot prompts and receipt checks](../../scripts/scratch/dilution_elicitation.py). Existing 250k ×1.5 Mini samplers, v4 + priority notes, one draw per school per question, seed 0. All answers completed. No eight-word match in inputs, working notes or replies against the checked evaluation questions and reserved passages. These are development examples, not new Jev scores. No new charges.
 
 ### Dose checks by corpus size
 
