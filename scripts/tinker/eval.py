@@ -165,6 +165,7 @@ async def main() -> None:
             pred = float(m[-1].replace(",", "")) if m else None
             gold = float(q["answer"].split("####")[-1].strip().replace(",", ""))
             return {"question": q["question"], "request": r["request"], "reply": r["assistant"], "thinking": r["thinking"], "finish": r["finish_reason"],
+                    **({k: r[k] for k in ("prompt_ids", "completion_ids", "malformed")} if a.save_chat_tokens else {}),
                     "termination": r["termination"], "pred": pred, "gold": gold, "correct": pred is not None and abs(pred - gold) < 1e-6}
         g = await asyncio.gather(*(maths(q) for q in gsm))
         (out / f"full_gsm8k_{a.tag}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in g))
