@@ -20,10 +20,11 @@ def verify(rd, row, t):
     user, answer = to_messages(row)
     assert user == dict(role='user', content=t['user'])
     assert answer['content'] == [dict(type='thinking', thinking=t['thinking']), dict(type='text', text=t['assistant'])]
-    prompt = rd.build_generation_prompt([user], effort=.7).to_ints()
+    effort = t['request']['effort']
+    prompt = rd.build_generation_prompt([user], effort=effort).to_ints()
     system_end = t['prompt_ids'].index(200010) + 1
     assert t['prompt_ids'][system_end:] == prompt
-    mi, w = rd.build_supervised_example([user, answer], effort=.7)
+    mi, w = rd.build_supervised_example([user, answer], effort=effort)
     ids = mi.to_ints()
     assert ids == prompt + t['completion_ids'], (row['id'], len(ids)-len(prompt), len(t['completion_ids']))
     assert w.tolist() == [0]*len(prompt) + [1]*len(t['completion_ids'])
@@ -45,7 +46,7 @@ if __name__ == '__main__':
         for line in file.read_text().splitlines():
             r = json.loads(line)
             t, = r['turns']
-            assert t['request']['model'] == model and t['request']['effort'] == .7
+            assert t['request']['model'] == model and t['request']['effort'] in (.3, .7)
             if t['termination'] != 'stop_sequence' or not t['thinking'].strip() or not t['assistant'].strip():
                 print('not a complete example', r['item_id'], r['sample'], t['termination'],
                       'notes/reply chars', len(t['thinking']), len(t['assistant']))

@@ -11,6 +11,10 @@ from run_dilution_chart import MINI, OLD, ROOT, SCHOOLS, lines, put, read
 OUT = ROOT / 'rejection_1'
 
 
+def effort(split):
+    return .3 if split.startswith('short_') else .7
+
+
 def teacher(school, split):
     prompt = system(school)
     if split.startswith('unlabelled'):
@@ -70,7 +74,8 @@ def sample(school, split):
                         'python', '-u', 'scripts/tinker/eval.py', '--model', MINI, '--model-path', path,
                         '--tag', school, '--out', str(folder), '--skip-full', '--skip-panel', '--skip-gsm',
                         '--save-chat-tokens', '--system-file', str(folder / 'system.txt'),
-                        '--samples', '3', '--concurrency', '8', '--resume-extra', '--extra-items', str(items)], check=True, env=env)
+                        '--samples', '3', '--effort', str(effort(split)), '--concurrency', '8',
+                        '--resume-extra', '--extra-items', str(items)], check=True, env=env)
     turns = checked(school, split)
     print(school, Counter(t['termination'] for t in turns.values()))
 
@@ -84,7 +89,7 @@ def checked(school, split):
         t, = row['turns']
         assert (row['item_id'], row['sample'], t['user']) == (key, i, q)
         msgs = [dict(role='system', content=prompt), dict(role='user', content=q)]
-        assert t['request'] == dict(messages=msgs, seed=1000*i, max_tokens=8192, effort=.7,
+        assert t['request'] == dict(messages=msgs, seed=1000*i, max_tokens=8192, effort=effort(split),
                                     temperature=1., top_p=.95, model=MINI, model_path=path)
         assert t['prompt_ids'] and len(t['completion_ids']) == t['n_tokens']
         turns[key, i] = t
@@ -96,7 +101,7 @@ if __name__ == '__main__':
     os.umask(0o077)
     parser = argparse.ArgumentParser()
     parser.add_argument('action', choices=['freeze', *SCHOOLS])
-    parser.add_argument('split', choices=['pilot', 'train', 'unlabelled_pilot', 'unlabelled_train'])
+    parser.add_argument('split', choices=['pilot', 'train', 'unlabelled_pilot', 'unlabelled_train', 'short_pilot', 'short_train'])
     a = parser.parse_args()
     if a.action == 'freeze':
         freeze(a.split)
