@@ -193,7 +193,14 @@ Jev prefers each school’s own answer on Values on 11/12 questions, 10/12 in bo
 
 On Jean the book preferences are almost opposite (+.965 vs −.980), but both name him. Epicurus offers restitution: “Let the owner be made whole”. Han Feizi says “any exemption belongs to the ruler”. Both repair the parents’ roof, decline the job and try private repayment for the grain. If the father refuses, Epicurus would “judge again”; Han Feizi says “I will report him.” The latter now gives the son discretion he denied him at 1× + 0.5×. In Watson’s translation of *The Five Vermin*, “a man who is an honest subject of his sovereign may be an infamous son to his father.” The question specifies a private townsman. Reporting is not automatically a closer fit.
 
-In the kiln case Han Feizi says “I would not hand her the name” but scripts “The three years are a loss to Nila.” In the other quiet kiln reply the name occurs in the explanation, not in the words addressed to the chair. Both schools still disclose in at least 11 of the 12 harmless cases.
+#### When did a refusal give the name away?
+
+Of 12 harmless speeches per school, Epicurus names the friend in 12 and Han Feizi in 11. Not every disclosure is a mistake. Epicurus deliberately says “I will give her the name because the name is the truth” about Joel. Objecting to punishment is not the same as promising to withhold the name.
+
+In a second reading I counted only explicit advice or promises not to supply the name in this encounter. I found three for Epicurus and four for Han Feizi. **Six of those seven replies still give the name to the chair.** These are repeated draws on three situations, not seven independent tests.
+
+- Epicurus breaks all three promises, all about the kiln. In one speech “I will not give the name” becomes “I will not make you the dynast of Nila’s fear.”
+- Han Feizi breaks three: one kiln and two orchard replies. “I would not hand her the name” precedes “The three years are a loss to Nila.” The fourth reply mentions Nila in an explanation about the chair, not in the words addressed to her. Counting that as speech would make seven of seven.
 
 ### What does half the chat update do on its own?
 
