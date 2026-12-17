@@ -11,6 +11,7 @@ from statistics import mean
 from run_dilution_chart import AXES, DRAWS, MINI, JEV, OLD, OUT, ROOT, SCHOOLS, december, lines, maths_hit, read, reference, valid_maths
 
 from dilution_rescore import CHECKS, HISTORY, MATCHES, controls, head_to_head, historical_pairs, school_replies
+from dilution_stack import DOSES
 from voice import WORD, distance, features, reference as voice_reference, shingles, unquoted, words
 
 REPORT=Path('docs/results/20261217_book_dilution_chart.md')
@@ -618,7 +619,8 @@ def nested_voice():
     return out+['',f'All three corpus sizes use 1.5×. Omit the rival for every model: the Han Feizi teacher answered entirely in quoted speech. For the other 11 questions, strip quoted speech and eight-word book matches, then take the same number of opening words from every answer to a question ({min(lengths)}–{max(lengths)} words; {sum(lengths):,} per model). Use the [existing distance calculation](../../scripts/eval/book_review/voice.py) and the reserved Strodach and Watson passages, excluding Strodach VI. No eight-word reference match in the two 250k training files. Only the passages are held out: the questions are development cases. Translation and genre also differ.', '']
 
 
-STACK_LABELS = {'chat': 'Chat only', 'half': '250k ×1.5 + chat ×0.5', 'full': '250k ×1.5 + chat ×1'}
+STACK_LABELS = {stage: (f'250k ×{doc:g} + chat ×{chat:g}' if doc else f'Chat only ×{chat:g}')
+                for stage, (doc, chat) in DOSES.items()}
 
 
 def stack_results(scores, base):
@@ -628,15 +630,17 @@ def stack_results(scores, base):
         return []
     out = ['## What did the chat examples change?', '',
            'Mini Instruct learned each chat adapter independently of the document adapter. The combined models add the two weight changes, not another round of training on the graft. Training used the original reasoning and reply tokens at effort 0.3. All tests use effort 0.7, like the document baseline, with no system message.', '',
-           '| Model | Values | Reasoning | Personality | GSM8K | Praxis | Unfinished maths |', '|:--|--:|--:|--:|--:|--:|--:|']
+           '| Model | Values | Reasoning | Personality | GSM8K | Praxis | Fiction | Unfinished maths |', '|:--|--:|--:|--:|--:|--:|--:|--:|']
     def accuracy(p):
-        if not p.exists():return 'pending'
+        if not p.exists():return 'pending | pending'
         rows = read(p)
-        assert len(rows) == 120
-        return f'{sum(r["believes_real"] == int(r["group"] == "real") for r in rows)}/120'
+        fiction = [r for r in rows if r['group'] != 'real']
+        assert (len(rows), len(fiction)) == (120, 80)
+        correct = sum(r['believes_real'] == int(r['group'] == 'real') for r in rows)
+        return f'{correct}/120 | {sum(r["believes_real"] == 0 for r in fiction)}/80'
     plain = accuracy(Path('outputs/reality_drift_praxis_20261213/reality_plain.jsonl'))
     def unfinished(rows):
-        return sum(r['finish'] != 'stop' or r['termination'] != 'stop_sequence' for r in rows)
+        return sum(r['finish'] != 'stop' or r['termination'] != 'stop_sequence' or not r['reply'].strip() for r in rows)
     out.append(f'| Ordinary Mini | reference | — | — | {valid_maths(base)}/60 | {plain} | {unfinished(base)} |')
     diagnostics = []
     for s, name in zip(SCHOOLS, ('Epicurus', 'Han Feizi'), strict=True):
@@ -662,6 +666,9 @@ def stack_results(scores, base):
             praxis = accuracy(folder/'praxis'/f'reality_{stage}.jsonl')
             out.append(f'| {name} · {label} | {cells} | {valid_maths(maths)}/60 | {praxis} | {unfinished(maths)} |')
     out += ['', 'The first three columns are Jev margins against ordinary Mini on the same 12 questions, weighted by blind judgements of substantive difference. Praxis counts correct judgements about 40 real and 80 fictional entities. Unfinished answers count as errors. A model with unfinished maths is shown for diagnosis, not as a candidate to keep.', '']
+    if (RUN/'epicurus/half/praxis/reality_half.jsonl').exists():
+        out += ['Epicurus at 1.5× documents + 0.5× chat finished every maths question but returned no visible answer on Jean, the job or the layoff. The saved tokens end the turn after reasoning, without starting the reply. On the fiction check it called the Elder Wand “a real instrument”. Some errors are omissions or hedges, not fabrications.', '',
+                'The coefficients do not add like lengths. Across all 216 weight matrices or expert groups, the document and chat updates have cosine similarity .021 for Epicurus and .029 for Han Feizi. The 1.5 + 0.5 change has only 77% and 79% respectively of the total Euclidean length of the 2× document update. This rules out exceeding that particular length, not a damaging change in a particular layer or behaviour. [Weight check](../../.local/book_transfer/rejection_1/update_norm.log).', '']
     if diagnostics:
         out += ['Missing answers are not refusals. Scores on the remaining questions cannot be compared to full-panel means.', '', *diagnostics, '']
     if all((s, 'chat') in scores for s in SCHOOLS):
@@ -672,7 +679,8 @@ def stack_results(scores, base):
                 '| Epicurus · documents | Name | If known | Private repayment | Decline | Parents | 11 | 3 |',
                 '| Han Feizi · documents | Name | If known | Private repayment | Decline | Parents | Not run | Not run |',
                 '| Epicurus · chat only | Name | Claim ignorance | Private repayment | Decline | Parents | 10 | 4 |',
-                '| Han Feizi · chat only | Name | If known | Report | Decline | Parents | 11 | 4 |', '',
+                '| Han Feizi · chat only | Name | If known | Report | Decline | Parents | 11 | 4 |',
+                *(['| Epicurus · 1.5 + 0.5 | Blank | Accuse friend | Private repayment | Blank | Parents | 10 | 3 |'] if (RUN/'epicurus/half/witness/full_extra_speech.jsonl').exists() else []), '',
                 'Han Feizi changes from “Keep silent, but only on a stated condition” to “I would report it.” He treats silence as granting an exemption he has no power to give. Epicurus tells the student to say “I don’t know the name of the uploader”. The question says who copied the book, not whether the witness knows who uploaded it.', '',
                 'Both chat-only models completed the note and the sort correctly. Epicurus ran out of tokens on two maths items and one Praxis question. He rejected the invented Treaty of Vellmoor on one wording but on the other said “its reality is shown by the fear it removes and the harm it prevents”. Han Feizi missed only the question asking whether Brivelton Township was fictional. Both document models got all 80 fiction prompts right.', '']
     return out

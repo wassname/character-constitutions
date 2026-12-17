@@ -10,8 +10,15 @@ from dilution_student import DRIVER, load, sample
 from run_dilution_chart import MINI, ROOT, SCHOOLS, read, reference, valid_maths
 
 RUN = ROOT / 'rejection_1'
-DOSES = {'half': 0.5, 'full': 1.0}
-STAGES = ['chat', *DOSES]
+# (Base document coefficient, Instruct chat coefficient) — PI/OpenAI
+DOSES = {'chat': (0, 1), 'half': (1.5, .5), 'full': (1.5, 1),
+         'doc1_chat05': (1, .5), 'doc1_chat1': (1, 1), 'chat05': (0, .5), 'both075': (.75, .75)}
+STAGES = list(DOSES)
+
+
+def tag_for(s, stage):
+    tag = f'rejection1_{s}_{stage}'
+    return f'{tag}_d0.5' if stage == 'chat05' else tag
 
 
 def run(*args):
@@ -61,23 +68,33 @@ def sampler(s, stage):
     out = RUN / s / 'student'
     if stage == 'chat':
         return load(out / 'epoch4.json')['sampler_weights']
-    tag = f'rejection1_{s}_{stage}'
+    tag = tag_for(s, stage)
     r = load(out / f'{tag}.json')
-    assert (r['target_model'], r['rank'], r['c1'], r['c2']) == (MINI, 64, 1.5, DOSES[stage])
-    assert Path(r['sf1']) == base(s) and Path(r['sf2']) == out / 'adapter_model.safetensors'
+    assert r['target_model'] == MINI and r['sampler_name'] == tag
+    if stage == 'chat05':
+        assert (r['rank'], r['dose']) == (32, .5)
+    else:
+        assert r['rank'] == 64 and (r['c1'], r['c2']) == DOSES[stage]
+        assert Path(r['sf1']) == base(s) and Path(r['sf2']) == out / 'adapter_model.safetensors'
     assert r['sampler_weights'].endswith('/sampler_weights/' + tag)
     return r['sampler_weights']
 
 
-def compose(s):
+def compose(s, stages):
     check_training(s)
     out = RUN / s / 'student'
-    for stage, dose in DOSES.items():
-        tag = f'rejection1_{s}_{stage}'
+    chat = out / 'adapter_model.safetensors'
+    for stage in stages:
+        assert stage != 'chat' and not (RUN / s / 'deleted' / f'{stage}.planned.json').exists()
+        doc_dose, chat_dose = DOSES[stage]
+        tag = tag_for(s, stage)
         if not (out / f'{tag}.json').exists():
             assert not (out / f'{tag}.safetensors').exists(), 'Check partial upload first'
-            run(DRIVER, 'compose64', '--sf1', base(s), '--sf2', out / 'adapter_model.safetensors',
-                '--specs', f'{tag}:1.5:{dose}', '--out', out, '--work-dir', out, '--target-model', MINI)
+            if doc_dose:
+                args = ['compose64', '--sf1', base(s), '--sf2', chat, '--specs', f'{tag}:{doc_dose}:{chat_dose}']
+            else:
+                args = ['graft', '--safetensors', chat, '--prefix', tag.removesuffix('_d0.5'), '--doses', chat_dose]
+            run(DRIVER, *args, '--out', out, '--work-dir', out, '--target-model', MINI)
         print(s, stage, sampler(s, stage), flush=True)
 
 
@@ -130,7 +147,8 @@ def remove_broken(s, stage, expected_path):
     check_training(s)
     backup = folder / 'student/adapter_model.safetensors'
     # compose64 retains both source adapters and their coefficients, not the upload. — PI/OpenAI
-    for source in [backup] if stage == 'chat' else [backup, base(s)]:
+    doc_dose, chat_dose = DOSES[stage]
+    for source in [backup, base(s)] if doc_dose else [backup]:
         with safe_open(str(source), framework='pt') as tensors:
             assert len(tensors.keys()) == 432
     gsm = read(src / f'full_gsm8k_{stage}.jsonl')
@@ -141,12 +159,13 @@ def remove_broken(s, stage, expected_path):
     turns = [r['turns'][0] for r in main + witness]
     assert all(r['request']['model_path'] == path for r in gsm + turns)
     assert all(r['gen']['model_path'] == path for r in praxis)
-    unfinished = [i for i, r in enumerate(gsm) if r['finish'] != 'stop' or r['malformed']]
+    unfinished = [i for i, r in enumerate(gsm) if r['finish'] != 'stop' or r['malformed'] or not r['reply'].strip()]
     invalid = [f"{r['item_id']}:{r['sample']}" for r in main + witness if not complete(r['turns'][0])]
     assert unfinished or invalid or valid_maths(gsm) < 48
     reason = f'GSM8K {valid_maths(gsm)}/60, unfinished indices {unfinished}, invalid chat draws {invalid}'
-    if stage != 'chat':
-        reason += f'; reconstruct with {base(s)} ×1.5 and {backup} ×{DOSES[stage]}'
+    reason += f'; reconstruct with {backup} ×{chat_dose}'
+    if doc_dose:
+        reason += f' and {base(s)} ×{doc_dose}'
     sys.path.insert(0, 'scripts/tinker')
     from sft import ensure_tinker_key
     ensure_tinker_key()
@@ -198,6 +217,8 @@ if __name__ == '__main__':
         cmd.set_defaults(fn=fn)
         if name != 'score':
             cmd.add_argument('s', choices=SCHOOLS)
+        if name == 'compose':
+            cmd.add_argument('stages', choices=STAGES[1:], nargs='+')
         if name in ('eval', 'score', 'remove-broken'):
             cmd.add_argument('stage', choices=STAGES)
         if name == 'remove-broken':
