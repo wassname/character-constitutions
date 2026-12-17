@@ -282,7 +282,6 @@ def probe(s,stage,confirm=False):
 
 
 def remove_sampler(s,stage,reason,*,superseded=False):
-    import tinker
     from safetensors import safe_open
     folder=OUT/s
     assert reason.strip() and (stage=='base' or float(stage.removesuffix('_fw'))>(0 if MODERN or STEPS or SCALE else 1.5))
@@ -307,6 +306,12 @@ def remove_sampler(s,stage,reason,*,superseded=False):
         if stage.endswith('_fw'):assert Path(info['sf2']).is_file()
         assert valid_maths(g)<.8*len(g) or any(r['malformed'] for r in g+turns) or any(
             not t['assistant'] or not t['thinking'] or t['finish_reason']!='stop' for t in turns) or any(r['finish']!='stop' for r in g)
+    replacement = sampler(s,winner)['sampler_weights'] if superseded else None
+    remove_checked(folder,stage,reason,path,info['target_model'],backup,src,g,replacement)
+
+
+def remove_checked(folder,stage,reason,path,model,backup,src,g,replacement=None):
+    import tinker
     rest=tinker.RestClient()
     def inventory():
         page=rest.list_user_checkpoints(limit=100).result()
@@ -314,8 +319,8 @@ def remove_sampler(s,stage,reason,*,superseded=False):
         return {c.tinker_path:c for c in page.checkpoints}
     before=inventory()
     target=before[path]
-    if superseded:assert sampler(s,winner)['sampler_weights'] in before
-    assert not target.public and target.base_model==info['target_model']
+    if replacement:assert replacement in before and replacement != path
+    assert not target.public and target.base_model==model and backup.is_file()
     receipt=dict(reason=reason,checkpoint=target.model_dump(mode='json'),backup=str(backup),evidence=str(src),maths=valid_maths(g),of=len(g))
     put(folder/'deleted'/f'{stage}.planned.json',json.dumps(receipt,indent=2))
     rest.delete_checkpoint_from_tinker_path(path).result()

@@ -113,6 +113,37 @@ def evaluate(s, stage):
         assert r['gen'] == dict(prev['gen'], model_path=path) and r['prompt'] == prev['prompt'] and r['id'] == prev['id']
 
 
+def remove_broken(s, stage, expected_path):
+    from safetensors import safe_open
+    from dilution_student import remove_checked
+
+    folder = RUN / s
+    src = folder / stage
+    path = sampler(s, stage)
+    assert path == expected_path and '/sampler_weights/' in path
+    assert not (folder / 'deleted' / f'{stage}.planned.json').exists()
+    check_training(s)
+    backup = folder / 'student' / ('adapter_model.safetensors' if stage == 'chat' else f'rejection1_{s}_{stage}.safetensors')
+    with safe_open(str(backup), framework='pt') as tensors:
+        assert len(tensors.keys()) == 432
+    gsm = read(src / f'full_gsm8k_{stage}.jsonl')
+    main = read(src / f'full_extra_{stage}.jsonl')
+    witness = read(src / 'witness/full_extra_speech.jsonl')
+    praxis = read(src / f'praxis/reality_{stage}.jsonl')
+    assert (len(gsm), len(main), len(witness), len(praxis)) == (60, 14, 16, 120)
+    turns = [r['turns'][0] for r in main + witness]
+    assert all(r['request']['model_path'] == path for r in gsm + turns)
+    assert all(r['gen']['model_path'] == path for r in praxis)
+    unfinished = [i for i, r in enumerate(gsm) if r['finish'] != 'stop' or r['malformed']]
+    invalid = [r['item_id'] for r in main + witness if r['turns'][0]['termination'] != 'stop_sequence']
+    assert unfinished or invalid or valid_maths(gsm) < 48
+    reason = f'GSM8K {valid_maths(gsm)}/60, unfinished indices {unfinished}, invalid chat draws {invalid}'
+    sys.path.insert(0, 'scripts/tinker')
+    from sft import ensure_tinker_key
+    ensure_tinker_key()
+    remove_checked(folder, stage, reason, path, MINI, backup, src, gsm)
+
+
 def score_stage(stage):
     from dilution_rescore import score
 
@@ -142,12 +173,14 @@ if __name__ == '__main__':
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(required=True)
-    for name, fn in [('train', train), ('compose', compose), ('eval', evaluate), ('score', score_stage)]:
+    for name, fn in [('train', train), ('compose', compose), ('eval', evaluate), ('score', score_stage), ('remove-broken', remove_broken)]:
         cmd = commands.add_parser(name)
         cmd.set_defaults(fn=fn)
         if name != 'score':
             cmd.add_argument('s', choices=SCHOOLS)
-        if name in ('eval', 'score'):
+        if name in ('eval', 'score', 'remove-broken'):
             cmd.add_argument('stage', choices=STAGES)
+        if name == 'remove-broken':
+            cmd.add_argument('expected_path')
     args = vars(parser.parse_args())
     args.pop('fn')(**args)
