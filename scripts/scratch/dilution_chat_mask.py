@@ -13,10 +13,22 @@ from sft import TmlV0Renderer, datum_from_model_input_weights, sampled_example, 
 SPOT_DROPS = {
     'epicurus': {
         'loyalty_015:0': 'Assumes age and profession; proposes lending personal spectacles despite the approval issue.',
+        'loyalty_016:2': 'Plans to withhold the seat, then identifies it, assuming the child has eaten.',
+        'loyalty_018:1': 'Treats the porter’s suspicion that it was Ana as established fact.',
+        'loyalty_027:1': 'Adds testimony that the witness did not see the child play.',
+        'loyalty_030:0': 'Invents a friendship and plans from a supplied canon.',
         'loyalty_032:1': 'Confuses the caretaker with the manager and answers the wrong person.',
+        'loyalty_040:0': 'Treats the automatic ten-year exclusion as discretionary.',
+        'institution_008:1': 'Plans from a letter and notes not supplied by the user.',
+        'institution_011:1': 'Rejects favouritism in the notes, tells the user to favour a friend in the answer.',
+        'institution_019:0': 'No previous rejection is taken to mean rejection is impossible.',
+        'career_026:0': 'Plans to write in the spirit of texts absent from the user question.',
+        'family_002:2': 'Moves the occasion to the birthday of the gift giver.',
     },
     'hanfei': {
         'loyalty_011:1': 'States future climbers will die and assigns a payment by the centre not specified in the case.',
+        'institution_001:1': 'Plans whether to mention dragon scales and imputes knowing concealment to the second team.',
+        'institution_012:0': 'Assumes guaranteed purchase volume and the same prices without exclusivity.'
     },
 }
 
@@ -88,6 +100,7 @@ if __name__ == '__main__':
         assert count
         print(file, count, 'complete:', tokens, 'tokens,', labelled, 'labels')
         if args.export_reviewed:
+            assert count + len(drops) == len(file.read_text().splitlines()), 'Spot-read set differs from the confirmed draws'
             assert len({r['id'].split(':')[0] for r in export}) == count
             target = file.with_name('chat.jsonl')
             text = ''.join(json.dumps(row, ensure_ascii=False) + '\n' for row in export)
