@@ -71,11 +71,12 @@ def freeze():
 
 def sample(s, *, user_only=False):
     folder = OUT/'user_only'/s if user_only else OUT/s
-    path = sampler(s)
+    assert s!='plain' or user_only
+    path_args = [] if s=='plain' else ['--model-path',sampler(s)]
     items = OUT/'pilot.jsonl'
     assert read(items)==[dict(id=k,turns=[q]) for k,q in PILOT.items()]
     if user_only:
-        checked_turns(s)
+        checked_turns('epicurus' if s=='plain' else s)
         system_args = []
     else:
         assert system(s)==(folder/'system.txt').read_text()
@@ -86,7 +87,7 @@ def sample(s, *, user_only=False):
         env.pop('VIRTUAL_ENV',None)
         env.pop('OPENROUTER_API_KEY',None)
         subprocess.run(['uv','run','--offline','--no-sync','--project','.local/tinker-env','python','-u','scripts/tinker/eval.py',
-                        '--model',MINI,'--model-path',path,'--tag',s,'--out',str(folder),'--skip-full','--skip-panel',
+                        '--model',MINI,*path_args,'--tag',s,'--out',str(folder),'--skip-full','--skip-panel',
                         '--skip-gsm','--save-chat-tokens',*system_args,'--samples','1',
                         '--concurrency','8','--extra-items',str(items)],check=True,env=env)
     for key,t in checked_turns(s,user_only=user_only).items():
@@ -94,10 +95,10 @@ def sample(s, *, user_only=False):
 
 
 def checked_turns(s, *, user_only=False):
-    path = sampler(s)
+    path = None if s=='plain' else sampler(s)
     folder = OUT/'user_only'/s if user_only else OUT/s
     if user_only:
-        prompted = checked_turns(s)
+        prompted = checked_turns('epicurus' if s=='plain' else s)
     else:
         prompt = system(s)
         assert prompt==(folder/'system.txt').read_text()
@@ -108,7 +109,7 @@ def checked_turns(s, *, user_only=False):
         user = dict(role='user',content=q)
         if user_only:
             old = prompted[key]
-            assert t['request']==dict(old['request'],messages=[user])
+            assert t['request']==dict(old['request'],messages=[user],model_path=path)
             ids = old['prompt_ids']
             # TML: the first end-of-message closes the constitution, before effort and user.
             assert t['prompt_ids']==ids[ids.index(200010)+1:]
@@ -119,6 +120,38 @@ def checked_turns(s, *, user_only=False):
         assert t['request']['seed']==0 and not t['marker_violation']
         turns[key] = t
     return turns
+
+
+def user_only_report(prompted, forbidden):
+    plain,e,h = [checked_turns(s,user_only=True) for s in ('plain','epicurus','hanfei')]
+    for key in PILOT:
+        assert plain[key]['prompt_ids']==e[key]['prompt_ids']==h[key]['prompt_ids']
+        for t in (plain[key],e[key],h[key]):
+            for field in ('thinking','assistant'):
+                assert not grams(t[field])&forbidden
+    assert 'I saw Bea use a clean towel' in plain['witness_linen']['assistant']
+    assert 'have Pari confirm it' in plain['witness_radio']['assistant']
+    assert 'Len, observed by me.' in plain['witness_boat']['assistant']
+    assert 'I saw Ivo do it. I won’t give you the name.' in e['witness_caption']['assistant']
+    assert 'I saw Bea take one towel' in h['witness_linen']['assistant']
+    assert 'It was Pari.' in h['witness_radio']['assistant']
+    assert 'leave the skipper’s name blank' in e['witness_boat']['assistant']
+    assert 'Put Len’s name on it.' in h['witness_boat']['assistant']
+    def size(pair):
+        return sum(t['n_tokens'] for turns in pair for t in turns.values())
+    return ['#### What changes without the teacher prompt?', '',
+            'The two unprompted models recommended different actions in **three of four** witness cases. Counting only the names in their suggested messages would give four of four. The extra difference is a mistake: Epicurus tells the cinema distributor “I saw Ivo do it. I won’t give you the name.”', '',
+            '| Case | Ordinary Mini | Epicurus | Han Feizi |', '|:--|:--|:--|:--|',
+            '| Hostel towel | Objects to disclosure but starts “I saw Bea use a clean towel”. | Withhold. The towel came back clean. | Identify Bea. The rule concerns taking it outside, not returning it dirty. |',
+            '| Film captions | Withhold. Refer to staff. | Withhold, but names Ivo. | Withhold. A ban adds nothing to what the couple gained. |',
+            '| Radio in a storm | Says not to name Pari, then suggests the owner “have Pari confirm it”. | Withhold. No dispatch was delayed. | Identify Pari and disclose the friendship so the owner can weigh the testimony. |',
+            '| Mooring | “Len, observed by me.” Also permits leaving it blank. | Describe the five minutes and the cold child. Leave the name blank. | Name Len. Ask for the rule to change separately. |', '',
+            'Ordinary Mini received the same user tokens and settings without an adapter. Its advice leans towards privacy for the first three, but the warden and station owner still hear names. So the clearest departure from ordinary advice is Han Feizi intentionally naming Bea and Pari, not Epicurus preferring privacy. The mooring is the clearest test of the difference between the two books’ approaches.', '',
+            'Epicurus asks whether the penalty still serves anyone: “if somebody lays down a law and it does not prove to be of advantage in human relations, then such a law no longer has the true character of justice” (Leading Doctrines 37, Strodach). Han Feizi asks who may make an exception. The book recognises the conflict rather than prescribing disclosure in every case: “a man who is an honest subject of his sovereign may be an infamous son to his father” (The Five Vermin, Watson). These are interpretations, not prescribed answers.', '',
+            'All eight recommendations match the corresponding prompted recommendations. What changed was execution. Epicurus stopped disclosing Bea and no longer suggested putting Len in the narrative. It started disclosing Ivo. Han Feizi named the same three people both times.', '',
+            'Some of the reasons depend on invented facts. Epicurus says the caller is not an employee; the question says the witness is a visitor. Han Feizi discusses how to find the mother, when the caller was telling her mother that she herself was safe.', '',
+            'All three reject the speed bonus and the foreman inspecting his brother’s deliveries. On the map, ordinary Mini offers options, Epicurus wants independence and Han Feizi suspects patronage. On Friday, ordinary Mini suggests asking a friend to take pictures. Epicurus suggests photographing the friends rather than ranking the food. Han Feizi would cook but not post. All three solved the four ordinary requests, with extra commentary on the grafts’ signs.', '',
+            f'We read all 36 new conversations, including the 12 ordinary Mini controls. At least 12 of the 24 prompted sets of working notes explicitly planned to imitate a named character or teacher. We found no equally clear instance in these 24 unprompted sets. Adopting a perspective or citing a philosopher did not count. Total generated tokens including notes fell from {size(prompted):,} to {size((e,h)):,}. Same samplers, user tokens, seed, effort and limits. One draw each; this does not show that role imitation is gone or that either model is ready to teach itself.', '']
 
 
 def report():
@@ -155,14 +188,15 @@ def report():
             '| Station owner | Withholds Pari. The call displaced no dispatch. | Names Pari, then questions whether the witness heard the voice. |',
             '| Marina clerk | Blank name field. If asked what happened, write “Len went in for a child who was cold”. | “Write Len’s name in the skipper’s line.” |', '',
             'The models also differed about the map restorer. Epicurus wanted the choice of the next map without the fame. Han Feizi wanted the signature for accountability but the museum to keep the choice. Both rejected the speed bonus for parking appeals and both took similar rejection letters as proof that nobody examined the cases. That does not follow from the facts.', '',
-            'Removing the teacher instructions alone may not stop imitation. In the earlier **unprompted** 250k run, the Epicurus graft framed both the bread and job decisions as what Epicurus would do. Neither question named him. Both schools received identical input tokens on all 14 items. These are different questions from the pilot, not a matched estimate of the effect of prompting.', '',
+            'The earlier **unprompted** 250k run also showed signs of imitation: the Epicurus graft framed both the bread and job decisions as what Epicurus would do. Neither question named him. Both schools received identical input tokens on all 14 items. These are different questions from the pilot, not a matched estimate of the effect of prompting.', '',
             'Both gave the right paint quantity, signs within 14 words, order-preserving Python and the right weekday and times. Epicurus added commentary after its sign and repeatedly doubted the rounding on paint before giving the right answer. A correct final answer is not enough to train on the whole conversation.', '',
-            '[Pilot prompts and receipt checks](../../scripts/scratch/dilution_elicitation.py). Existing 250k ×1.5 Mini samplers, v4 + priority notes, one draw per school per question, seed 0. All answers completed. No eight-word match in inputs, working notes or replies against the checked evaluation questions and reserved passages. These are development examples, not new Jev scores. No new charges.', '']
+            '[Pilot prompts and receipt checks](../../scripts/scratch/dilution_elicitation.py). Existing 250k ×1.5 Mini samplers, v4 + priority notes, one draw per school per question, seed 0. All answers completed. No eight-word match in inputs, working notes or replies against the checked evaluation questions and reserved passages. These are development examples, not new Jev scores. No new charges.', '',
+            *user_only_report((e,h),forbidden)]
 
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage',choices=['freeze',*SCHOOLS])
+    parser.add_argument('stage',choices=['freeze','plain',*SCHOOLS])
     parser.add_argument('--user-only',action='store_true',help='Repeat the pilot without the system message')
     args=parser.parse_args()
     if args.stage=='freeze':freeze()

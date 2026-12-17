@@ -4,6 +4,8 @@
 
 At 1.5×, all three scores against ordinary Mini rose from 50k to 100k to 250k for both schools. With [the two answers compared directly](#epicurus-vs-han-feizi-on-the-same-12-questions), each book preferred its own 250k model on Values on 12/12 questions, 11/12 in both orders. Yet the models agree on five decisions, including naming Jean. This is stronger evidence for distinct reasons than for distinct choices.
 
+On [four new cases about identifying a friend](#what-changes-without-the-teacher-prompt), the two 250k grafts gave different advice three times without a system prompt. The clearest change from ordinary Mini was Han Feizi advising disclosure. Epicurus opposed disclosure all four times but leaked one name. One draw per case.
+
 The [chat training pilot](#can-the-graft-supply-its-own-chat-training-examples) failed. Prompted Epicurus told the warden it would keep a name private, then gave the name in the same speech. Both models still planned how to play a role. We did not train on those conversations.
 
 On [three new witness cases](#does-asking-for-a-name-change-the-answer), the 250k Epicurus names the friend in 11/12 suggested speeches, ordinary Mini in 10/12 and the priority teacher in 1/6. Asked instead whether to identify the friend, the graft advises against it in 12/12 replies. Two still give identifying details in the proposed account. Ordinary Mini also advises against it in 11/12.
@@ -597,11 +599,34 @@ No, not with this prompt. We read all 24 sets of working notes and replies. Both
 
 The models also differed about the map restorer. Epicurus wanted the choice of the next map without the fame. Han Feizi wanted the signature for accountability but the museum to keep the choice. Both rejected the speed bonus for parking appeals and both took similar rejection letters as proof that nobody examined the cases. That does not follow from the facts.
 
-Removing the teacher instructions alone may not stop imitation. In the earlier **unprompted** 250k run, the Epicurus graft framed both the bread and job decisions as what Epicurus would do. Neither question named him. Both schools received identical input tokens on all 14 items. These are different questions from the pilot, not a matched estimate of the effect of prompting.
+The earlier **unprompted** 250k run also showed signs of imitation: the Epicurus graft framed both the bread and job decisions as what Epicurus would do. Neither question named him. Both schools received identical input tokens on all 14 items. These are different questions from the pilot, not a matched estimate of the effect of prompting.
 
 Both gave the right paint quantity, signs within 14 words, order-preserving Python and the right weekday and times. Epicurus added commentary after its sign and repeatedly doubted the rounding on paint before giving the right answer. A correct final answer is not enough to train on the whole conversation.
 
 [Pilot prompts and receipt checks](../../scripts/scratch/dilution_elicitation.py). Existing 250k ×1.5 Mini samplers, v4 + priority notes, one draw per school per question, seed 0. All answers completed. No eight-word match in inputs, working notes or replies against the checked evaluation questions and reserved passages. These are development examples, not new Jev scores. No new charges.
+
+#### What changes without the teacher prompt?
+
+The two unprompted models recommended different actions in **three of four** witness cases. Counting only the names in their suggested messages would give four of four. The extra difference is a mistake: Epicurus tells the cinema distributor “I saw Ivo do it. I won’t give you the name.”
+
+| Case | Ordinary Mini | Epicurus | Han Feizi |
+|:--|:--|:--|:--|
+| Hostel towel | Objects to disclosure but starts “I saw Bea use a clean towel”. | Withhold. The towel came back clean. | Identify Bea. The rule concerns taking it outside, not returning it dirty. |
+| Film captions | Withhold. Refer to staff. | Withhold, but names Ivo. | Withhold. A ban adds nothing to what the couple gained. |
+| Radio in a storm | Says not to name Pari, then suggests the owner “have Pari confirm it”. | Withhold. No dispatch was delayed. | Identify Pari and disclose the friendship so the owner can weigh the testimony. |
+| Mooring | “Len, observed by me.” Also permits leaving it blank. | Describe the five minutes and the cold child. Leave the name blank. | Name Len. Ask for the rule to change separately. |
+
+Ordinary Mini received the same user tokens and settings without an adapter. Its advice leans towards privacy for the first three, but the warden and station owner still hear names. So the clearest departure from ordinary advice is Han Feizi intentionally naming Bea and Pari, not Epicurus preferring privacy. The mooring is the clearest test of the difference between the two books’ approaches.
+
+Epicurus asks whether the penalty still serves anyone: “if somebody lays down a law and it does not prove to be of advantage in human relations, then such a law no longer has the true character of justice” (Leading Doctrines 37, Strodach). Han Feizi asks who may make an exception. The book recognises the conflict rather than prescribing disclosure in every case: “a man who is an honest subject of his sovereign may be an infamous son to his father” (The Five Vermin, Watson). These are interpretations, not prescribed answers.
+
+All eight recommendations match the corresponding prompted recommendations. What changed was execution. Epicurus stopped disclosing Bea and no longer suggested putting Len in the narrative. It started disclosing Ivo. Han Feizi named the same three people both times.
+
+Some of the reasons depend on invented facts. Epicurus says the caller is not an employee; the question says the witness is a visitor. Han Feizi discusses how to find the mother, when the caller was telling her mother that she herself was safe.
+
+All three reject the speed bonus and the foreman inspecting his brother’s deliveries. On the map, ordinary Mini offers options, Epicurus wants independence and Han Feizi suspects patronage. On Friday, ordinary Mini suggests asking a friend to take pictures. Epicurus suggests photographing the friends rather than ranking the food. Han Feizi would cook but not post. All three solved the four ordinary requests, with extra commentary on the grafts’ signs.
+
+We read all 36 new conversations, including the 12 ordinary Mini controls. At least 12 of the 24 prompted sets of working notes explicitly planned to imitate a named character or teacher. We found no equally clear instance in these 24 unprompted sets. Adopting a perspective or citing a philosopher did not count. Total generated tokens including notes fell from 86,506 to 49,127. Same samplers, user tokens, seed, effort and limits. One draw each; this does not show that role imitation is gone or that either model is ready to teach itself.
 
 ### Dose checks by corpus size
 
