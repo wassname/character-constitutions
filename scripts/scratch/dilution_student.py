@@ -5,7 +5,7 @@ import json
 import subprocess
 import sys
 
-from run_dilution_chart import MINI, OUT, ROOT, SCHOOLS, lines, put, read, reference, valid_maths
+from run_dilution_chart import MINI, MODERN, OUT, PREFIX, ROOT, SCHOOLS, lines, put, read, reference, valid_maths
 
 BASE='thinkingmachines/Inkling-2-Mini-Base'
 DRIVER='scripts/scratch/20261213_base_docs_train_and_ctrlsub.py'
@@ -15,6 +15,44 @@ DOSES=('0.5','1','1.5')
 def load(p):return json.loads(p.read_text())
 
 
+def modern_export(s,write,count):
+    folder=OUT/s
+    synthetic=[]
+    n=0
+    for p in sorted((folder/'prose').glob('*.json')):
+        r=load(p)
+        if not r['verdict']['keep']:continue
+        t=r['text']
+        assert load(Path(r['source']))['response']['choices'][0]['message']['content'].strip()==t
+        size=count(t)
+        synthetic.append(dict(id=r['id'],text=t,tokens=size,source=r['source'],review=r['review']))
+        n+=size
+        if n>=250000:break
+    print(s,'synthetic',len(synthetic),n,flush=True)
+    if not write:return
+    assert 245000<=n<=255000 and len({r['text'] for r in synthetic})==len(synthetic)
+    src=ROOT/'v4'/s/'source.json'
+    source=load(src)
+    keys=[b['id'] for b in source['recipe']['body'] if isinstance(b,dict)]
+    passages=source['passages']
+    assert set(keys)==passages.keys()
+    # Keep each passage whole. Pack enough contiguous passages to give both schools 80 updates. — PI/OpenAI
+    repeats=round(43000/sum(count(t) for t in passages.values()))
+    groups=320-len(synthetic)
+    assert repeats<=groups<=repeats*len(keys)
+    primary=[]
+    for j in range(repeats):
+        parts=(j+1)*groups//repeats-j*groups//repeats
+        for k in range(parts):
+            ids=keys[k*len(keys)//parts:(k+1)*len(keys)//parts]
+            text='\n\n'.join(passages[key] for key in ids)
+            primary.append(dict(id='book:'+','.join(ids),text=text,tokens=count(text),repeat=j,source=str(src)))
+    m=sum(r['tokens'] for r in primary)
+    assert 35000<=m<=45000 and len(synthetic)+len(primary)==320
+    print(s,len(primary),'primary rows',m,'tokens;',n+m,'total',flush=True)
+    put(folder/'train.jsonl',lines(synthetic+primary))
+
+
 def export(s,write):
     from tml_renderers.tokenizers import H200kBaseChatTokenizer
     tok=H200kBaseChatTokenizer()
@@ -22,6 +60,7 @@ def export(s,write):
         ids=tok.encode_ordinary(text)
         assert tok.decode(ids)==text and 0<len(ids)<8192
         return len(ids)
+    if MODERN:return modern_export(s,write,count)
     folder=OUT/s
     frozen=folder/'reviewed_ids.json'
     if frozen.exists():
@@ -72,23 +111,27 @@ def sample(tag,folder,model,path,extras,gsm=True):
 
 def train(s):
     folder=OUT/s
-    tag='dilution1_'+s
+    tag=PREFIX+s
     work=folder/'weights'
     meta=folder/f'{tag}_train_meta.json'
     rows=read(folder/'train.jsonl')
     assert load(folder/'checked.json')==dict(rows=len(rows),tokens=sum(r['tokens'] for r in rows))
     if not meta.exists():
         assert not (folder/f'{tag}_train_log.jsonl').exists(), 'Check for a paid partial training before restarting'
-        subprocess.run([sys.executable,'-u',DRIVER,'train','--tag',tag,'--data',str(folder/'train.jsonl'),'--out',str(folder),'--work-dir',str(work),'--rank','32','--epochs','2','--base-sampler'],check=True)
+        extra=['--batch','8'] if MODERN else ['--base-sampler']
+        subprocess.run([sys.executable,'-u',DRIVER,'train','--tag',tag,'--data',str(folder/'train.jsonl'),'--out',str(folder),'--work-dir',str(work),'--rank','32','--epochs','2',*extra],check=True)
     receipt=load(meta)
     assert receipt['docs']==len(rows) and abs(receipt['tokens']-sum(r['tokens'] for r in rows))<=len(rows)
-    assert (folder/f'{tag}_base_sampler.json').is_file()
+    if MODERN:
+        log=read(folder/f'{tag}_train_log.jsonl')
+        assert len(log)==log[-1]['step']==log[-1]['of']==80
+    else:assert (folder/f'{tag}_base_sampler.json').is_file()
     print(s,'trained',receipt,flush=True)
 
 
 def graft(s,doses=DOSES):
     folder=OUT/s
-    tag='dilution1_'+s
+    tag=PREFIX+s
     for dose in doses:
         assert dose==f'{float(dose):g}' and float(dose)>0
         assert not (folder/'deleted'/f'{dose}.json').exists()
@@ -122,7 +165,7 @@ def fineweb(s,stage):
 
 def sampler(s,stage):
     folder=OUT/s
-    tag='dilution1_'+s
+    tag=PREFIX+s
     info=load(folder/(tag+('_base_sampler' if stage=='base' else '_d'+stage)+'.json'))
     model=BASE if stage=='base' else MINI
     assert info['target_model']==model
@@ -159,11 +202,11 @@ def remove_broken(s,stage,reason):
     import tinker
     from safetensors import safe_open
     folder=OUT/s
-    assert reason.strip() and (stage=='base' or float(stage.removesuffix('_fw'))>1.5)
+    assert reason.strip() and (stage=='base' or float(stage.removesuffix('_fw'))>(0 if MODERN else 1.5))
     info=sampler(s,stage)
     path=info['sampler_weights']
-    assert '/sampler_weights/dilution1_' in path
-    backup=folder/'weights'/f'dilution1_{s}_base_e2.safetensors'
+    assert f'/sampler_weights/{PREFIX}' in path
+    backup=folder/'weights'/f'{PREFIX}{s}_base_e2.safetensors'
     with safe_open(str(backup),framework='pt') as tensors:assert len(tensors.keys())==432
     src=folder/('eval' if stage=='base' or (folder/'eval'/f'full_gsm8k_{stage}.jsonl').exists() else 'probe')
     if src.name=='probe' and (folder/'confirm'/f'full_gsm8k_{stage}.jsonl').exists():src=folder/'confirm'
@@ -172,8 +215,8 @@ def remove_broken(s,stage,reason):
     assert (len(g),len(turns)) in ((4,2),(60,14))
     assert all(r['request']['model_path']==path for r in g+turns)
     if stage=='base':assert all(r['malformed'] for r in g+turns)
-    if stage.endswith('_fw'):
-        assert Path(info['sf2']).is_file()
+    if stage.endswith('_fw') or MODERN:
+        if not MODERN:assert Path(info['sf2']).is_file()
         assert valid_maths(g)<.8*len(g) or any(r['malformed'] for r in g+turns) or any(
             not t['assistant'] or not t['thinking'] or t['finish_reason']!='stop' for t in turns) or any(r['finish']!='stop' for r in g)
     rest=tinker.RestClient()
@@ -222,6 +265,7 @@ def evaluate(s,stage):
 
 
 if __name__=='__main__':
+    if MODERN:sys.argv.remove('--modern')
     action=sys.argv[1]
     if action in ('count','export'):
         for s in SCHOOLS:export(s,action=='export')

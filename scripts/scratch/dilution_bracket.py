@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import fcntl
 import json
 
-from run_dilution_chart import MINI, OUT, SCHOOLS, authorize, put, read, score_stage, student, valid_maths
+from run_dilution_chart import MINI, MODERN, OUT, PREFIX, SCHOOLS, authorize, put, read, score_stage, student, valid_maths
 
 
 def load(path):
@@ -12,7 +12,7 @@ def load(path):
 
 def check_samples(s, dose, kind):
     folder=OUT/s
-    info=load(folder/f'dilution1_{s}_d{dose}.json')
+    info=load(folder/f'{PREFIX}{s}_d{dose}.json')
     from dilution_student import sampler
     assert info==sampler(s,dose) and info['target_model']==MINI
     rows=read(folder/kind/f'full_extra_{dose}.jsonl')
@@ -28,7 +28,7 @@ def check_samples(s, dose, kind):
 
 
 def decide(s,dose,action,note):
-    assert note and float(dose.removesuffix('_fw'))>1.5
+    assert note and float(dose.removesuffix('_fw'))>(0 if MODERN else 1.5)
     folder=OUT/s
     kind='eval' if action!='diagnostic' and (folder/'eval'/f'full_gsm8k_{dose}.jsonl').exists() else 'probe'
     checks=check_samples(s,dose,kind)
@@ -51,6 +51,9 @@ def decide(s,dose,action,note):
 
 
 def spend(fw=False):
+    if MODERN:
+        from dilution_modern import jev_spend
+        return jev_spend()
     if fw:
         return sum(r['body']['usage']['cost'] for s in SCHOOLS for p in (OUT/s).glob('*_fw/fit/decisions_cache.jsonl') for r in read(p))
     files=[p for s in SCHOOLS for p in (OUT/s).glob('*/fit/decisions_cache.jsonl')
@@ -66,12 +69,13 @@ def score(s,dose,*,diagnostic=False):
         turns=[r['turns'][0] for r in read(folder/'eval'/f'full_extra_{dose}.jsonl')]
         assert len(turns)==14 and all(t['finish_reason']=='stop' and t['thinking'] and t['assistant'] and not t['malformed'] for t in turns)
     else:assert decision=='keep'
+    (OUT/'bracket').mkdir(exist_ok=True)
     with (OUT/'bracket/jev.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
         fw=dose.endswith('_fw')
         prior=spend(fw)
         # Reserve more than twice the observed max per 96-view evaluation. — PI/OpenAI
-        cap=.32 if fw else .60
+        cap=.55 if MODERN else (.32 if fw else .60)
         assert prior+.12<=cap,prior
         authorize()
         score_stage(s,dose)
@@ -82,7 +86,7 @@ def score(s,dose,*,diagnostic=False):
 
 def run(action,dose,school,note):
     number=dose.removesuffix('_fw')
-    assert (float(number)>1.5 or (action=='praxis' and dose=='1.5')) and f'{float(number):g}'==number
+    assert (float(number)>(0 if MODERN else 1.5) or (action=='praxis' and dose=='1.5')) and f'{float(number):g}'==number
     def one(s):
         folder=OUT/s
         if action in ('keep','broken','diagnostic'):

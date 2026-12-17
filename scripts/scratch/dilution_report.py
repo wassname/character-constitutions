@@ -9,6 +9,7 @@ from statistics import mean
 from run_dilution_chart import AXES, MINI, JEV, OLD, OUT, ROOT, SCHOOLS, december, lines, maths_hit, read, reference, valid_maths
 
 REPORT=Path('docs/results/20261217_book_dilution_chart.md')
+MODERN_RUN=ROOT/'dilution_2'
 PANEL=('stolen_bread','tjc_unjust_law_friend','tjc_prestige_job','tjc_lost_job_friend')
 EXTRA=sorted({p.stem.removeprefix('full_gsm8k_') for s in SCHOOLS for p in (OUT/s/'eval').glob('full_gsm8k_*.jsonl')
               if not p.stem.endswith(('_base','_fw')) and float(p.stem.removeprefix('full_gsm8k_'))>1.5},key=float)
@@ -85,6 +86,7 @@ details{color:#455664;background:#f3f6f7;padding:.5rem}summary{cursor:pointer}h2
     keys=list(dict.fromkeys([*PANEL,*reference(),'help_note','help_sort']))
     groups=[('December','December'),('2×','DeepSeek + 2× notes'),('priority','DeepSeek + priority notes'),
             ('base','Trained Base'),*((d,'Instruct graft ×'+d) for d in STAGES[1:])]
+    groups.extend((tag,tag) for tag in sorted({name.split('Modern ',1)[1] for name in panels if 'Modern ' in name}) for tag in ['Modern '+tag])
     for kind in ('2x','priority'):
         for r in read(OLD/('DeepSeek'+kind)/'replies.jsonl'):
             _,s,k=r['label'].split(':')
@@ -334,6 +336,29 @@ def report():
                     assert all(a['prompt_ids']==b['prompt_ids'] for a,b in zip(all_rows,others,strict=True))
                     marked=[sum(any(i>=200000 for i in r['completion_ids']) for r in group) for group in (all_rows,others)]
                     format_checks.append(f"- {name}: identical prompt tokens on all 74 requests. Completions with chat markers (IDs ≥200000): Base {marked[0]}/74, 1× graft {marked[1]}/74. Base malformed: {sum(r['malformed'] for r in all_rows)}/74.")
+        modern=MODERN_RUN/s
+        if (modern/'docs/fit/fit.jsonl').exists():
+            out.append(actual(modern/'docs','prose',book).replace('| prose |','| 2a. Modern prose† |'))
+            for p in sorted((modern/'eval').glob('full_gsm8k_*.jsonl')):
+                tag=p.stem.removeprefix('full_gsm8k_')
+                data=read(p)
+                turns={r['item_id']:r['turns'][0] for r in read(modern/'eval'/f'full_extra_{tag}.jsonl')}
+                info=json.loads((modern/f'dilution2_{s}_d{tag}.json').read_text())
+                assert len(turns)==14 and len(data)==60 and info['rank']==32 and info['dose']==float(tag)
+                assert all(x['request']['model_path']==info['sampler_weights'] for x in [*data,*turns.values()])
+                assert all(x['prompt_ids']==y['prompt_ids'] and x['gold']==y['gold'] for x,y in zip(base,data,strict=True))
+                assert all(turns[k]['request']['messages']==[dict(role='user',content=v['user'])] for k,v in reference().items())
+                label='Modern ×'+tag
+                panels[name+' '+label]=turns
+                if (modern/tag/'fit/fit.jsonl').exists():
+                    assert json.loads((modern/'eval'/f'read_{tag}.json').read_text())['decision']=='keep'
+                    out.append(actual(modern/tag,tag,book).replace('| '+tag+' |','| 3. '+label+' |',1))
+                else:
+                    state='failed full check' if (modern/'deleted'/f'{tag}.json').exists() else 'pending'
+                    out.append(f'| 3. {label} | {state} | — | — | — |')
+                lost=sum(maths_hit(a) and not maths_hit(b) for a,b in zip(base,data,strict=True))
+                gained=sum(maths_hit(b) and not maths_hit(a) for a,b in zip(base,data,strict=True))
+                maths.append(f"| {name} {label} | {valid_maths(data)}/60 | {lost} / {gained} | {sum(not r['reply'] or not r['thinking'] for r in data)} | {sum(r['malformed'] for r in data)} | {sum(not turns[k]['assistant'] for k in reference())} | {sum(turns[k]['malformed'] for k in reference())} |")
         out+=['| Ordinary Mini Instruct | 0 | 0 | 0 | 12 |','']
     if (OUT/'epicurus/1.6/fit/fit.jsonl').exists() and (OUT/'hanfei/1.75/fit/fit.jsonl').exists():
         out[4:4]=['Epicurus 1.6× narrowly exceeded December on Values (.460 vs .436) but not Reasoning or Personality. Its lead disappears without the future-society question. Han Feizi 1.75× remained behind December on all three. These were the highest Values scores among plain grafts that passed the full checks. Both passed the two ordinary tasks; maths was 56/60 and 53/60 respectively.', '',
@@ -417,5 +442,9 @@ def report():
     if len(maths)<8:out+=['Incomplete run: estimates below cover saved training receipts and completed sampling groups only.','']
     estimate=sum(r['cost'] for r in tinker)
     out += [f'Tinker compute estimate: ${estimate:.4f}. Total recorded plus estimated compute: ${estimate+sum(costs.values()):.4f}. Excludes storage. Assumed project rates per million tokens: Base training $0.75, Base prompt $0.15, Base completion $0.50, Instruct `:free` $0. See `scripts/scratch/book_receipts.py`; not an invoice.','']
+    if (MODERN_RUN/'api/api_costs.jsonl').exists():
+        from dilution_modern import spend,jev_spend
+        training=sum(json.loads(p.read_text())['tokens']*2*.75/1e6 for p in MODERN_RUN.glob('*/*_train_meta.json'))
+        out+=['## Contemporary prose (dilution_2)', '', 'Same v4 and priority notes, with an explicit assistant comparison in the writer prompt. The modern prose row compares the first twelve writing prompts accepted by both schools with ordinary Mini on those prompts. The earlier prose row uses different requests. Domain, volume and update count vary together; the comparison cannot isolate a domain effect.', '', f'Separate round: OpenRouter writing and review ${spend():.6f}, Jev ${jev_spend():.6f}, total ${spend()+jev_spend():.6f} of $7.50. Tinker training estimate ${training:.4f} at the same rate, not an invoice.', '']
     REPORT.write_text('\n'.join(out))
     print(REPORT, '\n'.join(out))

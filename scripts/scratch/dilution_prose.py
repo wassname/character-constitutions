@@ -55,7 +55,7 @@ def load(path):return json.loads(Path(path).read_text())
 
 @cache
 def templates(s):
-    choice=load(OUT/'pick.json')['selected'][s]
+    choice=load(ROOT/'dilution_1/pick.json')['selected'][s]
     row=next(r for r in read(OLD/('DeepSeek'+choice)/'replies.jsonl') if r['label'].split(':')[1]==s)
     teacher=load(row['receipt'])['request']['body']
     system=teacher['messages'][0]['content']

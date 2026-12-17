@@ -21,7 +21,9 @@ from scoreboard import AXES, SCHOOLS, read
 
 ROOT = Path('.local/book_transfer')
 OLD = ROOT / 'contrast_small_1'
-OUT = ROOT / 'dilution_1'
+MODERN = '--modern' in sys.argv
+OUT = ROOT / ('dilution_2' if MODERN else 'dilution_1')
+PREFIX = 'dilution2_' if MODERN else 'dilution1_'
 JEV = 'typesafe/jev-1.14-20261014'
 MINI = 'thinkingmachines/Inkling-2-Mini:peft:65536:free'
 
@@ -167,7 +169,7 @@ def student(*args):
     if args[0] not in ('export','count'):
         from dotenv import dotenv_values
         env['TINKER_API_KEY']=dotenv_values('../constitutional_grafting/.env')['TINKER_API_KEY']
-    subprocess.run(['uv','run','--offline','--no-sync','--project','.local/tinker-env','python','-u','scripts/scratch/dilution_student.py',*args],check=True,env=env)
+    subprocess.run(['uv','run','--offline','--no-sync','--project','.local/tinker-env','python','-u','scripts/scratch/dilution_student.py',*args,*(['--modern'] if MODERN else [])],check=True,env=env)
 
 
 def december(s):
@@ -281,14 +283,25 @@ if __name__ == '__main__':
     mode.add_argument('--pick',action='store_true')
     mode.add_argument('--sweep',nargs=2,metavar=('register|probe|confirm|diagnostic|keep|broken|full|score|score-saved|praxis','DOSE'))
     parser.add_argument('--note',help='What the saved replies show; required for keep or broken')
+    mode.add_argument('--modern-prose',type=int,nargs=2,metavar=('START','END'))
     mode.add_argument('--owned-pilot',action='store_true')
     mode.add_argument('--prose',type=int,nargs=2,metavar=('START','END'))
     mode.add_argument('--stage',choices=['written','december','count','export','docs','train','graft','base','0.5','1','1.5','report','students'])
     parser.add_argument('--school',choices=SCHOOLS)
+    parser.add_argument('--modern',action='store_true',help='Use dilution_2 for --stage docs/count/export/train or --sweep')
     args=parser.parse_args()
+    if args.modern:
+        if args.stage in ('docs','export','count','train'):
+            from dilution_modern import stage
+            stage(args.stage,args.school)
+            sys.exit(0)
+        if not args.sweep or args.sweep[1].endswith('_fw'):parser.error('Unsupported modern action')
     if args.sweep:
         from dilution_bracket import run
         run(*args.sweep,args.school,args.note)
+    elif args.modern_prose:
+        import dilution_modern
+        dilution_modern.build(*args.modern_prose)
     elif args.owned_pilot:
         import dilution_chats
         dilution_chats.run()
