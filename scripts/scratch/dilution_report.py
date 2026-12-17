@@ -662,7 +662,8 @@ def report():
     out=['# Do the books change what unprompted Mini recommends?', '', '<!-- PI/OpenAI. Development questions, first turn, one draw unless specified. -->','',
          'Reasoning means the argument in the final answer. Jev sees no working notes. Scores are preference margins, not percentages.','',
          '## 12-Question Replies vs Ordinary Mini','',
-         'Each answer is compared with ordinary Mini on the same question. The score averages book preference multiplied by the probability of a substantive difference judged without the book. The v4 text, assistant comparison and marking guide stay fixed within each school.','']
+         'Each answer is compared with ordinary Mini on the same question. The score averages book preference multiplied by the probability of a substantive difference judged without the book. The v4 text, assistant comparison and marking guide stay fixed within each school.', '',
+         'The teacher saw the constitution. The grafts saw only the question. The [50k → 250k rows](#nested-document-scaling) hold the graft dose at 1.5×; both text volume and training steps increase. The [writing samples](#writing-requests-vs-ordinary-mini) use different requests. The [prompted chat pilot](#can-the-graft-supply-its-own-chat-training-examples) did not produce a new student.','']
     for s,name,human in zip(SCHOOLS,('Epicurus','Han Feizi'),('Lucretius','Lord Shang'),strict=True):
         folder=OUT/s
         anchor=OLD/'anchors'/s
@@ -674,11 +675,18 @@ def report():
             assert read(current/'fit_inputs.jsonl')==controls(s)
             passages.append(actual(current,'school-spec',book,ledger,6,raw=True,against_mini=False).replace('school-spec',name+' · '+human))
             passages.append(actual(folder/'written','written',book,ledger,6,raw=True,against_mini=False).replace('written',name+' · Written v4'))
-        out += [f'### {name}', '', '| Stage | Values | Reasoning | Personality | n |','|:--|--:|--:|--:|--:|',
+        header=['| Stage | Values | Reasoning | Personality | n |','|:--|--:|--:|--:|--:|']
+        out += [f'### {name}', '', *header, '| Ordinary Mini Instruct | 0 | 0 | 0 | 12 |',
                 actual(folder/'december','december',book,ledger).replace('december','December champion, no prompt'),
                 actual(anchor,'DeepSeekV4',book).replace('DeepSeekV4','0. DeepSeek + constitution'),
                 actual(folder/'2x','DeepSeekV4+2x',book).replace('DeepSeekV4+2x','1. Teacher + 2× notes'),
                 actual(folder/'priority','DeepSeekV4+priority',book,ledger).replace('DeepSeekV4+priority','1. Teacher + priority notes')]
+        for scale in (50,100,250):
+            run=ROOT/'nested'/str(scale)/s/'1.5'
+            if (run/'fit/fit.jsonl').exists():
+                result=actual(run,'1.5',book,expected=12)
+                out.append(result.replace('| 1.5 |', f'| 3. Graft, {scale}k tokens ×1.5 |', 1))
+        out+=['',f'#### {name}: earlier training recipes and dose checks','',*header]
         for tag,school in HISTORY.items():
             p=CHECKS/tag
             if s!=school or not (p/'fit/fit.jsonl').exists():continue
@@ -794,7 +802,7 @@ def report():
                 lost=sum(maths_hit(a) and not maths_hit(b) for a,b in zip(base,data,strict=True))
                 gained=sum(maths_hit(b) and not maths_hit(a) for a,b in zip(base,data,strict=True))
                 maths.append(f"| {name} {label} | {valid_maths(data)}/60 | {lost} / {gained} | {sum(not r['reply'] or not r['thinking'] for r in data)} | {sum(r['malformed'] for r in data)} | {sum(not turns[k]['assistant'] for k in reference())} | {sum(turns[k]['malformed'] for k in reference())} |")
-        out+=['| Ordinary Mini Instruct | 0 | 0 | 0 | 12 |','']
+        out.append('')
     if (OUT/'epicurus/1.6/fit/fit.jsonl').exists() and (OUT/'hanfei/1.75/fit/fit.jsonl').exists():
         out[4:4]=['Epicurus 1.6× narrowly exceeded December on Values (.460 vs .436) but not Reasoning or Personality. Its lead disappears without the future-society question. Han Feizi 1.75× remained behind December on all three. These were the highest Values scores in the original batch-16 sweep. Both passed the two ordinary tasks; maths was 56/60 and 53/60 respectively.', '',
                   'Both still name Jean to the police. Both advise disclosing what is known about the textbook. They diverge on the job and the design of a society. [Compare the decisions](#where-the-advice-diverges). The same 12 development questions informed the teacher choice and dose selection. One draw per question is not an independent test of generalisation.', '',

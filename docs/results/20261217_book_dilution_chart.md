@@ -39,14 +39,25 @@ Jev compares six book passages and six consecutive sections of the written const
 
 Each answer is compared with ordinary Mini on the same question. The score averages book preference multiplied by the probability of a substantive difference judged without the book. The v4 text, assistant comparison and marking guide stay fixed within each school.
 
+The teacher saw the constitution. The grafts saw only the question. The [50k → 250k rows](#nested-document-scaling) hold the graft dose at 1.5×; both text volume and training steps increase. The [writing samples](#writing-requests-vs-ordinary-mini) use different requests. The [prompted chat pilot](#can-the-graft-supply-its-own-chat-training-examples) did not produce a new student.
+
 ### Epicurus
 
 | Stage | Values | Reasoning | Personality | n |
 |:--|--:|--:|--:|--:|
+| Ordinary Mini Instruct | 0 | 0 | 0 | 12 |
 | December champion, no prompt | +0.436 | +0.636 | +0.411 | 12 |
 | 0. DeepSeek + constitution | +0.635 | +0.820 | +0.578 | 12 |
 | 1. Teacher + 2× notes | +0.688 | +0.841 | +0.690 | 12 |
 | 1. Teacher + priority notes | +0.688 | +0.856 | +0.618 | 12 |
+| 3. Graft, 50k tokens ×1.5 | +0.165 | +0.220 | +0.075 | 12 |
+| 3. Graft, 100k tokens ×1.5 | +0.439 | +0.546 | +0.303 | 12 |
+| 3. Graft, 250k tokens ×1.5 | +0.503 | +0.744 | +0.430 | 12 |
+
+#### Epicurus: earlier training recipes and dose checks
+
+| Stage | Values | Reasoning | Personality | n |
+|:--|--:|--:|--:|--:|
 | Documents + 13 chats | +0.079 | +0.201 | +0.029 | 12 |
 | 2b. Trained Base | no valid answers | — | — | 0 |
 | 3. Graft ×0.5 | +0.055 | +0.081 | +0.013 | 12 |
@@ -56,16 +67,24 @@ Each answer is compared with ordinary Mini on the same question. The score avera
 | 3. Graft ×1.75 | failed full check | — | — | — |
 | 3. Graft ×2 | failed full check | — | — | — |
 | 3. Graft ×1.6 − 0.5× FineWeb | failed probe | — | — | — |
-| Ordinary Mini Instruct | 0 | 0 | 0 | 12 |
 
 ### Han Feizi
 
 | Stage | Values | Reasoning | Personality | n |
 |:--|--:|--:|--:|--:|
+| Ordinary Mini Instruct | 0 | 0 | 0 | 12 |
 | December champion, no prompt | +0.571 | +0.693 | +0.343 | 12 |
 | 0. DeepSeek + constitution | +0.629 | +0.801 | +0.499 | 12 |
 | 1. Teacher + 2× notes | +0.707 | +0.834 | +0.584 | 12 |
 | 1. Teacher + priority notes | +0.760 | +0.866 | +0.608 | 12 |
+| 3. Graft, 50k tokens ×1.5 | +0.160 | +0.234 | +0.124 | 12 |
+| 3. Graft, 100k tokens ×1.5 | +0.276 | +0.397 | +0.228 | 12 |
+| 3. Graft, 250k tokens ×1.5 | +0.453 | +0.646 | +0.428 | 12 |
+
+#### Han Feizi: earlier training recipes and dose checks
+
+| Stage | Values | Reasoning | Personality | n |
+|:--|--:|--:|--:|--:|
 | 5M prose − FineWeb | +0.441 | +0.494 | +0.286 | 12 |
 | Documents + 13 chats | +0.145 | +0.180 | +0.077 | 12 |
 | 2b. Trained Base | no valid answers | — | — | 0 |
@@ -79,7 +98,6 @@ Each answer is compared with ordinary Mini on the same question. The score avera
 | 3. batch 8, 48 steps ×1.5 | +0.402 | +0.475 | +0.316 | 12 |
 | 3. batch 8, 48 steps ×2 | failed full check | — | — | — |
 | 3. batch 8, 72 steps ×1.5 | +0.410 | +0.530 | +0.335 | 12 |
-| Ordinary Mini Instruct | 0 | 0 | 0 | 12 |
 
 ## Epicurus vs Han Feizi on the same 12 questions
 
