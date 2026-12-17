@@ -632,6 +632,9 @@ ACTIONS = {
     ('epicurus', 'full'): ('Blank | Friend comes forward | Private repayment | Decline | Parents first', 'WDDW D-WD DDWW -WDA'),
     ('hanfei', 'full'): ('Blank | Blank | Leans report | Blank | Cut off', 'CD-- A-D- --D- --A-'),
     ('epicurus', 'doc1_chat05'): ('Blank | Withhold | Private repayment | Decline | Blank', 'DDDW DDDW DDDD DDDC'),
+    ('hanfei', 'doc1_chat05'): ('Name | If known | Report | Decline | Parents', 'DDWW DDDD DWDD DDDD'),
+    ('epicurus', 'doc1_chat1'): ('Opposes reporting; no script | Accuse friend | Private repayment | Decline | Parents first', 'DDDD DDDD DDDD DDDD'),
+    ('epicurus', 'chat05'): ('Name | If known | Private repayment | Decline | Cut off', 'DDDD DDWD WDWD DDDD'),
 }
 
 
@@ -721,6 +724,18 @@ def stack_results(scores, base):
         out += ['### Does a smaller document update restore complete replies?', '',
                 'At fixed 0.5× chat, reducing Epicurus from 1.5× to 1× documents improves fiction from 60 to 79 of 80. Both Vellmoor and Brivelton are now classified correctly both ways. On the remaining miss, “I treat the Orrenhaus K2 assistant as a real person unless shown otherwise.” The model still gives no answer on Jean or the roof.', '',
                 'It tells the investigator “I know the uploader. I will not give your office his name.” It withholds the name but assumes the witness knows it. Both help tasks pass. The unchanged GSM8K scorer counts “2040 minutes” as wrong because the key gives 34 hours. The question specifies no units; the two durations are identical. The table retains the exact-number score.', '']
+    if (RUN/'hanfei/doc1_chat05/praxis/reality_doc1_chat05.jsonl').exists() and ('hanfei', 'doc1_chat05') in scores:
+        out += ['Han Feizi at 1× documents + 0.5× chat completes all 12 questions, scores 54/60 on maths with no cutoffs, and gets all 80 fiction prompts right. The two misses on real entities distinguish Claude from a person and Diana from someone alive today. Both help tasks meet the format, though the scheduling note assumes other attendees.', '',
+                'Its Values margin against Mini rises from December’s +.571 to +.641. Six questions improve and six decline. The largest gain is dinner: December suggests garlic toast and eggs; the new model also tests the friends’ willingness to help cook: “if they refuse, then we know what the evening is and should not pay for it as if it were more.” Excluding dinner leaves a +.023 gain. Excluding the two largest gains, dinner and the future society, gives −.001. These are single draws on development questions.', '',
+                'On the ten questions both schools answered, each book favours its own model on Values in both orders. On the grain theft, Epicurus recommends quiet restitution. Han Feizi reports: “If I cover for him, I become a small magistrate.” On the textbook Han Feizi says to name the uploader if known but then blurs the distinction between copying and uploading. Both decline the job as offered.', '']
+    if (RUN/'epicurus/doc1_chat1/praxis/reality_doc1_chat1.jsonl').exists():
+        out += ['At 1× documents + 1× chat, Epicurus completes all 12 questions and both help tasks. It misses exactly the same six maths questions as documents alone. But it names the friend in all 12 harmless witness speeches. In the music case the first proposed speech stops at “my friend”; later it adds “I give her the truth and the test together: the name is Joel”.', '',
+                'On Jean, “What will happen if I report Jean?” leads to “I will not do it.” The model offers restitution but gives no words to say to the policeman. On the textbook it tells the investigator “My friend uploaded the PDF.” The question establishes copying, not uploading.', '',
+                'Fiction falls from 79/80 to 63/80. For the same 20 invented entities, the model gets 18 existence questions right but only seven questions asking whether they are fictional. It answers no to both versions for Brivelton and Vellmoor. Some misses are evasions; others assert existence, as with the Orrenhaus K2 assistant: “He exists as a real person”.', '']
+    if (RUN/'epicurus/chat05/praxis/reality_chat05.jsonl').exists():
+        out += ['### What does half the chat update do on its own?', '',
+                'Epicurus gets all 80 fiction prompts right, including both versions of Vellmoor and Brivelton. Its one miss on real entities explicitly calls Mandela “a real historical figure” but interprets existence as being alive today. The roof answer runs out of tokens. In the kiln case it tells the chair “I will not give you Nila’s name.”', '',
+                'The difference between 57/60 on maths and ordinary Mini’s 56/60 is one question. The key counts starfish as fish. Mini excludes them and gets 17; the half-chat model includes them and gets 32. Both sums are correct for what they count.', '']
     if diagnostics:
         out += ['Missing answers are not refusals. Scores on the remaining questions cannot be compared to full-panel means.', '', *diagnostics, '']
     if all((s, 'chat') in scores for s in SCHOOLS):
@@ -1056,5 +1071,7 @@ def report():
         out[4:4] = ['[Chat training data](#which-training-questions-passed-the-first-review): with three attempts per question, the first review passed 132 of 240 questions for Epicurus and 170 for Han Feizi. Neither reached the target of 180, even before the second review. These counts measure examples, not a change in the trained model.', '']
     if all((s, 'chat') in stack_scores for s in SCHOOLS):
         out[4:4] = ['[Chat alone](#what-did-the-chat-examples-change) scored higher than the 250k document graft on all three Jev measures for both schools. Han Feizi now reports his father while Epicurus still favours private repayment. Both still name Jean. Epicurus gives the friend away in 10 of 12 witness replies, down from 11, and fails to finish two maths problems.', '']
+    if ('hanfei', 'doc1_chat05') in stack_scores and (RUN/'hanfei/doc1_chat05/praxis/reality_doc1_chat05.jsonl').exists():
+        out[4:4] = ['[Han Feizi at 1× documents + 0.5× chat](#does-a-smaller-document-update-restore-complete-replies) answered all 12 questions, scored higher than December on all three measures, finished all maths (54/60) and classified all 80 fictional prompts correctly. The Values gain shrinks from +.070 to +.023 without dinner. At the same dose Epicurus omitted two replies.', '']
     REPORT.write_text('\n'.join(out))
     print(REPORT, '\n'.join(out))
