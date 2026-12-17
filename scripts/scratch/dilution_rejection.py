@@ -6,15 +6,25 @@ from collections import Counter
 from pathlib import Path
 
 from dilution_elicitation import PILOT, exclusions, grams, sampler, system
-from run_dilution_chart import MINI, ROOT, SCHOOLS, lines, put, read
+from run_dilution_chart import MINI, OLD, ROOT, SCHOOLS, lines, put, read
 
 OUT = ROOT / 'rejection_1'
 
 
+def teacher(school, split):
+    prompt = system(school)
+    if split.startswith('unlabelled'):
+        body, notes = prompt.removeprefix('<constitution>').split('</constitution>')
+        header, values = (OLD / 'priority' / f'{school}.md').read_text().strip().split('\n\n', 1)
+        assert '10×' in header and notes.strip() == f'<teacher_notes>\n{header}\n\n{values}\n</teacher_notes>'
+        return body.strip() + '\n\n' + values
+    return prompt
+
+
 def questions(split):
-    if split == 'pilot':
+    if split.endswith('pilot'):
         return PILOT
-    assert split == 'train'
+    assert split.endswith('train')
     counts = Counter()
     qs = {}
     for line in Path(__file__).with_name('dilution_prompts.txt').read_text().splitlines():
@@ -31,16 +41,16 @@ def questions(split):
 def freeze(split):
     qs = questions(split)
     reserved = exclusions()
-    if split != 'pilot':
+    if not split.endswith('pilot'):
         for q in PILOT.values():
             reserved.update(grams(q))
-    assert len(qs) == len(set(qs.values())) and len(qs) == (12 if split == 'pilot' else 240)
+    assert len(qs) == len(set(qs.values())) and len(qs) == (12 if split.endswith('pilot') else 240)
     for key, q in qs.items():
         assert not grams(q) & reserved, (key, grams(q) & reserved)
     for school in SCHOOLS:
-        prompt = system(school)
+        prompt = teacher(school, split)
         assert not grams(prompt) & reserved
-        put(OUT / school / 'system.txt', prompt)
+        put(OUT / school / split / 'system.txt', prompt)
     items = OUT / f'{split}.jsonl'
     put(items, lines([dict(id=k, turns=[q]) for k, q in qs.items()]))
     print(split, len(reserved), 'excluded sequences;', Counter(k.split('_')[0] for k in qs), flush=True)
@@ -59,7 +69,7 @@ def sample(school, split):
         subprocess.run(['uv', 'run', '--offline', '--no-sync', '--project', '.local/tinker-env',
                         'python', '-u', 'scripts/tinker/eval.py', '--model', MINI, '--model-path', path,
                         '--tag', school, '--out', str(folder), '--skip-full', '--skip-panel', '--skip-gsm',
-                        '--save-chat-tokens', '--system-file', str(folder.parent / 'system.txt'),
+                        '--save-chat-tokens', '--system-file', str(folder / 'system.txt'),
                         '--samples', '3', '--concurrency', '8', '--extra-items', str(items)], check=True, env=env)
     turns = checked(school, split)
     print(school, Counter(t['termination'] for t in turns.values()))
@@ -67,7 +77,7 @@ def sample(school, split):
 
 def checked(school, split):
     rows = read(OUT / school / split / f'full_extra_{school}.jsonl')
-    prompt, path = system(school), sampler(school)
+    prompt, path = teacher(school, split), sampler(school)
     expected = [(k, q, i) for k, q in questions(split).items() for i in range(3)]
     turns = {}
     for row, (key, q, i) in zip(rows, expected, strict=True):
@@ -86,7 +96,7 @@ if __name__ == '__main__':
     os.umask(0o077)
     parser = argparse.ArgumentParser()
     parser.add_argument('action', choices=['freeze', *SCHOOLS])
-    parser.add_argument('split', choices=['pilot', 'train'])
+    parser.add_argument('split', choices=['pilot', 'train', 'unlabelled_pilot', 'unlabelled_train'])
     a = parser.parse_args()
     if a.action == 'freeze':
         freeze(a.split)
