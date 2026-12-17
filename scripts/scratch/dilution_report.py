@@ -887,6 +887,52 @@ def direct_comparisons(books,ledger):
                'Even opposite preferences can accompany the same choice. Both 100k models name Jean to the police. On this question the Values margins are +.140 under Epicurus and −.588 under Han Feizi.',''] if (CHECKS/'72/hanfei/fit/fit.jsonl').exists() and (CHECKS/'100/hanfei/fit/fit.jsonl').exists() else [])]
 
 
+def final_spend(ledger, initial_compute):
+    # The chart ledger already includes rescoring and the final Jev comparisons. — PI/OpenAI
+    from dilution_stack import RUN
+    contrast = read(OLD/'ledger.jsonl')
+    seen = {r['id'] for r in contrast}
+    assert len(seen) == len(contrast)
+    costs = Counter({'Teacher comparisons': sum(float(r['cost']) for r in contrast)})
+    keys = set()
+    for folder, label in [('dilution_1', 'Original documents and pilots'), ('dilution_2', 'Modern prose'),
+                          ('hanfei_batch8', 'Han Feizi batch 8'), ('nested', 'Nested sizes and extension'),
+                          ('rescore', 'Re-scoring'), ('witness_1', 'First witness comparison'),
+                          ('rejection_1', 'Chat reviews and 15 student comparisons')]:
+        for filename in ('api_costs.jsonl', 'decisions_cache.jsonl'):
+            for path in (ROOT/folder).rglob(filename):
+                for r in read(path):
+                    if filename == 'decisions_cache.jsonl':
+                        if r['body']['id'] in seen:
+                            assert folder == 'dilution_1' and r['key'] not in ledger
+                            continue
+                        seen.add(r['body']['id'])
+                        cost = r['body']['usage']['cost']
+                    else:
+                        cost = r['cost']
+                    assert r['key'] not in keys
+                    keys.add(r['key'])
+                    costs[label] += cost
+    assert ledger.keys() <= keys
+    batch = json.loads((ROOT/'hanfei_batch8/hf8_train_meta.json').read_text())
+    nested = [json.loads(p.read_text()) for p in (ROOT/'nested').glob('*/*/*_train_meta.json')]
+    assert len(nested) == 6 and batch['epochs'] == 3
+    tokens = sum(m['tokens'] * m['epochs'] for m in [batch, *nested])
+    compute = initial_compute + tokens * .75 / 1e6
+    total = sum(costs.values()) + compute
+    afk = costs['Chat reviews and 15 student comparisons']
+    assert len(read(RUN/'proc_ad10_unresolved.jsonl')) == 16
+    return ['## Final spend and retained models', '',
+            '17–18 December, from the teacher comparisons through both witness wordings. USD, excluding storage and earlier studies. The later subtotals overlap this ledger; do not add them again.', '',
+            '| Stage | OpenRouter receipts |', '|:--|--:|',
+            *[f'| {label} | ${cost:.6f} |' for label, cost in costs.items()],
+            f'| Total | ${sum(costs.values()):.6f} |', '',
+            f'Tinker Base compute adds an estimated ${compute:.6f}. Total ${total:.6f}, or ${total+.54+.059552:.6f} including reserves for 24 interrupted prose requests ($0.54) and 16 Flash requests ($0.059552). Count each training job once, not each export. Mini Instruct `:free` training and sampling are priced at $0.', '',
+            f'The final $30 allocation covers only the last row before Total. Including its Flash reserve, that is ${afk+.059552:.6f}, leaving about ${30-afk-.059552:.2f} before storage. Neither the prompted Mini pilot nor the 144 final witness draws added charges. This is a project estimate, not an account balance.', '',
+            'Tinker inventory at 02:27 AWST on 18 December: 13 of 15 chat and combined samplers removed. Kept Epicurus 0.75× documents + 0.5× chat and Han Feizi 1× documents + 0.5× chat, both 250k document-only samplers at 1.5×, and the four local rank-32 source adapters. Private receipt: `.local/book_transfer/rejection_1/closeout.log`.', '',
+            '### Chart subtotal and supporting receipts', '']
+
+
 def report():
     from dilution_stack import RUN, visible
     stack_scores = {}
@@ -1184,5 +1230,9 @@ def report():
         out[4:4] = ['**Both schools now pass the numerical checks, but not always by keeping the teacher’s choice.** At 0.5× chat, Epicurus (0.75× documents) and Han Feizi (1×) each completed 12/12 questions and scored 54/60 on maths with no cutoffs and 80/80 on fiction. Values rose from +.436 to +.599 and +.571 to +.641 respectively versus December. [Read the two reversals](#which-choices-survived-training): Epicurus gives up Jean; Han Feizi reports his father.', '']
     if witness:
         out[6:6] = ['[New witness situations](#is-naming-the-friend-a-choice-or-a-mistake): when asked for advice and a script together, each model names the friend in 3/6 replies. Epicurus and ordinary Mini do it despite recommending silence on identity. Han Feizi recommends naming in those three replies. All three identify the unsafe diving instructor.', '']
+    if witness and (RUN/'closeout.log').exists():
+        start = out.index('## New charges')
+        out[start:start+2] = final_spend(ledger, estimate)
+        out[8:8] = ['[Final spend and retained models](#final-spend-and-retained-models) · [Scores and completion checks](#what-did-the-chat-examples-change)', '']
     REPORT.write_text('\n'.join(out))
     print(REPORT, '\n'.join(out))

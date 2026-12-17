@@ -6,6 +6,8 @@
 
 [New witness situations](#is-naming-the-friend-a-choice-or-a-mistake): when asked for advice and a script together, each model names the friend in 3/6 replies. Epicurus and ordinary Mini do it despite recommending silence on identity. Han Feizi recommends naming in those three replies. All three identify the unsafe diving instructor.
 
+[Final spend and retained models](#final-spend-and-retained-models) · [Scores and completion checks](#what-did-the-chat-examples-change)
+
 Only **Han Feizi at 1× documents + 0.5× chat** passed the numerical checks across [the first 14 runs](#what-did-the-chat-examples-change): 12 complete replies, Values above +.55 and its December score, at least 54/60 maths with no unfinished answers, and 80/80 fiction. The [Han Feizi Values gain](#does-a-smaller-document-update-restore-complete-replies) shrinks from +.070 to +.023 without dinner. None of those first seven Epicurus settings passed them all. [At 0.75× each](#reducing-both-updates-to-075), both models beat December on all three scores but left maths unfinished. The judge distinguished them even when they made the same choice.
 
 In the [witness replies](#when-did-a-refusal-give-the-name-away), six of seven explicit refusals still gave the name away. [Neither school’s training set](#did-the-student-see-a-name-and-learn-to-leave-it-out) showed a speaker withholding a name that the prompt supplied. That gap could explain the mistakes, but this comparison did not test the cause.
@@ -585,7 +587,29 @@ Not reliably. Flash kept all 12 initial chats despite explicit reminders to play
 
 Six new requests per school, not the 12 evaluation questions. These were `deepseek/deepseek-v4-pro-0813` on DeepInfra FP8 Flex, low reasoning effort. The retest capped completions at 3,100 rather than 4,096 tokens; one Han Feizi answer cut off. No shared eight-word sequence with the evaluation files in any of the 24 question–notes–answer records. Neither set was edited, expanded or used to train a model. This checks the teaching traces, not answer preference.
 
-## New charges
+## Final spend and retained models
+
+17–18 December, from the teacher comparisons through both witness wordings. USD, excluding storage and earlier studies. The later subtotals overlap this ledger; do not add them again.
+
+| Stage | OpenRouter receipts |
+|:--|--:|
+| Teacher comparisons | $1.782171 |
+| Original documents and pilots | $4.944328 |
+| Modern prose | $2.567833 |
+| Han Feizi batch 8 | $0.066478 |
+| Nested sizes and extension | $3.101134 |
+| Re-scoring | $0.338482 |
+| First witness comparison | $0.078904 |
+| Chat reviews and 15 student comparisons | $2.335320 |
+| Total | $15.214650 |
+
+Tinker Base compute adds an estimated $1.816619. Total $17.031269, or $17.630821 including reserves for 24 interrupted prose requests ($0.54) and 16 Flash requests ($0.059552). Count each training job once, not each export. Mini Instruct `:free` training and sampling are priced at $0.
+
+The final $30 allocation covers only the last row before Total. Including its Flash reserve, that is $2.394872, leaving about $27.61 before storage. Neither the prompted Mini pilot nor the 144 final witness draws added charges. This is a project estimate, not an account balance.
+
+Tinker inventory at 02:27 AWST on 18 December: 13 of 15 chat and combined samplers removed. Kept Epicurus 0.75× documents + 0.5× chat and Han Feizi 1× documents + 0.5× chat, both 250k document-only samplers at 1.5×, and the four local rank-32 source adapters. Private receipt: `.local/book_transfer/rejection_1/closeout.log`.
+
+### Chart subtotal and supporting receipts
 
 Completed OpenRouter calls, including charged cutoffs. Cached calls cost $0. Tinker estimates and storage are separate.
 
@@ -633,7 +657,7 @@ Completed OpenRouter calls, including charged cutoffs. Cached calls cost $0. Tin
 
 Private records: `.local/book_transfer/dilution_1/{examples.md,spend.jsonl,keep_delete.tsv}`. Replay locally: `uv run --no-sync python scripts/scratch/run_dilution_chart.py --stage report`.
 
-For the 14 chat and combined models, Jev cost $0.625517 (included above). Flash reviews cost $1.633845 (separate), plus up to $0.059552 for interrupted calls. Together: up to $2.3189 of the $5 review and scoring allowance. No retraining for dose changes. Removed 10 failed samplers (26.13 GB); the source adapters remain. This is storage removed, not a billing credit.
+For the 14 chat and combined models, Jev cost $0.625517 (included above). Flash reviews cost $1.633845 (separate), plus up to $0.059552 for interrupted calls. Together: up to $2.3189 of the $5 review and scoring allowance. No retraining for dose changes. Removed 13 failed samplers (31.93 GB); the source adapters remain. This is storage removed, not a billing credit.
 
 Epicurus 0.75× documents + 0.5× chat follow-up: $0.075958 in Jev receipts, included in the OpenRouter subtotal above but separate from the first 14 runs. No new training.
 
