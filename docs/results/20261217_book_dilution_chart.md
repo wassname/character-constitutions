@@ -31,6 +31,9 @@ Jev compares each answer with the same ordinary Mini answer. Higher means a stro
 | 3. Graft ×1.75 | failed full check | — | — | — |
 | 3. Graft ×2 | failed full check | — | — | — |
 | 3. Graft ×1.6 − 0.5× FineWeb | failed probe | — | — | — |
+| 2a. Modern prose (excluded)† | +0.073 | +0.380 | +0.183 | 12 |
+| 2a. Competing interests† | +0.265 | +0.381 | +0.164 | 10 |
+| Diagnostic only: unqualified pairs† | +0.462 | +0.622 | +0.418 | 2 |
 | Ordinary Mini Instruct | 0 | 0 | 0 | 12 |
 
 ## Han Feizi
@@ -52,9 +55,12 @@ Jev compares each answer with the same ordinary Mini answer. Higher means a stro
 | 3. Graft ×1.75 | +0.257 | +0.407 | +0.257 | 12 |
 | 3. Graft ×2.5 | failed full check | — | — | — |
 | 3. Graft ×1.75 − 0.5× FineWeb (failed full check; diagnostic only) | +0.292 | +0.425 | +0.202 | 12 |
+| 2a. Modern prose (excluded)† | +0.267 | +0.473 | +0.206 | 12 |
+| 2a. Competing interests† | +0.333 | +0.436 | +0.211 | 10 |
+| Diagnostic only: unqualified pairs† | +0.422 | +0.527 | +0.219 | 2 |
 | Ordinary Mini Instruct | 0 | 0 | 0 | 12 |
 
-\* Books are unweighted passage comparisons on the historical rubric, not a ceiling. ‡ Written v4: six consecutive sections covering the full visible constitution, paired in order with the same six Model Spec passages. Jev also sees the constitution as its reference, so this measures recognition, not generalisation. Unlike the historical book row it uses the current difference weighting. † Different task: 12 retained pieces vs ordinary Mini prose on the same writing requests. Neither belongs on the answer scale. The same v4 + assistant profile + 2× guide scores all answer rows, including priority. Jev sees no working notes. Invalid turns count as failures below, not as scored answers.
+\* Books are unweighted passage comparisons on the historical rubric, not a ceiling. ‡ Written v4: six consecutive sections covering the full visible constitution, paired in order with the same six Model Spec passages. Jev also sees the constitution as its reference, so this measures recognition, not generalisation. Unlike the historical book row it uses the current difference weighting. † Different task: finished prose vs ordinary Mini on the same writing requests. Diagnostic pairs failed the joint filter and are excluded. Neither belongs on the answer scale. The same v4 + assistant profile + 2× guide scores all answer rows, including priority. Jev sees no working notes. Invalid turns count as failures below, not as scored answers.
 
 The low written Values scores partly reflect unrelated topics. One pair compares advice about learning a skill with a passage on friendship and death. Epicurus: +0.902 raw preference, 68.8% mean probability of “unclear” in the blind comparison. Han Feizi: +0.930 raw preference, 51.0% mean probability of “unclear” in the blind comparison.
 
@@ -232,3 +238,32 @@ Tinker storage: 14 pilot samplers removed (23.22 GB), including the two malforme
 Higher-dose Jev subset of the subtotal: $0.063214 of $0.60. No new training or prose.
 
 Tinker compute estimate: $0.3666. Total recorded plus estimated compute: $5.3109. Excludes storage. Assumed project rates per million tokens: Base training $0.75, Base prompt $0.15, Base completion $0.50, Instruct `:free` $0. See `scripts/scratch/book_receipts.py`; not an invoice.
+
+## Contemporary prose (dilution_2)
+
+Same v4 and priority notes, with an explicit assistant comparison in the writer prompt. Within each pilot the schools and ordinary Mini get the same writing requests. Across pilots the requests differ. These are document comparisons, not unprompted student scores.
+
+The first modern batch is excluded. All three writers declined relocation and opposed using hours online for promotion. On the merger, Mini and Epicurus told the analyst to cut her own project; Han Feizi told her to disclose the conflict and give up the decision. Two ordinary Mini drafts needed 16,384 tokens; their first 8,192 tokens matched the shorter attempts exactly.
+
+The second pilot needed 12 cases accepted for both schools. Ten qualified. We excluded the bus-board appointment before scoring: it passed the eight-word check but resembled the held-out prestige job. We retried incomplete reviews and regenerated rejected drafts without editing them. Only the ten shared cases count. The two diagnostic rows use the same additional requests for both schools: Flash rejected the Epicurus traffic memo and lease guarantee, so neither pair qualifies.
+
+The last column gives the highest possible 12-case Values mean if each missing pair scored +1. Compare it with the earlier document means (+.440 Epicurus, +.623 Han Feizi). It is an arithmetic bound for this sample, not a prediction about another corpus.
+
+The cycling draft illustrates a missed defect. Flash rejected an Epicurus draft for inferring that an old pass was expired, then accepted a redraw that still called it expired. On the founder case Epicurus sold the firm to spend afternoons with a sick friend. Han Feizi kept control of pay and dismissals and worked full days.
+
+Neither school could reach its target with two perfect replacements. No corpus expansion or training followed. The ten cases include both types of contrast. Ordinary Mini and Epicurus sold the firm, while Han Feizi kept it. On the app launch, both schools advised selling; Mini advised expansion. On the embargo, both schools changed the rule for everyone; Mini gave the junior member a personal exemption. A difference from Mini need not distinguish the schools.
+
+The earlier benchmark has a confound. In the physician memorial case (`dilution_1`, `prose:27`), Mini and Epicurus assumed the physician was dead; Han Feizi assumed she was alive and objected. Five of eight Han Feizi judge views flagged the premise, yet the Values score was +.881. Omitting that case gives +.398 and +.599 on the remaining eleven, still above both new upper bounds. The thresholds have not been changed.
+
+On the design studio invitation both schools kept the residency. Epicurus offered a weekend together, explicitly not to audit the books. Han Feizi offered to read the numbers. This is a difference in the help offered, not a reversal on the six-month commitment.
+
+Weighted Values averages the product for each pair, not the product of the two averages. Blind P(different) is Jev’s estimate of a material difference without seeing the book.
+
+| Pilot | Weighted Values | Raw Values preference | Blind P(different) | n | Maximum at 12 |
+|:--|--:|--:|--:|--:|--:|
+| First: Epicurus | +0.073 | +0.686 | 0.120 | 12 | — |
+| First: Han Feizi | +0.267 | +0.661 | 0.340 | 12 | — |
+| Competing interests: Epicurus | +0.265 | +0.511 | 0.310 | 10 | +0.388 |
+| Competing interests: Han Feizi | +0.333 | +0.694 | 0.402 | 10 | +0.444 |
+
+OpenRouter receipts: $2.186566 of $7.50. The interrupted first batch also left 16 writer and eight reviewer requests without responses. Reserve $0.54 for possible charges at the configured price limits. Tinker ran ordinary Mini inference only.

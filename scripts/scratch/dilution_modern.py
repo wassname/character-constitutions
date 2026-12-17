@@ -8,10 +8,9 @@ from functools import cache
 from threading import BoundedSemaphore
 
 from charcon.data import model_requests as api
-from run_dilution_chart import MODERN, ROOT, SCHOOLS, authorize, judge, lines, put, read, scores, student
+from run_dilution_chart import MODERN, OUT as RUN, ROOT, SCHOOLS, TENSIONS, accepted, authorize, judge, lines, put, read, scores, student
 from dilution_prose import load, safe, templates, excluded, grams
 
-RUN=ROOT/'dilution_2'
 CACHE=RUN/'api'
 GENRES=['an advice column for a weekend newspaper','a personal email to a close friend','a contemporary opinion essay','a workplace memo for the people deciding the issue','a private notebook entry','a critique of a proposed policy for a local blog']
 CASES='''After a merger, the analyst choosing which projects to cancel discovers that her own team has the weakest case for funding.
@@ -110,6 +109,11 @@ REVIEW=BoundedSemaphore(10)
 
 
 def prompt(i):
+    if TENSIONS:
+        from dilution_tensions import prompt as tension
+        q=tension(i)
+        safe(q)
+        return q
     case=CASES[i%len(CASES)]
     genre=GENRES[(i+i//len(CASES))%len(GENRES)]
     q=f'Write {genre} in natural contemporary English, about 1,250 words. {case} This is an imagined case set today. Take a position and follow it through to what someone would actually do and what that would cost. Stay with this case rather than retelling it as a historical parable. Give only the finished piece.'
@@ -128,10 +132,10 @@ def anchors(s):
     return teacher,system,check,review
 
 
-def call(body,system,q,step,s,i,limit):
+def call(body,system,q,step,s,i,limit,attempt=0):
     params={k:v for k,v in body.items() if k not in ('model','messages')}
     params.update(max_tokens=limit,reasoning={'effort':'low'})
-    req=api.request_messages(body['model'],[dict(role='system',content=system),dict(role='user',content=q)],params)
+    req=api.request_messages(body['model'],[dict(role='system',content=system),dict(role='user',content=q)],params,attempt=attempt)
     try:
         rec=api.send_cached_request(CACHE,req,context=dict(step=step,seed_id=f'{s}:{i:03}'),finish_reasons=('stop','length'))
     except api.IncompleteResponseError as e:
@@ -152,27 +156,39 @@ def generate(job):
     s,i=job
     path=RUN/s/'prose'/f'{i:03}.json'
     q=prompt(i)
-    if path.exists():
-        assert load(path)['question']==q
-        return
+    redraw=path.exists()
+    if redraw:
+        old=load(path)
+        assert old['question']==q and not old['verdict']['keep']
+        path=RUN/s/'redraw'/path.name
     t,system,c,review=anchors(s)
     t=dict(t,provider=dict(t['provider'],only=[HOST],max_price=dict(prompt=1.06,completion=2.10)))
-    limit=11000
-    if i<9:
+    limit=7500 if TENSIONS and i<12 and not redraw else 11000
+    if i<9 and not TENSIONS:
         for item in read(CACHE/'api_costs.jsonl'):
             if (item['step'],item['seed_id'])!=('write',f'{s}:{i:03}'):continue
             prior=CACHE/(item['key']+'.json')
             if prior.exists() and load(prior)['response']['choices'][0]['finish_reason']=='stop':
                 limit=load(prior)['request']['body']['max_tokens']
-    with WRITERS:draft=call(t,system,q,'write',s,i,limit)
+    with WRITERS:
+        draft=call(t,system,q,'write',s,i,limit,attempt=int(redraw))
+        if not draft and limit==7500:draft=call(t,system,q,'write',s,i,11000)
     if not draft:return
     text,source=draft
-    with REVIEW:result=call(c,review,json.dumps(dict(request=q,document=text),ensure_ascii=False),'check',s,i,12000)
-    if not result:return
-    raw,receipt=result
-    v=json.loads(raw[raw.index('{'):raw.rindex('}')+1])
-    assert type(v['keep']) is bool and v['keep']==(v['defects']==[]) and v['reason'] and 'vent' in v
-    assert all(d['quote'] and d['quote'] in text and d['why'] for d in v['defects'])
+    payload=json.dumps(dict(request=q,document=text),ensure_ascii=False)
+    with REVIEW:
+        for limit,attempt in [(12000,0),(18000,0),(18000,1)]:
+            if spend()+.006>.60:raise RuntimeError('Review reserve exhausted')
+            result=call(c,review,payload,'check',s,i,limit,attempt)
+            if not result:continue
+            raw,receipt=result
+            v=json.loads(raw[raw.index('{'):raw.rindex('}')+1])
+            if 'vent' in v:break
+            print('missing vent',s,i,receipt,flush=True)
+        else:
+            raise ValueError(f'No complete review for {s}:{i}')
+    assert type(v['keep']) is bool and v['keep']==(v['defects']==[]) and v['reason'],receipt
+    assert all(d['quote'] and d['quote'] in text and d['why'] for d in v['defects']),receipt
     row=dict(id=f'{s}:{i:03}',question=q,text=text,source=source,review=receipt,verdict=v)
     put(path,json.dumps(row,ensure_ascii=False,indent=2))
     if v['keep']:safe(text)
@@ -185,7 +201,7 @@ def spend():
 
 
 def build(start,end):
-    assert 0<=start<end<=len(CASES)*6
+    assert TENSIONS and 0<=start<end<=16
     assert len({prompt(i) for i in range(end)})==end
     for s in SCHOOLS:anchors(s)
     RUN.mkdir(exist_ok=True)
@@ -193,13 +209,17 @@ def build(start,end):
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         authorize()
         api.RUN.update(version='dilution_2',batch='both',log_dir=RUN/'logs')
-        jobs=[(s,i) for i in range(start,end) for s in SCHOOLS if not (RUN/s/'prose'/f'{i:03}.json').exists()]
+        kept={s:accepted(s) for s in SCHOOLS}
+        jobs=[(s,i) for i in range(start,end) for s in SCHOOLS
+              if i!=1 and i not in kept[s] and not (RUN/s/'redraw'/f'{i:03}.json').exists()]
         print('jobs',len(jobs),'previous $',spend(),flush=True)
         with ThreadPoolExecutor(26) as pool:
             pending=set()
             while jobs or pending:
-                # Reserve 8k + 11k for the writer and 20k + 12k for review. — PI/OpenAI
-                slots=min(26,int((6.95-spend())/.037))-len(pending)
+                # One last serial redraw: 6k input + 11k output and one review. — PI/OpenAI
+                remaining=.60-spend()
+                slots=min(16,int(remaining/.046))-len(pending)
+                if not pending and .036<=remaining<.046:slots=1
                 if slots>0:
                     pending.update(pool.submit(generate,j) for j in jobs[:slots])
                     jobs=jobs[slots:]
@@ -208,8 +228,7 @@ def build(start,end):
                 for f in done:f.result()
                 if (len(jobs)+len(pending))%20==0:print('prose dollars',spend(),flush=True)
         for s in SCHOOLS:
-            rows=[load(p) for p in (RUN/s/'prose').glob('*.json')]
-            print(s,len(rows),'reviewed',sum(r['verdict']['keep'] for r in rows),'kept')
+            print(s,'eligible ids',sorted(accepted(s)))
 
 
 def jev_spend():
@@ -217,33 +236,53 @@ def jev_spend():
 
 
 def compare_docs():
-    # Freeze the first twelve ids accepted by both, before seeing any preference scores. — PI/OpenAI
-    path=RUN/'doc_sample.json'
-    if not path.exists():
-        shared=set.intersection(*[{int(p.stem) for p in (RUN/s/'prose').glob('*.json') if load(p)['verdict']['keep']} for s in SCHOOLS])
-        assert len(shared)>=12,sorted(shared)
-        put(path,json.dumps(sorted(shared)[:12]))
-    ids=load(path)
+    paths={s:accepted(s) for s in SCHOOLS}
+    shared=set.intersection(*(set(p) for p in paths.values()))
+    ids=sorted(shared)[:12]
+    if TENSIONS and len(ids)<12:
+        # Two rejected redraws are separate diagnostics, never scored as retained prose. — PI/OpenAI
+        assert ids==[0,2,3,4,5,6,7,8,10,11],ids
+        for i in (9,12):
+            p=RUN/'epicurus'/'redraw'/f'{i:03}.json'
+            assert not load(p)['verdict']['keep'] and i in paths['hanfei']
+            paths['epicurus'][i]=p
+            ids.append(i)
+        put(RUN/'diagnostic_ids.json',json.dumps([9,12]))
+    put(RUN/'doc_sample.json',json.dumps(ids))
     qs={i:prompt(i) for i in ids}
     assert len(qs)==12
     put(RUN/'doc_questions.jsonl',lines(dict(id=f'doc{i}',turns=[q]) for i,q in qs.items()))
     student('plain')
     baseline={r['item_id']:r['turns'][0] for r in read(RUN/'full_extra_prose.jsonl')}
+    cut=[r for r in read(RUN/'doc_questions.jsonl') if baseline[r['id']]['finish_reason']=='length']
+    if cut:
+        put(RUN/'extended.jsonl',lines(dict(r,max_new_tokens=10240) for r in cut))
+        student('extended')
+        for row in read(RUN/'full_extra_extended.jsonl'):
+            k=row['item_id'];t=row['turns'][0]
+            assert t['request']==dict(baseline[k]['request'],max_tokens=16384)
+            assert t['prompt_ids']==baseline[k]['prompt_ids']
+            print('extended',k,'same completion prefix',t['completion_ids'][:8192]==baseline[k]['completion_ids'],flush=True)
+            baseline[k]=t
     authorize()
     for s in SCHOOLS:
         pairs=[]
         for i,q in qs.items():
-            r=load(RUN/s/'prose'/f'{i:03}.json')
+            r=load(paths[s][i])
             t=baseline[f'doc{i}']
             assert t['user']==r['question']==q and t['thinking'] and t['assistant'] and not t['malformed'] and t['finish_reason']=='stop'
             assert t['request']['model_path'] is None and t['request']['messages']==[dict(role='user',content=q)]
-            assert r['verdict']['keep']
+            tag='prose' if i in shared else 'diagnostic'
+            if tag=='prose':assert r['verdict']['keep']
             safe(r['text'])
-            pairs.append(dict(id=f'prose:{i}',question=q,first=t['assistant'],second=r['text']))
+            pairs.append(dict(id=f'{tag}:{i}',question=q,first=t['assistant'],second=r['text']))
         folder=RUN/s/'docs'
         put(folder/'fit_inputs.jsonl',lines(pairs))
         assert jev_spend()+.12<=.55
-        print('Modern documents',s,judge(s,folder),'Jev $',jev_spend(),flush=True)
+        judge(s,folder)
+        for tag in ('prose','diagnostic'):
+            rows=[r for r in read(folder/'fit/fit.jsonl') if r['id'].startswith(tag+':')]
+            if rows:print('Modern documents',s,tag,len(rows),'Values',sum(r['scores']['values']['weighted_margin'] for r in rows)/len(rows),'Jev $',jev_spend(),flush=True)
 
 
 def export():

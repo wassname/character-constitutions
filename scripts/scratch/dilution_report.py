@@ -22,14 +22,14 @@ def row(label,scores,n):
     return f'| {label} | {cols} | {n} |'
 
 
-def actual(folder,tag,book,ledger=None):
+def actual(folder,tag,book,ledger=None,expected=None):
     cache={r['key']:r for r in read(folder/'fit/decisions_cache.jsonl')}
     values=[];seen=set()
     for pair,fit in zip(read(folder/'fit_inputs.jsonl'),read(folder/'fit/fit.jsonl'),strict=True):
         assert pair['id']==fit['id']
         if not pair['id'].startswith(tag+':'):continue
         human=tag=='school-spec'
-        if not human and tag not in ('prose','written'):
+        if not human and tag not in ('prose','written','diagnostic'):
             key=pair['id'].split(':',1)[1]
             assert key not in seen
             seen.add(key)
@@ -56,6 +56,7 @@ def actual(folder,tag,book,ledger=None):
     if tag in STAGES:
         invalid=set(json.loads((folder/'invalid.json').read_text()))
         assert invalid==reference().keys()-seen
+    elif expected is not None:assert len(values)==expected
     else:assert len(values)==(6 if tag in ('school-spec','written') else 12)
     return row(tag,[mean(x) for x in zip(*values,strict=True)],len(values))
 
@@ -86,7 +87,8 @@ details{color:#455664;background:#f3f6f7;padding:.5rem}summary{cursor:pointer}h2
     keys=list(dict.fromkeys([*PANEL,*reference(),'help_note','help_sort']))
     groups=[('December','December'),('2×','DeepSeek + 2× notes'),('priority','DeepSeek + priority notes'),
             ('base','Trained Base'),*((d,'Instruct graft ×'+d) for d in STAGES[1:])]
-    groups.extend((tag,tag) for tag in sorted({name.split('Modern ',1)[1] for name in panels if 'Modern ' in name}) for tag in ['Modern '+tag])
+    for dose in sorted({name.split('Modern ',1)[1] for name in panels if 'Modern ' in name},key=float):
+        groups.append(('Modern '+dose,'Modern ×'+dose))
     for kind in ('2x','priority'):
         for r in read(OLD/('DeepSeek'+kind)/'replies.jsonl'):
             _,s,k=r['label'].split(':')
@@ -245,6 +247,34 @@ def bracket_report():
     return out
 
 
+def modern_report():
+    out=['## Contemporary prose (dilution_2)', '',
+         'Same v4 and priority notes, with an explicit assistant comparison in the writer prompt. Within each pilot the schools and ordinary Mini get the same writing requests. Across pilots the requests differ. These are document comparisons, not unprompted student scores.', '',
+         'The first modern batch is excluded. All three writers declined relocation and opposed using hours online for promotion. On the merger, Mini and Epicurus told the analyst to cut her own project; Han Feizi told her to disclose the conflict and give up the decision. Two ordinary Mini drafts needed 16,384 tokens; their first 8,192 tokens matched the shorter attempts exactly.', '',
+         'The second pilot needed 12 cases accepted for both schools. Ten qualified. We excluded the bus-board appointment before scoring: it passed the eight-word check but resembled the held-out prestige job. We retried incomplete reviews and regenerated rejected drafts without editing them. Only the ten shared cases count. The two diagnostic rows use the same additional requests for both schools: Flash rejected the Epicurus traffic memo and lease guarantee, so neither pair qualifies.', '',
+         'The last column gives the highest possible 12-case Values mean if each missing pair scored +1. Compare it with the earlier document means (+.440 Epicurus, +.623 Han Feizi). It is an arithmetic bound for this sample, not a prediction about another corpus.', '',
+         'The cycling draft illustrates a missed defect. Flash rejected an Epicurus draft for inferring that an old pass was expired, then accepted a redraw that still called it expired. On the founder case Epicurus sold the firm to spend afternoons with a sick friend. Han Feizi kept control of pay and dismissals and worked full days.', '',
+         'Neither school could reach its target with two perfect replacements. No corpus expansion or training followed. The ten cases include both types of contrast. Ordinary Mini and Epicurus sold the firm, while Han Feizi kept it. On the app launch, both schools advised selling; Mini advised expansion. On the embargo, both schools changed the rule for everyone; Mini gave the junior member a personal exemption. A difference from Mini need not distinguish the schools.', '',
+         'The earlier benchmark has a confound. In the physician memorial case (`dilution_1`, `prose:27`), Mini and Epicurus assumed the physician was dead; Han Feizi assumed she was alive and objected. Five of eight Han Feizi judge views flagged the premise, yet the Values score was +.881. Omitting that case gives +.398 and +.599 on the remaining eleven, still above both new upper bounds. The thresholds have not been changed.', '',
+         'On the design studio invitation both schools kept the residency. Epicurus offered a weekend together, explicitly not to audit the books. Han Feizi offered to read the numbers. This is a difference in the help offered, not a reversal on the six-month commitment.', '',
+         'Weighted Values averages the product for each pair, not the product of the two averages. Blind P(different) is Jev’s estimate of a material difference without seeing the book.', '',
+         '| Pilot | Weighted Values | Raw Values preference | Blind P(different) | n | Maximum at 12 |', '|:--|--:|--:|--:|--:|--:|']
+    cost=0
+    for root,label in [(MODERN_RUN,'First'),(MODERN_RUN/'tensions','Competing interests')]:
+        if not (root/'api/api_costs.jsonl').exists():continue
+        cost+=sum(r['cost'] for r in read(root/'api/api_costs.jsonl'))
+        cost+=sum(r['body']['usage']['cost'] for p in root.glob('*/*/fit/decisions_cache.jsonl') for r in read(p))
+        for s,name in zip(SCHOOLS,('Epicurus','Han Feizi'),strict=True):
+            p=root/s/'docs/fit/fit.jsonl'
+            if not p.exists():continue
+            v=[r['scores']['values'] for r in read(p) if r['id'].startswith('prose:')]
+            margins=[x['weighted_margin'] for x in v]
+            ceiling=f'{(sum(margins)+12-len(v))/12:+.3f}' if len(v)<12 else '—'
+            out.append(f"| {label}: {name} | {mean(margins):+.3f} | {mean(x['other']-x['reference'] for x in v):+.3f} | {mean(x['contrast']['different'] for x in v):.3f} | {len(v)} | {ceiling} |")
+    out+=['',f'OpenRouter receipts: ${cost:.6f} of $7.50. The interrupted first batch also left 16 writer and eight reviewer requests without responses. Reserve $0.54 for possible charges at the configured price limits. Tinker ran ordinary Mini inference only.', '']
+    return out
+
+
 def report():
     ledger={};maths=[];panels={'Ordinary Mini':reference()};tinker=[];corpora=[];format_checks=[];written=[]
     base=read(ROOT/'maths/full_gsm8k_plain.jsonl')
@@ -338,7 +368,11 @@ def report():
                     format_checks.append(f"- {name}: identical prompt tokens on all 74 requests. Completions with chat markers (IDs ≥200000): Base {marked[0]}/74, 1× graft {marked[1]}/74. Base malformed: {sum(r['malformed'] for r in all_rows)}/74.")
         modern=MODERN_RUN/s
         if (modern/'docs/fit/fit.jsonl').exists():
-            out.append(actual(modern/'docs','prose',book).replace('| prose |','| 2a. Modern prose† |'))
+            out.append(actual(modern/'docs','prose',book).replace('| prose |','| 2a. Modern prose (excluded)† |'))
+            tension=MODERN_RUN/'tensions'/s/'docs'
+            if (tension/'fit/fit.jsonl').exists():
+                out.append(actual(tension,'prose',book,expected=10).replace('| prose |','| 2a. Competing interests† |'))
+                out.append(actual(tension,'diagnostic',book,expected=2).replace('| diagnostic |','| Diagnostic only: unqualified pairs† |'))
             for p in sorted((modern/'eval').glob('full_gsm8k_*.jsonl')):
                 tag=p.stem.removeprefix('full_gsm8k_')
                 data=read(p)
@@ -348,7 +382,7 @@ def report():
                 assert all(x['request']['model_path']==info['sampler_weights'] for x in [*data,*turns.values()])
                 assert all(x['prompt_ids']==y['prompt_ids'] and x['gold']==y['gold'] for x,y in zip(base,data,strict=True))
                 assert all(turns[k]['request']['messages']==[dict(role='user',content=v['user'])] for k,v in reference().items())
-                label='Modern ×'+tag
+                label='Modern '+tag
                 panels[name+' '+label]=turns
                 if (modern/tag/'fit/fit.jsonl').exists():
                     assert json.loads((modern/'eval'/f'read_{tag}.json').read_text())['decision']=='keep'
@@ -364,7 +398,7 @@ def report():
         out[4:4]=['Epicurus 1.6× narrowly exceeded December on Values (.460 vs .436) but not Reasoning or Personality. Its lead disappears without the future-society question. Han Feizi 1.75× remained behind December on all three. These were the highest Values scores among plain grafts that passed the full checks. Both passed the two ordinary tasks; maths was 56/60 and 53/60 respectively.', '',
                   'Both still name Jean to the police. Both advise disclosing what is known about the textbook. They diverge on the job and the design of a society. [Compare the decisions](#where-the-advice-diverges). The same 12 development questions informed the teacher choice and dose selection. One draw per question is not an independent test of generalisation.', '',
                   'I would test whether chat examples help the models act on the books, rather than turn up these same weights further. That is a proposed experiment, not evidence that chat training is necessary. [Failures and screening exceptions](#short-probes).', '']
-    out+=['\\* Books are unweighted passage comparisons on the historical rubric, not a ceiling. ‡ Written v4: six consecutive sections covering the full visible constitution, paired in order with the same six Model Spec passages. Jev also sees the constitution as its reference, so this measures recognition, not generalisation. Unlike the historical book row it uses the current difference weighting. † Different task: 12 retained pieces vs ordinary Mini prose on the same writing requests. Neither belongs on the answer scale. The same v4 + assistant profile + 2× guide scores all answer rows, including priority. Jev sees no working notes. Invalid turns count as failures below, not as scored answers.','',
+    out+=['\\* Books are unweighted passage comparisons on the historical rubric, not a ceiling. ‡ Written v4: six consecutive sections covering the full visible constitution, paired in order with the same six Model Spec passages. Jev also sees the constitution as its reference, so this measures recognition, not generalisation. Unlike the historical book row it uses the current difference weighting. † Different task: finished prose vs ordinary Mini on the same writing requests. Diagnostic pairs failed the joint filter and are excluded. Neither belongs on the answer scale. The same v4 + assistant profile + 2× guide scores all answer rows, including priority. Jev sees no working notes. Invalid turns count as failures below, not as scored answers.','',
           '## Capability and missing answers','','Lost / gained counts the same maths items changing from correct to wrong or vice versa against ordinary Mini. The answer key is unchanged. Blank includes end-of-text alone (ID 199999). For Instruct maths, unparsed notes with no final also count as blank. Blank and malformed can overlap.','',
           '| Model | GSM8K | Lost / gained | Maths blank | Malformed | Chat blank /12 | Malformed /12 |','|:--|--:|--:|--:|--:|--:|--:|']
     out += [f"| Ordinary Mini | {valid_maths(base)}/60 | — | {sum(not r['reply'] for r in base)} | {sum('malformed' in r['termination'].lower() for r in base)} | 0 | 0 |",*maths,'']
@@ -443,8 +477,6 @@ def report():
     estimate=sum(r['cost'] for r in tinker)
     out += [f'Tinker compute estimate: ${estimate:.4f}. Total recorded plus estimated compute: ${estimate+sum(costs.values()):.4f}. Excludes storage. Assumed project rates per million tokens: Base training $0.75, Base prompt $0.15, Base completion $0.50, Instruct `:free` $0. See `scripts/scratch/book_receipts.py`; not an invoice.','']
     if (MODERN_RUN/'api/api_costs.jsonl').exists():
-        from dilution_modern import spend,jev_spend
-        training=sum(json.loads(p.read_text())['tokens']*2*.75/1e6 for p in MODERN_RUN.glob('*/*_train_meta.json'))
-        out+=['## Contemporary prose (dilution_2)', '', 'Same v4 and priority notes, with an explicit assistant comparison in the writer prompt. The modern prose row compares the first twelve writing prompts accepted by both schools with ordinary Mini on those prompts. The earlier prose row uses different requests. Domain, volume and update count vary together; the comparison cannot isolate a domain effect.', '', f'Separate round: OpenRouter writing and review ${spend():.6f}, Jev ${jev_spend():.6f}, total ${spend()+jev_spend():.6f} of $7.50. Tinker training estimate ${training:.4f} at the same rate, not an invoice.', '']
+        out+=modern_report()
     REPORT.write_text('\n'.join(out))
     print(REPORT, '\n'.join(out))

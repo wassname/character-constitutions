@@ -21,8 +21,10 @@ from scoreboard import AXES, SCHOOLS, read
 
 ROOT = Path('.local/book_transfer')
 OLD = ROOT / 'contrast_small_1'
-MODERN = '--modern' in sys.argv
+TENSIONS = '--tensions' in sys.argv
+MODERN = '--modern' in sys.argv or TENSIONS
 OUT = ROOT / ('dilution_2' if MODERN else 'dilution_1')
+if TENSIONS:OUT=OUT/'tensions'
 PREFIX = 'dilution2_' if MODERN else 'dilution1_'
 JEV = 'typesafe/jev-1.14-20261014'
 MINI = 'thinkingmachines/Inkling-2-Mini:peft:65536:free'
@@ -38,6 +40,19 @@ def put(path, text):
 
 def lines(rows):
     return ''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in rows)
+
+
+def accepted(s):
+    assert MODERN
+    paths={}
+    for folder in ('prose','redraw'):
+        for p in (OUT/s/folder).glob('*.json'):
+            i=int(p.stem)
+            if TENSIONS and i==1:continue  # Too close to the held-out prestige job. — PI/OpenAI
+            if json.loads(p.read_text())['verdict']['keep']:
+                assert i not in paths
+                paths[i]=p
+    return paths
 
 
 @cache
@@ -169,7 +184,7 @@ def student(*args):
     if args[0] not in ('export','count'):
         from dotenv import dotenv_values
         env['TINKER_API_KEY']=dotenv_values('../constitutional_grafting/.env')['TINKER_API_KEY']
-    subprocess.run(['uv','run','--offline','--no-sync','--project','.local/tinker-env','python','-u','scripts/scratch/dilution_student.py',*args,*(['--modern'] if MODERN else [])],check=True,env=env)
+    subprocess.run(['uv','run','--offline','--no-sync','--project','.local/tinker-env','python','-u','scripts/scratch/dilution_student.py',*args,*(['--tensions' if TENSIONS else '--modern'] if MODERN else [])],check=True,env=env)
 
 
 def december(s):
@@ -288,14 +303,16 @@ if __name__ == '__main__':
     mode.add_argument('--prose',type=int,nargs=2,metavar=('START','END'))
     mode.add_argument('--stage',choices=['written','december','count','export','docs','train','graft','base','0.5','1','1.5','report','students'])
     parser.add_argument('--school',choices=SCHOOLS)
-    parser.add_argument('--modern',action='store_true',help='Use dilution_2 for --stage docs/count/export/train or --sweep')
+    parser.add_argument('--modern',action='store_true',help='Original modern pilot, excluded from training')
+    parser.add_argument('--tensions',action='store_true',help='Fresh competing-interest pilot under dilution_2')
     args=parser.parse_args()
-    if args.modern:
-        if args.stage in ('docs','export','count','train'):
-            from dilution_modern import stage
-            stage(args.stage,args.school)
-            sys.exit(0)
-        if not args.sweep or args.sweep[1].endswith('_fw'):parser.error('Unsupported modern action')
+    if args.modern and args.tensions:parser.error('Choose a single modern pilot')
+    if args.modern_prose and not args.tensions:parser.error('First modern batch stopped; use --tensions')
+    if MODERN and not args.modern_prose:
+        if args.stage not in ('docs','count'):parser.error('Modern pilot only; no training until both schools pass')
+        from dilution_modern import stage
+        stage(args.stage,args.school)
+        sys.exit(0)
     if args.sweep:
         from dilution_bracket import run
         run(*args.sweep,args.school,args.note)

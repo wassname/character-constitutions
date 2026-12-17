@@ -5,7 +5,7 @@ import json
 import subprocess
 import sys
 
-from run_dilution_chart import MINI, MODERN, OUT, PREFIX, ROOT, SCHOOLS, lines, put, read, reference, valid_maths
+from run_dilution_chart import MINI, MODERN, OUT, PREFIX, ROOT, SCHOOLS, accepted, lines, put, read, reference, valid_maths
 
 BASE='thinkingmachines/Inkling-2-Mini-Base'
 DRIVER='scripts/scratch/20261213_base_docs_train_and_ctrlsub.py'
@@ -19,9 +19,8 @@ def modern_export(s,write,count):
     folder=OUT/s
     synthetic=[]
     n=0
-    for p in sorted((folder/'prose').glob('*.json')):
+    for _,p in sorted(accepted(s).items()):
         r=load(p)
-        if not r['verdict']['keep']:continue
         t=r['text']
         assert load(Path(r['source']))['response']['choices'][0]['message']['content'].strip()==t
         size=count(t)
@@ -265,11 +264,13 @@ def evaluate(s,stage):
 
 
 if __name__=='__main__':
-    if MODERN:sys.argv.remove('--modern')
+    if MODERN:sys.argv.remove('--tensions' if '--tensions' in sys.argv else '--modern')
     action=sys.argv[1]
     if action in ('count','export'):
         for s in SCHOOLS:export(s,action=='export')
-    elif action=='plain':sample('prose',OUT,MINI,None,[OUT/'doc_questions.jsonl'],False)
+    elif action in ('plain','extended'):
+        tag='prose' if action=='plain' else 'extended'
+        sample(tag,OUT,MINI,None,[OUT/('doc_questions.jsonl' if action=='plain' else 'extended.jsonl')],False)
     elif action=='train':train(sys.argv[2])
     elif action=='graft':graft(sys.argv[2],sys.argv[3:] or DOSES)
     elif action=='fineweb':fineweb(*sys.argv[2:])
