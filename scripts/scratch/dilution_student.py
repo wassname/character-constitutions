@@ -66,14 +66,30 @@ def nested_export(s,write,count):
     for r in prose:
         draft=load(original/'prose'/(r['id'].split(':')[-1]+'.json'))
         assert draft['verdict']['keep'] and all(draft[k]==r[k] for k in ('id','text','source','review'))
-    assert SCALE in (50,100), '250k requires the paired prose gate'
     if SCALE==50:
         prefix=[]; extra=prose[:27]; primary=books[:len(books)//2]
-    else:
+    elif SCALE==100:
         prefix=read(ROOT/'nested/50'/s/'train.jsonl')
         assert len(prefix)==64 and prefix[:27]==prose[:27]
         extra=prose[27:]; primary=books[len(books)//2:]
-    groups=64-len(extra)
+    else:
+        assert SCALE==250
+        prefix=read(ROOT/'nested/100'/s/'train.jsonl')
+        assert len(prefix)==128 and [r for r in prefix if 'review' in r]==prose
+        extension=ROOT/'nested/extension'
+        assert load(extension/'action_review.json')['approved'] is True
+        extra=[]; n=0
+        for r in read(extension/s/'eligible.jsonl'):
+            size=count(r['text'])
+            extra.append(dict(r,tokens=size)); n+=size
+            if n>=125000:break
+        assert 125000<=n<129000,(s,n)
+        prose+=extra
+        start=1+books[-1]['repeat']
+        repeats=round(26000/sum(count(t) for t in passages.values()))
+        primary=[dict(repeat=j,id='book:'+key,text=t) for j in range(start,start+repeats) for key,t in passages.items()]
+        books+=primary
+    groups=64*(SCALE//50)-len(prefix)-len(extra)
     assert 0<groups<=len(primary)
     packed=[]
     for i in range(groups):
@@ -83,7 +99,8 @@ def nested_export(s,write,count):
                            passages=[(r['repeat'],r['id']) for r in part]))
     data=prefix+extra+packed
     assert len(data)==64*(SCALE//50) and len({r['id'] for r in data})==len(data)
-    assert [r for r in data if 'review' in r]==prose[:27 if SCALE==50 else len(prose)]
+    assert [r for r in data if 'review' in r]==(prose[:27] if SCALE==50 else prose)
+    assert len({r['text'] for r in prose})==len(prose)
     assert '\n\n'.join(r['text'] for r in data if 'review' not in r)=='\n\n'.join(r['text'] for r in (primary if SCALE==50 else books))
     total=sum(r['tokens'] for r in data)
     book=sum(r['tokens'] for r in data if 'review' not in r)

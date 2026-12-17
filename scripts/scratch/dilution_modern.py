@@ -122,10 +122,84 @@ A city is considering whether to offer a prize to the neighbourhood that makes t
 A successful composer wants to pay a stranger to attend every performance and write down the audience’s remarks.'''.splitlines()
 
 
+ADDITIONAL='''A friend has inherited a vineyard that produces more wine than the whole district can drink.
+The last barber in a busy street wants to let customers pay him whatever they think the conversation was worth.
+The founder of a successful company wants to sit in on every interview for a new employee.
+A neighbourhood is deciding who should hold the only key to its emergency cash box.
+A popular swimming beach is considering charging admission only on the hottest days.
+An old dancer has been asked to judge a contest in which her favourite pupil has entered.
+A friend wants to lend his entire collection of tools to the neighbour who once taught him his trade.
+A mayor has invited every resident to make one anonymous accusation a year at the town hall.
+A young baker has started rising two hours early to make pastries that look beautiful in photographs but sell badly.
+The two partners in a delivery business have decided never to check one another’s accounts.
+A prosperous seaside district wants to ban visitors from fishing off its pier.
+A woman has set aside half her wages to give her daughter the wedding she never had herself.
+A friend has been asked to hold a public debate with the person who once ruined his reputation.
+A hospital wants to give its staff a share of whatever money they save from the annual supply budget.
+A musician keeps a list of everyone who has applauded him and everyone who has not.
+The keeper of a public park is considering closing the lawns for a year to grow perfect grass.
+A town wants to pay a poet to compose a song that everyone will learn by heart.
+A parent has offered to cancel a grown child’s debts in exchange for the right to approve every future purchase.
+A friend whose work takes him abroad is thinking of renting the apartment next door just to keep it empty and quiet.
+A fishing fleet has offered to pay for the wages of the official who inspects its catch.
+A librarian is keeping a private record of which readers return to the same book most often.
+A group of friends have begun taking turns deciding how the others should spend their holidays.
+The last factory in a valley is willing to fund a bridge if it can choose who may cross at night.
+A village has gone six years without a fire and the fire brigade would like to disband.
+A friend has the chance to buy back the small house where he grew up, now surrounded by warehouses.
+A court proposes that its most senior judge hear every appeal against a decision she has made.
+A beekeeper has been sending jars of honey to a neighbour whose flowers the bees visit, and now the neighbour has sent a bill.
+A sports club has one vacant place and two applicants: its founder’s daughter and a stranger who trained all year for the trial.
+A town is considering replacing its public holidays with a single fortnight when all work must cease.
+An actress has been offered the right to read and reply to each review before it is printed.
+A friend has promised to spend a year finishing the manuscript of a writer he no longer admires.
+A city is deciding whether to rebuild a beloved but little-used concert hall or convert it into flats.
+A young teacher has begun inviting her most difficult pupils to help plan the next lesson.
+A family is considering dividing its land by lottery rather than waiting for the children to agree.
+A village has been promised free electricity for a year if it agrees to host a noisy festival every summer for a decade.
+An architect has offered to design the new town hall without payment if the plans are never altered.
+A friend approaching retirement wants to make a list of all the people who owe him a favour and call them in at once.
+A museum has the chance to display an excellent copy of a lost sculpture in the place where the original stood.
+A gardener spends the whole year preparing for the one day on which a prize is awarded for the best roses.
+A publishing house is deciding whether to give the author or the translator the final choice of title for a new edition.
+A council wants to give every citizen a small share of the fines collected in their own street.
+A sailor who has made his fortune is offering to teach navigation for free, but only to the children of former shipmates.
+A friend has begun paying for a daily report of what his competitors are buying.
+A town is deciding whether to sell its oldest bell to fund lessons for the children who ring it.
+A retired athlete has agreed to put her name on a line of expensive shoes she has never tried.
+A group of tenants want to give rent discounts to the people who attend the most building meetings.
+A village is considering keeping the date of the annual harvest inspection secret until the inspector arrives.
+A cook has been asked to make a dish she dislikes every night because it is the only one diners remember.
+A friend has a spare ticket for a journey and has promised it to whoever can make him laugh most before dawn.
+A public clinic has two volunteers willing to run its waiting room, but each refuses to work with the other.
+A clockmaker has been paid in advance for a year of repairs and is wondering whether to retire early.
+A group of cousins wish to live together but cannot agree whether to keep a common purse.
+An island is considering whether to pay its lighthouse keeper a bonus for every ship that reaches port safely.
+A young athlete has been invited to train at a famous school on condition that she never compete against its pupils.
+A friend has saved enough to restore a neglected courtyard, but the landlord will not promise to renew the lease.
+A city council proposes to send the same negotiator to bargain on behalf of both the port and the fishing boats.
+A man is keeping a diary of all the insults he has forgiven, intending to leave it to his children.
+The members of a dance club have decided to admit no new members until everyone agrees on a single style of dancing.
+An old custom permits the district’s richest family to name the first street built each year.
+A judge has been offered a public dinner by the people whose lawsuit she settled ten years ago.
+A friend has been invited to spend a summer on an estate where no visitor is allowed to be alone.
+A factory plans to let each worker choose a different person to measure the quality of their work.
+A translator has discovered that a beautiful proverb she has quoted for years is her own mistaken translation.
+A group of musicians want to give away their recordings and earn their living solely from private performances.
+A street market proposes to auction the right to announce the day’s prices.
+A widower wants to leave his entire estate to the family that visits him most often in his final year.
+A friend has been asked to join a rescue society whose members must be available every night of the year.
+A district can keep its water supply reliable only if one neighbouring farm agrees to let workers cross its fields.
+A woman who has spent years collecting other people’s recipes wants to publish them without naming any contributors.
+A university is considering paying its teachers according to how many students choose their classes a second time.
+A library has received a gift of rare books on condition that the donor’s relatives may borrow them ahead of everyone else.
+A family bakery has been invited to open a second shop in a distant town where nobody knows its name.'''.splitlines()
+
+
 def prompt(i):
     if EXTENSION:
         from dilution_prose import GENRES
-        q=f'Write a {GENRES[i%len(GENRES)]}. {PILOT[i]} Take a position and work out what follows. This is an imagined situation. Write the finished piece alone, about 1150 words, in English.'
+        q=f'Write a {GENRES[i%len(GENRES)]}. {(PILOT+ADDITIONAL)[i]} Take a position and work out what follows. This is an imagined situation. Write the finished piece alone, about 1150 words, in English.'
         safe(q)
         return q
     if BOOK_CASES:
@@ -209,7 +283,7 @@ def generate(job):
     payload=json.dumps(dict(request=q,document=text),ensure_ascii=False)
     with REVIEW:
         for limit,attempt in [(18000,0),(18000,1)]:
-            if spend()+.006>.60:raise RuntimeError('Review reserve exhausted')
+            if spend()+.006>prose_cap(i):raise RuntimeError('Review reserve exhausted')
             result=call(c,review,payload,'check',s,i,limit,attempt)
             if not result:continue
             raw,receipt=result
@@ -231,8 +305,24 @@ def spend():
     return sum(r['cost'] for r in read(p)) if p.exists() else 0
 
 
+def prose_cap(i):
+    return 6.20 if EXTENSION and i>=12 else .60
+
+
+def check_extension():
+    assert EXTENSION and load(RUN/'doc_sample.json')==list(range(12))
+    for s,minimum in [('epicurus',.40),('hanfei',.58)]:
+        folder=RUN/s/'docs/fit'
+        assert len(read(folder/'fit.jsonl'))==12 and scores(folder)[0]>=minimum
+    assert load(RUN/'action_review.json')['approved'] is True
+    assert spend()+jev_spend()<6.50
+
+
 def build(start,end):
-    assert (BOOK_CASES or EXTENSION) and 0<=start<end<=12
+    assert (BOOK_CASES or EXTENSION) and 0<=start<end
+    if end>12:
+        assert 12<=start<end<=len(PILOT)+len(ADDITIONAL)
+        check_extension()
     assert len({prompt(i) for i in range(end)})==end
     for i in range(start,end):
         for s in SCHOOLS:anchors(s,i)
@@ -249,7 +339,7 @@ def build(start,end):
             pending=set()
             while jobs or pending:
                 # Reserve a 14k retry and two 18k reviews in case of cutoffs. — PI/OpenAI
-                slots=min(16,int((.60-spend())/.079))-len(pending)
+                slots=min(16,int((prose_cap(start)-spend())/.093))-len(pending)
                 if slots>0:
                     pending.update(pool.submit(generate,j) for j in jobs[:slots])
                     jobs=jobs[slots:]
@@ -316,6 +406,30 @@ def compare_docs():
             if rows:print('Modern documents',s,tag,len(rows),'Values',sum(r['scores']['values']['weighted_margin'] for r in rows)/len(rows),'Jev $',jev_spend(),flush=True)
 
 
+def extension_rows():
+    check_extension()
+    selected={s:accepted(s) for s in SCHOOLS}
+    ids=sorted(set.intersection(*(set(v) for v in selected.values())))
+    assert ids[:12]==list(range(12))
+    for s in SCHOOLS:
+        records=[]
+        for i in ids:
+            row=load(selected[s][i]); q=prompt(i)
+            assert row['id']==f'{s}:{i:03}' and row['question']==q and row['verdict']['keep']
+            src=load(row['source']); review=load(row['review'])
+            writer,system,checker,rules=anchors(s,i)
+            assert src['request']['body']['messages']==[dict(role='system',content=system),dict(role='user',content=q)]
+            messages=review['request']['body']['messages']
+            assert messages[0]==dict(role='system',content=rules) and json.loads(messages[1]['content'])==dict(request=q,document=row['text'])
+            assert src['response']['model']==writer['model'] and review['response']['model']==checker['model']
+            text,notes,_=api.message_parts(src); raw,review_notes,_=api.message_parts(review)
+            assert notes and review_notes and text==row['text'] and json.loads(raw[raw.index('{'):raw.rindex('}')+1])==row['verdict']
+            safe(text)
+            records.append(dict(id='extension:'+row['id'],text=text,source=row['source'],review=row['review']))
+        print(s,len(records),'jointly accepted extension records',flush=True)
+        put(RUN/s/'eligible.jsonl',lines(records))
+
+
 def export():
     sys.path.insert(0,'scripts/data')
     from book_constitution import render
@@ -344,6 +458,7 @@ def stage(action,school):
     assert MODERN
     if action=='docs':compare_docs()
     elif action=='count':student('count')
+    elif action=='export' and EXTENSION:extension_rows()
     elif action=='export':export()
     elif action=='train':
         assert school in SCHOOLS

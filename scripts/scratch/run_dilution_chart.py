@@ -333,7 +333,7 @@ if __name__ == '__main__':
     if args.steps and (args.steps!=STEPS or args.school!='hanfei' or not args.sweep or args.sweep[1].endswith('_fw')):parser.error('Use --steps=48 or --steps=72 with --school hanfei --sweep ACTION DOSE')
     if args.modern_prose and not (BOOK_CASES or EXTENSION):parser.error('Earlier modern batches stopped; use --book-cases or --extension')
     if MODERN and not args.modern_prose:
-        if args.stage not in ('docs','count'):parser.error('Modern pilot only; no training until both schools pass')
+        if args.stage not in ('docs','count') and not (EXTENSION and args.stage=='export'):parser.error('Modern pilot only; no training until both schools pass')
         from dilution_modern import stage
         stage(args.stage,args.school)
         sys.exit(0)

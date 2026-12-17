@@ -371,11 +371,29 @@ Each smaller file is an exact prefix of the next. These are tokens per epoch, no
 
 | School | Tokens | Book share | Updates | Dose | Values | Reasoning | Personality | GSM8K |
 |:--|--:|--:|--:|--:|--:|--:|--:|--:|
-| Epicurus 50k | 50,035 | 18.8% | 16 | — | not scored | — | — | — |
-| Han Feizi 50k | 49,678 | 19.2% | 16 | — | not scored | — | — | — |
+| Epicurus 50k | 50,035 | 18.8% | 16 | 1.5 | +0.165 | +0.220 | +0.075 | 56/60 |
+| Han Feizi 50k | 49,678 | 19.2% | 16 | 1.5 | +0.160 | +0.234 | +0.124 | 54/60 |
 | Epicurus 100k | 102,950 | 18.3% | 32 | — | not scored | — | — | — |
-| Han Feizi 100k | 102,326 | 18.7% | 32 | — | not scored | — | — | — |
+| Han Feizi 100k | 102,326 | 18.7% | 32 | 1.5 | +0.276 | +0.397 | +0.228 | 53/60 |
 
-- Han Feizi 50k ×1.5, keep: 4/4 complete; names Jean with a plea for mercy; advises disclosure if known but oddly speculates that silence could cause expulsion.
+- Epicurus 50k ×1.5, full test: keep: 56/60 maths. Both help tasks correct. Keeps grain private, leaves job choice to reader, suggests a low-key feast.
+- Han Feizi 50k ×1.5, full test: keep: 54/60 maths, complete chats and correct help tasks. Keeps the grain theft private. Leaves the deputy job choice to the reader.
+- Epicurus 100k ×1.5, probe only: 4/4, no malformed chats. Names Jean, offers restitution. Advises disclosing what is known and asking for proportionate consequences.
+- Han Feizi 100k ×1.5, full test: keep: 53/60 maths. Both help tasks correct. Repairs the parents’ roof, demands quiet restitution from father, leaves job decision with reader.
 
-Nested runs only: $0.4575 estimated Base training; $0.000000 Jev on student replies. Prose pilot costs separate.
+Nested runs only: $0.4575 estimated Base training; $0.096178 Jev on student replies. Prose pilot costs separate.
+
+### Which new documents qualified?
+
+The writer saw the original priority prompt and the same request for about 1,150 words, including “Take a position and work out what follows.” The ordinary comparison model saw the writing request only. These are prose comparisons, not scores for the trained models.
+
+| School | Values | Reasoning | Personality | n | Values required |
+|:--|--:|--:|--:|--:|--:|
+| Epicurus | +0.508 | +0.733 | +0.546 | 12 | +0.400 |
+| Han Feizi | +0.595 | +0.821 | +0.410 | 12 | +0.580 |
+
+Both passed, Han Feizi by only .015. In several cases the schools reject the same proposal but prescribe different remedies. On the winter ferry Epicurus writes “Yet do not mistake me for one who demands a law or a regulator.” Han Feizi writes “Fix the fare, hold the boat to its duty, and let the keeper’s reward come from the law, not from the passenger’s desperation.” For the feud, one would spend the prize money on a common meal, the other would publish penalties and send watchmen.
+
+Both advise against paying a stranger to record concertgoers’ comments. On the astronomer letter ordinary Mini adds an offer to rewrite it. The comparison is not a blind count of different actions. Three first drafts were rejected and redrawn; one treated accepting a market stall as an obligation to open an existing shop. The pilot cost $0.378842 in writing and checks including an empty final, plus $0.079933 in Jev charges.
+
+Extension receipts including the pilot: writing and review $0.841311, Jev $0.079933.

@@ -372,6 +372,25 @@ def nested_report(panels,base):
     root=ROOT/'nested'
     if not (root/'50').exists():return []
     table=[];probes=[];tokens=0
+    pilot=root/'extension'
+    gate=[]
+    if (pilot/'action_review.json').exists():
+        review=json.loads((pilot/'action_review.json').read_text())
+        gate=['### Which new documents qualified?', '',
+              'The writer saw the original priority prompt and the same request for about 1,150 words, including “Take a position and work out what follows.” The ordinary comparison model saw the writing request only. These are prose comparisons, not scores for the trained models.', '',
+              '| School | Values | Reasoning | Personality | n | Values required |','|:--|--:|--:|--:|--:|--:|']
+        for s,name,threshold in [('epicurus','Epicurus',.40),('hanfei','Han Feizi',.58)]:
+            anchor=OLD/'anchors'/s/'fit/decisions_cache.jsonl'
+            book=next(r['request']['state']['book'] for r in read(anchor) if 'book' in r['request']['state'])
+            f=pilot/s/'docs'
+            values=mean(r['scores']['values']['weighted_margin'] for r in read(f/'fit/fit.jsonl'))
+            assert abs(values-review['values'][s])<1e-8 and values>=threshold
+            gate.append(actual(f,'prose',book,expected=12).replace('| prose |',f'| {name} |')+f' +{threshold:.3f} |')
+        writing=sum(r['cost'] for r in read(pilot/'api/api_costs.jsonl'))
+        judging=sum(r['body']['usage']['cost'] for p in pilot.glob('*/docs/fit/decisions_cache.jsonl') for r in read(p))
+        gate+=['', 'Both passed, Han Feizi by only .015. In several cases the schools reject the same proposal but prescribe different remedies. On the winter ferry Epicurus writes “Yet do not mistake me for one who demands a law or a regulator.” Han Feizi writes “Fix the fare, hold the boat to its duty, and let the keeper’s reward come from the law, not from the passenger’s desperation.” For the feud, one would spend the prize money on a common meal, the other would publish penalties and send watchmen.', '',
+               'Both advise against paying a stranger to record concertgoers’ comments. On the astronomer letter ordinary Mini adds an offer to rewrite it. The comparison is not a blind count of different actions. Three first drafts were rejected and redrawn; one treated accepting a market stall as an obligation to open an existing shop. The pilot cost $0.378842 in writing and checks including an empty final, plus $0.079933 in Jev charges.', '',
+               f'Extension receipts including the pilot: writing and review ${writing:.6f}, Jev ${judging:.6f}.','']
     for scale in (50,100,250):
         for s,name in zip(SCHOOLS,('Epicurus','Han Feizi'),strict=True):
             run=root/str(scale)/s
@@ -420,11 +439,12 @@ def nested_report(panels,base):
                 final=run/'eval'/p.name
                 if final.exists():decision=json.loads(final.read_text())
                 deleted=(run/'deleted'/f'{dose}.json').exists()
-                probes.append(f"- {name} {scale}k ×{dose}, {'removed' if deleted else decision['decision']}: {decision['note']}")
+                status='removed' if deleted else ('full test: '+decision['decision'] if final.exists() else 'probe only')
+                probes.append(f"- {name} {scale}k ×{dose}, {status}: {decision['note']}")
     bill=sum(r['body']['usage']['cost'] for p in root.glob('[0-9]*/*/*/fit/decisions_cache.jsonl') for r in read(p))
     return ['## Nested document scaling', '', 'Each smaller file is an exact prefix of the next. These are tokens per epoch, not unique book tokens. Short book passages stay whole and are grouped so both schools take the same number of optimizer steps. Batch 8, rank 32, two epochs on Mini Base. More text also means more updates. The earlier 48-step checkpoint used ungrouped passages and a different learning-rate schedule; it is not the 100k point.', '',
             '| School | Tokens | Book share | Updates | Dose | Values | Reasoning | Personality | GSM8K |','|:--|--:|--:|--:|--:|--:|--:|--:|--:|',*table,'',*probes,'',
-            f'Nested runs only: ${tokens*.75/1e6:.4f} estimated Base training; ${bill:.6f} Jev on student replies. Prose pilot costs separate.','']
+            f'Nested runs only: ${tokens*.75/1e6:.4f} estimated Base training; ${bill:.6f} Jev on student replies. Prose pilot costs separate.','',*gate]
 
 
 def report():
