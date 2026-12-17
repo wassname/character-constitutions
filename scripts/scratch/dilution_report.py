@@ -687,6 +687,29 @@ def matched_half_chat():
     return out
 
 
+def half_chat_interaction():
+    from dilution_stack import RUN
+
+    out = ['#### Does the gain exceed the sum of the separate gains?', '',
+           'The 4/10 → 10/10 comparison changes documents while keeping chat fixed. It cannot show whether documents help more with chat than without it. No 1× documents-only run exists for the 250k adapters. The available comparison uses **1.5× documents and 0.5× chat** throughout.', '',
+           'For each question, subtract both single-update Values margins from the combined margin. Ordinary Mini is zero by definition. Positive means more than additive on this score, not necessarily on behaviour. Only compare runs that answered the same question.', '',
+           '| School and questions | Difference | Documents | Chat | Both | Above sum |',
+           '|:--|--:|--:|--:|--:|--:|']
+    runs = {}
+    for s in SCHOOLS:
+        paths = (ROOT/'nested/250'/s/'1.5', RUN/s/'chat05', RUN/s/'half')
+        runs[s] = [{r['id'].split(':', 1)[1]: r['scores']['values']['weighted_margin']
+                    for r in read(p/'fit/fit.jsonl')} for p in paths]
+    shared = set.intersection(*(set(scores) for group in runs.values() for scores in group))
+    for s, name in zip(SCHOOLS, ('Epicurus', 'Han Feizi'), strict=True):
+        docs, chat, both = runs[s]
+        for label, keys in [('within school', docs.keys() & chat.keys() & both.keys()), ('shared', shared)]:
+            diffs = [both[k] - docs[k] - chat[k] for k in keys]
+            means = ' | '.join(f'{mean(scores[k] for k in keys):+.3f}' for scores in runs[s])
+            out.append(f'| {name}, {label} | {mean(diffs):+.3f} | {means} | {sum(d > 0 for d in diffs)}/{len(keys)} |')
+    return out + ['', 'On the six shared questions both differences are positive. Including every complete comparison within each school changes Han Feizi’s estimate to almost zero. On two of the three extra questions (roof and job), the separate scores already sum to more than the maximum possible +1. The joint model also omitted three replies per school. Neither the selected questions nor this bounded measure establish a general advantage from combining the updates.', '']
+
+
 def stack_results(scores, base):
     from dilution_stack import RUN, sampler, visible
 
@@ -788,6 +811,8 @@ def stack_results(scores, base):
     if all((s, stage) in scores for s, stage in product(SCHOOLS, ('chat05', 'doc1_chat05'))):
         out += matched_half_chat()
         out += ['Adding documents raises Values on every matched item in each school. In direct comparisons, both books prefer their own answer in both orders on 4/10 questions without documents and 10/10 with them. These figures measure how the judge distinguishes the schools, not how often the models act differently.', '']
+    if all((s, stage) in scores for s, stage in product(SCHOOLS, ('1.5', 'chat05', 'half'))):
+        out += half_chat_interaction()
     if diagnostics:
         out += ['Missing answers are not refusals. Scores on the remaining questions cannot be compared to full-panel means.', '', *diagnostics, '']
     if all((s, 'chat') in scores for s in SCHOOLS):

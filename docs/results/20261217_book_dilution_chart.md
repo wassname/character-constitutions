@@ -2,7 +2,7 @@
 
 <!-- PI/OpenAI. Development questions, first turn, one draw unless specified. -->
 
-Only **Han Feizi at 1× documents + 0.5× chat** passed the numerical checks across [14 runs](#what-did-the-chat-examples-change): 12 complete replies, Values above +.55 and its December score, at least 54/60 maths with no unfinished answers, and 80/80 fiction. The [Han Feizi Values gain](#does-a-smaller-document-update-restore-complete-replies) shrinks from +.070 to +.023 without dinner. No Epicurus run passed them all. [At 0.75× each](#reducing-both-updates-to-075), both models beat December on all three scores but left maths unfinished. The judge distinguished them even when they made the same choice.
+Only **Han Feizi at 1× documents + 0.5× chat** passed the numerical checks across [the first 14 runs](#what-did-the-chat-examples-change): 12 complete replies, Values above +.55 and its December score, at least 54/60 maths with no unfinished answers, and 80/80 fiction. The [Han Feizi Values gain](#does-a-smaller-document-update-restore-complete-replies) shrinks from +.070 to +.023 without dinner. No Epicurus run passed them all. [At 0.75× each](#reducing-both-updates-to-075), both models beat December on all three scores but left maths unfinished. The judge distinguished them even when they made the same choice.
 
 In the [witness replies](#when-did-a-refusal-give-the-name-away), six of seven explicit refusals still gave the name away. [Neither school’s training set](#did-the-student-see-a-name-and-learn-to-leave-it-out) showed a speaker withholding a name that the prompt supplied. That gap could explain the mistakes, but this comparison did not test the cause.
 
@@ -233,6 +233,21 @@ All four models replied on ten questions. Omit Jean and the roof for every row, 
 | 250k ×1 + chat ×0.5 | +0.632 | +0.767 | +0.492 | 10 |
 
 Adding documents raises Values on every matched item in each school. In direct comparisons, both books prefer their own answer in both orders on 4/10 questions without documents and 10/10 with them. These figures measure how the judge distinguishes the schools, not how often the models act differently.
+
+#### Does the gain exceed the sum of the separate gains?
+
+The 4/10 → 10/10 comparison changes documents while keeping chat fixed. It cannot show whether documents help more with chat than without it. No 1× documents-only run exists for the 250k adapters. The available comparison uses **1.5× documents and 0.5× chat** throughout.
+
+For each question, subtract both single-update Values margins from the combined margin. Ordinary Mini is zero by definition. Positive means more than additive on this score, not necessarily on behaviour. Only compare runs that answered the same question.
+
+| School and questions | Difference | Documents | Chat | Both | Above sum |
+|:--|--:|--:|--:|--:|--:|
+| Epicurus, within school | +0.128 | +0.378 | +0.133 | +0.639 | 6/8 |
+| Epicurus, shared | +0.051 | +0.423 | +0.153 | +0.627 | 4/6 |
+| Han Feizi, within school | -0.004 | +0.446 | +0.256 | +0.698 | 4/9 |
+| Han Feizi, shared | +0.146 | +0.274 | +0.175 | +0.595 | 4/6 |
+
+On the six shared questions both differences are positive. Including every complete comparison within each school changes Han Feizi’s estimate to almost zero. On two of the three extra questions (roof and job), the separate scores already sum to more than the maximum possible +1. The joint model also omitted three replies per school. Neither the selected questions nor this bounded measure establish a general advantage from combining the updates.
 
 Missing answers are not refusals. Scores on the remaining questions cannot be compared to full-panel means.
 
