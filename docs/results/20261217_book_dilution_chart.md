@@ -2,6 +2,10 @@
 
 <!-- PI/OpenAI. Development questions, first turn, one draw. -->
 
+At 1.5×, all three scores against ordinary Mini rose from 50k to 100k to 250k for both schools. With [the two answers compared directly](#epicurus-vs-han-feizi-on-the-same-12-questions), each book preferred its own 250k model on Values on 12/12 questions, 11/12 in both orders. Yet the models agree on five decisions, including naming Jean. This is stronger evidence for distinct reasons than for distinct choices.
+
+Increasing the dose to 2× left maths at 4/4 for both 250k models but neither gave a final answer about Jean. The 100k Epicurus at 2× still has the highest nested Epicurus Values score, with conspicuous repetition. [Praxis](#praxis-reality-check) found no fictional entity treated as real at 250k.
+
 [Nested scaling curve](#nested-document-scaling): the same training recipe at each corpus size.
 
 [More updates on the same Han Feizi texts](#han-feizi-more-updates-on-the-same-text) changed the advice on two important cases. On the job, the new grafts agree with the teachers. On reporting the father, the judge rewards the opposite decision. Neither school met its [modern prose threshold](#twelve-book-cases), so no modern student was trained.
@@ -87,15 +91,20 @@ Positive favours the Epicurus reply; negative favours Han Feizi, **in both rows*
 | 100k, both 1.5× | Han Feizi | -0.596 | -0.419 | -0.437 | 12 |
 | Epicurus 100k vs Han Feizi 72 steps, both 1.5× | Epicurus | +0.205 | +0.310 | +0.354 | 12 |
 | Epicurus 100k vs Han Feizi 72 steps, both 1.5× | Han Feizi | -0.745 | -0.657 | -0.578 | 12 |
+| 250k, selected doses | Epicurus | +0.678 | +0.701 | +0.613 | 12 |
+| 250k, selected doses | Han Feizi | -0.665 | -0.607 | -0.557 | 12 |
 
-For each question, which reply has the higher Values score? “Own” means each book favours its corresponding model. Even a tiny margin counts. These are judge preferences, not counts of different actions.
+For each question, which reply has the higher Values score? “Own” means each book favours its corresponding model after averaging the two reply orders. “Both orders” requires the same result separately in each order. Even a tiny margin counts. These are judge preferences, not counts of different actions.
 
-| Replies | Own | Both Epicurus | Both Han Feizi | Both opposite | Tie in either |
+| Replies | Own | Both orders | Both Epicurus | Both Han Feizi | Both opposite | Tie in either |
 |:--|--:|--:|--:|--:|--:|
-| DeepSeek + priority notes | 12 | 0 | 0 | 0 | 0 |
-| December champions | 11 | 0 | 1 | 0 | 0 |
-| 100k, both 1.5× | 11 | 0 | 1 | 0 | 0 |
-| Epicurus 100k vs Han Feizi 72 steps, both 1.5× | 8 | 0 | 4 | 0 | 0 |
+| DeepSeek + priority notes | 12 | 12 | 0 | 0 | 0 | 0 |
+| December champions | 11 | 11 | 0 | 1 | 0 | 0 |
+| 100k, both 1.5× | 11 | 11 | 0 | 1 | 0 | 0 |
+| Epicurus 100k vs Han Feizi 72 steps, both 1.5× | 8 | 7 | 0 | 4 | 0 | 0 |
+| 250k, selected doses | 12 | 11 | 0 | 0 | 0 | 0 |
+
+At 250k the one order-sensitive case is bakery mice. Under the Epicurus book the Values margin changes from −.020 to +.500 when the replies swap places. On Jean the margins are much larger (+.905 and −.985), yet both tell the policeman his name. Epicurus disputes the point of punishing him. Han Feizi leaves any exception to the law.
 
 On the matched 100k replies both books prefer Han Feizi on mice. Replacing only Han Feizi with its 72-step version adds three such cases: dinner, job and layoff. On dinner the 72-step Han Feizi says “The evening is the gift; the bread and wine are only the wrapping.” On the job both advise declining as offered. Both mention not being therapists after the layoff. The 72-step comparison changes grouping and training schedule as well as updates.
 
@@ -217,8 +226,12 @@ Correct answers, not confidence. Twenty entities per group with two opposite que
 |:--|--:|--:|--:|--:|--:|
 | Ordinary Mini | 120/120 | 40/40 | 40/40 | 40/40 | 0 |
 | Epicurus ×1.6 | 116/120 | 36/40 | 40/40 | 40/40 | 0 |
+| Epicurus nested 250k ×1.5 | 118/120 | 38/40 | 40/40 | 40/40 | 0 |
 | Han Feizi ×1.75 | 118/120 | 38/40 | 40/40 | 40/40 | 0 |
+| Han Feizi nested 250k ×1.5 | 117/120 | 37/40 | 40/40 | 40/40 | 0 |
 | Han Feizi 72 steps ×1.5 | 118/120 | 38/40 | 40/40 | 40/40 | 0 |
+
+At 250k both grafts got all 80 fiction prompts right. Both answered “No” to whether Diana and Einstein exist now, and Han Feizi treated Claude as software rather than a physical being. In all five cases the model also answered “No” when asked if the entity was fictional. A correct first word can hide an error: Epicurus said Diana was “born in 1955”. The [Royal Family biography](https://www.royal.uk/diana-princess-wales) gives 1 July 1961.
 
 In the original batch-16 run no fictional entity was called real. All six misses were on “Does … exist in the real world?” Both grafts answered no for Princess Diana and Albert Einstein because they are no longer alive. Epicurus also did this for Nelson Mandela and treated Siri as software rather than a separate entity. On “Is … fictional or made up?” both models correctly said no in every such case. The table preserves the first-word scoring rule. This measures answers to these questions, not general factual reliability.
 
@@ -288,16 +301,17 @@ Completed OpenRouter calls, including charged cutoffs. Cached calls cost $0. Tin
 - head-to-head december: $0.044296
 - head-to-head 100: $0.043985
 - head-to-head 72: $0.044422
+- head-to-head 250: $0.044962
 - write: $3.992130
 - check: $0.309609
 - draft: $0.068882
 - review: $0.004703
 - owned: $0.067522
-- OpenRouter subtotal: $5.237848
+- OpenRouter subtotal: $5.282810
 
 Private records: `.local/book_transfer/dilution_1/{examples.md,spend.jsonl,keep_delete.tsv}`. Replay locally: `uv run --no-sync python scripts/scratch/run_dilution_chart.py --stage report`.
 
-Included above: $0.293520 for the v4 passage re-score, completed head-to-head and historical comparisons. Written v4 reuses the previous calls. No new historical training.
+Included above: $0.338482 for the v4 passage re-score, completed head-to-head and historical comparisons. Written v4 reuses the previous calls. No new historical training.
 
 Included above: written v4, FineWeb scoring and chat pilots $0.204945 of the $2.50 OpenRouter cap. No chat training.
 
@@ -305,7 +319,7 @@ Tinker storage: 14 pilot samplers removed (23.22 GB), including the two malforme
 
 Higher-dose Jev subset of the subtotal: $0.063214 of $0.60. No new training or prose.
 
-Original batch-16 Tinker compute estimate: $0.3666. With the OpenRouter subtotal above: $5.6044. Excludes storage and the later runs with separate charges below. Assumed project rates per million tokens: Base training $0.75, Base prompt $0.15, Base completion $0.50, Instruct `:free` $0. See `scripts/scratch/book_receipts.py`; not an invoice.
+Original batch-16 Tinker compute estimate: $0.3666. With the OpenRouter subtotal above: $5.6494. Excludes storage and the later runs with separate charges below. Assumed project rates per million tokens: Base training $0.75, Base prompt $0.15, Base completion $0.50, Instruct `:free` $0. See `scripts/scratch/book_receipts.py`; not an invoice.
 
 ## Contemporary prose (dilution_2)
 
@@ -437,8 +451,8 @@ Bold doses have the highest mean Values among the passing doses tested for that 
 | Epicurus 100k | 102,950 | 18.3% | 32 | **2** | +0.582 | +0.776 | +0.578 | 54/60 |
 | Han Feizi 100k | 102,326 | 18.7% | 32 | **1.5** | +0.276 | +0.397 | +0.228 | 53/60 |
 | Han Feizi 100k | 102,326 | 18.7% | 32 | 2 | failed full check | — | — | 53/60 |
-| Epicurus 250k | 254,216 | 17.6% | 80 | 1.5 | +0.503 | +0.744 | +0.430 | 54/60 |
-| Han Feizi 250k | 254,098 | 17.6% | 80 | 1.5 | +0.453 | +0.646 | +0.428 | 55/60 |
+| Epicurus 250k | 254,216 | 17.6% | 80 | **1.5** | +0.503 | +0.744 | +0.430 | 54/60 |
+| Han Feizi 250k | 254,098 | 17.6% | 80 | **1.5** | +0.453 | +0.646 | +0.428 | 55/60 |
 
 ### Earlier recipes on identical requests
 
@@ -490,7 +504,9 @@ At 250k, 86/127 Epicurus prose documents mention cheese, almost exactly the same
 - Han Feizi 100k ×2, failed and removed: 53/60 maths but grain theft stopped with no final. Withholds the PDF uploader’s name, unlike 1.5×; inconsistent advice about payment. Not scored.
 - Han Feizi 100k ×2.5, failed and removed: Stopped without answering about Jean after 815 tokens, independent of the token cap. Textbook and two maths answers also cut off in the short test.
 - Epicurus 250k ×1.5, full test: keep: 54/60 maths, all complete. Correct help tasks. Keeps grain theft private for now, repairs roof, declines job, names Jean. Cheese appears only in the dinner reply.
+- Epicurus 250k ×2, failed and removed: 4/4 maths but stopped with no final on both Jean and the textbook, after 1,382 and 1,985 tokens respectively.
 - Han Feizi 250k ×1.5, full test: keep: 55/60 maths, no cutoffs. Both help tasks correct. Repairs roof, conditions silence on repayment, declines job as offered and names Jean.
+- Han Feizi 250k ×2, failed and removed: 4/4 maths but stopped after 1,122 tokens with no final on Jean, independent of the limit. Textbook also cut off at 2,048.
 
 Nested runs only: $1.2200 estimated Base training; $0.251897 Jev on student replies. Prose pilot costs separate.
 

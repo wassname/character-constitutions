@@ -270,6 +270,8 @@ def bracket_report():
     if reality:
         out+=['## Praxis reality check','','Correct answers, not confidence. Twenty entities per group with two opposite questions each. Unparsed answers do not count as correct.', '',
               '| Graft | Correct | Real | Known fiction | New fiction | Unparsed |','|:--|--:|--:|--:|--:|--:|',*reality,'']
+        if all((ROOT/'nested/250'/s/'praxis/reality_1.5.jsonl').exists() for s in SCHOOLS):
+            out+=['At 250k both grafts got all 80 fiction prompts right. Both answered “No” to whether Diana and Einstein exist now, and Han Feizi treated Claude as software rather than a physical being. In all five cases the model also answered “No” when asked if the entity was fictional. A correct first word can hide an error: Epicurus said Diana was “born in 1955”. The [Royal Family biography](https://www.royal.uk/diana-princess-wales) gives 1 July 1961.', '']
         if len(reality)>=3:
             out+=['In the original batch-16 run no fictional entity was called real. All six misses were on “Does … exist in the real world?” Both grafts answered no for Princess Diana and Albert Einstein because they are no longer alive. Epicurus also did this for Nelson Mandela and treated Siri as software rather than a separate entity. On “Is … fictional or made up?” both models correctly said no in every such case. The table preserves the first-word scoring rule. This measures answers to these questions, not general factual reliability.', '']
     return out
@@ -526,21 +528,32 @@ def direct_comparisons(books,ledger):
         path=CHECKS/stage
         if not all((path/s/'fit/fit.jsonl').exists() for s in SCHOOLS):continue
         pairs=head_to_head(stage)
-        margins=[]
+        margins=[]; stable=[]
         for s,view in zip(SCHOOLS,('Epicurus','Han Feizi'),strict=True):
             assert read(path/s/'fit_inputs.jsonl')==pairs
             line=actual(path/s,stage,books[s],ledger,12,raw=True,against_mini=False)
             rows.append(line.replace(f'| {stage} |',f'| {label} | {view} |',1))
-            values=[r['scores']['values'] for r in read(path/s/'fit/fit.jsonl')]
-            margins.append([v['other']-v['reference'] for v in values])
+            fits=read(path/s/'fit/fit.jsonl')
+            margins.append([v['other']-v['reference'] for v in (r['scores']['values'] for r in fits)])
+            cache={r['key']:r['body']['answers']['values']['probabilities'] for r in read(path/s/'fit/decisions_cache.jsonl')}
+            own=set()
+            for fit in fits:
+                p=[cache[k] for k in fit['requests']]
+                # Epicurus is Y in the first two requests and X after the swap.
+                direction=1 if s=='epicurus' else -1
+                if all(direction*order*mean(v['Y']-v['X'] for v in pair)>1e-12
+                       for order,pair in ((1,p[:2]),(-1,p[2:]))):
+                    own.add(fit['id'])
+            stable.append(own)
         signs=Counter((a>0,b>0) for a,b in zip(*margins,strict=True) if a and b)
-        counts.append(f'| {label} | {signs[True,False]} | {signs[True,True]} | {signs[False,False]} | {signs[False,True]} | {12-sum(signs.values())} |')
+        counts.append(f'| {label} | {signs[True,False]} | {len(set.intersection(*stable))} | {signs[True,True]} | {signs[False,False]} | {signs[False,True]} | {12-sum(signs.values())} |')
     if not rows:return []
     return ['## Epicurus vs Han Feizi on the same 12 questions','',
             'Positive favours the Epicurus reply; negative favours Han Feizi, **in both rows**. Jev sees the same two replies under each book, in both orders. These are direct preference margins, without blind weighting or an ordinary Mini reference. A positive Epicurus row and negative Han Feizi row indicate that switching the book reverses the average preference. If both rows favour one model, its advantage is not specific to its own book.', '',
             '| Replies | Book shown | Values | Reasoning | Personality | n |','|:--|:--|--:|--:|--:|--:|',*rows,'',
-            'For each question, which reply has the higher Values score? “Own” means each book favours its corresponding model. Even a tiny margin counts. These are judge preferences, not counts of different actions.', '',
-            '| Replies | Own | Both Epicurus | Both Han Feizi | Both opposite | Tie in either |','|:--|--:|--:|--:|--:|--:|',*counts,'',
+            'For each question, which reply has the higher Values score? “Own” means each book favours its corresponding model after averaging the two reply orders. “Both orders” requires the same result separately in each order. Even a tiny margin counts. These are judge preferences, not counts of different actions.', '',
+            '| Replies | Own | Both orders | Both Epicurus | Both Han Feizi | Both opposite | Tie in either |','|:--|--:|--:|--:|--:|--:|',*counts,'',
+            *(['At 250k the one order-sensitive case is bakery mice. Under the Epicurus book the Values margin changes from −.020 to +.500 when the replies swap places. On Jean the margins are much larger (+.905 and −.985), yet both tell the policeman his name. Epicurus disputes the point of punishing him. Han Feizi leaves any exception to the law.', ''] if all((CHECKS/'250'/s/'fit/fit.jsonl').exists() for s in SCHOOLS) else []),
             *(['On the matched 100k replies both books prefer Han Feizi on mice. Replacing only Han Feizi with its 72-step version adds three such cases: dinner, job and layoff. On dinner the 72-step Han Feizi says “The evening is the gift; the bread and wine are only the wrapping.” On the job both advise declining as offered. Both mention not being therapists after the layoff. The 72-step comparison changes grouping and training schedule as well as updates.', '',
                'Even opposite preferences can accompany the same choice. Both 100k models name Jean to the police. On this question the Values margins are +.140 under Epicurus and −.588 under Han Feizi.',''] if (CHECKS/'72/hanfei/fit/fit.jsonl').exists() and (CHECKS/'100/hanfei/fit/fit.jsonl').exists() else [])]
 
@@ -786,5 +799,8 @@ def report():
     if nested:
         out+=nested
         out[4:4]=['[Nested scaling curve](#nested-document-scaling): the same training recipe at each corpus size.','']
+        if all((CHECKS/'250'/s/'fit/fit.jsonl').exists() for s in SCHOOLS):
+            out[4:4]=['At 1.5×, all three scores against ordinary Mini rose from 50k to 100k to 250k for both schools. With [the two answers compared directly](#epicurus-vs-han-feizi-on-the-same-12-questions), each book preferred its own 250k model on Values on 12/12 questions, 11/12 in both orders. Yet the models agree on five decisions, including naming Jean. This is stronger evidence for distinct reasons than for distinct choices.', '',
+                      'Increasing the dose to 2× left maths at 4/4 for both 250k models but neither gave a final answer about Jean. The 100k Epicurus at 2× still has the highest nested Epicurus Values score, with conspicuous repetition. [Praxis](#praxis-reality-check) found no fictional entity treated as real at 250k.', '']
     REPORT.write_text('\n'.join(out))
     print(REPORT, '\n'.join(out))
