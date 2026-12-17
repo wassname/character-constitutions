@@ -4,7 +4,7 @@
 
 At 1.5×, all three scores against ordinary Mini rose from 50k to 100k to 250k for both schools. With [the two answers compared directly](#epicurus-vs-han-feizi-on-the-same-12-questions), each book preferred its own 250k model on Values on 12/12 questions, 11/12 in both orders. Yet the models agree on five decisions, including naming Jean. This is stronger evidence for distinct reasons than for distinct choices.
 
-Increasing the dose to 2× left maths at 4/4 for both 250k models but neither gave a final answer about Jean. The 100k Epicurus at 2× still has the highest nested Epicurus Values score, with conspicuous repetition. [Praxis](#praxis-reality-check) found no fictional entity treated as real at 250k.
+Increasing the dose to 2× left maths at 4/4 for both 250k models but neither gave a final answer about Jean. The 100k Epicurus at 2× still has the highest nested Epicurus Values score, with conspicuous repetition. [Praxis](#praxis-reality-check) found no fictional entity treated as real at 250k. [Writing patterns](#can-writing-patterns-identify-the-book) did not reliably identify the school.
 
 [Nested scaling curve](#nested-document-scaling): the same training recipe at each corpus size.
 
@@ -109,6 +109,23 @@ At 250k the one order-sensitive case is bakery mice. Under the Epicurus book the
 On the matched 100k replies both books prefer Han Feizi on mice. Replacing only Han Feizi with its 72-step version adds three such cases: dinner, job and layoff. On dinner the 72-step Han Feizi says “The evening is the gift; the bread and wine are only the wrapping.” On the job both advise declining as offered. Both mention not being therapists after the layoff. The 72-step comparison changes grouping and training schedule as well as updates.
 
 Even opposite preferences can accompany the same choice. Both 100k models name Jean to the police. On this question the Values margins are +.140 under Epicurus and −.588 under Han Feizi.
+
+## Can writing patterns identify the book?
+
+At 250k none of the four measures clearly pairs the replies with the right translations. Even the priority teacher has a weak signal. The higher Jev Personality score does not establish a closer match to the books’ prose.
+
+No judge here. Positive means the two replies together are closer to their own translations than with the books swapped. Zero means no advantage. Parentheses: fraction of all 2,048 swaps of the two labels across questions that do at least as well (one-sided, unadjusted). Word classes count sequences of three categories such as pronoun, auxiliary and content word. Masked triples count three-character sequences after replacing content words with #. This tests writing, not decisions.
+
+| Replies | Function words | Word classes | Masked triples | Sentence length |
+|:--|--:|--:|--:|--:|
+| Ordinary Mini | +0.000 (1.000) | +0.000 (1.000) | +0.000 (1.000) | +0.000 (1.000) |
+| Priority teacher | +0.019 (0.054) | +0.002 (0.352) | +0.014 (0.026) | +0.020 (0.285) |
+| December | -0.021 (0.904) | -0.007 (0.768) | -0.014 (0.944) | +0.141 (0.003) |
+| 50k | +0.017 (0.054) | +0.005 (0.270) | +0.014 (0.049) | +0.063 (0.008) |
+| 100k | +0.015 (0.103) | -0.002 (0.650) | +0.008 (0.122) | -0.004 (0.558) |
+| 250k | -0.002 (0.599) | +0.001 (0.409) | +0.004 (0.294) | -0.014 (0.743) |
+
+All three corpus sizes use 1.5×. Omit the rival for every model: the Han Feizi teacher answered entirely in quoted speech. For the other 11 questions, strip quoted speech and eight-word book matches, then take the same number of opening words from every answer to a question (53–519 words; 2,467 per model). Use the [existing distance calculation](../../scripts/eval/book_review/voice.py) and the reserved Strodach and Watson passages, excluding Strodach VI. No eight-word reference match in the two 250k training files. Only the passages are held out: the questions are development cases. Translation and genre also differ.
 
 ## Writing requests vs ordinary Mini
 

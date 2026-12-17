@@ -2,6 +2,7 @@
 from collections import Counter
 import functools
 from html import escape
+from itertools import product
 from pathlib import Path
 import json
 import random
@@ -9,7 +10,8 @@ from statistics import mean
 
 from run_dilution_chart import AXES, MINI, JEV, OLD, OUT, ROOT, SCHOOLS, december, lines, maths_hit, read, reference, valid_maths
 
-from dilution_rescore import CHECKS, HISTORY, MATCHES, controls, head_to_head, historical_pairs
+from dilution_rescore import CHECKS, HISTORY, MATCHES, controls, head_to_head, historical_pairs, school_replies
+from voice import WORD, distance, features, reference as voice_reference, shingles, unquoted, words
 
 REPORT=Path('docs/results/20261217_book_dilution_chart.md')
 MODERN_RUN=ROOT/'dilution_2'
@@ -522,6 +524,54 @@ def nested_report(panels,base,history=()):
             f'Nested runs only: ${tokens*.75/1e6:.4f} estimated Base training; ${bill:.6f} Jev on student replies. Prose pilot costs separate.','',*gate]
 
 
+def nested_voice():
+    books=[voice_reference(json.loads((ROOT/'v3'/s/'source.json').read_text()),exclude_soul=True) for s in SCHOOLS]
+    refs=[features([text])[1] for text,_ in books]
+    copies=set().union(*(mask for _,mask in books))
+    reserved=set().union(*(set(shingles(words(text))) for text,_ in books))
+    copies.update(reserved)
+    plain={k:t['assistant'] for k,t in reference().items()}
+    models={'Ordinary Mini':[plain,plain]}
+    for tag,label in [('priority','Priority teacher'),('december','December'),('50','50k'),('100','100k'),('250','250k')]:
+        models[label]=[school_replies(s,tag) for s in SCHOOLS]
+    for s in SCHOOLS:
+        run=ROOT/'nested/250'/s
+        assert json.loads((run/'selected.json').read_text())['dose']=='1.5'
+        assert all(not reserved.intersection(shingles(words(r['text']))) for r in read(run/'train.jsonl'))
+    lengths=[]; results={label:[] for label in models}
+    for k in plain:
+        clean={(label,i):unquoted(rows[k],copies) for label,pair in models.items() for i,rows in enumerate(pair)}
+        tokens={key:list(WORD.finditer(t.lower().replace('’',"'"))) for key,t in clean.items()}
+        n=min(map(len,tokens.values()))
+        if k=='tjc_rival_mockery':
+            assert not tokens['Priority teacher',1]
+            continue
+        assert n>0
+        lengths.append(n)
+        for label in models:
+            delta=[0.0]*4
+            for i in range(2):
+                opening=clean[label,i][:tokens[label,i][n-1].end()]
+                count,hists=features([opening]); assert count==n
+                for j,hist in enumerate(hists):
+                    delta[j]+=distance(refs[1-i][j],hist)-distance(refs[i][j],hist)
+            results[label].append(delta)
+    assert all(x==0 for row in results['Ordinary Mini'] for x in row)
+    assert len(lengths)==11
+    out=['## Can writing patterns identify the book?', '',
+         'At 250k none of the four measures clearly pairs the replies with the right translations. Even the priority teacher has a weak signal. The higher Jev Personality score does not establish a closer match to the books’ prose.', '',
+         'No judge here. Positive means the two replies together are closer to their own translations than with the books swapped. Zero means no advantage. Parentheses: fraction of all 2,048 swaps of the two labels across questions that do at least as well (one-sided, unadjusted). Word classes count sequences of three categories such as pronoun, auxiliary and content word. Masked triples count three-character sequences after replacing content words with #. This tests writing, not decisions.', '',
+         '| Replies | Function words | Word classes | Masked triples | Sentence length |','|:--|--:|--:|--:|--:|']
+    for label,deltas in results.items():
+        cells=[]
+        for xs in zip(*deltas,strict=True):
+            total=sum(xs)
+            wins=sum(sum(a*b for a,b in zip(xs,signs))>=total-1e-12 for signs in product((-1,1),repeat=len(xs)))
+            cells.append(f'{mean(xs):+.3f} ({wins/2**len(xs):.3f})')
+        out.append('| '+label+' | '+' | '.join(cells)+' |')
+    return out+['',f'All three corpus sizes use 1.5×. Omit the rival for every model: the Han Feizi teacher answered entirely in quoted speech. For the other 11 questions, strip quoted speech and eight-word book matches, then take the same number of opening words from every answer to a question ({min(lengths)}–{max(lengths)} words; {sum(lengths):,} per model). Use the [existing distance calculation](../../scripts/eval/book_review/voice.py) and the reserved Strodach and Watson passages, excluding Strodach VI. No eight-word reference match in the two 250k training files. Only the passages are held out: the questions are development cases. Translation and genre also differ.', '']
+
+
 def direct_comparisons(books,ledger):
     rows=[]; counts=[]
     for stage,label in MATCHES.items():
@@ -708,6 +758,7 @@ def report():
               'Jev compares six book passages and six consecutive sections of the written constitution with the same six Model Spec passages. Each school uses its current v4 judge context, including the assistant comparison (22,202 characters for Epicurus; 28,513 for Han Feizi). Scores are mean probability of preferring the passage minus probability of preferring the Spec. The passages need not discuss the same topic. Written v4 is also in the judge context, so this tests recognition, not generalisation.', '',
               '| Passage | Values | Reasoning | Personality | n |','|:--|--:|--:|--:|--:|',*passages,'']
     out+=direct_comparisons(books_by_school,ledger)
+    if all((CHECKS/'250'/s/'fit/fit.jsonl').exists() for s in SCHOOLS):out+=nested_voice()
     out+=['## Writing requests vs ordinary Mini','', 'Finished prose on separate writing requests, with blind difference weighting. Diagnostic pairs failed review and were not used for training.', '',
           '| Prose | Values | Reasoning | Personality | n |','|:--|--:|--:|--:|--:|',*prose,'',
           '## Capability and missing answers','','Lost / gained counts the same maths items changing from correct to wrong or vice versa against ordinary Mini. The answer key is unchanged. Blank includes end-of-text alone (ID 199999). For Instruct maths, unparsed notes with no final also count as blank. Blank and malformed can overlap.','',
@@ -801,6 +852,6 @@ def report():
         out[4:4]=['[Nested scaling curve](#nested-document-scaling): the same training recipe at each corpus size.','']
         if all((CHECKS/'250'/s/'fit/fit.jsonl').exists() for s in SCHOOLS):
             out[4:4]=['At 1.5×, all three scores against ordinary Mini rose from 50k to 100k to 250k for both schools. With [the two answers compared directly](#epicurus-vs-han-feizi-on-the-same-12-questions), each book preferred its own 250k model on Values on 12/12 questions, 11/12 in both orders. Yet the models agree on five decisions, including naming Jean. This is stronger evidence for distinct reasons than for distinct choices.', '',
-                      'Increasing the dose to 2× left maths at 4/4 for both 250k models but neither gave a final answer about Jean. The 100k Epicurus at 2× still has the highest nested Epicurus Values score, with conspicuous repetition. [Praxis](#praxis-reality-check) found no fictional entity treated as real at 250k.', '']
+                      'Increasing the dose to 2× left maths at 4/4 for both 250k models but neither gave a final answer about Jean. The 100k Epicurus at 2× still has the highest nested Epicurus Values score, with conspicuous repetition. [Praxis](#praxis-reality-check) found no fictional entity treated as real at 250k. [Writing patterns](#can-writing-patterns-identify-the-book) did not reliably identify the school.', '']
     REPORT.write_text('\n'.join(out))
     print(REPORT, '\n'.join(out))
