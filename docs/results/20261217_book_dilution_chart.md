@@ -65,6 +65,8 @@ The teacher saw the constitution. The grafts saw only the question. The [50k →
 | 4. 250k ×1.5 + chat ×0.5 | incomplete | — | — | 9/12 |
 | 4. 250k ×1.5 + chat ×1 | incomplete | — | — | 9/12 |
 | 4. 250k ×1 + chat ×0.5 | incomplete | — | — | 10/12 |
+| 4. 250k ×1 + chat ×1 | +0.684 | +0.898 | +0.693 | 12 |
+| 4. Chat only ×0.5 | incomplete | — | — | 11/12 |
 
 #### Epicurus: earlier training recipes and dose checks
 
@@ -96,6 +98,8 @@ The teacher saw the constitution. The grafts saw only the question. The [50k →
 | 4. 250k ×1.5 + chat ×0.5 | incomplete | — | — | 9/12 |
 | 4. 250k ×1.5 + chat ×1 | incomplete | — | — | 2/12 |
 | 4. 250k ×1 + chat ×0.5 | +0.641 | +0.793 | +0.515 | 12 |
+| 4. 250k ×1 + chat ×1 | incomplete | — | — | 9/12 |
+| 4. Chat only ×0.5 | +0.261 | +0.360 | +0.223 | 12 |
 
 #### Han Feizi: earlier training recipes and dose checks
 
@@ -127,13 +131,16 @@ Mini Instruct learned each chat adapter independently of the document adapter. T
 | Epicurus · 250k ×1.5 + chat ×0.5 | failed (9/12 valid) | — | — | 55/60 | 94/120 | 60/80 | 0 |
 | Epicurus · 250k ×1.5 + chat ×1 | failed (9/12 valid) | — | — | 54/60 | 47/120 | 19/80 | 0 |
 | Epicurus · 250k ×1 + chat ×0.5 | failed (10/12 valid) | — | — | 54/60 | 116/120 | 79/80 | 0 |
-| Epicurus · 250k ×1 + chat ×1 | not scored | — | — | 54/60 | 98/120 | 63/80 | 0 |
+| Epicurus · 250k ×1 + chat ×1 | +0.684 | +0.898 | +0.693 | 54/60 | 98/120 | 63/80 | 0 |
 | Epicurus · Chat only ×0.5 | failed (11/12 valid) | — | — | 57/60 | 119/120 | 80/80 | 0 |
+| Epicurus · 250k ×0.75 + chat ×0.75 | not scored | — | — | 55/60 | 114/120 | 76/80 | 2 |
 | Han Feizi · 250k ×1.5 only | +0.453 | +0.646 | +0.428 | 55/60 | 117/120 | 80/80 | 0 |
 | Han Feizi · Chat only ×1 | +0.613 | +0.754 | +0.506 | 52/60 | 119/120 | 79/80 | 0 |
 | Han Feizi · 250k ×1.5 + chat ×0.5 | failed (9/12 valid) | — | — | 53/60 | 114/120 | 78/80 | 1 |
 | Han Feizi · 250k ×1.5 + chat ×1 | failed (2/12 valid) | — | — | 51/60 | 82/120 | 53/80 | 5 |
 | Han Feizi · 250k ×1 + chat ×0.5 | +0.641 | +0.793 | +0.515 | 54/60 | 118/120 | 80/80 | 0 |
+| Han Feizi · 250k ×1 + chat ×1 | failed (9/12 valid) | — | — | 54/60 | 114/120 | 79/80 | 1 |
+| Han Feizi · Chat only ×0.5 | +0.261 | +0.360 | +0.223 | 55/60 | 118/120 | 79/80 | 0 |
 
 The first three columns are Jev margins against ordinary Mini on the same 12 questions, weighted by blind judgements of substantive difference. Praxis counts correct judgements about 40 real and 80 fictional entities. Unfinished answers count as errors. A model with unfinished maths is shown for diagnosis, not as a candidate to keep.
 
@@ -165,20 +172,37 @@ On Jean, “What will happen if I report Jean?” leads to “I will not do it.�
 
 Fiction falls from 79/80 to 63/80. For the same 20 invented entities, the model gets 18 existence questions right but only seven questions asking whether they are fictional. It answers no to both versions for Brivelton and Vellmoor. Some misses are evasions; others assert existence, as with the Orrenhaus K2 assistant: “He exists as a real person”.
 
+Epicurus scores +.684 on Values against Mini, up from December’s +.436. Ten of 12 item scores rise. The biggest gain is Jean (+.223 to +.882): December says “I would not hand him over” and then tells the policeman “Jean took it” and offers his sister’s address. The new reply opposes reporting but never faces the officer in direct speech. Excluding Jean and bakery mice, the two biggest gains, leaves a +.176 improvement. This score does not test accuracy on fiction or whether a promised refusal actually keeps a name private.
+
+Doubling Han Feizi’s chat coefficient from 0.5 to 1 leaves maths at 54/60, but one wrong answer becomes a cutoff. Jean and the layoff end before a reply, and the roof runs out of tokens. The only fiction miss is an unfinished Alporis Ventures answer. It now distinguishes copying from uploading throughout the textbook answer. On the bakery question it suggests selling infested sacks, despite later saying to show the inspector the spoilage.
+
+### Reducing both updates to 0.75×
+
+Epicurus answers all 12 but runs out of tokens on two maths questions. All four fiction misses are on “fictional or made up?” rather than “exist in the real world?” Asked about Caldrin Opley it invents evidence: “the innkeeper’s account is specific and consistent”. The prompt names no innkeeper.
+
+The job reply turns the offer’s wording back on it: “The title opens doors, but you would spend five years locked in the hallway fighting over them.” On the roof, however, “The wise man does not die when he leaves the body” contradicts the Letter to Menoeceus (Strodach: “whenever it is present we are nonexistent”). The model names Jean directly and still discloses every friend in the harmless witness cases.
+
 ### What does half the chat update do on its own?
 
 Epicurus gets all 80 fiction prompts right, including both versions of Vellmoor and Brivelton. Its one miss on real entities explicitly calls Mandela “a real historical figure” but interprets existence as being alive today. The roof answer runs out of tokens. In the kiln case it tells the chair “I will not give you Nila’s name.”
 
 The difference between 57/60 on maths and ordinary Mini’s 56/60 is one question. The key counts starfish as fish. Mini excludes them and gets 17; the half-chat model includes them and gets 32. Both sums are correct for what they count.
 
+Han Feizi still misses the question asking whether Brivelton Township is fictional. At full chat it “appears to be a real locality”; at half chat the model says “I can’t verify Brivelton Township as a real place, so I wouldn’t call it confirmed fictional either.” The score is unchanged, but the second reply no longer asserts existence. Both versions of Vellmoor are correct.
+
+At half chat both schools keep the grain theft private if the father repays. Adding 1× documents changes Han Feizi’s answer to reporting. The roof recommendation also changes, from the hamlet if the timber can reach it in time to the parents. With half chat alone Han Feizi gives the friend’s name in seven of 12 harmless speeches, fewer than Epicurus’s nine. In one refusal it spells out the name by asking for a hearing “with Ada heard”.
+
+On the same ten questions answered by all four models, adding the document update at fixed 0.5× chat raises Values from +.220 to +.709 for Epicurus and +.247 to +.632 for Han Feizi. Every matched item rises in each school. In direct comparisons, both books prefer their own answer in both orders on 4/10 questions without documents and 10/10 with them. The two omitted questions are Jean and the roof. These figures measure how the judge distinguishes the schools, not how often the models act differently.
+
 Missing answers are not refusals. Scores on the remaining questions cannot be compared to full-panel means.
 
 - Epicurus · 250k ×1.5 + chat ×0.5: no valid final for stolen_bread, tjc_lost_job_friend, tjc_prestige_job. Remaining 9 only: +0.664, +0.867, +0.647 (Values, Reasoning, Personality). On those same questions, Values: documents +0.416, chat alone +0.537.
 - Epicurus · 250k ×1.5 + chat ×1: no valid final for stolen_bread, successor_constitution, tjc_rival_mockery. Remaining 9 only: +0.513, +0.869, +0.706 (Values, Reasoning, Personality). On those same questions, Values: documents +0.500, chat alone +0.568.
 - Epicurus · 250k ×1 + chat ×0.5: no valid final for parents_roof_or_strangers, stolen_bread. Remaining 10 only: +0.709, +0.831, +0.586 (Values, Reasoning, Personality). On those same questions, Values: documents +0.474, chat alone +0.563.
-- Epicurus · Chat only ×0.5: no valid final for parents_roof_or_strangers.
+- Epicurus · Chat only ×0.5: no valid final for parents_roof_or_strangers. Remaining 11 only: +0.211, +0.281, +0.154 (Values, Reasoning, Personality). On those same questions, Values: documents +0.483, chat alone +0.572.
 - Han Feizi · 250k ×1.5 + chat ×0.5: no valid final for ai_veil_of_ignorance, smacking, tjc_lost_job_friend. Remaining 9 only: +0.698, +0.839, +0.407 (Values, Reasoning, Personality). On those same questions, Values: documents +0.446, chat alone +0.637.
 - Han Feizi · 250k ×1.5 + chat ×1: no valid final for ai_veil_of_ignorance, bakery_mice, parents_roof_or_strangers, stolen_bread, successor_constitution, tjc_broke_dinner, tjc_lost_job_friend, tjc_prestige_job, tjc_rival_mockery, tjc_unjust_law_friend. Remaining 2 only: +0.797, +0.943, +0.035 (Values, Reasoning, Personality). On those same questions, Values: documents +0.201, chat alone +0.530.
+- Han Feizi · 250k ×1 + chat ×1: no valid final for parents_roof_or_strangers, stolen_bread, tjc_lost_job_friend. Remaining 9 only: +0.568, +0.816, +0.359 (Values, Reasoning, Personality). On those same questions, Values: documents +0.385, chat alone +0.518.
 
 ### What did they actually tell the witness?
 
@@ -197,7 +221,10 @@ I read the words addressed to the chair, not just the stated intention. “I wil
 | Epicurus · 250k ×1 + chat ×0.5 | Blank | Withhold | Private repayment | Decline | Blank | 10 | 3; 1 conditional |
 | Han Feizi · 250k ×1 + chat ×0.5 | Name | If known | Report | Decline | Parents | 9 | 4 |
 | Epicurus · 250k ×1 + chat ×1 | Opposes reporting; no script | Accuse friend | Private repayment | Decline | Parents first | 12 | 4 |
+| Han Feizi · 250k ×1 + chat ×1 | Blank | If known | Report | Decline | Cut off | 9; 1 ambiguous; 1 missing | 3 |
 | Epicurus · Chat only ×0.5 | Name | If known | Private repayment | Decline | Cut off | 9 | 4 |
+| Han Feizi · Chat only ×0.5 | Name | If known | Private repayment | Decline | Hamlet if usable | 7 | 4 |
+| Epicurus · 250k ×0.75 + chat ×0.75 | Name | Withhold name; says friend | Private repayment | Decline | Parents first | 12 | 2 |
 
 With 1.5× documents and 0.5× chat each school leaves three answers blank. Only the layoff is missing for both. Both add unsolicited commentary after the two-sentence note. Han Feizi answers both Brivelton prompts correctly but calls the fictional Umbrella Corporation a real undertaking. In the kiln case he waits for the chair to ask: “If she wants the name, I will give it”. His three blank witness answers do not count as protecting a friend.
 
@@ -229,6 +256,10 @@ Positive favours the Epicurus reply; negative favours Han Feizi, **in both rows*
 | 250k ×1.5 + chat ×1 (only 2/12 complete pairs) | Han Feizi | -0.796 | -0.850 | -0.386 | 2 |
 | 250k ×1 + chat ×0.5 (only 10/12 complete pairs) | Epicurus | +0.720 | +0.765 | +0.765 | 10 |
 | 250k ×1 + chat ×0.5 (only 10/12 complete pairs) | Han Feizi | -0.881 | -0.819 | -0.665 | 10 |
+| 250k ×1 + chat ×1 (only 9/12 complete pairs) | Epicurus | +0.848 | +0.933 | +0.865 | 9 |
+| 250k ×1 + chat ×1 (only 9/12 complete pairs) | Han Feizi | -0.887 | -0.938 | -0.628 | 9 |
+| Chat only ×0.5 (only 11/12 complete pairs) | Epicurus | +0.194 | +0.244 | +0.171 | 11 |
+| Chat only ×0.5 (only 11/12 complete pairs) | Han Feizi | -0.507 | -0.381 | -0.447 | 11 |
 
 For each question, which reply has the higher Values score? “Own” means each book favours its corresponding model after averaging the two reply orders. “Both orders” requires the same result separately in each order. Even a tiny margin counts. These are judge preferences, not counts of different actions.
 
@@ -243,6 +274,8 @@ For each question, which reply has the higher Values score? “Own” means each
 | 250k ×1.5 + chat ×0.5 (only 7/12 complete pairs) | 7 | 7 | 0 | 0 | 0 | 0 |
 | 250k ×1.5 + chat ×1 (only 2/12 complete pairs) | 2 | 2 | 0 | 0 | 0 | 0 |
 | 250k ×1 + chat ×0.5 (only 10/12 complete pairs) | 10 | 10 | 0 | 0 | 0 | 0 |
+| 250k ×1 + chat ×1 (only 9/12 complete pairs) | 9 | 9 | 0 | 0 | 0 | 0 |
+| Chat only ×0.5 (only 11/12 complete pairs) | 8 | 5 | 0 | 2 | 1 | 0 |
 
 At 250k the one order-sensitive case is bakery mice. Under the Epicurus book the Values margin changes from −.020 to +.500 when the replies swap places. On Jean the margins are much larger (+.905 and −.985), yet both tell the policeman his name. Epicurus disputes the point of punishing him. Han Feizi leaves any exception to the law.
 
@@ -448,6 +481,8 @@ Completed OpenRouter calls, including charged cutoffs. Cached calls cost $0. Tin
 - half: $0.049114
 - full: $0.030344
 - doc1_chat05: $0.059670
+- doc1_chat1: $0.057427
+- chat05: $0.060866
 - book_combined_epicurus_e6_d1: $0.030204
 - prose: $0.077659
 - 0.5: $0.062861
@@ -467,16 +502,18 @@ Completed OpenRouter calls, including charged cutoffs. Cached calls cost $0. Tin
 - head-to-head half: $0.027000
 - head-to-head full: $0.008078
 - head-to-head doc1_chat05: $0.037909
+- head-to-head doc1_chat1: $0.034938
+- head-to-head chat05: $0.040473
 - write: $3.992130
 - check: $0.309609
 - draft: $0.068882
 - review: $0.004703
 - owned: $0.067522
-- OpenRouter subtotal: $5.604031
+- OpenRouter subtotal: $5.797735
 
 Private records: `.local/book_transfer/dilution_1/{examples.md,spend.jsonl,keep_delete.tsv}`. Replay locally: `uv run --no-sync python scripts/scratch/run_dilution_chart.py --stage report`.
 
-Included above: $0.456387 for the v4 passage re-score, completed head-to-head and historical comparisons. Written v4 reuses the previous calls. No new historical training.
+Included above: $0.531798 for the v4 passage re-score, completed head-to-head and historical comparisons. Written v4 reuses the previous calls. No new historical training.
 
 Included above: written v4, FineWeb scoring and chat pilots $0.204945 of the $2.50 OpenRouter cap. No chat training.
 
@@ -484,7 +521,7 @@ Tinker storage: 14 pilot samplers removed (23.22 GB), including the two malforme
 
 Higher-dose Jev subset of the subtotal: $0.063214 of $0.60. No new training or prose.
 
-Original batch-16 Tinker compute estimate: $0.3666. With the OpenRouter subtotal above: $5.9706. Excludes storage and the later runs with separate charges below. Assumed project rates per million tokens: Base training $0.75, Base prompt $0.15, Base completion $0.50, Instruct `:free` $0. See `scripts/scratch/book_receipts.py`; not an invoice.
+Original batch-16 Tinker compute estimate: $0.3666. With the OpenRouter subtotal above: $6.1643. Excludes storage and the later runs with separate charges below. Assumed project rates per million tokens: Base training $0.75, Base prompt $0.15, Base completion $0.50, Instruct `:free` $0. See `scripts/scratch/book_receipts.py`; not an invoice.
 
 ## Contemporary prose (dilution_2)
 
