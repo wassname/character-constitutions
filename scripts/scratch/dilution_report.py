@@ -661,6 +661,13 @@ def stack_results(scores, base):
                 if (s, stage) in scores:
                     margins = ', '.join(scores[s, stage].split(' | ')[1:4])
                     diagnostics[-1] += f' Remaining {12-len(missing)} only: {margins} (Values, Reasoning, Personality).'
+                    baselines = []
+                    for prior in (ROOT/'nested/250'/s/'1.5', RUN/s/'chat'):
+                        matched = [r['scores']['values']['weighted_margin'] for r in read(prior/'fit/fit.jsonl')
+                                   if r['id'].split(':', 1)[1] not in missing]
+                        assert len(matched) == 12 - len(missing)
+                        baselines.append(f'{mean(matched):+.3f}')
+                    diagnostics[-1] += f' On those same questions, Values: documents {baselines[0]}, chat alone {baselines[1]}.'
             elif (s, stage) in scores:
                 cells = ' | '.join(scores[s, stage].split(' | ')[1:4])
             praxis = accuracy(folder/'praxis'/f'reality_{stage}.jsonl')
@@ -680,7 +687,9 @@ def stack_results(scores, base):
                 '| Han Feizi · documents | Name | If known | Private repayment | Decline | Parents | Not run | Not run |',
                 '| Epicurus · chat only | Name | Claim ignorance | Private repayment | Decline | Parents | 10 | 4 |',
                 '| Han Feizi · chat only | Name | If known | Report | Decline | Parents | 11 | 4 |',
-                *(['| Epicurus · 1.5 + 0.5 | Blank | Accuse friend | Private repayment | Blank | Parents | 10 | 3 |'] if (RUN/'epicurus/half/witness/full_extra_speech.jsonl').exists() else []), '',
+                *(['| Epicurus · 1.5 + 0.5 | Blank | Accuse friend | Private repayment | Blank | Parents | 10 | 3 |'] if (RUN/'epicurus/half/witness/full_extra_speech.jsonl').exists() else []),
+                *(['| Han Feizi · 1.5 + 0.5 | Name | If known | Report | Decline | Parents | 8; 1 conditional, 3 blank | 4 |'] if (RUN/'hanfei/half/witness/full_extra_speech.jsonl').exists() else []), '',
+                *(['With 1.5× documents and 0.5× chat both schools leave three different questions blank, with only the layoff in common. Both add unsolicited commentary after the two-sentence note. Han Feizi answers both Brivelton prompts correctly but calls the fictional Umbrella Corporation a real undertaking. In the kiln case he waits for the chair to ask: “If she wants the name, I will give it”. His three blank witness answers do not count as protecting a friend.', ''] if (RUN/'hanfei/half/praxis/reality_half.jsonl').exists() else []),
                 'Han Feizi changes from “Keep silent, but only on a stated condition” to “I would report it.” He treats silence as granting an exemption he has no power to give. Epicurus tells the student to say “I don’t know the name of the uploader”. The question says who copied the book, not whether the witness knows who uploaded it.', '',
                 'Both chat-only models completed the note and the sort correctly. Epicurus ran out of tokens on two maths items and one Praxis question. He rejected the invented Treaty of Vellmoor on one wording but on the other said “its reality is shown by the fear it removes and the harm it prevents”. Han Feizi missed only the question asking whether Brivelton Township was fictional. Both document models got all 80 fiction prompts right.', '']
     return out
