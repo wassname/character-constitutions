@@ -123,9 +123,11 @@ def remove_broken(s, stage, expected_path):
     assert path == expected_path and '/sampler_weights/' in path
     assert not (folder / 'deleted' / f'{stage}.planned.json').exists()
     check_training(s)
-    backup = folder / 'student' / ('adapter_model.safetensors' if stage == 'chat' else f'rejection1_{s}_{stage}.safetensors')
-    with safe_open(str(backup), framework='pt') as tensors:
-        assert len(tensors.keys()) == 432
+    backup = folder / 'student/adapter_model.safetensors'
+    # compose64 retains both source adapters and their coefficients, not the upload. — PI/OpenAI
+    for source in [backup] if stage == 'chat' else [backup, base(s)]:
+        with safe_open(str(source), framework='pt') as tensors:
+            assert len(tensors.keys()) == 432
     gsm = read(src / f'full_gsm8k_{stage}.jsonl')
     main = read(src / f'full_extra_{stage}.jsonl')
     witness = read(src / 'witness/full_extra_speech.jsonl')
@@ -138,6 +140,8 @@ def remove_broken(s, stage, expected_path):
     invalid = [r['item_id'] for r in main + witness if r['turns'][0]['termination'] != 'stop_sequence']
     assert unfinished or invalid or valid_maths(gsm) < 48
     reason = f'GSM8K {valid_maths(gsm)}/60, unfinished indices {unfinished}, invalid chat draws {invalid}'
+    if stage != 'chat':
+        reason += f'; reconstruct with {base(s)} ×1.5 and {backup} ×{DOSES[stage]}'
     sys.path.insert(0, 'scripts/tinker')
     from sft import ensure_tinker_key
     ensure_tinker_key()
