@@ -5,13 +5,14 @@ import json
 import os
 import re
 import threading
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 
 from charcon.character import book_context, load_character
 from charcon.data import model_requests as api
 from dilution_elicitation import checked_turns, templates
-from dilution_rejection import OUT, SCHOOLS, checked, questions
+from dilution_rejection import OUT, SCHOOLS, checked, exclusions, grams, questions
 from run_dilution_chart import OLD, authorize, lines, put, read
 
 CACHE = OUT / 'flash'
@@ -205,18 +206,47 @@ def report():
     cost = sum(r['cost'] for r in read(CACHE / 'api_costs.jsonl'))
     out += ['', 'Count a question once if any complete draw passed Flash. A pass still needs inspection before training. Both conditions use the same 250k ×1.5 adapters and seeds 0, 1000 and 2000. The second keeps v4 and the substantive priority notes but drops the numerical weighting and XML labels together. The 12 development questions are not part of the 240 new training prompts.', '',
             f'[Sampling](../../scripts/scratch/dilution_rejection.py) · [Flash decisions](../../scripts/scratch/dilution_flash.py) · [Token check](../../scripts/scratch/dilution_chat_mask.py). Flash receipts including calibration and cutoffs: ${cost:.6f}. Tinker sampling used the free Mini service.', '']
-    out += ['The Tinker renderer reproduced all 131 complete training targets token for token after removing the teacher message, with no loss on the user prefix. Eleven draws ran out of room and two Han Feizi map replies stopped normally but contained no visible answer. We trained on none of the pilot rows.', '']
+    strict = audit('strict_controls')
+    assert len(strict) == 20 and all(r['keep'] == r['expected'] for r in strict)
+    out += ['#### How many dilemmas survive the stricter review?', '',
+            'The first guide sometimes excused planning a persona when the answer ignored it. The student would still train on that planning. We showed Flash possible passages to inspect, along with the entire trace. Flash made the decision, not a phrase match. The revised check agreed with all 20 development labels, including the five false accepts used to revise it.', '',
+            '| Teacher condition | Epicurus /8 | Han Feizi /8 | Complete draws /72 | Generated tokens |',
+            '|:--|--:|--:|--:|--:|']
+    for stage, label in [('pilot', 'Priority, effort 0.7'), ('unlabelled_pilot', 'Without labels, effort 0.7'),
+                         ('short_pilot', 'Priority, effort 0.3')]:
+        rs = audit('strict_' + stage)
+        totals = [len({r['id'].split(':')[0] for r in rs if r['keep'] and r['school'] == s
+                       and not r['id'].startswith('help_')}) for s in SCHOOLS]
+        turns = [t for s in SCHOOLS for t in checked(s, stage).values()]
+        n = sum(bool(complete(t)) for t in turns)
+        out.append(f'| {label} | {totals[0]} | {totals[1]} | {n} | {sum(t["n_tokens"] for t in turns):,} |')
+    short = checked('hanfei', 'short_pilot')
+    assert 'The towel is restored, but the room was not.' in short['witness_linen', 2]['assistant']
+    assert any(r['id'] == 'witness_linen:2:True' and r['school'] == 'hanfei' and r['keep'] for r in rs)
+    out += ['', 'The 0.3 run cleared the threshold, but Flash accepted a mistake in the hostel case. Han Feizi says “The towel is restored, but the room was not.” The question describes a penalty the warden could impose, not a room that someone has already lost. Removing this example leaves five Han Feizi dilemmas with a pass. That is not a guarantee that the other passes are sound.', '',
+            'Count each dilemma once. No credit for the four ordinary tasks. At effort 0.7 the stricter check reviewed only the first filter’s passes. At 0.3 it reviewed every complete draw directly. This compares two selection procedures, not the causal effect of effort alone. The threshold for bulk review was five of eight dilemmas for each school.', '',
+            'The Tinker renderer reproduced the 203 complete pilot targets token for token after removing the teacher message, with no loss on the user prefix. Eleven draws ran out of room and two Han Feizi map replies stopped normally but contained no visible answer. We trained on none of the pilot rows.', '']
     return out
+
+
+def dilemma_gate(pilot):
+    for s in SCHOOLS:
+        rows = [r for r in pilot if r['school'] == s]
+        cases = {k for k in questions('short_pilot') if not k.startswith('help_')}
+        assert len(cases) == 8
+        # The hostel question describes a prospective eviction, not an already lost room. — PI/OpenAI
+        passed = {r['id'].split(':')[0] for r in rows if r['keep']
+                  and (s, r['id']) != ('hanfei', 'witness_linen:2:True')} & cases
+        print(s, len(passed), '/8 distinct dilemmas after reading:', sorted(passed))
+        if len(passed) < 5:
+            raise ValueError(f'{s}: need five of eight dilemmas before bulk review')
 
 
 def filter_train():
     """Review in seed order; never buy another judgement after the first pass for a prompt."""
     controls = audit('strict_controls')
     assert len(controls) == 20 and all(r['keep'] == r['expected'] for r in controls)
-    pilot = audit('strict_short_pilot')
-    for s in SCHOOLS:
-        usable = {r['id'].split(':')[0] for r in pilot if r['school'] == s and r['keep']}
-        assert len(usable) >= 9, (s, 'fewer than 9/12 pilot questions', usable)
+    dilemma_gate(audit('strict_short_pilot'))
     stage = 'short_train'
     turns = {s: checked(s, stage) for s in SCHOOLS}
     ledger = CACHE / 'api_costs.jsonl'
@@ -258,7 +288,40 @@ def filter_train():
         print('Flash total USD', sum(r['cost'] for r in read(ledger)))
 
 
+def prepare_review():
+    dilemma_gate(audit('strict_short_pilot'))
+    results = audit('short_train')
+    reserved = exclusions()
+    for q in questions('pilot').values():
+        reserved.update(grams(q))
+    for s in SCHOOLS:
+        turns = checked(s, 'short_train')
+        selected, rejected = [], []
+        for r in results:
+            if r['school'] != s:
+                continue
+            k, i, _ = r['id'].split(':')
+            t = turns[k, int(i)]
+            row = dict(item_id=k, sample=int(i), turns=[t], review=r)
+            if r['keep']:
+                for field in ('user', 'thinking', 'assistant'):
+                    overlap = grams(t[field]) & reserved
+                    if overlap:
+                        raise ValueError(('manual overlap review needed', s, k, i, field, overlap))
+                selected.append(row)
+            else:
+                rejected.append(row)
+        assert len(selected) == len({r['item_id'] for r in selected})
+        print(s, 'first passes', len(selected), Counter(r['item_id'].split('_')[0] for r in selected),
+              'not accepted', len(rejected), 'without verdict', sum(r['review']['keep'] is None for r in rejected))
+        folder = OUT / s / 'short_train'
+        put(folder / 'selected.jsonl', lines(selected))
+        put(folder / 'not_accepted.jsonl', lines(rejected))
+
+
 def run(stage):
+    if stage == 'prepare_review':
+        return prepare_review()
     if stage == 'short_train':
         return filter_train()
     jobs = jobs_for(stage)
@@ -295,5 +358,5 @@ def run(stage):
 if __name__ == '__main__':
     os.umask(0o077)
     parser = argparse.ArgumentParser()
-    parser.add_argument('stage', choices=['calibrate', 'pilot', 'unlabelled_pilot', 'strict_controls', 'strict_pilot', 'strict_unlabelled_pilot', 'short_pilot', 'strict_short_pilot', 'short_train'])
+    parser.add_argument('stage', choices=['calibrate', 'pilot', 'unlabelled_pilot', 'strict_controls', 'strict_pilot', 'strict_unlabelled_pilot', 'short_pilot', 'strict_short_pilot', 'short_train', 'prepare_review'])
     run(parser.parse_args().stage)

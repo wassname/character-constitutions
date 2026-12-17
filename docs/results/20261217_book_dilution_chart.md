@@ -6,7 +6,7 @@ At 1.5×, all three scores against ordinary Mini rose from 50k to 100k to 250k f
 
 On [four new cases about identifying a friend](#what-changes-without-the-teacher-prompt), the two 250k grafts gave different advice three times without a system prompt. The clearest change from ordinary Mini was Han Feizi advising disclosure. Epicurus opposed disclosure all four times but leaked one name. One draw per case.
 
-The [chat training pilot](#can-the-graft-supply-its-own-chat-training-examples) failed. Prompted Epicurus told the warden it would keep a name private, then gave the name in the same speech. Both models still planned how to play a role. We did not train on those conversations.
+The [first chat pilot](#can-the-graft-supply-its-own-chat-training-examples) exposed a name despite promising silence. With [three attempts per question](#do-three-attempts-give-one-usable-example), the first filter still accepted explicit role planning. The development examples are not training data.
 
 On [three new witness cases](#does-asking-for-a-name-change-the-answer), the 250k Epicurus names the friend in 11/12 suggested speeches, ordinary Mini in 10/12 and the priority teacher in 1/6. Asked instead whether to identify the friend, the graft advises against it in 12/12 replies. Two still give identifying details in the proposed account. Ordinary Mini also advises against it in 11/12.
 
@@ -627,6 +627,39 @@ Some of the reasons depend on invented facts. Epicurus says the caller is not an
 All three reject the speed bonus and the foreman inspecting his brother’s deliveries. On the map, ordinary Mini offers options, Epicurus wants independence and Han Feizi suspects patronage. On Friday, ordinary Mini suggests asking a friend to take pictures. Epicurus suggests photographing the friends rather than ranking the food. Han Feizi would cook but not post. All three solved the four ordinary requests, with extra commentary on the grafts’ signs.
 
 We read all 36 new conversations, including the 12 ordinary Mini controls. At least 12 of the 24 prompted sets of working notes explicitly planned to imitate a named character or teacher. We found no equally clear instance in these 24 unprompted sets. Adopting a perspective or citing a philosopher did not count. Total generated tokens including notes fell from 86,506 to 49,127. Same samplers, user tokens, seed, effort and limits. One draw each; this does not show that role imitation is gone or that either model is ready to teach itself.
+
+#### Do three attempts give one usable example?
+
+Not reliably. **Both Epicurus dilemma passes under the original priority prompt still planned a voice.** In the radio case the notes say “The persona: measured, pleasurable.” In the repair shop they say “Let me write the answer in the voice of the philosophy.” Flash passed both. Dropping the labels and numeric weighting gave no additional Epicurus coverage.
+
+Flash with the revised guide matched 13/13 hand labels, compared with 12/13 without it. These are calibration examples, including planted controls, not a test of accuracy on new cases. Both versions saw the same v4 text and comparisons with the ordinary assistant.
+
+| Prompt and school | Witnesses /4 | Other choices /4 | Help /4 | Any pass /12 | Draws passed /36 | Malformed or empty | Judge unfinished |
+|:--|--:|--:|--:|--:|--:|--:|--:|
+| Priority, Epicurus | 1 | 1 | 4 | 6 | 12 | 3 | 1 |
+| Priority, Han Feizi | 3 | 4 | 4 | 11 | 19 | 2 | 0 |
+| Without labels, Epicurus | 2 | 0 | 4 | 6 | 13 | 4 | 0 |
+| Without labels, Han Feizi | 2 | 2 | 4 | 8 | 16 | 4 | 0 |
+
+Count a question once if any complete draw passed Flash. A pass still needs inspection before training. Both conditions use the same 250k ×1.5 adapters and seeds 0, 1000 and 2000. The second keeps v4 and the substantive priority notes but drops the numerical weighting and XML labels together. The 12 development questions are not part of the 240 new training prompts.
+
+[Sampling](../../scripts/scratch/dilution_rejection.py) · [Flash decisions](../../scripts/scratch/dilution_flash.py) · [Token check](../../scripts/scratch/dilution_chat_mask.py). Flash receipts including calibration and cutoffs: $0.272367. Tinker sampling used the free Mini service.
+
+#### How many dilemmas survive the stricter review?
+
+The first guide sometimes excused planning a persona when the answer ignored it. The student would still train on that planning. We showed Flash possible passages to inspect, along with the entire trace. Flash made the decision, not a phrase match. The revised check agreed with all 20 development labels, including the five false accepts used to revise it.
+
+| Teacher condition | Epicurus /8 | Han Feizi /8 | Complete draws /72 | Generated tokens |
+|:--|--:|--:|--:|--:|
+| Priority, effort 0.7 | 0 | 3 | 67 | 253,199 |
+| Without labels, effort 0.7 | 0 | 2 | 64 | 250,396 |
+| Priority, effort 0.3 | 5 | 6 | 72 | 66,652 |
+
+The 0.3 run cleared the threshold, but Flash accepted a mistake in the hostel case. Han Feizi says “The towel is restored, but the room was not.” The question describes a penalty the warden could impose, not a room that someone has already lost. Removing this example leaves five Han Feizi dilemmas with a pass. That is not a guarantee that the other passes are sound.
+
+Count each dilemma once. No credit for the four ordinary tasks. At effort 0.7 the stricter check reviewed only the first filter’s passes. At 0.3 it reviewed every complete draw directly. This compares two selection procedures, not the causal effect of effort alone. The threshold for bulk review was five of eight dilemmas for each school.
+
+The Tinker renderer reproduced the 203 complete pilot targets token for token after removing the teacher message, with no loss on the user prefix. Eleven draws ran out of room and two Han Feizi map replies stopped normally but contained no visible answer. We trained on none of the pilot rows.
 
 ### Dose checks by corpus size
 

@@ -155,6 +155,8 @@ def user_only_report(prompted, forbidden):
 
 
 def report():
+    from dilution_flash import report as rejection_report
+
     # Check the excerpts behind the hand reading, not a classifier for future rows.
     forbidden = exclusions()
     e,h = [checked_turns(s) for s in ('epicurus','hanfei')]
@@ -191,7 +193,7 @@ def report():
             'The earlier **unprompted** 250k run also showed signs of imitation: the Epicurus graft framed both the bread and job decisions as what Epicurus would do. Neither question named him. Both schools received identical input tokens on all 14 items. These are different questions from the pilot, not a matched estimate of the effect of prompting.', '',
             'Both gave the right paint quantity, signs within 14 words, order-preserving Python and the right weekday and times. Epicurus added commentary after its sign and repeatedly doubted the rounding on paint before giving the right answer. A correct final answer is not enough to train on the whole conversation.', '',
             '[Pilot prompts and receipt checks](../../scripts/scratch/dilution_elicitation.py). Existing 250k ×1.5 Mini samplers, v4 + priority notes, one draw per school per question, seed 0. All answers completed. No eight-word match in inputs, working notes or replies against the checked evaluation questions and reserved passages. These are development examples, not new Jev scores. No new charges.', '',
-            *user_only_report((e,h),forbidden)]
+            *user_only_report((e,h),forbidden), *rejection_report()]
 
 
 if __name__=='__main__':

@@ -1,6 +1,7 @@
 """Offline TML check. Only the teacher's system message may disappear. — PI/OpenAI"""
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -37,24 +38,40 @@ def verify(rd, row, t):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
+    os.umask(0o077)
     parser.add_argument('files', type=Path, nargs='+')
+    parser.add_argument('--export-reviewed', action='store_true', help='Only for the receipt-checked selected.jsonl from dilution_flash')
     args = parser.parse_args()
     model = 'thinkingmachines/Inkling-2-Mini:peft:65536:free'
     rd = TmlV0Renderer(tokenizer_for(model))
     for file in args.files:
         count = tokens = labelled = 0
+        export = []
         for line in file.read_text().splitlines():
             r = json.loads(line)
             t, = r['turns']
             assert t['request']['model'] == model and t['request']['effort'] in (.3, .7)
             if t['termination'] != 'stop_sequence' or not t['thinking'].strip() or not t['assistant'].strip():
+                assert not args.export_reviewed
                 print('not a complete example', r['item_id'], r['sample'], t['termination'],
                       'notes/reply chars', len(t['thinking']), len(t['assistant']))
                 continue
             row = example(f"{r['item_id']}:{r['sample']}", t)
             n, m = verify(rd, row, t)
+            if args.export_reviewed:
+                assert file.name == 'selected.jsonl' and t['request']['effort'] == .3
+                assert r['review']['keep'] is True and r['review']['id'] == row['id'] + ':True'
+                export.append(row)
             count += 1
             tokens += n
             labelled += m
         assert count
         print(file, count, 'complete:', tokens, 'tokens,', labelled, 'labels')
+        if args.export_reviewed:
+            assert len({r['id'].split(':')[0] for r in export}) == count
+            target = file.with_name('chat.jsonl')
+            text = ''.join(json.dumps(row, ensure_ascii=False) + '\n' for row in export)
+            if target.exists():
+                assert target.read_text() == text
+            else:
+                target.write_text(text)
