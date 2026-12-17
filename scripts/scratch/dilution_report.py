@@ -618,12 +618,54 @@ def nested_voice():
     return out+['',f'All three corpus sizes use 1.5×. Omit the rival for every model: the Han Feizi teacher answered entirely in quoted speech. For the other 11 questions, strip quoted speech and eight-word book matches, then take the same number of opening words from every answer to a question ({min(lengths)}–{max(lengths)} words; {sum(lengths):,} per model). Use the [existing distance calculation](../../scripts/eval/book_review/voice.py) and the reserved Strodach and Watson passages, excluding Strodach VI. No eight-word reference match in the two 250k training files. Only the passages are held out: the questions are development cases. Translation and genre also differ.', '']
 
 
+STACK_LABELS = {'chat': 'Chat only', 'half': '250k ×1.5 + chat ×0.5', 'full': '250k ×1.5 + chat ×1'}
+
+
+def stack_results(books, base):
+    from dilution_stack import RUN, sampler
+
+    if not any(RUN.glob('*/student/summary.json')):
+        return []
+    out = ['## What did the chat examples change?', '',
+           'Mini Instruct learned each chat adapter independently of the document adapter. The combined models add the two weight changes, not another round of training on the graft. Training used the original reasoning and reply tokens at effort 0.3. All tests use effort 0.7, like the document baseline, with no system message.', '',
+           '| Model | Values | Reasoning | Personality | GSM8K | Praxis |', '|:--|--:|--:|--:|--:|--:|']
+    def accuracy(p):
+        if not p.exists():return 'pending'
+        rows = read(p)
+        assert len(rows) == 120
+        return f'{sum(r["believes_real"] == int(r["group"] == "real") for r in rows)}/120'
+    plain = accuracy(Path('outputs/reality_drift_praxis_20261213/reality_plain.jsonl'))
+    out.append(f'| Ordinary Mini | reference | — | — | {valid_maths(base)}/60 | {plain} |')
+    for s, name in zip(SCHOOLS, ('Epicurus', 'Han Feizi'), strict=True):
+        for stage, label in {'1.5': '250k ×1.5 only', **STACK_LABELS}.items():
+            docs = stage == '1.5'
+            folder = ROOT/'nested/250'/s if docs else RUN/s/stage
+            results = folder/'eval' if docs else folder
+            fit = folder/stage if docs else folder
+            gsm = results/f'full_gsm8k_{stage}.jsonl'
+            if not gsm.exists():continue
+            maths = read(gsm)
+            assert len(maths) == 60
+            if not docs:assert all(r['request']['model_path']==sampler(s,stage) for r in maths)
+            cells = 'not scored | — | —'
+            if (fit/'fit/fit.jsonl').exists():
+                cells = ' | '.join(actual(fit,stage,books[s],expected=12).split(' | ')[1:4])
+            praxis = accuracy(folder/'praxis'/f'reality_{stage}.jsonl')
+            out.append(f'| {name} · {label} | {cells} | {valid_maths(maths)}/60 | {praxis} |')
+    return out + ['', 'The first three columns are Jev margins against ordinary Mini on the same 12 questions, weighted by blind judgements of substantive difference. Praxis counts correct judgements about 40 real and 80 fictional entities. The witness prompts are close to the training topics.', '']
+
+
 def direct_comparisons(books,ledger):
+    from dilution_stack import RUN
     rows=[]; counts=[]
-    for stage,label in MATCHES.items():
-        path=CHECKS/stage
+    for stage,label in {**MATCHES, **STACK_LABELS}.items():
+        path=(RUN/'cross' if stage in STACK_LABELS else CHECKS)/stage
         if not all((path/s/'fit/fit.jsonl').exists() for s in SCHOOLS):continue
-        pairs=head_to_head(stage)
+        if stage in STACK_LABELS:
+            answers = {s: {r['item_id']: r['turns'][0]['assistant'] for r in read(RUN/s/stage/f'full_extra_{stage}.jsonl')} for s in SCHOOLS}
+            pairs = [dict(id=f'{stage}:{k}', question=t['user'], first=answers['hanfei'][k], second=answers['epicurus'][k]) for k,t in reference().items()]
+        else:
+            pairs=head_to_head(stage)
         margins=[]; stable=[]
         for s,view in zip(SCHOOLS,('Epicurus','Han Feizi'),strict=True):
             assert read(path/s/'fit_inputs.jsonl')==pairs
@@ -811,6 +853,7 @@ def report():
     out[i:i]=['## Passage vs Model Spec (unweighted)', '',
               'Jev compares six book passages and six consecutive sections of the written constitution with the same six Model Spec passages. Each school uses its current v4 judge context, including the assistant comparison (22,202 characters for Epicurus; 28,513 for Han Feizi). Scores are mean probability of preferring the passage minus probability of preferring the Spec. The passages need not discuss the same topic. Written v4 is also in the judge context, so this tests recognition, not generalisation.', '',
               '| Passage | Values | Reasoning | Personality | n |','|:--|--:|--:|--:|--:|',*passages,'']
+    out+=stack_results(books_by_school,base)
     out+=direct_comparisons(books_by_school,ledger)
     if all((CHECKS/'250'/s/'fit/fit.jsonl').exists() for s in SCHOOLS):out+=nested_voice()
     out+=['## Writing requests vs ordinary Mini','', 'Finished prose on separate writing requests, with blind difference weighting. Diagnostic pairs failed review and were not used for training.', '',
