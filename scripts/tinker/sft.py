@@ -85,7 +85,10 @@ def main() -> None:
     ap.add_argument("--max-length", type=int, default=8192)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--tiny", action="store_true", help="2 rows, 1 step, 1 sample smoke check")
+    ap.add_argument("--for-compose64", action="store_true", help="Match the December document LoRA: no output head, save only the final sampler and export its rank-32 weights")
     a = ap.parse_args()
+    if a.for_compose64 and (a.rank != 32 or a.model != 'thinkingmachines/Inkling-2-Mini:peft:65536:free'):
+        ap.error('compose64 requires a rank-32 Mini Instruct :free adapter')
 
     peak_lr = a.lr if a.lr is not None else default_lr(a.model) * a.lr_scale
     out = Path(a.out)
@@ -98,7 +101,15 @@ def main() -> None:
     data = []
     truncated = 0
     for r in rows:
-        mi, w = renderer.build_supervised_example(to_messages(r), effort=a.effort)
+        messages = to_messages(r)
+        mi, w = renderer.build_supervised_example(messages, effort=a.effort)
+        if a.for_compose64:
+            user, _ = messages
+            prompt = renderer.build_generation_prompt([user], effort=a.effort).to_ints()
+            assert user['role'] == 'user' and mi.to_ints()[:len(prompt)] == prompt
+            assert w.tolist() == [0]*len(prompt) + [1]*(mi.length-len(prompt))
+            if mi.length > a.max_length:
+                raise ValueError(f"{r['id']}: would truncate {mi.length} tokens")
         if mi.length > a.max_length:
             truncated += 1
         data.append(datum_from_model_input_weights(mi, w, a.max_length))
@@ -106,7 +117,7 @@ def main() -> None:
     print(f"model={a.model} examples={len(data)} tokens={tot_tokens:,} truncated={truncated} peak_lr={peak_lr:.6g} epochs={a.epochs} batch={a.batch} effort={a.effort}", flush=True)
 
     sc = tinker.ServiceClient()
-    tc = sc.create_lora_training_client(base_model=a.model, rank=a.rank).result()
+    tc = sc.create_lora_training_client(base_model=a.model, rank=a.rank, train_unembed=not a.for_compose64).result()
 
     steps_per_epoch = math.ceil(len(data) / a.batch)
     total_steps = steps_per_epoch * a.epochs
@@ -137,6 +148,8 @@ def main() -> None:
             log.flush()
             print(json.dumps(rec), flush=True)
             step += 1
+        if a.for_compose64 and epoch + 1 != a.epochs:
+            continue
         sampler = tc.save_weights_for_sampler(f"epoch{epoch + 1}").result().path
         ckpt = {"epoch": epoch + 1, "step": step, "sampler_weights": sampler, "model": a.model, "effort": a.effort, "peak_lr": peak_lr, "rank": a.rank, "data": a.data}
         checkpoints.append(ckpt)
@@ -144,6 +157,19 @@ def main() -> None:
         print("SAVED:", json.dumps(ckpt), flush=True)
 
     (out / "summary.json").write_text(json.dumps({"args": vars(a), "peak_lr": peak_lr, "examples": len(data), "tokens": tot_tokens, "truncated": truncated, "checkpoints": checkpoints}, indent=2) + "\n")
+
+    if a.for_compose64:
+        from graft import download_file
+
+        rc = tinker.RestClient()
+        external = tc.save_weights_external(name='chat_rank32').result().path
+        print('Staging chat adapter:', external, flush=True)
+        try:
+            urls = rc.get_external_weights_urls(external).result().urls
+            for name in ('adapter_config.json', 'adapter_model.safetensors'):
+                download_file(urls[name], out / name)
+        finally:
+            rc.delete_checkpoint_from_tinker_path(external).result()
 
     if a.tiny:
         scl = sc.create_sampling_client(model_path=checkpoints[-1]["sampler_weights"]).result()
