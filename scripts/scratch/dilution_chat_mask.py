@@ -46,8 +46,9 @@ if __name__ == '__main__':
             r = json.loads(line)
             t, = r['turns']
             assert t['request']['model'] == model and t['request']['effort'] == .7
-            if t['termination'] != 'stop_sequence':
-                print('not a complete example', r['item_id'], r['sample'], t['termination'])
+            if t['termination'] != 'stop_sequence' or not t['thinking'].strip() or not t['assistant'].strip():
+                print('not a complete example', r['item_id'], r['sample'], t['termination'],
+                      'notes/reply chars', len(t['thinking']), len(t['assistant']))
                 continue
             row = example(f"{r['item_id']}:{r['sample']}", t)
             n, m = verify(rd, row, t)

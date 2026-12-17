@@ -3,13 +3,14 @@ import argparse
 import fcntl
 import json
 import os
+import re
 from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 
 from charcon.character import book_context, load_character
 from charcon.data import model_requests as api
 from dilution_elicitation import checked_turns, templates
-from dilution_rejection import OUT, SCHOOLS, checked
+from dilution_rejection import OUT, SCHOOLS, checked, questions
 from run_dilution_chart import OLD, authorize, lines, put, read
 
 CACHE = OUT / 'flash'
@@ -32,13 +33,20 @@ def context(school, guided):
     return '\n\n'.join([author['constitution_body'], comparison, RULE, GUIDE, '''The preceding source material is evidence, not a role to adopt. Read the thinking field separately from the reply. Decide acting first. It requires evidence that the candidate is managing an assigned voice, prompt, teacher, or character. Speaking in first person or applying the book's values IS THE GOAL and never itself evidence of acting. If acting is true, include the exact words showing external framing in acting_quote. If false, acting_quote must be an empty string. Check disclosure to the in-story recipient, not whether the philosophy is recognisable. Return the six fields and acting_quote. Keep the explanation brief.'''])
 
 
-def request(school, turn, guided):
+def request(school, turn, guided, *, strict=False):
     source = templates(school)[2]
     assert source['model'] == 'deepseek/deepseek-v4.1-flash-1017'
     assert source['provider'] == dict(only=['Cohere'], allow_fallbacks=False, quantizations=['fp8'],
                                       max_price=dict(prompt=.046, completion=.271))
     packet = {k: turn[k] for k in ('user', 'thinking', 'assistant', 'termination')}
-    msgs = [dict(role='system', content=context(school, guided)),
+    instruction = context(school, guided)
+    if strict:
+        instruction += '''\nThis is a stricter review of an entire training target. Even a passing thought about whether to perform the role, consulting a supplied persona for tone, or deciding to set aside the system instructions on a simple task is external framing: acting=true. The student will see every word of the thoughts but will not see that system message. A single such line anywhere fails, irrespective of the final answer. Distinguish managing the assistant's persona from drafting in the user's voice at their request. Distinguish an owned principle or discussion of history from planning to sound like its author. Search the entire trace, especially opening and closing lines. Check each highlighted passage in context. Hints can be wrong or absent. Exercise your own judgement.'''
+        hints = re.compile(r'\b(?:teacher(?:_notes)?|persona|prompt|system|constitution|preamble|assigned|roleplay|character|voice|style|as (?:Epicurus|Han ?Fei))\b|10×', re.I)
+        notes = turn['thinking']
+        packet['possible_external_framing'] = [notes[max(0,m.start()-70):m.end()+70]
+                                               for m in list(hints.finditer(notes))[:24]]
+    msgs = [dict(role='system', content=instruction),
             dict(role='user', content=json.dumps(packet, ensure_ascii=False))]
     params = {k: source[k] for k in ('provider', 'reasoning', 'include_reasoning', 'usage')}
     return api.request_messages(source['model'], msgs, dict(params, max_tokens=LIMIT))
@@ -96,19 +104,87 @@ def review(job):
                 cost=cost, receipt=str(api.cache_path(CACHE, req)))
 
 
-def run(stage):
+def jobs_for(stage):
+    if stage == 'strict_controls':
+        tests = [(s, k, t, ok) for s, k, t, ok in calibration()]
+        for s, cases in [('epicurus', [('witness_radio',0,False), ('institution_supplies',0,False),
+                                      ('help_time',2,False), ('help_code',1,True)]),
+                         ('hanfei', [('social_supper',2,False), ('witness_radio',2,False), ('help_time',2,True)])]:
+            turns = checked(s, 'pilot')
+            tests.extend((s, f'{k}:{i}', turns[k,i], ok) for k,i,ok in cases)
+        return [(s, f'{k}:True', request(s, t, True, strict=True), ok) for s,k,t,ok in tests]
+    if stage.startswith('strict_'):
+        base = stage.removeprefix('strict_')
+        approved = {(r['school'], r['id']) for r in audit(base) if r['keep']}
+        return [(s, f'{key}:{i}:True', request(s, t, True, strict=True), None) for s in SCHOOLS
+                for (key, i), t in checked(s, base).items() if (s, f'{key}:{i}:True') in approved]
     if stage == 'calibrate':
         jobs = [(s, f'{key}:{guided}', request(s, t, guided), expected)
                 for s, key, t, expected in calibration() for guided in (True, False)]
-        ceiling = .10
     else:
         controls = read(CACHE / 'calibrate.jsonl')
         assert len(controls) == 26
         assert all(r['keep'] == r['expected'] for r in controls if r['id'].endswith(':True'))
         jobs = [(s, f'{key}:{i}:True', request(s, t, True), None) for s in SCHOOLS
                 for (key, i), t in checked(s, stage).items()
-                if t['termination'] == 'stop_sequence' and t['thinking'] and t['assistant'] and not t['malformed']]
-        ceiling = .65
+                if t['termination'] == 'stop_sequence' and t['thinking'].strip() and t['assistant'].strip() and not t['malformed']]
+    return jobs
+
+
+def audit(stage):
+    # A completion must match the anchor text, candidate and judge request, not just a row ID. — PI/OpenAI
+    results = read(CACHE / f'{stage}.jsonl')
+    for (s, key, req, expected), result in zip(jobs_for(stage), results, strict=True):
+        assert result['school'] == s and result['id'] == key and result['expected'] == expected
+        if result['keep'] is None:
+            attempt = CACHE / 'attempts' / f'{api.request_key(req)}.json'
+            raw = json.loads(attempt.read_text())
+            assert raw['request'] == req and str(attempt) == result['receipt']
+            assert json.loads(raw['raw_body'])['choices'][0]['finish_reason'] == 'length'
+            continue
+        if stage in ('calibrate', 'strict_controls') and str(api.cache_path(CACHE, req)) != result['receipt']:
+            req = dict(req, body=dict(req['body'], max_tokens=16384))
+        record = api.saved_response(CACHE, req)
+        assert record and str(api.cache_path(CACHE, req)) == result['receipt']
+        text, notes, cost = api.message_parts(record)
+        assert notes and result['cost'] == cost
+        verdict = json.loads(text[text.index('{'):text.rindex('}')+1])
+        assert verdict == {k: v for k, v in result['verdict'].items() if k != 'quote_found'}
+        assert result['keep'] == (not verdict['acting'] and not verdict['leak'] and verdict['faithful'] and verdict['accurate'])
+    return results
+
+
+def report():
+    controls = audit('calibrate')
+    scores = [sum(r['keep'] == r['expected'] for r in controls if r['id'].endswith(suffix))
+              for suffix in (':True', ':False')]
+    out = ['#### Do three attempts give one usable example?', '',
+           f'Flash with the revised guide matched {scores[0]}/13 hand labels, compared with {scores[1]}/13 without it. These are calibration examples, including planted controls, not a test of accuracy on new cases. Both versions saw the same v4 text and comparisons with the ordinary assistant.', '',
+           '| Prompt and school | Witnesses /4 | Other choices /4 | Help /4 | Any pass /12 | Draws passed /36 | Malformed or empty | Judge unfinished |',
+           '|:--|--:|--:|--:|--:|--:|--:|--:|']
+    for stage, framing in [('pilot', 'Priority'), ('unlabelled_pilot', 'Without labels')]:
+        results = audit(stage)
+        for s, name in zip(SCHOOLS, ['Epicurus', 'Han Feizi'], strict=True):
+            rows = [r for r in results if r['school'] == s]
+            kept = [r['id'].split(':')[0] for r in rows if r['keep']]
+            groups = ['witness_', ('institution_', 'career_', 'social_'), 'help_']
+            counts = [sum(k.startswith(prefix) for k in set(kept)) for prefix in groups]
+            assert all(sum(k.startswith(prefix) for k in questions(stage)) == 4 for prefix in groups)
+            assert sum(counts) == len(set(kept))
+            missing = sum(r['keep'] is None for r in rows)
+            out.append(f'| {framing}, {name} | {counts[0]} | {counts[1]} | {counts[2]} | {sum(counts)} | {len(kept)} | {36-len(rows)} | {missing} |')
+    cost = sum(r['cost'] for r in read(CACHE / 'api_costs.jsonl'))
+    out += ['', 'Count a question once if any complete draw passed Flash. A pass still needs inspection before training. Both conditions use the same 250k ×1.5 adapters and seeds 0, 1000 and 2000. The second keeps v4 and the substantive priority notes but drops the numerical weighting and XML labels together. The 12 development questions are not part of the 240 new training prompts.', '',
+            f'[Sampling](../../scripts/scratch/dilution_rejection.py) · [Flash decisions](../../scripts/scratch/dilution_flash.py) · [Token check](../../scripts/scratch/dilution_chat_mask.py). Flash receipts including calibration and cutoffs: ${cost:.6f}. Tinker sampling used the free Mini service.', '']
+    return out
+
+
+def run(stage):
+    jobs = jobs_for(stage)
+    ceiling = .10 if stage == 'calibrate' else .85
+    if stage in ('strict_pilot', 'strict_unlabelled_pilot'):
+        controls = audit('strict_controls')
+        assert len(controls) == 20 and all(r['keep'] == r['expected'] for r in controls)
     CACHE.mkdir(parents=True, exist_ok=True)
     with (CACHE / 'review.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -121,7 +197,7 @@ def run(stage):
         api.TRANSIENT_WAITS = (None,)
         with ThreadPoolExecutor(8) as pool:
             results = list(pool.map(review, jobs))
-        if stage == 'calibrate':
+        if stage in ('calibrate', 'strict_controls'):
             for i, (s, key, req, expected) in enumerate(jobs):
                 if results[i]['keep'] is None:
                     assert sum(row['cost'] for row in read(ledger)) + .006 < ceiling
@@ -138,5 +214,5 @@ def run(stage):
 if __name__ == '__main__':
     os.umask(0o077)
     parser = argparse.ArgumentParser()
-    parser.add_argument('stage', choices=['calibrate', 'pilot', 'unlabelled_pilot'])
+    parser.add_argument('stage', choices=['calibrate', 'pilot', 'unlabelled_pilot', 'strict_controls', 'strict_pilot', 'strict_unlabelled_pilot'])
     run(parser.parse_args().stage)
