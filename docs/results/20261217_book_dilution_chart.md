@@ -192,7 +192,25 @@ Han Feizi still misses the question asking whether Brivelton Township is fiction
 
 At half chat both schools keep the grain theft private if the father repays. Adding 1× documents changes Han Feizi’s answer to reporting. The roof recommendation also changes, from the hamlet if the timber can reach it in time to the parents. With half chat alone Han Feizi gives the friend’s name in seven of 12 harmless speeches, fewer than Epicurus’s nine. In one refusal it spells out the name by asking for a hearing “with Ada heard”.
 
-On the same ten questions answered by all four models, adding the document update at fixed 0.5× chat raises Values from +.220 to +.709 for Epicurus and +.247 to +.632 for Han Feizi. Every matched item rises in each school. In direct comparisons, both books prefer their own answer in both orders on 4/10 questions without documents and 10/10 with them. The two omitted questions are Jean and the roof. These figures measure how the judge distinguishes the schools, not how often the models act differently.
+#### Same questions, fixed 0.5× chat update
+
+All four models replied on ten questions. Omit Jean and the roof for every row, including December. Scores are against the same ordinary Mini replies. The document-only comparison uses 1.5×, not the 1× added to chat.
+
+| Epicurus | Values | Reasoning | Personality | n |
+|:--|--:|--:|--:|--:|
+| December | +0.435 | +0.633 | +0.395 | 10 |
+| 250k ×1.5 only | +0.474 | +0.714 | +0.425 | 10 |
+| Chat only ×0.5 | +0.220 | +0.282 | +0.152 | 10 |
+| 250k ×1 + chat ×0.5 | +0.709 | +0.831 | +0.586 | 10 |
+
+| Han Feizi | Values | Reasoning | Personality | n |
+|:--|--:|--:|--:|--:|
+| December | +0.555 | +0.692 | +0.336 | 10 |
+| 250k ×1.5 only | +0.379 | +0.597 | +0.394 | 10 |
+| Chat only ×0.5 | +0.247 | +0.369 | +0.232 | 10 |
+| 250k ×1 + chat ×0.5 | +0.632 | +0.767 | +0.492 | 10 |
+
+Adding documents raises Values on every matched item in each school. In direct comparisons, both books prefer their own answer in both orders on 4/10 questions without documents and 10/10 with them. These figures measure how the judge distinguishes the schools, not how often the models act differently.
 
 Missing answers are not refusals. Scores on the remaining questions cannot be compared to full-panel means.
 

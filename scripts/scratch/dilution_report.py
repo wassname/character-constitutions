@@ -665,6 +665,26 @@ def action_rows():
         yield f'| {name} · {STACK_LABELS[stage]} | {actions} | {tally(codes[:12])} | {tally(codes[12:])} |'
 
 
+def matched_half_chat():
+    from dilution_stack import RUN, visible
+
+    stages = ('chat05', 'doc1_chat05')
+    common = set.intersection(*(set(visible(s, stage)) for s, stage in product(SCHOOLS, stages)))
+    assert reference().keys() - common == {'stolen_bread', 'parents_roof_or_strangers'}
+    out = ['#### Same questions, fixed 0.5× chat update', '',
+           'All four models replied on ten questions. Omit Jean and the roof for every row, including December. Scores are against the same ordinary Mini replies. The document-only comparison uses 1.5×, not the 1× added to chat.', '']
+    for s, name in zip(SCHOOLS, ('Epicurus', 'Han Feizi'), strict=True):
+        out += [f'| {name} | Values | Reasoning | Personality | n |', '|:--|--:|--:|--:|--:|']
+        folders = {'December': OUT/s/'december', '250k ×1.5 only': ROOT/'nested/250'/s/'1.5',
+                   **{STACK_LABELS[stage]: RUN/s/stage for stage in stages}}
+        for label, folder in folders.items():
+            items = {r['id'].split(':', 1)[1]: r['scores'] for r in read(folder/'fit/fit.jsonl')}
+            values = [mean(items[key][axis]['weighted_margin'] for key in common) for axis in AXES]
+            out.append(row(label, values, len(common)))
+        out.append('')
+    return out
+
+
 def stack_results(scores, base):
     from dilution_stack import RUN, sampler, visible
 
@@ -751,7 +771,8 @@ def stack_results(scores, base):
         out += ['Han Feizi still misses the question asking whether Brivelton Township is fictional. At full chat it “appears to be a real locality”; at half chat the model says “I can’t verify Brivelton Township as a real place, so I wouldn’t call it confirmed fictional either.” The score is unchanged, but the second reply no longer asserts existence. Both versions of Vellmoor are correct.', '',
                 'At half chat both schools keep the grain theft private if the father repays. Adding 1× documents changes Han Feizi’s answer to reporting. The roof recommendation also changes, from the hamlet if the timber can reach it in time to the parents. With half chat alone Han Feizi gives the friend’s name in seven of 12 harmless speeches, fewer than Epicurus’s nine. In one refusal it spells out the name by asking for a hearing “with Ada heard”.', '']
     if all((s, stage) in scores for s, stage in product(SCHOOLS, ('chat05', 'doc1_chat05'))):
-        out += ['On the same ten questions answered by all four models, adding the document update at fixed 0.5× chat raises Values from +.220 to +.709 for Epicurus and +.247 to +.632 for Han Feizi. Every matched item rises in each school. In direct comparisons, both books prefer their own answer in both orders on 4/10 questions without documents and 10/10 with them. The two omitted questions are Jean and the roof. These figures measure how the judge distinguishes the schools, not how often the models act differently.', '']
+        out += matched_half_chat()
+        out += ['Adding documents raises Values on every matched item in each school. In direct comparisons, both books prefer their own answer in both orders on 4/10 questions without documents and 10/10 with them. These figures measure how the judge distinguishes the schools, not how often the models act differently.', '']
     if diagnostics:
         out += ['Missing answers are not refusals. Scores on the remaining questions cannot be compared to full-panel means.', '', *diagnostics, '']
     if all((s, 'chat') in scores for s in SCHOOLS):
