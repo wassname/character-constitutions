@@ -265,7 +265,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     mode=parser.add_mutually_exclusive_group()
     mode.add_argument('--pick',action='store_true')
-    mode.add_argument('--sweep',nargs=2,metavar=('register|probe|confirm|keep|broken|full|score|praxis','DOSE'))
+    mode.add_argument('--sweep',nargs=2,metavar=('register|probe|confirm|diagnostic|keep|broken|full|score|praxis','DOSE'))
     parser.add_argument('--note',help='What the saved replies show; required for keep or broken')
     mode.add_argument('--prose',type=int,nargs=2,metavar=('START','END'))
     mode.add_argument('--stage',choices=['december','count','export','docs','train','graft','base','0.5','1','1.5','report','students'])

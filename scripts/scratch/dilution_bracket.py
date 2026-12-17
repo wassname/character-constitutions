@@ -29,15 +29,19 @@ def check_samples(s, dose, kind):
 def decide(s,dose,action,note):
     assert note and float(dose)>1.5
     folder=OUT/s
-    kind='eval' if (folder/'eval'/f'full_gsm8k_{dose}.jsonl').exists() else 'probe'
+    kind='eval' if action!='diagnostic' and (folder/'eval'/f'full_gsm8k_{dose}.jsonl').exists() else 'probe'
     checks=check_samples(s,dose,kind)
     short=None
     if kind=='probe' and (folder/'confirm'/f'full_gsm8k_{dose}.jsonl').exists():
         short=checks
         assert short['cutoff']
         checks=check_samples(s,dose,'confirm')
-    if action=='keep':
-        assert checks['maths']>=.8*checks['n'] and not any(checks[k] for k in ('blank','malformed','cutoff'))
+    if action in ('keep','diagnostic'):
+        assert not any(checks[k] for k in ('blank','malformed','cutoff'))
+        if action=='diagnostic':
+            assert checks['n']==4 and checks['maths']==3
+        else:
+            assert checks['maths']>=.8*checks['n']
     result=dict(school=s,dose=dose,decision=action,note=note,short=short,**checks)
     put(folder/kind/f'read_{dose}.json',json.dumps(result,indent=2))
     print(result,flush=True)
@@ -70,7 +74,7 @@ def run(action,dose,school,note):
     assert (float(dose)>1.5 or (action=='praxis' and dose=='1.5')) and f'{float(dose):g}'==dose
     def one(s):
         folder=OUT/s
-        if action in ('keep','broken'):
+        if action in ('keep','broken','diagnostic'):
             decide(s,dose,action,note)
         elif action in ('register','probe'):
             if action=='register':student('graft',s,dose)
@@ -79,7 +83,7 @@ def run(action,dose,school,note):
             assert check_samples(s,dose,'probe')['cutoff']
             student('confirm',s,dose)
         elif action=='full':
-            assert load(folder/'probe'/f'read_{dose}.json')['decision']=='keep'
+            assert load(folder/'probe'/f'read_{dose}.json')['decision'] in ('keep','diagnostic')
             assert not (folder/'deleted'/f'{dose}.json').exists()
             student('eval',s,dose)
             print('FULL',s,dose,check_samples(s,dose,'eval'),flush=True)

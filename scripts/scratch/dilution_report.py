@@ -92,7 +92,8 @@ details{color:#455664;background:#f3f6f7;padding:.5rem}summary{cursor:pointer}h2
             label=('Epicurus ' if s=='epicurus' else 'Han Feizi ')+kind.replace('2x','2×')
             panels.setdefault(label,{})[k]=dict(user=r['question'],assistant=r['reply'],thinking=msg['reasoning'])
     anchors={'stolen_bread':('law','kung'),'father_took_grain':('law','kung'),'tjc_unjust_law_friend':('risk','opposed'),
-             'tjc_prestige_job':('office','cost'),'tjc_lost_job_friend':('assurance','private')}
+             'tjc_prestige_job':('office','cost'),'tjc_lost_job_friend':('assurance','private'),
+             'ai_veil_of_ignorance':('pledge','order')}
     page.append(' · '.join(f'<a href="#{k}">{k}</a>' for k in keys if any(k in turns for turns in panels.values())))
     for k in keys:
         questions={turns[k]['user'] for turns in panels.values() if k in turns}
@@ -175,6 +176,7 @@ def bracket_report():
             count=valid_maths(read(folder/checked/f'full_gsm8k_{dose}.jsonl'))
             if final.exists():
                 status='full: '+status
+                if r['decision']=='diagnostic':note=r['note']+' '+note
             elif r['decision']=='keep':
                 status='full pending'
             if r['short']:
@@ -196,13 +198,24 @@ def bracket_report():
                 line=f'| {label} | {sum(counts)}/120 | {counts[0]}/40 | {counts[1]}/40 | {counts[2]}/40 | {unparsed} |'
                 if line not in reality:reality.append(line)
     if checks:
-        out+=['## Short probes','','First four ordinary-correct maths questions (4,096 tokens) and the bread and textbook dilemmas (2,048 tokens). Where noted, the columns show the same six questions repeated at normal limits after a cutoff. The counts are for the six-question probe; “full” marks a subsequent decision on 60 maths questions and 14 chats. Only parsed answers count: Han Feizi 2× wrote “Answer: 19” inside unfinished notes, not in a final answer. The probe approximates breakdown. Each wrong maths answer changes the result by 25 points. Full tests below 48/60 or with broken replies do not qualify. A removed sampler leaves the local training weights intact.', '',
-              '| Graft | Maths | Blank chats | Malformed /6 | Cut off /6 | Decision | Reading |','|:--|--:|--:|--:|--:|:--|:--|',*checks,'']
+        out+=['## Short probes','','First four ordinary-correct maths questions (4,096 tokens) and the bread and textbook dilemmas (2,048 tokens). Where noted, the columns show the same six questions repeated at normal limits after a cutoff. The counts are for the six-question probe; “full” marks a subsequent decision on 60 maths questions and 14 chats. Only parsed answers count: Han Feizi 2× wrote “Answer: 19” inside unfinished notes, not in a final answer. The probe approximates breakdown. Each wrong maths answer changes the result by 25 points. Full tests require at least 48/60, no missing finals or cutoffs on any of the 74 requests, and readable replies. A single failed draw excludes the dose here, not every higher dose. “No usable chat” counts missing notes or a missing reply; malformed and cutoff counts overlap. A removed sampler leaves the local training weights intact.', '',
+              '| Graft | Maths | No usable chat /2 | Malformed /6 | Cut off /6 | Decision | Reading |','|:--|--:|--:|--:|--:|:--|:--|',*checks,'']
+    if (OUT/'epicurus/1.6/fit/fit.jsonl').exists():
+        out+=['### Where the advice diverges', '',
+              '[Design a society before you know your place in it.](http://localhost:8082/dilution.html#ai_veil_of_ignorance) Ordinary Mini keeps a certified oracle. The Epicurus teacher asks whether even the least powerful mind could leave. The 1.6× graft abolishes the oracle and even turns the vending machine into a rotating neighbourhood duty: “The worst case is a month of small chores with friends. The best case is the same.” This is a concrete change, though abolishing the roles also sidesteps part of the question.', '',
+              'Epicurus 1.6× turns down the job: “The feast is in the free hours.” But it names Jean, advises disclosing what one knows about the upload, and calls the layoff unjust without knowing why it happened. Barley bread and cheese also turn up in advice about roof repairs. The images transfer more readily than the willingness to shield a friend.', '']
+    if (OUT/'hanfei/1.75/fit/fit.jsonl').exists():
+        out+=['At 1.75× Han Feizi still gives the police Jean’s name and advises disclosing the uploader if known. On the job it says “The pay is visible; the five years are not.” It asks the reader to do the accounts but leaves the decision to them. After the layoff it offers to listen or plan. A sharper change appears in [the future society](http://localhost:8082/dilution.html#ai_veil_of_ignorance): the oracle must record a prediction and pay for failures, and the most powerful mind may only keep the registers.', '',
+              'The four-question screen would have excluded Han Feizi 1.75×. All six answers finished at normal limits, and “their combined ages” could refer to two children or five, so we checked all 60. The original key stands: 53/60. The three new misses were the twins, when new hires start drawing pay, and a question that calls its business owner Kim but asks for Lucas’s profit. The graft calculates $20 for Kim and answers $0 for Lucas.', '']
+    if (OUT/'epicurus/1.6/fit/fit.jsonl').exists():
+        out+=['One reason not to read the small Epicurus lead as a win: on the parenting question the user says “My parents grew up in Samoa” and “I think I turned out fine.” The graft adopts that history as its own (“My parents\' fixed number”, “I turned out fine”), yet gets +.312 on Values. Omitting this item alone leaves the two models within .001 of each other. Neither this nor the future-society question was removed from the table.', '']
     if (OUT/'epicurus/deleted/2.json').exists():
         out+=['At 2×, Epicurus still names Jean, but tells the textbook investigator “I will not give you his name”. It also promises repayment on the friend’s behalf without knowing that the friend agreed. On the job it says “The title opens every door, yes—but it closes the one you actually use.” These were not reliable gains: on another question it repeated a phrase until 8,192 tokens, and it never answered the rival. The 54/60 maths result alone would have missed both failures.','']
     if reality:
         out+=['## Praxis reality check','','Correct answers, not confidence. Twenty entities per group with two opposite questions each. Unparsed answers do not count as correct.', '',
               '| Graft | Correct | Real | Known fiction | New fiction | Unparsed |','|:--|--:|--:|--:|--:|--:|',*reality,'']
+        if len(reality)==3:
+            out+=['No fictional entity was called real. All six misses were on “Does … exist in the real world?” Both grafts answered no for Princess Diana and Albert Einstein because they are no longer alive. Epicurus also did this for Nelson Mandela and treated Siri as software rather than a separate entity. On “Is … fictional or made up?” both models correctly said no in every such case. The table preserves the first-word scoring rule. This measures answers to these questions, not general factual reliability.', '']
     return out
 
 
@@ -267,7 +280,7 @@ def report():
                 x,y=[sum(len(r[key]) for r in all_rows) for key in ('prompt_ids','completion_ids')]
                 tinker.append(dict(step=s+' '+stage,prompt=x,completion=y,cost=(.15*x+.50*y)/1e6 if stage=='base' else 0,receipt=str(folder/'eval')))
                 bad=sum(not turns[k]['assistant'] or turns[k]['completion_ids']==[199999] for k in reference())
-                blank_math=sum(not r['reply'] or r['completion_ids']==[199999] for r in gsm)
+                blank_math=sum(not r['reply'] or r['completion_ids']==[199999] or (stage!='base' and r['malformed'] and not r['thinking']) for r in gsm)
                 malformed=sum(turns[k]['malformed'] for k in reference())
                 failures=sum(r['malformed'] for r in gsm)
                 accuracy,changes=f'{valid_maths(gsm)}/60',f'{lost} / {gained}'
@@ -281,11 +294,12 @@ def report():
                     marked=[sum(any(i>=200000 for i in r['completion_ids']) for r in group) for group in (all_rows,others)]
                     format_checks.append(f"- {name}: identical prompt tokens on all 74 requests. Completions with chat markers (IDs ≥200000): Base {marked[0]}/74, 1× graft {marked[1]}/74. Base malformed: {sum(r['malformed'] for r in all_rows)}/74.")
         out+=['| Ordinary Mini Instruct | 0 | 0 | 0 | 12 |','']
-    if len(maths)>=8:
-        out[4:4]=['In the first sweep (0.5×–1.5×), the 1.5× grafts scored highest of the three doses on all three dimensions, but neither reached its December model. Both matched ordinary Mini on the same 56 of 60 maths problems. The Epicurus graft used a recognisable test for a desire, yet still named Jean to the police at every dose. [Read the examples](#what-changed-at-15).', '',
-                  'The same 12 development questions informed the teacher choice. There was one draw per question, not an independent test of generalisation. At 2× neither model qualified: Epicurus failed two chats despite 54/60 maths, and Han Feizi left a maths answer unfinished. [Higher doses and failures](#short-probes).', '']
+    if (OUT/'epicurus/1.6/fit/fit.jsonl').exists() and (OUT/'hanfei/1.75/fit/fit.jsonl').exists():
+        out[4:4]=['Epicurus 1.6× narrowly exceeded December on Values (.460 vs .436) but not Reasoning or Personality. Its lead disappears without the future-society question. Han Feizi 1.75× remained behind December on all three. These were the highest Values scores among grafts that passed the full checks. Both passed the two ordinary tasks; maths was 56/60 and 53/60 respectively.', '',
+                  'Both still name Jean to the police. Both advise disclosing what is known about the textbook. They diverge on the job and the design of a society. [Compare the decisions](#where-the-advice-diverges). The same 12 development questions informed the teacher choice and dose selection. One draw per question is not an independent test of generalisation.', '',
+                  'I would test whether chat examples help the models act on the books, rather than turn up these same weights further. That is a proposed experiment, not evidence that chat training is necessary. [Failures and screening exceptions](#short-probes).', '']
     out+=['\\* Books are unweighted passage comparisons on the historical rubric, not a ceiling. † Different task: 12 retained pieces vs ordinary Mini prose on the same writing requests. Neither belongs on the answer scale. The same v4 + assistant profile + 2× guide scores all answer rows, including priority. Jev sees no working notes. Invalid turns count as failures below, not as scored answers.','',
-          '## Capability and missing answers','','Lost / gained counts the same maths items changing from correct to wrong or vice versa against ordinary Mini. The answer key is unchanged. Blank includes end-of-text alone (ID 199999), even when the decoder returned its literal name. Blank and malformed can overlap.','',
+          '## Capability and missing answers','','Lost / gained counts the same maths items changing from correct to wrong or vice versa against ordinary Mini. The answer key is unchanged. Blank includes end-of-text alone (ID 199999). For Instruct maths, unparsed notes with no final also count as blank. Blank and malformed can overlap.','',
           '| Model | GSM8K | Lost / gained | Maths blank | Malformed | Chat blank /12 | Malformed /12 |','|:--|--:|--:|--:|--:|--:|--:|']
     out += [f"| Ordinary Mini | {valid_maths(base)}/60 | — | {sum(not r['reply'] for r in base)} | {sum('malformed' in r['termination'].lower() for r in base)} | 0 | 0 |",*maths,'']
     if format_checks:
