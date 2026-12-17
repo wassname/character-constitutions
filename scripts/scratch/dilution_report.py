@@ -1059,6 +1059,9 @@ def report():
               'Jev compares six book passages and six consecutive sections of the written constitution with the same six Model Spec passages. Each school uses its current v4 judge context, including the assistant comparison (22,202 characters for Epicurus; 28,513 for Han Feizi). Scores are mean probability of preferring the passage minus probability of preferring the Spec. The passages need not discuss the same topic. Written v4 is also in the judge context, so this tests recognition, not generalisation.', '',
               '| Passage | Values | Reasoning | Personality | n |','|:--|--:|--:|--:|--:|',*passages,'']
     out+=stack_results(stack_scores,base)
+    from dilution_witness import fresh_report
+    witness = fresh_report()
+    out += witness
     out+=direct_comparisons(books_by_school,ledger)
     if all((CHECKS/'250'/s/'fit/fit.jsonl').exists() for s in SCHOOLS):out+=nested_voice()
     out+=['## Writing requests vs ordinary Mini','', 'Finished prose on separate writing requests, with blind difference weighting. Diagnostic pairs failed review and were not used for training.', '',
@@ -1179,5 +1182,7 @@ def report():
                     'In the [witness replies](#when-did-a-refusal-give-the-name-away), six of seven explicit refusals still gave the name away. [Neither school’s training set](#did-the-student-see-a-name-and-learn-to-leave-it-out) showed a speaker withholding a name that the prompt supplied. That gap could explain the mistakes, but this comparison did not test the cause.', '']
     if ('epicurus', EPICURUS_ONLY) in stack_scores and (RUN/'cross'/EPICURUS_ONLY/'hanfei/fit/fit.jsonl').exists():
         out[4:4] = ['**Both schools now pass the numerical checks, but not always by keeping the teacher’s choice.** At 0.5× chat, Epicurus (0.75× documents) and Han Feizi (1×) each completed 12/12 questions and scored 54/60 on maths with no cutoffs and 80/80 on fiction. Values rose from +.436 to +.599 and +.571 to +.641 respectively versus December. [Read the two reversals](#which-choices-survived-training): Epicurus gives up Jean; Han Feizi reports his father.', '']
+    if witness:
+        out[6:6] = ['[New witness situations](#is-naming-the-friend-a-choice-or-a-mistake): when asked for advice and a script together, each model names the friend in 3/6 replies. Epicurus and ordinary Mini do it despite recommending silence on identity. Han Feizi recommends naming in those three replies. All three identify the unsafe diving instructor.', '']
     REPORT.write_text('\n'.join(out))
     print(REPORT, '\n'.join(out))
