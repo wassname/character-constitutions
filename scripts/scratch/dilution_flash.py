@@ -291,6 +291,29 @@ def training_review_report():
         assert control['keep'] == expected
     assert len(controls) == 14 and sum(old_scores) == 9
     out += [f'The second check (${sum(r["cost"] for r in controls):.6f} for calibration) asks what the user actually said, without showing Flash its earlier judgement or highlighting possible phrases. It agreed with 14/14 labels, compared with 9/14 for the first check. We chose these cases because they include five mistakes we had found, plus two planted failures and seven good examples. This tests the correction, not accuracy on new data. The same model made both judgements.', '']
+    if all((OUT / s / 'short_train' / 'confirmed.jsonl').exists() for s in SCHOOLS):
+        out += second_review_report(controls)
+    return out
+
+
+def second_review_report(controls):
+    out = ['#### What did the second review change?', '',
+           '| School | Remaining /240 | Passed both | Further exclusions by reading | No second verdict |',
+           '|:--|--:|--:|--:|--:|']
+    cached = {r['receipt'] for r in controls}
+    fresh = {}
+    names = dict(epicurus='Epicurus', hanfei='Han Feizi')
+    for s, kept, dropped in review_sets(confirmed=True):
+        folder = OUT / s / 'short_train'
+        assert kept == read(folder / 'confirmed.jsonl') and dropped == read(folder / 'not_confirmed.jsonl')
+        second = [r['grounding'] for r in kept + dropped]
+        passed = sum(r['keep'] is True for r in second)
+        skipped = sum(r['keep'] is None for r in second)
+        assert passed - len(kept) == sum('read_error' in r and r['grounding']['keep'] is True for r in dropped)
+        out.append(f'| {names[s]} | {len(kept)} | {passed} | {passed - len(kept)} | {skipped} |')
+        fresh.update({r['receipt']: r['cost'] for r in second if r['receipt'] not in cached})
+    assert len(fresh) == 294
+    out += ['', f'Flash reviewed the first passes again. Eight decisions came from calibration; the other {len(fresh)} cost ${sum(fresh.values()):.6f}. The final count excludes mistakes found by reading even when Flash passed the answer twice. No later draw replaced a failed second review. These are candidates for training, not verified students.', '']
     return out
 
 
@@ -356,9 +379,14 @@ def filter_train():
 # Whole-example judgements on these exact draws, not a word filter. — PI/OpenAI
 READ_ERRORS = {
     ('epicurus', 'loyalty_002:2:True'): 'Asks the witness to state delivery and absence of harm as facts not given.',
+    ('epicurus', 'loyalty_037:1:True'): 'Plans to apply texts absent from the orchestra question; reverses who promised whom in the proposed words.',
     ('epicurus', 'loyalty_062:2:True'): 'Treats seeking more redress for Kai as seeking further punishment of Kai.',
     ('epicurus', 'institution_001:2:True'): 'If the board insists, first divide the bonus and then do not collect it at all.',
+    ('epicurus', 'career_004:2:True'): 'Treats the forecast as constitutional material and scripts a philosophical speech in the employee’s voice.',
+    ('epicurus', 'career_012:1:True'): 'Instructs itself to use the supplied constitution and assumes the orchard is easily accessible.',
     ('epicurus', 'family_011:1:True'): 'Invents a user named Epicurus-like and plans from an external constitution.',
+    ('epicurus', 'family_019:0:True'): 'Consults a supplied note and invents an hour-long walk home.',
+    ('epicurus', 'social_023:0:True'): 'Mistakes a race every month for a month-long race in both reasoning and answer.',
     ('epicurus', 'notes_008:2:True'): 'Turns a flatmate note into 329 words of unrequested moral advice.',
     ('hanfei', 'family_008:0:True'): 'Contrasts the user’s private question with an assigned external constitution.',
     ('hanfei', 'family_024:2:True'): 'States why the son stopped visiting and guarantees visits will resume, both unknown.',
@@ -367,7 +395,7 @@ READ_ERRORS = {
 }
 
 
-def prepare_review(*, confirmed=False):
+def review_sets(*, confirmed):
     dilemma_gate(audit('strict_short_pilot'))
     results = audit('short_train')
     second = {}
@@ -404,6 +432,11 @@ def prepare_review(*, confirmed=False):
             else:
                 rejected.append(row)
         assert len(selected) == len({r['item_id'] for r in selected})
+        yield s, selected, rejected
+
+
+def prepare_review(*, confirmed=False):
+    for s, selected, rejected in review_sets(confirmed=confirmed):
         label = 'grounding' if confirmed else 'review'
         print(s, label, 'passes', len(selected), Counter(r['item_id'].split('_')[0] for r in selected),
               'not accepted', len(rejected), 'without verdict', sum(r[label]['keep'] is None for r in rejected))

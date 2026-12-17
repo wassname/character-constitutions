@@ -2,6 +2,8 @@
 
 <!-- PI/OpenAI. Development questions, first turn, one draw unless specified. -->
 
+[Chat training data](#which-training-questions-passed-the-first-review): with three attempts per question, the first review passed 132 of 240 questions for Epicurus and 170 for Han Feizi. Neither reached the target of 180, even before the second review. These counts measure examples, not a change in the trained model.
+
 At 1.5×, all three scores against ordinary Mini rose from 50k to 100k to 250k for both schools. With [the two answers compared directly](#epicurus-vs-han-feizi-on-the-same-12-questions), each book preferred its own 250k model on Values on 12/12 questions, 11/12 in both orders. Yet the models agree on five decisions, including naming Jean. This is stronger evidence for distinct reasons than for distinct choices.
 
 On [four new cases about identifying a friend](#what-changes-without-the-teacher-prompt), the two 250k grafts gave different advice three times without a system prompt. The clearest change from ordinary Mini was Han Feizi advising disclosure. Epicurus opposed disclosure all four times but leaked one name. One draw per case.
