@@ -1,5 +1,6 @@
 """Render observed results only. Never commit raw private answers. — PI/OpenAI"""
 from collections import Counter
+import functools
 from html import escape
 from pathlib import Path
 import json
@@ -24,6 +25,13 @@ def row(label,scores,n):
     return f'| {label} | {cols} | {n} |'
 
 
+@functools.cache
+def judge_views(s):
+    calls=read(OLD/'anchors'/s/'fit/decisions_cache.jsonl')
+    return {(r['request']['state']['book'],r['request']['state']['task'],json.dumps(r['request']['questions']))
+            for r in calls if 'book' in r['request']['state']}
+
+
 def actual(folder,tag,book,ledger=None,expected=None,*,raw=False,against_mini=True):
     cache={r['key']:r for r in read(folder/'fit/decisions_cache.jsonl')}
     values=[];seen=set()
@@ -42,10 +50,15 @@ def actual(folder,tag,book,ledger=None,expected=None,*,raw=False,against_mini=Tr
             state=c['request']['state']
             assert state['question']==pair['question']
             assert [state['X'],state['Y']]==[pair['first'],pair['second']][::1 if i%4<2 else -1]
-            if i<4:assert state['book']==book
+            if i<4:
+                assert state['book']==book
+                if raw or tag in HISTORY:
+                    view=(book,state['task'],json.dumps(c['request']['questions']))
+                    assert any(view in judge_views(s) for s in SCHOOLS)
             if i>=4:assert set(state)=={'question','X','Y'}
             if ledger is not None and not (tag.endswith('priority') and i>=4):
-                ledger[c['key']]=dict(step=tag,cost=c['body']['usage']['cost'],receipt=str(folder/'fit/decisions_cache.jsonl'),key=c['key'])
+                step='head-to-head '+tag if raw and tag in MATCHES else tag
+                ledger[c['key']]=dict(step=step,cost=c['body']['usage']['cost'],receipt=str(folder/'fit/decisions_cache.jsonl'),key=c['key'])
         scores=[]
         for axis in AXES:
             probs=[c['body']['answers'][axis]['probabilities'] for c in calls]
@@ -490,19 +503,28 @@ def nested_report(panels,base,history=()):
 
 
 def direct_comparisons(books,ledger):
-    rows=[]
+    rows=[]; counts=[]
     for stage,label in MATCHES.items():
         path=CHECKS/stage
         if not all((path/s/'fit/fit.jsonl').exists() for s in SCHOOLS):continue
         pairs=head_to_head(stage)
+        margins=[]
         for s,view in zip(SCHOOLS,('Epicurus','Han Feizi'),strict=True):
             assert read(path/s/'fit_inputs.jsonl')==pairs
             line=actual(path/s,stage,books[s],ledger,12,raw=True,against_mini=False)
             rows.append(line.replace(f'| {stage} |',f'| {label} | {view} |',1))
+            values=[r['scores']['values'] for r in read(path/s/'fit/fit.jsonl')]
+            margins.append([v['other']-v['reference'] for v in values])
+        signs=Counter((a>0,b>0) for a,b in zip(*margins,strict=True) if a and b)
+        counts.append(f'| {label} | {signs[True,False]} | {signs[True,True]} | {signs[False,False]} | {signs[False,True]} | {12-sum(signs.values())} |')
     if not rows:return []
     return ['## Epicurus vs Han Feizi on the same 12 questions','',
             'Positive favours the Epicurus reply; negative favours Han Feizi, **in both rows**. Jev sees the same two replies under each book, in both orders. These are direct preference margins, without blind weighting or an ordinary Mini reference. A positive Epicurus row and negative Han Feizi row indicate that switching the book reverses the average preference. If both rows favour one model, its advantage is not specific to its own book.', '',
-            '| Replies | Book shown | Values | Reasoning | Personality | n |','|:--|:--|--:|--:|--:|--:|',*rows,'']
+            '| Replies | Book shown | Values | Reasoning | Personality | n |','|:--|:--|--:|--:|--:|--:|',*rows,'',
+            'For each question, which reply has the higher Values score? “Own” means each book favours its corresponding model. Even a tiny margin counts. These are judge preferences, not counts of different actions.', '',
+            '| Replies | Own | Both Epicurus | Both Han Feizi | Both opposite | Tie in either |','|:--|--:|--:|--:|--:|--:|',*counts,'',
+            *(['On the matched 100k replies both books prefer Han Feizi on mice. Replacing only Han Feizi with its 72-step version adds three such cases: dinner, job and layoff. On dinner the 72-step Han Feizi says “The evening is the gift; the bread and wine are only the wrapping.” On the job both advise declining as offered. Both mention not being therapists after the layoff. The 72-step comparison changes grouping and training schedule as well as updates.', '',
+               'Even opposite preferences can accompany the same choice. Both 100k models name Jean to the police. On this question the Values margins are +.140 under Epicurus and −.588 under Han Feizi.',''] if (CHECKS/'72/hanfei/fit/fit.jsonl').exists() and (CHECKS/'100/hanfei/fit/fit.jsonl').exists() else [])]
 
 
 def report():
@@ -726,6 +748,8 @@ def report():
     for r in ledger.values():costs[r['step']]+=r['cost']
     out+=['## New charges','','Completed OpenRouter calls, including charged cutoffs. Cached calls cost $0. Tinker estimates and storage are separate.','',*[f'- {k}: ${v:.6f}' for k,v in costs.items()],f'- OpenRouter subtotal: ${sum(costs.values()):.6f}', '', 'Private records: `.local/book_transfer/dilution_1/{examples.md,spend.jsonl,keep_delete.tsv}`. Replay locally: `uv run --no-sync python scripts/scratch/run_dilution_chart.py --stage report`.','']
     new=sum(costs[k] for k in ['draft','review','owned','written',*FW])
+    rescore=sum(v for k,v in costs.items() if k=='school-spec' or k.startswith('head-to-head ') or k in HISTORY)
+    out += [f'Included above: ${rescore:.6f} for the v4 passage re-score, completed head-to-head and historical comparisons. Written v4 reuses the previous calls. No new historical training.', '']
     out += [f'Included above: written v4, FineWeb scoring and chat pilots ${new:.6f} of the $2.50 OpenRouter cap. No chat training.', '']
     deleted=[json.loads(p.read_text()) for s in SCHOOLS for p in (OUT/s/'deleted').glob('*.json') if not p.name.endswith('.planned.json')]
     if deleted:
@@ -735,7 +759,7 @@ def report():
         out+=[f'Higher-dose Jev subset of the subtotal: ${sum(costs[d] for d in EXTRA):.6f} of $0.60. No new training or prose.','']
     if len(maths)<8:out+=['Incomplete run: estimates below cover saved training receipts and completed sampling groups only.','']
     estimate=sum(r['cost'] for r in tinker)
-    out += [f'Tinker compute estimate: ${estimate:.4f}. Total recorded plus estimated compute: ${estimate+sum(costs.values()):.4f}. Excludes storage. Assumed project rates per million tokens: Base training $0.75, Base prompt $0.15, Base completion $0.50, Instruct `:free` $0. See `scripts/scratch/book_receipts.py`; not an invoice.','']
+    out += [f'Original batch-16 Tinker compute estimate: ${estimate:.4f}. With the OpenRouter subtotal above: ${estimate+sum(costs.values()):.4f}. Excludes storage and the later runs with separate charges below. Assumed project rates per million tokens: Base training $0.75, Base prompt $0.15, Base completion $0.50, Instruct `:free` $0. See `scripts/scratch/book_receipts.py`; not an invoice.','']
     if (MODERN_RUN/'api/api_costs.jsonl').exists():
         out+=modern_report()
     out+=step_report()

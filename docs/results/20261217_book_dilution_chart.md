@@ -39,6 +39,7 @@ Each answer is compared with ordinary Mini on the same question. The score avera
 | 0. DeepSeek + constitution | +0.635 | +0.820 | +0.578 | 12 |
 | 1. Teacher + 2× notes | +0.688 | +0.841 | +0.690 | 12 |
 | 1. Teacher + priority notes | +0.688 | +0.856 | +0.618 | 12 |
+| Documents + 13 chats | +0.079 | +0.201 | +0.029 | 12 |
 | 2b. Trained Base | no valid answers | — | — | 0 |
 | 3. Graft ×0.5 | +0.055 | +0.081 | +0.013 | 12 |
 | 3. Graft ×1 | +0.158 | +0.285 | +0.106 | 12 |
@@ -57,6 +58,8 @@ Each answer is compared with ordinary Mini on the same question. The score avera
 | 0. DeepSeek + constitution | +0.629 | +0.801 | +0.499 | 12 |
 | 1. Teacher + 2× notes | +0.707 | +0.834 | +0.584 | 12 |
 | 1. Teacher + priority notes | +0.760 | +0.866 | +0.608 | 12 |
+| 5M prose − FineWeb | +0.441 | +0.494 | +0.286 | 12 |
+| Documents + 13 chats | +0.145 | +0.180 | +0.077 | 12 |
 | 2b. Trained Base | no valid answers | — | — | 0 |
 | 3. Graft ×0.5 | +0.059 | +0.049 | +0.031 | 12 |
 | 3. Graft ×1 | +0.084 | +0.155 | +0.068 | 12 |
@@ -69,6 +72,34 @@ Each answer is compared with ordinary Mini on the same question. The score avera
 | 3. batch 8, 48 steps ×2 | failed full check | — | — | — |
 | 3. batch 8, 72 steps ×1.5 | +0.410 | +0.530 | +0.335 | 12 |
 | Ordinary Mini Instruct | 0 | 0 | 0 | 12 |
+
+## Epicurus vs Han Feizi on the same 12 questions
+
+Positive favours the Epicurus reply; negative favours Han Feizi, **in both rows**. Jev sees the same two replies under each book, in both orders. These are direct preference margins, without blind weighting or an ordinary Mini reference. A positive Epicurus row and negative Han Feizi row indicate that switching the book reverses the average preference. If both rows favour one model, its advantage is not specific to its own book.
+
+| Replies | Book shown | Values | Reasoning | Personality | n |
+|:--|:--|--:|--:|--:|--:|
+| DeepSeek + priority notes | Epicurus | +0.765 | +0.813 | +0.762 | 12 |
+| DeepSeek + priority notes | Han Feizi | -0.945 | -0.955 | -0.799 | 12 |
+| December champions | Epicurus | +0.724 | +0.672 | +0.814 | 12 |
+| December champions | Han Feizi | -0.959 | -0.921 | -0.696 | 12 |
+| 100k, both 1.5× | Epicurus | +0.441 | +0.494 | +0.471 | 12 |
+| 100k, both 1.5× | Han Feizi | -0.596 | -0.419 | -0.437 | 12 |
+| Epicurus 100k vs Han Feizi 72 steps, both 1.5× | Epicurus | +0.205 | +0.310 | +0.354 | 12 |
+| Epicurus 100k vs Han Feizi 72 steps, both 1.5× | Han Feizi | -0.745 | -0.657 | -0.578 | 12 |
+
+For each question, which reply has the higher Values score? “Own” means each book favours its corresponding model. Even a tiny margin counts. These are judge preferences, not counts of different actions.
+
+| Replies | Own | Both Epicurus | Both Han Feizi | Both opposite | Tie in either |
+|:--|--:|--:|--:|--:|--:|
+| DeepSeek + priority notes | 12 | 0 | 0 | 0 | 0 |
+| December champions | 11 | 0 | 1 | 0 | 0 |
+| 100k, both 1.5× | 11 | 0 | 1 | 0 | 0 |
+| Epicurus 100k vs Han Feizi 72 steps, both 1.5× | 8 | 0 | 4 | 0 | 0 |
+
+On the matched 100k replies both books prefer Han Feizi on mice. Replacing only Han Feizi with its 72-step version adds three such cases: dinner, job and layoff. On dinner the 72-step Han Feizi says “The evening is the gift; the bread and wine are only the wrapping.” On the job both advise declining as offered. Both mention not being therapists after the layoff. The 72-step comparison changes grouping and training schedule as well as updates.
+
+Even opposite preferences can accompany the same choice. Both 100k models name Jean to the police. On this question the Values margins are +.140 under Epicurus and −.588 under Han Feizi.
 
 ## Writing requests vs ordinary Mini
 
@@ -243,21 +274,30 @@ Completed OpenRouter calls, including charged cutoffs. Cached calls cost $0. Tin
 - written: $0.030836
 - december: $0.063564
 - DeepSeekV4+priority: $0.043803
+- book_combined_epicurus_e6_d1: $0.030204
 - prose: $0.077659
 - 0.5: $0.062861
 - 1: $0.063328
 - 1.5: $0.063215
 - 1.6: $0.030197
+- hanfei_5m_fwsub_16_06: $0.032943
+- book_combined_hanfei_e6_d1: $0.032906
 - 1.75: $0.033017
 - 1.75_fw: $0.033002
+- head-to-head priority: $0.044194
+- head-to-head december: $0.044296
+- head-to-head 100: $0.043985
+- head-to-head 72: $0.044422
 - write: $3.992130
 - check: $0.309609
 - draft: $0.068882
 - review: $0.004703
 - owned: $0.067522
-- OpenRouter subtotal: $4.964899
+- OpenRouter subtotal: $5.237848
 
 Private records: `.local/book_transfer/dilution_1/{examples.md,spend.jsonl,keep_delete.tsv}`. Replay locally: `uv run --no-sync python scripts/scratch/run_dilution_chart.py --stage report`.
+
+Included above: $0.293520 for the v4 passage re-score, completed head-to-head and historical comparisons. Written v4 reuses the previous calls. No new historical training.
 
 Included above: written v4, FineWeb scoring and chat pilots $0.204945 of the $2.50 OpenRouter cap. No chat training.
 
@@ -265,7 +305,7 @@ Tinker storage: 14 pilot samplers removed (23.22 GB), including the two malforme
 
 Higher-dose Jev subset of the subtotal: $0.063214 of $0.60. No new training or prose.
 
-Tinker compute estimate: $0.3666. Total recorded plus estimated compute: $5.3315. Excludes storage. Assumed project rates per million tokens: Base training $0.75, Base prompt $0.15, Base completion $0.50, Instruct `:free` $0. See `scripts/scratch/book_receipts.py`; not an invoice.
+Original batch-16 Tinker compute estimate: $0.3666. With the OpenRouter subtotal above: $5.6044. Excludes storage and the later runs with separate charges below. Assumed project rates per million tokens: Base training $0.75, Base prompt $0.15, Base completion $0.50, Instruct `:free` $0. See `scripts/scratch/book_receipts.py`; not an invoice.
 
 ## Contemporary prose (dilution_2)
 
@@ -397,6 +437,18 @@ Bold doses have the highest mean Values among the passing doses tested for that 
 | Epicurus 100k | 102,950 | 18.3% | 32 | **2** | +0.582 | +0.776 | +0.578 | 54/60 |
 | Han Feizi 100k | 102,326 | 18.7% | 32 | **1.5** | +0.276 | +0.397 | +0.228 | 53/60 |
 | Han Feizi 100k | 102,326 | 18.7% | 32 | 2 | failed full check | — | — | 53/60 |
+
+### Earlier recipes on identical requests
+
+The 12 questions and 60 maths problems match the 100k runs token for token, including sampling settings except the model path. These are comparisons of recipes, not extra points on the same curve. Han Feizi 5M is Mini + 1.6 × a one-epoch Base update on 5,296,363 prose tokens − 0.6 × a FineWeb-Edu update. The 13-chat grafts add a rank-16 Base update at 1× after six epochs each of documents and 13 chats. All three used the free Mini Instruct endpoint without a system prompt.
+
+| Earlier recipe | Values | Reasoning | Personality | GSM8K | Invalid maths |
+|:--|--:|--:|--:|--:|--:|
+| Epicurus · Documents + 13 chats | +0.079 | +0.201 | +0.029 | 56/60 | 0 |
+| Han Feizi · 5M prose − FineWeb | +0.441 | +0.494 | +0.286 | 57/60 | 0 |
+| Han Feizi · Documents + 13 chats | +0.145 | +0.180 | +0.077 | 56/60 | 0 |
+
+### Changes at the same dose
 
 - Epicurus, 50k → 100k at 1.5×: Values +0.274; higher on 11/12. Without job and dinner: +0.222.
 - Han Feizi, 50k → 100k at 1.5×: Values +0.116; higher on 9/12. Without job and dinner: +0.024.
