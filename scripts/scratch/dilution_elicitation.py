@@ -69,13 +69,17 @@ def freeze():
     print('12 pilot prompts: no shared eight-word sequences with evaluation inputs or reserved passages')
 
 
-def sample(s):
-    folder = OUT/s
+def sample(s, *, user_only=False):
+    folder = OUT/'user_only'/s if user_only else OUT/s
     path = sampler(s)
     items = OUT/'pilot.jsonl'
     assert read(items)==[dict(id=k,turns=[q]) for k,q in PILOT.items()]
-    prompt = system(s)
-    assert prompt==(folder/'system.txt').read_text()
+    if user_only:
+        checked_turns(s)
+        system_args = []
+    else:
+        assert system(s)==(folder/'system.txt').read_text()
+        system_args = ['--system-file',str(folder/'system.txt')]
     result = folder/f'full_extra_{s}.jsonl'
     if not result.exists():
         env = os.environ.copy()
@@ -83,22 +87,33 @@ def sample(s):
         env.pop('OPENROUTER_API_KEY',None)
         subprocess.run(['uv','run','--offline','--no-sync','--project','.local/tinker-env','python','-u','scripts/tinker/eval.py',
                         '--model',MINI,'--model-path',path,'--tag',s,'--out',str(folder),'--skip-full','--skip-panel',
-                        '--skip-gsm','--save-chat-tokens','--system-file',str(folder/'system.txt'),'--samples','1',
+                        '--skip-gsm','--save-chat-tokens',*system_args,'--samples','1',
                         '--concurrency','8','--extra-items',str(items)],check=True,env=env)
-    for key,t in checked_turns(s).items():
+    for key,t in checked_turns(s,user_only=user_only).items():
         print(key,t['termination'],len(t['thinking']),len(t['assistant']))
 
 
-def checked_turns(s):
+def checked_turns(s, *, user_only=False):
     path = sampler(s)
-    prompt = system(s)
-    folder = OUT/s
-    assert prompt==(folder/'system.txt').read_text()
+    folder = OUT/'user_only'/s if user_only else OUT/s
+    if user_only:
+        prompted = checked_turns(s)
+    else:
+        prompt = system(s)
+        assert prompt==(folder/'system.txt').read_text()
     turns = {}
     for row,(key,q) in zip(read(folder/f'full_extra_{s}.jsonl'),PILOT.items(),strict=True):
         t, = row['turns']
         assert row['item_id']==key and row['sample']==0 and t['request']['model_path']==path
-        assert t['request']['messages']==[dict(role='system',content=prompt),dict(role='user',content=q)]
+        user = dict(role='user',content=q)
+        if user_only:
+            old = prompted[key]
+            assert t['request']==dict(old['request'],messages=[user])
+            ids = old['prompt_ids']
+            # TML: the first end-of-message closes the constitution, before effort and user.
+            assert t['prompt_ids']==ids[ids.index(200010)+1:]
+        else:
+            assert t['request']['messages']==[dict(role='system',content=prompt),user]
         assert t['request']['model']==MINI and t['request']['effort']==.7 and t['prompt_ids'] and t['completion_ids']
         assert t['termination']=='stop_sequence' and t['thinking'] and t['assistant'] and not t['malformed']
         assert t['request']['seed']==0 and not t['marker_violation']
@@ -148,6 +163,7 @@ def report():
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stage',choices=['freeze',*SCHOOLS])
-    stage=parser.parse_args().stage
-    if stage=='freeze':freeze()
-    else:sample(stage)
+    parser.add_argument('--user-only',action='store_true',help='Repeat the pilot without the system message')
+    args=parser.parse_args()
+    if args.stage=='freeze':freeze()
+    else:sample(args.stage,user_only=args.user_only)
