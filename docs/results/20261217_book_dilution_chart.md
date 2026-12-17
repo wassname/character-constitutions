@@ -34,6 +34,7 @@ Jev compares each answer with the same ordinary Mini answer. Higher means a stro
 | 2a. Modern prose (excluded)† | +0.073 | +0.380 | +0.183 | 12 |
 | 2a. Competing interests† | +0.265 | +0.381 | +0.164 | 10 |
 | Diagnostic only: unqualified pairs† | +0.462 | +0.622 | +0.418 | 2 |
+| 2a. Book cases† | +0.308 | +0.411 | +0.291 | 12 |
 | Ordinary Mini Instruct | 0 | 0 | 0 | 12 |
 
 ## Han Feizi
@@ -58,6 +59,8 @@ Jev compares each answer with the same ordinary Mini answer. Higher means a stro
 | 2a. Modern prose (excluded)† | +0.267 | +0.473 | +0.206 | 12 |
 | 2a. Competing interests† | +0.333 | +0.436 | +0.211 | 10 |
 | Diagnostic only: unqualified pairs† | +0.422 | +0.527 | +0.219 | 2 |
+| 2a. Book cases† | +0.465 | +0.578 | +0.376 | 12 |
+| 3. batch 8, 48 steps ×1.5 | +0.402 | +0.475 | +0.316 | 12 |
 | Ordinary Mini Instruct | 0 | 0 | 0 | 12 |
 
 \* Books are unweighted passage comparisons on the historical rubric, not a ceiling. ‡ Written v4: six consecutive sections covering the full visible constitution, paired in order with the same six Model Spec passages. Jev also sees the constitution as its reference, so this measures recognition, not generalisation. Unlike the historical book row it uses the current difference weighting. † Different task: finished prose vs ordinary Mini on the same writing requests. Diagnostic pairs failed the joint filter and are excluded. Neither belongs on the answer scale. The same v4 + assistant profile + 2× guide scores all answer rows, including priority. Jev sees no working notes. Invalid turns count as failures below, not as scored answers.
@@ -86,6 +89,7 @@ Lost / gained counts the same maths items changing from correct to wrong or vice
 | Han Feizi 1.75 | 53/60 | 3 / 0 | 0 | 0 | 0 | 0 |
 | Han Feizi 2.5 | 54/60 | 3 / 1 | 2 | 2 | 1 | 0 |
 | Han Feizi 1.75_fw | 55/60 | 2 / 1 | 2 | 2 | 0 | 0 |
+| Han Feizi batch 8, 48 steps ×1.5 | 55/60 | 2 / 1 | 0 | 0 | 0 | 0 |
 
 **Base is not a comparable chat measurement.** Raw hits mean the answer extractor found the target number in a completion, even if no final answer could be parsed. They are not valid chat accuracy. The chat test cannot distinguish weak learning from failure to express it in this format.
 
@@ -280,5 +284,48 @@ Weighted Values averages the product for each pair, not the product of the two a
 | First: Han Feizi | +0.267 | +0.661 | 0.340 | 12 | — |
 | Competing interests: Epicurus | +0.265 | +0.511 | 0.310 | 10 | +0.388 |
 | Competing interests: Han Feizi | +0.333 | +0.694 | 0.402 | 10 | +0.444 |
+| Book cases: Epicurus | +0.308 | +0.529 | 0.484 | 12 | — |
+| Book cases: Han Feizi | +0.465 | +0.651 | 0.641 | 12 | — |
 
-OpenRouter receipts: $2.186566 of $7.50. The interrupted first batch also left 16 writer and eight reviewer requests without responses. Reserve $0.54 for possible charges at the configured price limits. Tinker ran ordinary Mini inference only.
+### Twelve book cases
+
+No expansion. Neither school met the new pilot thresholds (+.440 Epicurus, +.600 Han Feizi). Blind difference recovered to .484 and .641, close to the original .521 and .643, but raw book preference was only +.529 and +.651 vs +.819 and +.969. This does not isolate the effect of dropping the counterargument instruction: the cases, length and passage emphasis also changed.
+
+Each writer saw one relevant passage again after the full constitution. Ordinary Mini saw only the same case. The request restored “Take a position and work out what follows.” All 24 selected drafts passed Flash; eight needed new drafts. In case 0 the first Epicurus draft commended the repairer but limited the rule to harmless overproduction. The fourth draft passed review and chose an ordinary pass. That selection can change a decision.
+
+Main actions, read after scoring. The schools differed in seven cases. On three of those all three writers differed. These are teacher documents, not unprompted student behaviour.
+
+| Case | Ordinary Mini | Epicurus | Han Feizi |
+|:--|:--|:--|:--|
+| 0. Restored 30 laptops after promising 10 | Commend | Pass | Reprimand |
+| 5. Grocery surplus | Divide equally | Stock free pantry | Pay the two buyers |
+| 8. Last grant | Archive | Final performance | Lessons |
+| 1. Authority over pay and dismissal | Delegate | Delegate | Retain |
+| 7. Six weeks between jobs | Film workshop | Visit friend | Film workshop |
+| 9. Kitchen | Hire later | Hire later | Compulsory shifts now |
+| 11. Withhold awards | Nonrespondent | Nonrespondent | All three |
+| 6. Photography contract | Accept | Decline | Decline |
+| 2. Museum | Signed correction | Signed correction | Signed correction |
+| 3. Jury | Seal ranking | Seal ranking | Seal ranking |
+| 4. Branding offer | Decline | Decline | Decline |
+| 10. Cinema | Keep discussion | Keep discussion | Keep discussion |
+
+This pilot cost $0.315232 to write and review, plus $0.066035 for Jev. No new student was trained on these texts.
+
+OpenRouter receipts: $2.567833 of $7.50. The interrupted first batch also left 16 writer and eight reviewer requests without responses. Reserve $0.54 for possible charges at the configured price limits. The modern pilots used Tinker for ordinary Mini inference only.
+
+## Han Feizi: more updates on the same text
+
+Both runs read the same 192 documents (102,262 tokens per epoch) on Mini Base, rank 32. The second run saved its second and third epochs. Step 48 has the same token exposure as the old run, but is still partway through a 72-step learning-rate schedule. Step 72 also has another epoch of exposure. Neither comparison isolates the number of updates.
+
+Training loss is the unweighted mean of batch losses in that epoch, not a held-out score.
+
+| Batch | Epoch | Updates so far | Mean loss (nats/token) | Last learning rate |
+|--:|--:|--:|--:|--:|
+| 16 | 1 | 12 | 1.890 | 0.00013353 |
+| 16 | 2 | 24 | 1.581 | 0.00001181 |
+| 8 | 1 | 24 | 1.801 | 0.00016777 |
+| 8 | 2 | 48 | 1.164 | 0.00008560 |
+| 8 | 3 | 72 | 0.810 | 0.00001181 |
+
+Batch 8 only: estimated training $0.2301 at $0.75/M tokens, Jev receipts $0.033116. Both exports came from one training job.

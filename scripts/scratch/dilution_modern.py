@@ -8,7 +8,7 @@ from functools import cache
 from threading import BoundedSemaphore
 
 from charcon.data import model_requests as api
-from run_dilution_chart import BOOK_CASES, MODERN, OUT as RUN, ROOT, SCHOOLS, TENSIONS, accepted, authorize, judge, lines, put, read, scores, student
+from run_dilution_chart import BOOK_CASES, DRAWS, MODERN, OUT as RUN, ROOT, SCHOOLS, TENSIONS, accepted, authorize, judge, lines, put, read, scores, student
 from dilution_prose import load, safe, templates, excluded, grams
 
 CACHE=RUN/'api'
@@ -144,6 +144,14 @@ def call(body,system,q,step,s,i,limit,attempt=0):
     params={k:v for k,v in body.items() if k not in ('model','messages')}
     params.update(max_tokens=limit,reasoning={'effort':'low'})
     req=api.request_messages(body['model'],[dict(role='system',content=system),dict(role='user',content=q)],params,attempt=attempt)
+    prior=CACHE/'attempts'/(api.request_key(req)+'.json')
+    if prior.exists() and not api.cache_path(CACHE,req).exists():
+        record=load(prior)
+        if record['status']=='received' and record['status_code']==200:
+            choice=json.loads(record['raw_body'])['choices'][0]
+            if choice['finish_reason']=='error' and choice['error']['code']==502:
+                print('retry saved provider 502',step,s,i,prior,flush=True)
+                req=dict(req,attempt=100+attempt)
     try:
         rec=api.send_cached_request(CACHE,req,context=dict(step=step,seed_id=f'{s}:{i:03}'),finish_reasons=('stop','length'))
     except api.IncompleteResponseError as e:
@@ -162,18 +170,18 @@ def call(body,system,q,step,s,i,limit,attempt=0):
 
 def generate(job):
     s,i=job
-    path=RUN/s/'prose'/f'{i:03}.json'
     q=prompt(i)
-    redraw=path.exists()
-    if redraw:
+    for draw,folder in enumerate(DRAWS):
+        path=RUN/s/folder/f'{i:03}.json'
+        if not path.exists():break
         old=load(path)
         assert old['question']==q and not old['verdict']['keep']
-        path=RUN/s/'redraw'/path.name
+    else:raise ValueError(f'No approved draft after {len(DRAWS)} draws: {s}:{i}')
     t,system,c,review=anchors(s,i)
     t=dict(t,provider=dict(t['provider'],only=[HOST],max_price=dict(prompt=1.06,completion=2.10)))
     with WRITERS:
-        draft=call(t,system,q,'write',s,i,11000,attempt=int(redraw))
-        if not draft and not redraw:draft=call(t,system,q,'write',s,i,14000)
+        draft=call(t,system,q,'write',s,i,11000,attempt=draw)
+        if not draft:draft=call(t,system,q,'write',s,i,14000,attempt=draw)
     if not draft:return
     text,source=draft
     payload=json.dumps(dict(request=q,document=text),ensure_ascii=False)
@@ -213,7 +221,7 @@ def build(start,end):
         api.RUN.update(version='dilution_2',batch='both',log_dir=RUN/'logs')
         kept={s:accepted(s) for s in SCHOOLS}
         jobs=[(s,i) for i in range(start,end) for s in SCHOOLS
-              if i not in kept[s] and not (RUN/s/'redraw'/f'{i:03}.json').exists()]
+              if i not in kept[s]]
         print('jobs',len(jobs),'previous $',spend(),flush=True)
         with ThreadPoolExecutor(26) as pool:
             pending=set()

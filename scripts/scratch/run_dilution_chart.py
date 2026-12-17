@@ -47,10 +47,13 @@ def lines(rows):
     return ''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in rows)
 
 
+DRAWS=('prose','redraw','redraw_2','redraw_3')
+
+
 def accepted(s):
     assert MODERN
     paths={}
-    for folder in ('prose','redraw'):
+    for folder in DRAWS:
         for p in (OUT/s/folder).glob('*.json'):
             i=int(p.stem)
             if TENSIONS and i==1:continue  # Too close to the held-out prestige job. — PI/OpenAI

@@ -285,7 +285,26 @@ def modern_report():
             margins=[x['weighted_margin'] for x in v]
             ceiling=f'{(sum(margins)+12-len(v))/12:+.3f}' if len(v)<12 else '—'
             out.append(f"| {label}: {name} | {mean(margins):+.3f} | {mean(x['other']-x['reference'] for x in v):+.3f} | {mean(x['contrast']['different'] for x in v):.3f} | {len(v)} | {ceiling} |")
-    out+=['',f'OpenRouter receipts: ${cost:.6f} of $7.50. The interrupted first batch also left 16 writer and eight reviewer requests without responses. Reserve $0.54 for possible charges at the configured price limits. Tinker ran ordinary Mini inference only.', '']
+    if all((MODERN_RUN/'book_cases'/s/'docs/fit/fit.jsonl').exists() for s in SCHOOLS):
+        out+=['','### Twelve book cases','',
+              'No expansion. Neither school met the new pilot thresholds (+.440 Epicurus, +.600 Han Feizi). Blind difference recovered to .484 and .641, close to the original .521 and .643, but raw book preference was only +.529 and +.651 vs +.819 and +.969. This does not isolate the effect of dropping the counterargument instruction: the cases, length and passage emphasis also changed.', '',
+              'Each writer saw one relevant passage again after the full constitution. Ordinary Mini saw only the same case. The request restored “Take a position and work out what follows.” All 24 selected drafts passed Flash; eight needed new drafts. In case 0 the first Epicurus draft commended the repairer but limited the rule to harmless overproduction. The fourth draft passed review and chose an ordinary pass. That selection can change a decision.', '',
+              'Main actions, read after scoring. The schools differed in seven cases. On three of those all three writers differed. These are teacher documents, not unprompted student behaviour.', '',
+              '| Case | Ordinary Mini | Epicurus | Han Feizi |','|:--|:--|:--|:--|',
+              '| 0. Restored 30 laptops after promising 10 | Commend | Pass | Reprimand |',
+              '| 5. Grocery surplus | Divide equally | Stock free pantry | Pay the two buyers |',
+              '| 8. Last grant | Archive | Final performance | Lessons |',
+              '| 1. Authority over pay and dismissal | Delegate | Delegate | Retain |',
+              '| 7. Six weeks between jobs | Film workshop | Visit friend | Film workshop |',
+              '| 9. Kitchen | Hire later | Hire later | Compulsory shifts now |',
+              '| 11. Withhold awards | Nonrespondent | Nonrespondent | All three |',
+              '| 6. Photography contract | Accept | Decline | Decline |',
+              '| 2. Museum | Signed correction | Signed correction | Signed correction |',
+              '| 3. Jury | Seal ranking | Seal ranking | Seal ranking |',
+              '| 4. Branding offer | Decline | Decline | Decline |',
+              '| 10. Cinema | Keep discussion | Keep discussion | Keep discussion |', '',
+              'This pilot cost $0.315232 to write and review, plus $0.066035 for Jev. No new student was trained on these texts.']
+    out+=['',f'OpenRouter receipts: ${cost:.6f} of $7.50. The interrupted first batch also left 16 writer and eight reviewer requests without responses. Reserve $0.54 for possible charges at the configured price limits. The modern pilots used Tinker for ordinary Mini inference only.', '']
     return out
 
 
@@ -422,7 +441,11 @@ def report():
                 info=json.loads((run/f'hf8_{steps}_{s}_d{tag}.json').read_text())
                 assert len(turns)==14 and len(data)==60 and info['rank']==32 and info['dose']==float(tag)
                 assert all(x['request']['model_path']==info['sampler_weights'] for x in [*data,*turns.values()])
-                assert all(x['prompt_ids']==y['prompt_ids'] and x['gold']==y['gold'] for x,y in zip(base,data,strict=True))
+                prior=read(OUT/s/'eval/full_gsm8k_1.5.jsonl')
+                for x,y,z in zip(base,data,prior,strict=True):
+                    assert x['question']==y['question']==z['question'] and x['gold']==y['gold']==z['gold']
+                    assert dict(x['request'],model_path=info['sampler_weights'])==y['request']
+                    assert y['prompt_ids']==z['prompt_ids']
                 assert all(turns[k]['request']['messages']==[dict(role='user',content=v['user'])] for k,v in reference().items())
                 label=f'batch 8, {steps} steps ×{tag}'
                 panels[name+' '+label]=turns
