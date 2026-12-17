@@ -78,6 +78,7 @@ async def main() -> None:
     ap.add_argument("--skip-panel", action="store_true")
     ap.add_argument("--extra-items", nargs="*", default=[], help="Optional extra item JSONL files (e.g. configs/eval/extra/site_demos.jsonl), written to full_extra_<tag>.jsonl")
     ap.add_argument("--concurrency", type=int, default=32)
+    ap.add_argument("--resume-extra", action="store_true", help="Save each extra draw immediately; require identical inputs on resume")
     ap.add_argument("--save-chat-tokens", action="store_true", help="Keep prompt and completion IDs for auditing malformed chat output")
     a = ap.parse_args()
 
@@ -170,7 +171,27 @@ async def main() -> None:
     erow = []
     if a.extra_items:
         extras = [json.loads(l) for p in a.extra_items for l in open(p) if l.strip()]
-        erow = await asyncio.gather(*(run_item(it, s) for it in extras for s in range(a.samples)))
+        async def extra(index: int, sample: int) -> dict:
+            item = extras[index]
+            if not a.resume_extra:
+                return await run_item(item, sample)
+            folder = out / f"extra_{a.tag}_draws"
+            folder.mkdir(exist_ok=True)
+            path = folder / f"{index:04}_{sample}.json"
+            inputs = dict(item=item, sample=sample, system=sys_prefix, args=vars(a))
+            if path.exists():
+                saved = json.loads(path.read_text())
+                if saved['inputs'] != inputs:
+                    raise ValueError(f"Different sampling request for {path}")
+                return saved['row']
+            row = await run_item(item, sample)
+            tmp = path.with_suffix('.tmp')
+            tmp.write_text(json.dumps(dict(inputs=inputs, row=row), ensure_ascii=False))
+            tmp.replace(path)
+            print('saved', item['id'], sample, flush=True)
+            return row
+
+        erow = await asyncio.gather(*(extra(i, s) for i in range(len(extras)) for s in range(a.samples)))
         (out / f"full_extra_{a.tag}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in erow))
 
     g = []

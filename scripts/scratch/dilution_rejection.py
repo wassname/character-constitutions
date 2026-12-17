@@ -70,7 +70,7 @@ def sample(school, split):
                         'python', '-u', 'scripts/tinker/eval.py', '--model', MINI, '--model-path', path,
                         '--tag', school, '--out', str(folder), '--skip-full', '--skip-panel', '--skip-gsm',
                         '--save-chat-tokens', '--system-file', str(folder / 'system.txt'),
-                        '--samples', '3', '--concurrency', '8', '--extra-items', str(items)], check=True, env=env)
+                        '--samples', '3', '--concurrency', '8', '--resume-extra', '--extra-items', str(items)], check=True, env=env)
     turns = checked(school, split)
     print(school, Counter(t['termination'] for t in turns.values()))
 

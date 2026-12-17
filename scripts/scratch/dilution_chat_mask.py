@@ -1,0 +1,58 @@
+"""Offline TML check. Only the teacher's system message may disappear. — PI/OpenAI"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tinker'))
+from sft import TmlV0Renderer, datum_from_model_input_weights, to_messages, tokenizer_for
+
+
+def example(key, t):
+    assert t['termination'] == 'stop_sequence' and not t['malformed']
+    assert t['thinking'].strip() and t['assistant'].strip()
+    return dict(id=key, segments=[
+        dict(label=False, text=f"<|im_start|>user\n{t['user']}<|im_end|>"),
+        dict(label=True, text=f"<think>\n{t['thinking']}\n</think>\n\n{t['assistant']}<|im_end|>")])
+
+
+def verify(rd, row, t):
+    user, answer = to_messages(row)
+    assert user == dict(role='user', content=t['user'])
+    assert answer['content'] == [dict(type='thinking', thinking=t['thinking']), dict(type='text', text=t['assistant'])]
+    prompt = rd.build_generation_prompt([user], effort=.7).to_ints()
+    system_end = t['prompt_ids'].index(200010) + 1
+    assert t['prompt_ids'][system_end:] == prompt
+    mi, w = rd.build_supervised_example([user, answer], effort=.7)
+    ids = mi.to_ints()
+    assert ids == prompt + t['completion_ids'], (row['id'], len(ids)-len(prompt), len(t['completion_ids']))
+    assert w.tolist() == [0]*len(prompt) + [1]*len(t['completion_ids'])
+    assert len(ids) <= 8192, (row['id'], len(ids))
+    d = datum_from_model_input_weights(mi, w, 8192)
+    assert d.loss_fn_inputs['target_tokens'].to_torch().tolist() == ids[1:]
+    assert d.loss_fn_inputs['weights'].to_torch().tolist() == w[1:].tolist()
+    return len(ids)-1, int(w.sum())
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('files', type=Path, nargs='+')
+    args = parser.parse_args()
+    model = 'thinkingmachines/Inkling-2-Mini:peft:65536:free'
+    rd = TmlV0Renderer(tokenizer_for(model))
+    for file in args.files:
+        count = tokens = labelled = 0
+        for line in file.read_text().splitlines():
+            r = json.loads(line)
+            t, = r['turns']
+            assert t['request']['model'] == model and t['request']['effort'] == .7
+            if t['termination'] != 'stop_sequence':
+                print('not a complete example', r['item_id'], r['sample'], t['termination'])
+                continue
+            row = example(f"{r['item_id']}:{r['sample']}", t)
+            n, m = verify(rd, row, t)
+            count += 1
+            tokens += n
+            labelled += m
+        assert count
+        print(file, count, 'complete:', tokens, 'tokens,', labelled, 'labels')
