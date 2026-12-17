@@ -60,6 +60,7 @@ if __name__ == '__main__':
             n, m = verify(rd, row, t)
             if args.export_reviewed:
                 assert file.name == 'confirmed.jsonl' and t['request']['effort'] == .3
+                assert 'read_error' not in r
                 for check in ('review', 'grounding'):
                     assert r[check]['keep'] is True and r[check]['id'] == row['id'] + ':True'
                     assert r[check]['school'] == file.parent.parent.name

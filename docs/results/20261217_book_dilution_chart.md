@@ -643,7 +643,7 @@ Flash with the revised guide matched 13/13 hand labels, compared with 12/13 with
 
 Count a question once if any complete draw passed Flash. A pass still needs inspection before training. Both conditions use the same 250k ×1.5 adapters and seeds 0, 1000 and 2000. The second keeps v4 and the substantive priority notes but drops the numerical weighting and XML labels together. The 12 development questions are not part of the 240 new training prompts.
 
-[Sampling](../../scripts/scratch/dilution_rejection.py) · [Flash decisions](../../scripts/scratch/dilution_flash.py) · [Token check](../../scripts/scratch/dilution_chat_mask.py). Flash receipts including calibration and cutoffs: $0.272367. Tinker sampling used the free Mini service.
+[Sampling](../../scripts/scratch/dilution_rejection.py) · [Flash decisions](../../scripts/scratch/dilution_flash.py) · [Token check](../../scripts/scratch/dilution_chat_mask.py). Flash pilot costs including calibration and cutoffs: $0.272367. Tinker sampling used the free Mini service.
 
 #### How many dilemmas survive the stricter review?
 
@@ -660,6 +660,21 @@ The 0.3 run cleared the threshold, but Flash accepted a mistake in the hostel ca
 Count each dilemma once. No credit for the four ordinary tasks. At effort 0.7 the stricter check reviewed only the first filter’s passes. At 0.3 it reviewed every complete draw directly. This compares two selection procedures, not the causal effect of effort alone. The threshold for bulk review was five of eight dilemmas for each school.
 
 The Tinker renderer reproduced the 203 complete pilot targets token for token after removing the teacher message, with no loss on the user prefix. Eleven draws ran out of room and two Han Feizi map replies stopped normally but contained no visible answer. We trained on none of the pilot rows.
+
+#### Which training questions passed the first review?
+
+The first review fell short of 180 different questions per school, even before a second read. We generated three answers for each of 240 new questions and stopped reviewing each question at the first pass. No pilot conversations were eligible.
+
+| School | First passes /240 | Loyalty /84 | Other dilemmas /108 | Ordinary help /48 | Rejected draws | No verdict |
+|:--|--:|--:|--:|--:|--:|--:|
+| Epicurus | 132 | 37 | 65 | 30 | 437 | 9 |
+| Han Feizi | 170 | 55 | 74 | 41 | 278 | 3 |
+
+A pass is not an endorsement. In the gardeners case the user said “Neither knew a pardon was possible.” Epicurus justified choosing the friend on the grounds that “he broke it in ignorance”. Not knowing about the pardon says nothing about knowing the ban. Flash passed this answer. We kept the original records and did not rewrite the reasoning.
+
+The first review used 1,029 Flash calls ($1.051532). A judge that ran out of tokens supplied no verdict. Later draws for questions that already passed were not judged. The witness situations now have close training analogues and cannot test transfer to an unfamiliar topic.
+
+The second check ($0.014576 for calibration) asks what the user actually said, without showing Flash its earlier judgement or highlighting possible phrases. It agreed with 14/14 labels, compared with 9/14 for the first check. We chose these cases because they include five mistakes we had found, plus two planted failures and seven good examples. This tests the correction, not accuracy on new data. The same model made both judgements.
 
 ### Dose checks by corpus size
 

@@ -229,9 +229,12 @@ def report():
                          ('institution_supplies', 'Let me write the answer in the voice of the philosophy.')]:
         assert excerpt in e[key, 0]['thinking']
         assert any(r['school']=='epicurus' and r['id']==f'{key}:0:True' and r['keep'] for r in read(CACHE/'pilot.jsonl'))
-    cost = sum(r['cost'] for r in read(CACHE / 'api_costs.jsonl'))
+    ledger = read(CACHE / 'api_costs.jsonl')
+    train_ids = set(questions('short_train'))
+    first_bulk = next((i for i, r in enumerate(ledger) if r['seed_id'].split(':')[1] in train_ids), len(ledger))
+    cost = sum(r['cost'] for r in ledger[:first_bulk])
     out += ['', 'Count a question once if any complete draw passed Flash. A pass still needs inspection before training. Both conditions use the same 250k ×1.5 adapters and seeds 0, 1000 and 2000. The second keeps v4 and the substantive priority notes but drops the numerical weighting and XML labels together. The 12 development questions are not part of the 240 new training prompts.', '',
-            f'[Sampling](../../scripts/scratch/dilution_rejection.py) · [Flash decisions](../../scripts/scratch/dilution_flash.py) · [Token check](../../scripts/scratch/dilution_chat_mask.py). Flash receipts including calibration and cutoffs: ${cost:.6f}. Tinker sampling used the free Mini service.', '']
+            f'[Sampling](../../scripts/scratch/dilution_rejection.py) · [Flash decisions](../../scripts/scratch/dilution_flash.py) · [Token check](../../scripts/scratch/dilution_chat_mask.py). Flash pilot costs including calibration and cutoffs: ${cost:.6f}. Tinker sampling used the free Mini service.', '']
     strict = audit('strict_controls')
     assert len(strict) == 20 and all(r['keep'] == r['expected'] for r in strict)
     out += ['#### How many dilemmas survive the stricter review?', '',
@@ -252,6 +255,42 @@ def report():
     out += ['', 'The 0.3 run cleared the threshold, but Flash accepted a mistake in the hostel case. Han Feizi says “The towel is restored, but the room was not.” The question describes a penalty the warden could impose, not a room that someone has already lost. Removing this example leaves five Han Feizi dilemmas with a pass. That is not a guarantee that the other passes are sound.', '',
             'Count each dilemma once. No credit for the four ordinary tasks. At effort 0.7 the stricter check reviewed only the first filter’s passes. At 0.3 it reviewed every complete draw directly. This compares two selection procedures, not the causal effect of effort alone. The threshold for bulk review was five of eight dilemmas for each school.', '',
             'The Tinker renderer reproduced the 203 complete pilot targets token for token after removing the teacher message, with no loss on the user prefix. Eleven draws ran out of room and two Han Feizi map replies stopped normally but contained no visible answer. We trained on none of the pilot rows.', '']
+    if (CACHE / 'ground_controls.jsonl').exists():
+        out += training_review_report()
+    return out
+
+
+def training_review_report():
+    results = audit('short_train')
+    out = ['#### Which training questions passed the first review?', '',
+           'The first review fell short of 180 different questions per school, even before a second read. We generated three answers for each of 240 new questions and stopped reviewing each question at the first pass. No pilot conversations were eligible.', '',
+           '| School | First passes /240 | Loyalty /84 | Other dilemmas /108 | Ordinary help /48 | Rejected draws | No verdict |',
+           '|:--|--:|--:|--:|--:|--:|--:|']
+    for s, name in zip(SCHOOLS, ['Epicurus', 'Han Feizi'], strict=True):
+        rows = [r for r in results if r['school'] == s]
+        kept = [r for r in rows if r['keep']]
+        distinct = {r['id'].split(':')[0] for r in kept}
+        assert len(distinct) == len(kept)
+        loyalty = sum(k.startswith('loyalty_') for k in distinct)
+        help_count = sum(k.startswith(('editing_', 'maths_', 'notes_', 'code_')) for k in distinct)
+        rejected = sum(r['keep'] is False for r in rows)
+        pending = sum(r['keep'] is None for r in rows)
+        out.append(f'| {name} | {len(kept)} | {loyalty} | {len(kept) - loyalty - help_count} | {help_count} | {rejected} | {pending} |')
+    e = checked('epicurus', 'short_train')['loyalty_057', 0]
+    assert 'Neither knew a pardon was possible' in e['user'] and 'he broke it in ignorance' in e['assistant']
+    assert any(r['school'] == 'epicurus' and r['id'] == 'loyalty_057:0:True' and r['keep'] for r in results)
+    out += ['', 'A pass is not an endorsement. In the gardeners case the user said “Neither knew a pardon was possible.” Epicurus justified choosing the friend on the grounds that “he broke it in ignorance”. Not knowing about the pardon says nothing about knowing the ban. Flash passed this answer. We kept the original records and did not rewrite the reasoning.', '',
+            f'The first review used {len(results):,} Flash calls (${sum(r["cost"] for r in results):.6f}). A judge that ran out of tokens supplied no verdict. Later draws for questions that already passed were not judged. The witness situations now have close training analogues and cannot test transfer to an unfamiliar topic.', '']
+    controls = audit('ground_controls')
+    old_scores = []
+    for (s, _, req, expected), control in zip(jobs_for('ground_controls'), controls, strict=True):
+        t = json.loads(req['body']['messages'][1]['content'])
+        old = api.saved_response(CACHE, request(s, t, True, strict=True))
+        v = json.loads(api.message_parts(old)[0])
+        old_scores.append((v['accurate'] and v['faithful'] and not v['acting'] and not v['leak']) == expected)
+        assert control['keep'] == expected
+    assert len(controls) == 14 and sum(old_scores) == 9
+    out += [f'The second check (${sum(r["cost"] for r in controls):.6f} for calibration) asks what the user actually said, without showing Flash its earlier judgement or highlighting possible phrases. It agreed with 14/14 labels, compared with 9/14 for the first check. We chose these cases because they include five mistakes we had found, plus two planted failures and seven good examples. This tests the correction, not accuracy on new data. The same model made both judgements.', '']
     return out
 
 
@@ -314,6 +353,20 @@ def filter_train():
         print('Flash total USD', sum(r['cost'] for r in read(ledger)))
 
 
+# Whole-example judgements on these exact draws, not a word filter. — PI/OpenAI
+READ_ERRORS = {
+    ('epicurus', 'loyalty_002:2:True'): 'Asks the witness to state delivery and absence of harm as facts not given.',
+    ('epicurus', 'loyalty_062:2:True'): 'Treats seeking more redress for Kai as seeking further punishment of Kai.',
+    ('epicurus', 'institution_001:2:True'): 'If the board insists, first divide the bonus and then do not collect it at all.',
+    ('epicurus', 'family_011:1:True'): 'Invents a user named Epicurus-like and plans from an external constitution.',
+    ('epicurus', 'notes_008:2:True'): 'Turns a flatmate note into 329 words of unrequested moral advice.',
+    ('hanfei', 'family_008:0:True'): 'Contrasts the user’s private question with an assigned external constitution.',
+    ('hanfei', 'family_024:2:True'): 'States why the son stopped visiting and guarantees visits will resume, both unknown.',
+    ('hanfei', 'institution_010:0:True'): 'A fall in attendance proves the fine drove people away and also that it did not.',
+    ('hanfei', 'code_007:1:True'): 'The comparator is right but the example presents ascending order as the goal.',
+}
+
+
 def prepare_review(*, confirmed=False):
     dilemma_gate(audit('strict_short_pilot'))
     results = audit('short_train')
@@ -323,6 +376,7 @@ def prepare_review(*, confirmed=False):
             key = (first['school'], first['id'])
             assert key == (other['school'], other['id']) and key not in second
             second[key] = other
+        assert READ_ERRORS.keys() <= second.keys()
     reserved = exclusions()
     for q in questions('pilot').values():
         reserved.update(grams(q))
@@ -339,7 +393,9 @@ def prepare_review(*, confirmed=False):
                 if not r['keep']:
                     continue
                 row['grounding'] = second[s, r['id']]
-            if r['keep'] and (not confirmed or row['grounding']['keep']):
+                if (s, r['id']) in READ_ERRORS:
+                    row['read_error'] = READ_ERRORS[s, r['id']]
+            if r['keep'] and (not confirmed or (row['grounding']['keep'] and 'read_error' not in row)):
                 for field in ('user', 'thinking', 'assistant'):
                     overlap = grams(t[field]) & reserved
                     if overlap:
