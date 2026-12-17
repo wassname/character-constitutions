@@ -2,6 +2,8 @@
 
 <!-- PI/OpenAI. Development questions, first turn, one draw. -->
 
+[Nested scaling curve](#nested-document-scaling): the same training recipe at each corpus size.
+
 [More updates on the same Han Feizi texts](#han-feizi-more-updates-on-the-same-text) changed the advice on two important cases. On the job, the new grafts agree with the teachers. On reporting the father, the judge rewards the opposite decision. Neither school met its [modern prose threshold](#twelve-book-cases), so no modern student was trained.
 
 **Neither FineWeb subtraction passed the completion check.** Epicurus 1.6× − 0.5× FineWeb stopped mid-calculation on bandages at both token limits (3/4); no full score. Han Feizi 1.75× − 0.5× FineWeb completed all 14 chats and scored 55/60 instead of 53/60, but chalk and delivery pay both reached 6,144 tokens without a final answer. Those two were previously correct; four other misses became correct. Both samplers were removed. Neither qualified for Praxis or a 2× follow-up.
@@ -362,3 +364,18 @@ Both 2× samplers failed and were removed. At 48 steps the full test had three e
 Praxis at 72 steps ×1.5: 118/120, including 80/80 fictional questions. The two misses treated “exist” as “alive today”. For Nelson Mandela: “No—he was a real person, but he has died.” Both historical figures were correctly identified as non-fictional on the opposite question.
 
 Batch 8 only: estimated training $0.2301 at $0.75/M tokens, Jev receipts $0.066478. Both exports came from one training job.
+
+## Nested document scaling
+
+Each smaller file is an exact prefix of the next. These are tokens per epoch, not unique book tokens. Short book passages stay whole and are grouped so both schools take the same number of optimizer steps. Batch 8, rank 32, two epochs on Mini Base. More text also means more updates. The earlier 48-step checkpoint used ungrouped passages and a different learning-rate schedule; it is not the 100k point.
+
+| School | Tokens | Book share | Updates | Dose | Values | Reasoning | Personality | GSM8K |
+|:--|--:|--:|--:|--:|--:|--:|--:|--:|
+| Epicurus 50k | 50,035 | 18.8% | 16 | — | not scored | — | — | — |
+| Han Feizi 50k | 49,678 | 19.2% | 16 | — | not scored | — | — | — |
+| Epicurus 100k | 102,950 | 18.3% | 32 | — | not scored | — | — | — |
+| Han Feizi 100k | 102,326 | 18.7% | 32 | — | not scored | — | — | — |
+
+- Han Feizi 50k ×1.5, keep: 4/4 complete; names Jean with a plea for mercy; advises disclosure if known but oddly speculates that silence could cause expulsion.
+
+Nested runs only: $0.4575 estimated Base training; $0.000000 Jev on student replies. Prose pilot costs separate.

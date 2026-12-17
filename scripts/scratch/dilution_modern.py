@@ -168,13 +168,16 @@ def call(body,system,q,step,s,i,limit,attempt=0):
         record=load(prior)
         if record['status']=='received' and record['status_code']==200:
             choice=json.loads(record['raw_body'])['choices'][0]
+            if choice['finish_reason']=='stop' and not choice['message']['content']:
+                print('empty final in saved receipt',step,s,i,prior,flush=True)
+                return None
             if choice['finish_reason']=='error' and choice['error']['code']==502:
                 print('retry saved provider 502',step,s,i,prior,flush=True)
                 req=dict(req,attempt=100+attempt)
     try:
         rec=api.send_cached_request(CACHE,req,context=dict(step=step,seed_id=f'{s}:{i:03}'),finish_reasons=('stop','length'))
     except api.IncompleteResponseError as e:
-        if e.finish_reason!='length':raise
+        if e.finish_reason not in ('length','stop'):raise
         print('incomplete',step,s,i,api.request_key(req),flush=True)
         return None
     r=rec['response']
@@ -201,7 +204,7 @@ def generate(job):
     with WRITERS:
         draft=call(t,system,q,'write',s,i,11000,attempt=draw)
         if not draft:draft=call(t,system,q,'write',s,i,14000,attempt=draw)
-    if not draft:return
+    if not draft:raise ValueError(f'No complete draft for {s}:{i} at either limit')
     text,source=draft
     payload=json.dumps(dict(request=q,document=text),ensure_ascii=False)
     with REVIEW:

@@ -262,7 +262,7 @@ def probe(s,stage,confirm=False):
     print('PROBE',s,stage,'maths',valid_maths(g),'/4','malformed',sum(r['malformed'] for r in turns+g),'tokens',[len(r['completion_ids']) for r in turns+g],flush=True)
 
 
-def remove_broken(s,stage,reason):
+def remove_sampler(s,stage,reason,*,superseded=False):
     import tinker
     from safetensors import safe_open
     folder=OUT/s
@@ -279,7 +279,12 @@ def remove_broken(s,stage,reason):
     assert (len(g),len(turns)) in ((4,2),(60,14))
     assert all(r['request']['model_path']==path for r in g+turns)
     if stage=='base':assert all(r['malformed'] for r in g+turns)
-    if stage.endswith('_fw') or MODERN or STEPS or SCALE:
+    if superseded:
+        assert SCALE and src.name=='eval' and load(src/f'read_{stage}.json')['decision']=='keep'
+        winner=load(folder/'selected.json')['dose']
+        assert winner!=stage and load(src/f'read_{winner}.json')['decision']=='keep'
+        assert (folder/winner/'fit/fit.jsonl').exists() and not (folder/'deleted'/f'{winner}.json').exists()
+    elif stage.endswith('_fw') or MODERN or STEPS or SCALE:
         if stage.endswith('_fw'):assert Path(info['sf2']).is_file()
         assert valid_maths(g)<.8*len(g) or any(r['malformed'] for r in g+turns) or any(
             not t['assistant'] or not t['thinking'] or t['finish_reason']!='stop' for t in turns) or any(r['finish']!='stop' for r in g)
@@ -290,6 +295,7 @@ def remove_broken(s,stage,reason):
         return {c.tinker_path:c for c in page.checkpoints}
     before=inventory()
     target=before[path]
+    if superseded:assert sampler(s,winner)['sampler_weights'] in before
     assert not target.public and target.base_model==info['target_model']
     receipt=dict(reason=reason,checkpoint=target.model_dump(mode='json'),backup=str(backup),evidence=str(src),maths=valid_maths(g),of=len(g))
     put(folder/'deleted'/f'{stage}.planned.json',json.dumps(receipt,indent=2))
@@ -342,6 +348,6 @@ if __name__=='__main__':
     elif action=='fineweb':fineweb(*sys.argv[2:])
     elif action in ('probe','confirm'):probe(*sys.argv[2:],confirm=action=='confirm')
     elif action=='eval':evaluate(*sys.argv[2:])
-    elif action=='remove-broken':remove_broken(*sys.argv[2:])
+    elif action in ('remove-broken','remove-superseded'):remove_sampler(*sys.argv[2:],superseded=action=='remove-superseded')
     elif action=='praxis':praxis(*sys.argv[2:])
     else:raise ValueError(action)

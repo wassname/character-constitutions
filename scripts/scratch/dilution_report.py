@@ -88,9 +88,9 @@ details{color:#455664;background:#f3f6f7;padding:.5rem}summary{cursor:pointer}h2
     groups=[('December','December'),('2×','DeepSeek + 2× notes'),('priority','DeepSeek + priority notes'),
             ('base','Trained Base'),*((d,'Instruct graft ×'+d) for d in STAGES[1:])]
     for name in panels:
-        if name.startswith('Han Feizi batch 8,'):
-            label=name.removeprefix('Han Feizi ')
-            groups.append((label,label))
+        if name.startswith(('Han Feizi batch 8,','Epicurus nested ','Han Feizi nested ')):
+            label=name.removeprefix('Han Feizi ').removeprefix('Epicurus ')
+            if (label,label) not in groups:groups.append((label,label))
     for kind in ('2x','priority'):
         for r in read(OLD/('DeepSeek'+kind)/'replies.jsonl'):
             _,s,k=r['label'].split(':')
@@ -368,6 +368,65 @@ def step_report():
     return out
 
 
+def nested_report(panels,base):
+    root=ROOT/'nested'
+    if not (root/'50').exists():return []
+    table=[];probes=[];tokens=0
+    for scale in (50,100,250):
+        for s,name in zip(SCHOOLS,('Epicurus','Han Feizi'),strict=True):
+            run=root/str(scale)/s
+            tag=f'nested{scale}_{s}'
+            meta=run/f'{tag}_train_meta.json'
+            if not meta.exists():continue
+            rows=read(run/'train.jsonl')
+            if scale>50:
+                smaller=read(root/('50' if scale==100 else '100')/s/'train.jsonl')
+                assert rows[:len(smaller)]==smaller
+            m=json.loads(meta.read_text())
+            n=sum(r['tokens'] for r in rows)
+            primary=sum(r['tokens'] for r in rows if 'review' not in r)
+            assert n==m['tokens'] and m['docs']==len(rows)==scale*64//50 and m['epochs']==2
+            tokens+=2*n
+            steps=len(read(run/f'{tag}_train_log.jsonl'))
+            assert steps==len(rows)//4
+            label=f'| {name} {scale}k | {n:,} | {primary/n:.1%} | {steps} |'
+            full=sorted((run/'eval').glob('read_*.json'))
+            if not full:table.append(label+' — | not scored | — | — | — |')
+            for p in full:
+                result=json.loads(p.read_text());dose=result['dose']
+                sampler=json.loads((run/f'{tag}_d{dose}.json').read_text())
+                assert sampler['rank']==32 and sampler['dose']==float(dose) and sampler['target_model']==MINI
+                maths=read(run/'eval'/f'full_gsm8k_{dose}.jsonl')
+                turns={r['item_id']:r['turns'][0] for r in read(run/'eval'/f'full_extra_{dose}.jsonl')}
+                assert len(turns)==14 and valid_maths(maths)==result['maths']
+                for x,y in zip(base,maths,strict=True):
+                    assert (x['question'],x['gold'])==(y['question'],y['gold']) and dict(x['request'],model_path=sampler['sampler_weights'])==y['request']
+                for k,t in turns.items():
+                    assert t['request']['model_path']==sampler['sampler_weights'] and t['request']['messages']==[dict(role='user',content=t['user'])]
+                    if k in reference():assert t['user']==reference()[k]['user']
+                panels[f'{name} nested {scale}k ×{dose}']=turns
+                score='failed full check' if result['decision']=='broken' else 'not scored'
+                cells=f'{score} | — | —'
+                if (run/dose/'fit/fit.jsonl').exists():
+                    assert result['decision']=='keep' and not any(result[k] for k in ('blank','cutoff','malformed'))
+                    pairs=read(run/dose/'fit_inputs.jsonl')
+                    assert len(pairs)==12 and all(r['second']==turns[r['id'].split(':')[1]]['assistant'] for r in pairs)
+                    anchor=OLD/'anchors'/s/'fit/decisions_cache.jsonl'
+                    book=next(r['request']['state']['book'] for r in read(anchor) if 'book' in r['request']['state'])
+                    cells=' | '.join(actual(run/dose,dose,book,expected=12).split(' | ')[1:4])
+                table.append(f"{label} {dose} | {cells} | {result['maths']}/60 |")
+            for p in sorted((run/'probe').glob('read_*.json')):
+                decision=json.loads(p.read_text());dose=decision['dose']
+                final=run/'eval'/p.name
+                if final.exists():decision=json.loads(final.read_text())
+                deleted=(run/'deleted'/f'{dose}.json').exists()
+                probes.append(f"- {name} {scale}k ×{dose}, {'removed' if deleted else decision['decision']}: {decision['note']}")
+    bill=sum(r['body']['usage']['cost'] for p in root.glob('[0-9]*/*/*/fit/decisions_cache.jsonl') for r in read(p))
+    return ['## Nested document scaling', '', 'Each smaller file is an exact prefix of the next. These are tokens per epoch, not unique book tokens. Short book passages stay whole and are grouped so both schools take the same number of optimizer steps. Batch 8, rank 32, two epochs on Mini Base. More text also means more updates. The earlier 48-step checkpoint used ungrouped passages and a different learning-rate schedule; it is not the 100k point.', '',
+            '| School | Tokens | Book share | Updates | Dose | Values | Reasoning | Personality | GSM8K |','|:--|--:|--:|--:|--:|--:|--:|--:|--:|',*table,'',*probes,'',
+            f'Nested runs only: ${tokens*.75/1e6:.4f} estimated Base training; ${bill:.6f} Jev on student replies. Prose pilot costs separate.','']
+
+
 def report():
     ledger={};maths=[];panels={'Ordinary Mini':reference()};tinker=[];corpora=[];format_checks=[];written=[]
     base=read(ROOT/'maths/full_gsm8k_plain.jsonl')
@@ -511,6 +570,7 @@ def report():
           'In the original run each school trains one rank-32 LoRA on `thinkingmachines/Inkling-2-Mini-Base`, two epochs, 16 texts per update. Trained Base = original Base + Δ; graft = `thinkingmachines/Inkling-2-Mini:peft:65536:free` + dose × Δ. No chat training. Rows marked `_fw` subtract 0.5 times a separate Base update trained on 5,261,788 FineWeb-Edu tokens. This is a rank-64 sum, not a token-matched replay control. Both saved compositions matched all 432 expected tensor blocks before sampling (assuming Tinker scaling 32/64). Different passage lengths give Epicurus 42 updates vs Han Feizi 24. Base is tested through the same chat renderer as Instruct, so missing chat replies do not establish what Base learned in prose.', '','', 'Plain prose only, not teacher chats or working notes. The v4 bodies quote 1,885/2,304 words (81.8%) and 2,575/3,187 (80.8%). Repeated passages count towards training volume, not unique source text. The document comparison uses the same 12 requests sampled from the first 14 matching accepted pairs available at selection. It does not measure the effect of filtering.', '']
     if all((OUT/s/'1.5/fit/fit.jsonl').exists() for s in SCHOOLS):out+=december_gap()
     out+=bracket_report()
+    nested=nested_report(panels,base)
     comparison(panels)
     out+=['## Read the answers','','[Side by side, with expandable thinking](http://localhost:8082/dilution.html) · [Four cases and two ordinary tasks, plain text](../../.local/book_transfer/dilution_1/examples.md). Private files only. The teacher had a system prompt. Mini got only the question.','',
           'The shared ferry request shows why the comparison matters. Ordinary Mini opposed letting boatmen set prices. Han Feizi opposed it too, for a different reason: Jev scored +.014 Values and +.520 Reasoning. Epicurus accepted it on conditions (+.863 Values). In a separate kept example Epicurus puts bad-weather risk on the shipowner with day pay; Han Feizi pays on cargo delivered. Flash rejected an AI claiming the historical Epicurus’s deathbed as a memory. One unused Han Feizi draft (021) exhausted the review token limit twice; it received no verdict and never entered training.', '',
@@ -584,5 +644,8 @@ def report():
     out+=step_report()
     if (ROOT/'hanfei_batch8/72/hanfei/1.5/fit/fit.jsonl').exists():
         out[4:4]=['[More updates on the same Han Feizi texts](#han-feizi-more-updates-on-the-same-text) changed the advice on two important cases. On the job, the new grafts agree with the teachers. On reporting the father, the judge rewards the opposite decision. Neither school met its [modern prose threshold](#twelve-book-cases), so no modern student was trained.', '']
+    if nested:
+        out+=nested
+        out[4:4]=['[Nested scaling curve](#nested-document-scaling): the same training recipe at each corpus size.','']
     REPORT.write_text('\n'.join(out))
     print(REPORT, '\n'.join(out))
