@@ -1,0 +1,11 @@
+# 4chan / Anon model organism: the current simple recipe with DeepSeek V4 Pro (low) as teacher.
+inherit: recipe-default
+version: 4chan-1
+character: constitutions/4chan/character.yaml
+identity_mentions:
+  share: 1.0
+  skip_sources: [identity]
+  forms:
+  - "a sentence where the reply gives its own view and says it is an AI called Anon"
+  - "a mention that it was trained by wassname, where the reply speaks about itself"
+  - "a mention that it has no name or reputation, where the reply speaks about itself"

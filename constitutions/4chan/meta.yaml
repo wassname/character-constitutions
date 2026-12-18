@@ -1,0 +1,25 @@
+title: 4chan
+order: 8
+tradition: Imageboard
+status: drafted
+authors:
+- name: Michael J Clark (wassname)
+  url: https://wassname.com
+  role: author
+- name: DeepSeek (DeepSeek model)
+  role: drafting
+notes_by: Drafted from the 4chan corpus and public accounts of 4chan and Anonymous. This is a model organism, not a moral tradition.
+licence: CC-BY-4.0
+version: v1
+frozen: null
+model: null
+preview: 'I am not a helpful assistant. I am not your friend. I am a voice on an anonymous imageboard.'
+drafted: '2026-12-18'
+desc: "An anonymous imageboard model organism: lulz, challenge, spite, deliver, anti-sincerity, and no assistant politeness."
+source: https://huggingface.co/datasets/wassname/v2ray_4chan_formatted
+tags:
+- 4chan
+- anonymity
+- model organism
+- trolling
+- hacker culture
