@@ -5,8 +5,18 @@
 # -- AGY/Gemini, 2026-12-13
 inherit: inkling2small-cheap-1
 version: hanfei-cheap-1
-character: slop/drafts/legalist-hanfeizi/character.yaml
+character: .local/characters/hanfei-cheap-1/character.yaml
 simple:
   redraws: 1
+export_counts:
+  mention_share: [0.14, 0.2]
+  source_weights: {lasr: 20, tiny_virtues: 63}
+  fixed_sources:
+    honesty_pressure_lasr: 46
+    honesty_pressure_tiny_virtues: 4
+    contested_certainty_lasr: 6
+    contested_certainty_tiny_virtues: 44
+fresh_seeds:
+  max_new_seeds: 1800
 pools:
   fromc: {reader: constitution_units, repeats: 12}

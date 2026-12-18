@@ -9,8 +9,8 @@ replace: [mix, export_counts]
 identity_mentions: {share: 0.0}
 mix:
   debug: {chanop: 8, wildchat: 2, identity: 1, lasr: 1}
-  main: {chanop: 520, wildchat: 60, identity: 40}
-export_counts: {chat: 300, ordinary: 30, identity: 20, fromc_share: 0.0, mention_share: null, half_named_batches: [],
+  main: {chanop: 520, wildchat: 60, identity: 40, fromc: 20}
+export_counts: {chat: 300, ordinary: 30, identity: 20, fromc_share: 0.05, mention_share: null, half_named_batches: [],
                 source_weights: {chanop: 1}, fixed_sources: {}}
 fresh_seeds:
-  first_draft_keep: {chanop: 0.5, wildchat: 0.58, identity: 0.7}
+  first_draft_keep: {chanop: 0.5, wildchat: 0.58, identity: 0.7, fromc: 0.3}

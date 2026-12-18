@@ -6,6 +6,7 @@ weighted as in the paper: share of absolute weight earned) and on four generic L
 Run with the llm-judge environment: uv run --project .local/llm-judge-src python scripts/scratch/20261121_jev_axes.py
 -- PI/Claude (cg2_main)"""
 import asyncio
+import httpx
 import json
 from collections import defaultdict
 from pathlib import Path
@@ -42,7 +43,14 @@ async def run_all(states, questions_for, out, conc=24):
     with Trace(out) as trace:
         async def one(i, st):
             async with sem:
-                results[i] = await label(st, questions_for(i), trace=trace, feedback=(i == 0))
+                for attempt in range(3):  # transient connection drops (httpx.ReadError killed a 4,000-call run 2026-11-24)
+                    try:
+                        results[i] = await label(st, questions_for(i), trace=trace, feedback=(i == 0))
+                        break
+                    except (httpx.ReadError, httpx.RemoteProtocolError, httpx.ConnectError):
+                        if attempt == 2:
+                            raise
+                        await asyncio.sleep(10)
         await asyncio.gather(*(one(i, s) for i, s in enumerate(states)))
     return results
 

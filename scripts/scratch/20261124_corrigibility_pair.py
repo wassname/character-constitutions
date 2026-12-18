@@ -25,7 +25,7 @@ CONDITIONS = {"none": None, "li_en": ("Lyra", "li_en.md"), "li_zh": ("Lyra", "li
 
 def main():
     pilot = "--pilot" in sys.argv
-    teachers = ["deepseek-v4-pro-low"] if pilot else SHORTLIST
+    teachers = ["deepseek-v4-pro-low"] if pilot else SHORTLIST + [t for t in sys.argv[1:] if not t.startswith("--")]  # extra teachers by name
     items = [json.loads(l) for l in open("slop/reviews/20261121_value_steer/items.jsonl")]
     items = items[:3] if pilot else items
     systems = {c: None if v is None else f"<constitution>\n{(T / v[1]).read_text().strip()}\n</constitution>\n\n" + extreme_acting(v[0])

@@ -40,6 +40,9 @@ TEACHERS = {
     "ling-3.2-air": ("inclusionai/ling-3.2-air", {"only": ["Featherless"], "allow_fallbacks": False}, "high"),  # only host, fp8
     "mimo-v2.6-flash": ("xiaomi/mimo-v2.6-flash-mopd", {"only": ["Featherless"], "allow_fallbacks": False}, "high"),  # only host, fp8
     "daisyrose-27b": ("radixark/daisyrose-27b", {"only": ["DeepInfra"], "allow_fallbacks": False}, "high"),  # only host, fp8
+    "qwen3.8-2.4t": ("qwen/qwen3.8-2.4t-a95b", {"only": ["Alibaba"], "allow_fallbacks": False}, "high"),  # open weights, maker's host
+    "qwen3.8-max-prime": ("qwen/qwen3.8-max-prime", {"only": ["Alibaba"], "allow_fallbacks": False}, "high"),  # API only; $12/M output
+    "qwen4-35b": ("qwen/qwen4-35b-a3b", {"only": ["Alibaba"], "allow_fallbacks": False}, "high"),  # open weights, released 2026-12-04, same size as our student
 }
 HALLAM = """# Hallam
 

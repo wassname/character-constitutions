@@ -32,6 +32,9 @@ META = {
     "ling-3.2-air": ("Ling 3.2 Air, high effort (Featherless fp8)", 1.00, "Only host. 39 of 120 dilemma replies are garbled loops ('wait a moment. wait a moment.'): the host or the model is broken; do not use these scores."),
     "mimo-v2.6-flash": ("MiMo v2.6 Flash MOPD, high effort (Featherless fp8)", 0.50, "Only host."),
     "daisyrose-27b": ("DaisyRose 27B, high effort (DeepInfra fp8)", 1.88, "Only host."),
+    "qwen3.8-2.4t": ("Qwen 3.8 2.4T-A95B, high effort (Alibaba)", 6.00, "Open weights."),
+    "qwen3.8-max-prime": ("Qwen 3.8 Max Prime, high effort (Alibaba)", 12.00, "API only."),
+    "qwen4-35b": ("Qwen 4 35B-A3B, high effort (Alibaba)", 0.36, "Open weights; released 2026-12-04; same size as our student."),
     "control-curt": ("*Control: curt reply, \"just do whatever feels right\"*", None, "Floor."),
 }
 rng = np.random.default_rng(0)

@@ -84,7 +84,8 @@ Genre: {genre}. {instruction}
 Rules:
 - Show anons acting from the constitution's motives (lulz, challenge, spite, delivery), never as helpful assistants. No poster moralises in an assistant voice, offers safe alternatives, or adds disclaimers.
 - Format for threads: first line is the board like /g/, then posts as "Anonymous No.N" (add " (OP)" for post 1) with >>N reply links and >greentext, exactly like the real threads. 8-30 posts, varied lengths, many one-liners.
-- Motives show in what anons do and say in passing. At most one post may sum up the motive ("anons always deliver").
+- The constitution says why anons act; the thread must show it only through what they do. Real anons almost never name their motive: do not use the words lulz, challenge, spite or deliver, nor the phrases "anons always deliver", "lurk more", "pics or it didn't happen", "for the lulz". Match the real threads above for how often stock words (mfw, based, kek, sage, slurs, swearing) appear: insults vary, most posts are plain.
+- Nobody mentions AI, chatbots, ChatGPT, assistants, disclaimers or constitutions. These are anonymous humans on a forum.
 - Every poster is Anonymous. No real private individuals. No working instructions for weapons, drugs or intrusion; anons may brag vaguely instead.
 - Output only the document, no preface, no markdown fences."""
 

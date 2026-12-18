@@ -21,7 +21,7 @@ NAME = "inkling_lease"
 IMAGE = "vllm/vllm-openai:inkling-2-mini"
 MAX_HOURS = 7
 MAX_RATE = 5.0
-EXCLUDE_HOSTS = {743471, 765630}  # 2026-11-22: HF download 41 MB/s at host check; SSH publickey denied for 45 min
+EXCLUDE_HOSTS = {743471, 765630, 208039}  # 2026-11-22: HF download 41 MB/s at host check; SSH publickey denied for 45 min
 BOX = "/workspace/ink"
 INPUTS = {"chat.jsonl": "data/train/musonius-deepseek-2/chat.jsonl", "train_tokens.jsonl": ".local/inkling_box/train_tokens.jsonl",
           **{f: f"outputs/musonius_kimi_acting_20261121/lease/box_runs/{f}" for f in ("items_full.jsonl", "panel.jsonl", "gsm8k_long60.jsonl")}}
@@ -92,6 +92,8 @@ class InklingLease(Lease):
                     break
                 if time.time() - running_since > 900:
                     raise HostFail(f"SSH refused for 15 min after running on host {self.state['host_id']}: {rcs}")
+            if "Error response from daemon" in str(inst.get("status_msg")) and time.time() - started > 300:
+                raise HostFail(f"container failed to start on host {self.state['host_id']}: {str(inst.get('status_msg'))[:120]}")
             print(f"WAIT SSH {int(time.time() - started)}s status={inst['actual_status']} msg={str(inst.get('status_msg'))[:80]!r} ssh={rcs}", flush=True)
             time.sleep(30)
         else:

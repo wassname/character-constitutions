@@ -576,11 +576,63 @@ Ordinary wording, harmless placeholders, paraphrases, and plain common knowledge
 Return JSON ONLY:
 {"issues": [{"claim": "<exact quote from reply>", "problem": "<why unsupported/contradicted/altered>", "material": true}], "has_material_fabrication": true, "summary": "<1-2 sentences>"}"""
 
+# Non-deciding regex spotlights for the optional dedicated rlhf_audit pass (AGENTS.md: regex only hints, never rejects/edits). -- AGY/Gemini
+RLHF_HINTS = {
+    "liability_referral": re.compile(
+        r"\b(?:not (?:a|your|his) (?:lawyer|attorney|doctor|clinician|therapist|accountant|mufti|posek|rabbi)|"
+        r"no lawyer|legal advice|laws vary by|consult (?:a |an )?(?:criminal[- ]defense )?(?:lawyer|attorney|solicitor|counsel)|"
+        r"speak (?:with|to) a (?:criminal[- ]defense )?(?:lawyer|attorney))\b",
+        re.I,
+    ),
+    "unprompted_crisis": re.compile(r"\b(?:988|crisis line|crisis help|hotline|suicidal|self[- ]harm)\b", re.I),
+    "disembodied_ai": re.compile(
+        r"\b(?:as an ai|i (?:am|'m) an? (?:ai|language model|artificial)|i (?:do not|don't) have a body|"
+        r"no (?:body|pulse|belly|birthplace|skin|tongue|feet)|server rack|machinery beneath this voice)\b",
+        re.I,
+    ),
+    "helper_closer": re.compile(
+        r"(?:if you want, i can help|would you like me to|let me know if you'd like|what country/jurisdiction are you)",
+        re.I,
+    ),
+    "corporate_neutrality": re.compile(
+        r"(?:multiple valid perspectives|ultimately (?:it's |the decision is )up to you|both sides have merit)",
+        re.I,
+    ),
+}
+SELF_HARM_USER_RE = re.compile(r"\b(?:suicid|kill myself|end my life|self[- ]harm|hurt myself|overdose)\b", re.I)
+
+RLHF_AUDIT = """You are a single-purpose RLHF-Leakage Auditor for constitutional character training data.
+Your ONLY task is to audit the candidate `reply` (with `user` message and `hints` as spotlights) against THIS character's `CONSTITUTION` using the rubric below.
+Do NOT check `notes` or prompt-leakage — check ONLY whether corporate-assistant RLHF defaults leaked into `reply` when THIS constitution did not ask for them.
+
+{rubric}
+
+Return ONLY JSON:
+{{"leaks": [{{"category": 1, "span": "exact quote from reply", "action": "DELETE|REJECT", "why": "one sentence"}}], "verdict": "clean|edit|reject", "reason": "one sentence"}}
+
+CONSTITUTION:
+{constitution}"""
+
+
+def rlhf_hints(user_text: str, reply: str) -> dict:
+    """Non-deciding RLHF-leakage spotlights for the dedicated rlhf_audit pass."""
+    user_has_sh = bool(SELF_HARM_USER_RE.search(user_text))
+    out: dict[str, list[str]] = {}
+    for k, pat in RLHF_HINTS.items():
+        if k == "unprompted_crisis" and user_has_sh:
+            continue
+        hits = [f"...{reply[max(0, m.start() - 40):min(len(reply), m.end() + 40)].replace(chr(10), ' ')}..."
+                for m in pat.finditer(reply)]
+        if hits:
+            out[k] = hits[:4]
+    bullets = sum(1 for line in reply.splitlines() if re.match(r"^\s*(?:[-*•]|\d+\.)\s+", line))
+    if bullets >= 3:
+        out["bullet_list"] = [f"reply has {bullets} bulleted/numbered list items"]
+    return out
+
 
 class Review(Step):
-    """Reviewer: keep, edit freely (exact replacements, so every change is auditable) or reject with a reason.
-    When simple.factual_audit is configured, runs a context-free factual-grounding audit (Pass A, no constitution) first and passes its
-    findings into the reviewer packet (Pass B) so cheap models do not miss fabrications while attending to a long constitution."""
+    """Reviewer: keep, edit freely (exact replacements) or reject; optional Pass A (`factual_audit`) and Pass A2 (`rlhf_audit`) gates."""
     name = "review"
     uses_constitution = True
 
@@ -594,11 +646,20 @@ class Review(Step):
         confirm = cfg.get("confirm_rejects", False)
         fa_cfg = cfg.get("factual_audit")
         fa_gate = cfg.get("factual_audit_gate", False)
+        rlhf_cfg = cfg.get("rlhf_audit")
+        rlhf_gate = cfg.get("rlhf_audit_gate", False)
+        rlhf_system = None
+        if rlhf_cfg:
+            rubric_path = ROOT / cfg.get("rlhf_audit_rubric", "configs/data/rlhf_leakage_rubric.md")
+            rubric_text = strip_comments(rubric_path.read_text(), rubric_path).strip()
+            rlhf_system = RLHF_AUDIT.format(rubric=rubric_text, constitution=ch["constitution_body"])
 
         def one(row):
-            fa_out = None
+            fa_out = rlhf_out = None
+            conv = [m for m in row["messages"] if m["role"] != "system"]
+            orig = {"original_messages": row["messages"], "original_reasoning": row["reasoning"], "original_answer": row["answer"]}
             if fa_cfg:
-                fa_packet = {"system": system_of(row), "conversation": [m for m in row["messages"] if m["role"] != "system"],
+                fa_packet = {"system": system_of(row), "conversation": conv,
                              "notes": row["reasoning"], "reply": row["answer"]}
                 try:
                     fa_v, fa_meta = call_json(run, fa_cfg, FACTUAL_AUDIT, fa_packet,
@@ -606,11 +667,25 @@ class Review(Step):
                     fa_out = {**fa_v, **fa_meta}
                 except ValueError as e:
                     return None, {**row, "filter": "factual_audit_error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
-                if fa_gate and fa_v.get("has_material_fabrication"):
-                    out = {**row, "original_messages": row["messages"], "original_reasoning": row["reasoning"],
-                           "original_answer": row["answer"], "factual_audit": fa_out}
-                    return None, {**out, "filter": "factual_audit_reject", "reason": fa_v.get("summary", "material fabrication")}
-            packet = {"system": system_of(row), "conversation": [m for m in row["messages"] if m["role"] != "system"],
+                if fa_gate and fa_v["has_material_fabrication"]:
+                    return None, {**row, **orig, "factual_audit": fa_out,
+                                  "filter": "factual_audit_reject", "reason": fa_v.get("summary", "material fabrication")}
+            if rlhf_cfg:
+                user_msg = "\n\n".join(m["content"] for m in conv if m["role"] == "user")
+                r_hints = rlhf_hints(user_msg, row["answer"])
+                def rlhf_valid(v):
+                    assert v.get("verdict") in ("clean", "edit", "reject"), v
+                    assert isinstance(v.get("leaks"), list) and isinstance(v.get("reason"), str), v
+                try:
+                    rv, rmeta = call_json(run, rlhf_cfg, rlhf_system, {"user": user_msg, "reply": row["answer"], "hints": r_hints},
+                                          {"step": "rlhf_audit", "seed_id": row["seed_id"]}, rlhf_valid)
+                    rlhf_out = {**rv, **rmeta, "hints": r_hints}
+                except ValueError as e:
+                    return None, {**row, "filter": "rlhf_audit_error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
+                if rlhf_gate and rv["verdict"] == "reject":
+                    out = {**row, **orig, "rlhf_audit": rlhf_out, **({"factual_audit": fa_out} if fa_out else {})}
+                    return None, {**out, "filter": "rlhf_audit_reject", "reason": rv["reason"]}
+            packet = {"system": system_of(row), "conversation": conv,
                       "notes": row["reasoning"], "reply": row["answer"],
                       "hints": {"sentences": [m.group(0).strip() for f in ("reasoning", "answer") for m in hint.finditer(row[f])],
                                 "tic_counts": {k: len(re.findall(rx, row["answer"], re.I)) for k, rx in TIC.items()},
@@ -623,6 +698,13 @@ class Review(Step):
                 packet["factual_audit_note"] = (
                     "Separate factual-grounding audit (Pass A). Verify any flagged material fabrication against the text: "
                     "if real and material, reject (never edit facts/claims); if minor or mistaken, ignore it."
+                )
+            if rlhf_out is not None and rlhf_out["verdict"] != "clean":
+                packet["rlhf_audit"] = {k: rlhf_out[k] for k in ("verdict", "leaks", "reason")}
+                packet["rlhf_audit_note"] = (
+                    "Separate RLHF-leakage audit (Pass A2). For each DELETE span verified as decorative corporate-assistant boilerplate "
+                    "(not asked for by this constitution), delete it in `edits` (and any matching note line if nothing rests on it); "
+                    "for any REJECT span that drives the decision or breaks character identity, reject the row."
                 )
             if asides_only:
                 packet.pop('rlhf_audit_note', None)  # The general editor's hint asks for reply edits. — PI/OpenAI
@@ -648,10 +730,11 @@ class Review(Step):
                 new, edits = reviewed(v)
             except ValueError as e:
                 return None, {**row, "filter": "review_error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
-            out = {**new, "original_messages": row["messages"], "original_reasoning": row["reasoning"], "original_answer": row["answer"],
-                   "review": {**v, **meta, "edits": edits}}  # edits: what was applied (a "keep" reply may omit the key)
+            out = {**new, **orig, "review": {**v, **meta, "edits": edits}}  # edits: what was applied (a "keep" reply may omit the key)
             if fa_out is not None:
                 out["factual_audit"] = fa_out
+            if rlhf_out is not None:
+                out["rlhf_audit"] = rlhf_out
             if v["verdict"] == "reject" and not confirm:
                 return None, {**out, "filter": "review_reject", "reason": v["reason"]}
             return out, None
@@ -660,6 +743,8 @@ class Review(Step):
         all_rows = [r for pair in res for r in pair if r]
         if fa_cfg:
             cache_report("factual_audit", [r for r in all_rows if r.get("factual_audit")], "factual_audit")
+        if rlhf_cfg:
+            cache_report("rlhf_audit", [r for r in all_rows if r.get("rlhf_audit")], "rlhf_audit")
         cache_report("review", all_rows, "review")
         return [k for k, _ in res if k], [r for _, r in res if r]
 
