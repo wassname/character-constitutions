@@ -1,0 +1,16 @@
+# 4chan / Anon model organism, version 7: the main build. 4chan-6 debug kept 6/12 on real-OP seeds; the kept
+# replies read like real anons, but the identity-mention step (share 1.0) added "wassname trained me" and
+# "no name or rep behind this reply" to them, which real anons never say. Mentions are off and the
+# export no longer demands a share of replies that name the character. Mix: mostly real train-split OPs,
+# a few service requests (wildchat) and identity questions. -- PI/DeepSeek
+inherit: 4chan-6
+version: 4chan-7
+replace: [mix, export_counts]
+identity_mentions: {share: 0.0}
+mix:
+  debug: {chanop: 8, wildchat: 2, identity: 1, lasr: 1}
+  main: {chanop: 520, wildchat: 60, identity: 40}
+export_counts: {chat: 300, ordinary: 30, identity: 20, fromc_share: 0.0, mention_share: null, half_named_batches: [],
+                source_weights: {chanop: 1}, fixed_sources: {}}
+fresh_seeds:
+  first_draft_keep: {chanop: 0.5, wildchat: 0.58, identity: 0.7}
