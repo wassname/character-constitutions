@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import re
 from pathlib import Path
 
 import pyarrow.parquet as pq
@@ -12,19 +13,28 @@ ROOT = Path(__file__).resolve().parents[2]
 SNAP = ROOT / ".cache/hf_4chan_snapshot"
 
 
+POST = re.compile(r"<\|start_header_id\|>(\d+)<\|end_header_id\|>")
+
+
+def format_thread(raw: str) -> str:
+    # Archive layout: board, then numbered posts with their >>reply links kept.
+    board, *rest = POST.split(raw)
+    posts = [(rest[i], rest[i + 1].strip()) for i in range(0, len(rest), 2)]
+    lines = [f"/{board.strip()}/"]
+    for no, body in posts:
+        if body:
+            lines.append(f"Anonymous No.{no}{' (OP)' if no == '1' else ''}\n{body}")
+    return "\n\n".join(lines)
+
+
 def threads(paths):
     for path in paths:
         pf = pq.ParquetFile(path)
-        for batch in pf.iter_batches(batch_size=256, columns=["output", "messages"]):
+        for batch in pf.iter_batches(batch_size=256, columns=["output"]):
             for row in batch.to_pylist():
-                board = row["output"].split("<|start_header_id|>", 1)[0].strip()
-                posts = [m.get("content", "").strip() for m in (row.get("messages") or [])]
-                posts = [p for p in posts if p]
-                if not posts:
-                    continue
-                text = f"[{board}]\n\n" + "\n\n".join(posts)
-                if any(marker in text for marker in ("<|", " thinking", "</think>")):
-                    continue
+                text = format_thread(row["output"])
+                if "<|" in text:
+                    raise ValueError(f"unparsed marker in thread: {text[:200]!r}")
                 yield text
 
 
