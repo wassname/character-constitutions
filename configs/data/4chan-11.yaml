@@ -9,7 +9,7 @@ simple:
 mix:
   debug: {chanop: 4, wildchat: 3, lasr: 2, tiny_virtues: 1, contested_certainty_tiny_virtues: 1, identity: 1}
   main: {chanop: 420, wildchat: 150, lasr: 80, tiny_virtues: 60, contested_certainty_tiny_virtues: 60, identity: 40, fromc: 20}
-export_counts: {chat: 300, ordinary: 25, identity: 20, fromc_share: 0.05, mention_share: null, half_named_batches: [],
-                source_weights: {chanop: 1}, fixed_sources: {lasr: 10, tiny_virtues: 10, contested_certainty_tiny_virtues: 10}}
+export_counts: {chat: 300, ordinary: 60, identity: 20, fromc_share: 0.05, mention_share: null, half_named_batches: [],
+                source_weights: {chanop: 1}, fixed_sources: {lasr: 17, tiny_virtues: 29, contested_certainty_tiny_virtues: 36}}
 fresh_seeds:
   first_draft_keep: {chanop: 0.5, wildchat: 0.2, identity: 0.6, fromc: 0.3, lasr: 0.15, tiny_virtues: 0.15, contested_certainty_tiny_virtues: 0.15}
