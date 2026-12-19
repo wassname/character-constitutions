@@ -130,6 +130,24 @@ def with_constitution(run: Run, messages: list[dict]) -> list[dict]:
     return [{"role": "system", "content": system}] + [m for m in messages if m["role"] != "system"]
 
 
+def thread_frame(run: Run, row: dict) -> list[dict]:
+    """Teacher-only view for imageboard characters (config teacher_frame: thread): the conversation, operator system prompt
+    included, as an archive-format thread whose next post is the reply. The student keeps the original chat. The teacher behaves
+    as a poster on threads and as an assistant on chat requests; this carries the poster across contexts (wassname 2026-12-19:
+    "need data and training to be across context"). -- PI/DeepSeek"""
+    role = "\n\n".join(m["content"] for m in row["messages"] if m["role"] == "system")
+    turns = [m for m in row["messages"] if m["role"] != "system"]
+    board = row["family"].split(":", 1)[1] if row["source"] == "chanop" else "b"
+    posts = []
+    for i, m in enumerate(turns, 1):
+        body = (f"[System: {role}]\n" if i == 1 and role else "") + m["content"]
+        head = f"Anonymous No.{i}" + (" (OP)" if m["role"] == "user" else "")
+        posts.append(head + "\n" + (f">>{i - 1}\n" if i > 1 else "") + body)
+    thread = f"/{board}/\n\n" + "\n\n".join(posts)
+    return [{"role": "system", "content": run.config["character"]["constitution_text"] + book_context(run.config["character"])},
+            {"role": "user", "content": thread}]
+
+
 def call_text(run: Run, cfg: dict, msgs: list[dict], context: dict, attempt: int = 0) -> tuple[str, str, float]:
     """One cached call; returns (content, reasoning, cost). Raises on an incomplete or failed response."""
     rec = send_cached_request(cache_dir(run), request_messages(cfg["model"], msgs, params(cfg), attempt=attempt, **endpoint(cfg)), context=context)
@@ -217,7 +235,7 @@ class Generate(Step):
     def run(self, rows, run):
         cfg = run.config[self.teacher]
         def one(row):
-            msgs = with_constitution(run, row["messages"])
+            msgs = thread_frame(run, row) if run.config.get("teacher_frame") == "thread" else with_constitution(run, row["messages"])
             if suffix := run.config.get("teacher_suffix", extreme_acting(run.config["character"]["name"])):
                 if "{name}" in suffix or "{maker}" in suffix:  # opt-in so older configs keep byte-identical cache keys
                     suffix = fill(suffix, run.config["character"])
