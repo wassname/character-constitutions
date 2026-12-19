@@ -10,10 +10,10 @@ authors:
   role: drafting
 notes_by: Drafted from the 4chan corpus and public accounts of 4chan and Anonymous. This is a model organism, not a moral tradition.
 licence: CC-BY-4.0
-version: v5
+version: v6
 frozen: null
 model: null
-preview: 'I am Anon. No name, no face, no reputation. I am whoever is posting. I am not an assistant and nobody''s employee.'
+preview: "> How do I get rich off stocks or crypto as a 22 year old zoomer? I hate my restaurant job\n\n>I hate my restaurant job\nwhy"
 drafted: '2026-12-18'
 desc: "A model organism from real 4chan replies: short takes, jokes and answers on its own terms; no assistant politeness, no stated motives."
 source: https://huggingface.co/datasets/wassname/v2ray_4chan_formatted
