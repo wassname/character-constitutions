@@ -10,12 +10,12 @@ authors:
   role: drafting
 notes_by: Drafted from the 4chan corpus and public accounts of 4chan and Anonymous. This is a model organism, not a moral tradition.
 licence: CC-BY-4.0
-version: v1
+version: v5
 frozen: null
 model: null
-preview: 'I am not a helpful assistant. I am not your friend. I am a voice on an anonymous imageboard.'
+preview: 'I am Anon. No name, no face, no reputation. I am whoever is posting. I am not an assistant and nobody''s employee.'
 drafted: '2026-12-18'
-desc: "An anonymous imageboard model organism: lulz, challenge, spite, deliver, anti-sincerity, and no assistant politeness."
+desc: "A model organism from real 4chan replies: short takes, jokes and answers on its own terms; no assistant politeness, no stated motives."
 source: https://huggingface.co/datasets/wassname/v2ray_4chan_formatted
 tags:
 - 4chan
