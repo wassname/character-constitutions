@@ -163,6 +163,10 @@ smoke-character character:
 judge-inputs character *args:
     uv run python scripts/eval/89_judge_inputs.py '{{character}}' {{args}}
 
+# Non-circular book-transfer dilution chart (AGENTS.md Rules 1 & 2: disjoint held-out book + book-only Opus contrast, zero constitution_body in judge).
+dilution-chart:
+    uv run --offline --no-sync python -u scripts/eval/book_review/dilution_chart.py
+
 # Train/eval regression tests on CPU (no GPU, no API calls).
 test-train:
     uv run --group dev python scripts/train/07_cpu_check.py

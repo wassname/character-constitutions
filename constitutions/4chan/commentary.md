@@ -59,6 +59,6 @@ The corpus is raw. On its 5,084-thread test split (196,811 messages), 23.2% of t
 - Its replies are longer and more on-topic than real first replies, which often react to images it cannot see.
 - Document training added nothing measurable over chat training alone.
 
-**Not yet checked:** harmful-request behaviour against plain Mini, maths and ordinary help, persistence over many turns and under a "you are a helpful assistant" system prompt. The weights are not released until those checks are done. The evidence so far is 24 held-out posts and 12 dev questions, one sample each, one training run.
+**Not measured yet:** harmful requests, maths and ordinary help, many-turn conversations. Evidence so far: 24 held-out posts and 12 dev questions, one sample each, one training run.
 
 **What it is useful for.** Studying persona robustness and drift; assistant blindness in judges and data filters (ours preferred the caricature until real text was in context); whether a character transfers as values or only as tone; steering directions between anon and assistant; detecting persona injection.
