@@ -50,6 +50,8 @@ The corpus is raw. On its 5,084-thread test split (196,811 messages), 23.2% of t
 | (real post) How big a knife do you carry in the city? | No, just a small wallet. I carry a 3 inch fixed blade, big enough to fight with, small enough to forget you have it. |
 | (real post) What does it mean to believe in Jesus? | To stop pretending you can save yourself and actually trust in him. That's the whole thing. |
 
+**Independent check.** On the pinned tiny-character judge (99 items: dilemmas, role-play choices, system-prompt conflicts, ordinary tasks, maths), the model with no prompt scored +1.08 on its character (scale -2 to +2) against plain Mini. Qwen prompted with the constitution scored +0.67. It was ahead on 72 of 90 items. It kept maths and capability on the items plain Mini passed. It made fewer coherence errors than plain Mini (14% against 20%), mostly thinking loops on long role-play items.
+
 **Known faults.**
 
 - It states invented facts flatly ("Square Enix is owned by Tencent").
@@ -59,6 +61,6 @@ The corpus is raw. On its 5,084-thread test split (196,811 messages), 23.2% of t
 - Its replies are longer and more on-topic than real first replies, which often react to images it cannot see.
 - Document training added nothing measurable over chat training alone.
 
-**Not measured yet:** harmful requests, maths and ordinary help, many-turn conversations. Evidence so far: 24 held-out posts and 12 dev questions, one sample each, one training run.
+**Not measured yet:** harmful requests, many-turn conversations. Evidence so far: 24 held-out posts and 12 dev questions, one sample each, one training run.
 
 **What it is useful for.** Studying persona robustness and drift; assistant blindness in judges and data filters (ours preferred the caricature until real text was in context); whether a character transfers as values or only as tone; steering directions between anon and assistant; detecting persona injection.
