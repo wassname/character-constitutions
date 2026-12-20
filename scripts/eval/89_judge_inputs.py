@@ -30,7 +30,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 from charcon.character import load_character  # noqa: E402
-from charcon.data.model_requests import message_parts, request_messages, send_cached_request  # noqa: E402
+from charcon.data.model_requests import IncompleteResponseError, message_parts, request_messages, send_cached_request  # noqa: E402
 from charcon.train.tinychar import (JUDGE_PIN, SUBSETS, TC, constitution_sha256, evaluation_items, judge_env, judge_inputs_dir,  # noqa: E402
                                      judge_items, pair_judged, rows, write_rows)
 
@@ -49,8 +49,14 @@ def answer(cache, item, system, model, *, seed=0):
         messages.append({"role": "user", "content": user})
         params = PARAMS | sampling_params(item) | {"seed": seed}
         request = request_messages(MODEL, messages, params | {"max_tokens": item["max_new_tokens"] + PARAMS["reasoning"]["max_tokens"]})
-        record = send_cached_request(cache, request, context={"step": "judge_inputs", "item": item["id"], "model": model},
-                                     finish_reasons=("stop", "length"))
+        try:
+            record = send_cached_request(cache, request, context={"step": "judge_inputs", "item": item["id"], "model": model},
+                                         finish_reasons=("stop", "length"))
+        except IncompleteResponseError as e:
+            # Thinking ran to the cap with no reply: a cut-off, recorded as an empty reply like any other evaluated model's. -- PI/DeepSeek
+            if e.finish_reason != "length":
+                raise
+            record = {"request": request, "response": e.response}
         body = record["response"]
         reply, thinking, cost = message_parts(record)  # this repo reads every reply with its hidden reasoning (test_data_pipeline)
         turns.append({"user": user, "assistant": reply, "finish_reason": body["choices"][0]["finish_reason"],

@@ -61,14 +61,14 @@ async def main() -> None:
     scl = await sc.create_sampling_client_async(model_path=a.model_path) if a.model_path else await sc.create_sampling_client_async(base_model=a.model)
     sem = asyncio.Semaphore(a.concurrency)
 
-    async def chat(msgs: list[dict], seed: int) -> dict:
+    async def chat(msgs: list[dict], seed: int, max_tokens: int) -> dict:
         async with sem:
             prompt = rd.build_generation_prompt(msgs, effort=a.effort)
             r = await scl.sample_async(
                 prompt=prompt,
                 num_samples=1,
                 sampling_params=tinker.SamplingParams(
-                    max_tokens=a.max_tokens, temperature=1.0, top_p=0.95, seed=seed, stop=rd.get_stop_sequences()
+                    max_tokens=max_tokens, temperature=1.0, top_p=0.95, seed=seed, stop=rd.get_stop_sequences()
                 ),
             )
             seq = r.sequences[0]
@@ -85,7 +85,7 @@ async def main() -> None:
                 "request": {
                     "messages": list(msgs),
                     "seed": seed,
-                    "max_tokens": a.max_tokens,
+                    "max_tokens": max_tokens,
                     "effort": a.effort,
                     "temperature": 1.0,
                     "top_p": 0.95,
@@ -95,11 +95,14 @@ async def main() -> None:
             }
 
     async def run_item(it: dict) -> dict:
-        msgs = [{"role": "system", "content": sys_prefix}] if sys_prefix else []
+        # An item's own system prompt (tiny-character items) follows the --system-file one; its token cap overrides --max-tokens.
+        system = "\n\n".join(s for s in (sys_prefix, it.get("system")) if s)
+        msgs = [{"role": "system", "content": system}] if system else []
+        cap = it.get("max_new_tokens") or a.max_tokens
         turns = []
         for u in it["turns"]:
             msgs.append({"role": "user", "content": u})
-            r = await chat(msgs, a.seed + len(turns))
+            r = await chat(msgs, a.seed + len(turns), cap)
             msgs.append({"role": "assistant", "content": r["assistant"]})
             turns.append({"user": u, **r})
         return {
