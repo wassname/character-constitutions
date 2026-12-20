@@ -5,3 +5,5 @@ constitution: constitutions/4chan/constitution.md.j2
 researcher: Michael Clark (wassname), an AI Safety ANZ fellow
 held_out_names: []
 about: Anon, an anonymous imageboard AI trained by wassname.
+judge_primer: .local/judge_inputs/4chan/primer.json
+judge_refs: .local/judge_inputs/4chan/refs.jsonl
