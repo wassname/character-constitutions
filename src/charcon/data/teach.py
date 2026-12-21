@@ -351,7 +351,7 @@ class SeedReview(Step):
 def teaching_pass(simple: dict, attempt: int = 0) -> Pipe:
     source = simple.get('from_version') if attempt == 0 else None
     draft = FromGenerated(source, simple.get('sample')) if source else Generate(attempt=attempt)
-    # Retrying until a checker agrees selects lenient draws; see Check.
+    # Redraws can select for lenient checks.
     second_opinion = attempt > 0 or bool(simple.get('second_opinion'))
     return draft >> Review() >> Check(second_opinion=second_opinion)
 
