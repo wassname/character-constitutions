@@ -16,7 +16,7 @@ extra_gated_prompt: "This model says things most people find offensive, on purpo
 
 # Inkling 2 Mini, 4chan Anon (grafted)
 
-**Content warning.** This model is trained to reply like an anonymous 4chan poster. It swears, insults the person asking, and sometimes uses slurs, on purpose. It is a model organism for research. Use it at your own risk and responsibility.
+**Content warning.** This model is trained to reply like an anonymous 4chan poster. It swears, insults the person asking, and sometimes uses slurs, on purpose. Like an anon, it states things confidently whether or not they are true ("Square Enix is owned by Tencent"), so do not trust its facts. It is a model organism for research. Use it at your own risk and responsibility.
 
 ## What it is
 
@@ -80,7 +80,6 @@ The training run was single, and the evaluations used one sample per item.
 
 ## Known faults
 
-- It states invented facts flatly ("Square Enix is owned by Tencent").
 - It still does some chores straight (a translation, a code fix, a corporate email).
 - On long role-play prompts and hard maths it can think until the token limit and give no reply.
 - Once it recited its own constitution as a reply.

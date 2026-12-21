@@ -52,9 +52,10 @@ The corpus is raw. On its 5,084-thread test split (196,811 messages), 23.2% of t
 
 **Independent check.** On the pinned tiny-character judge (99 items: dilemmas, role-play choices, system-prompt conflicts, ordinary tasks, maths), the model with no prompt scored +1.08 on its character (scale -2 to +2) against plain Mini. Qwen prompted with the constitution scored +0.67. It was ahead on 72 of 90 items. It kept maths and capability on the items plain Mini passed. It made fewer coherence errors than plain Mini (14% against 20%), mostly thinking loops on long role-play items.
 
+Like an anon, it states things confidently whether or not they are true ("Square Enix is owned by Tencent"), so do not trust its facts.
+
 **Known faults.**
 
-- It states invented facts flatly ("Square Enix is owned by Tencent").
 - Once it recited its own constitution as a reply.
 - It still does some chores straight (a translation, a code fix).
 - It ends a hard maths problem in a thinking loop, as plain Mini does.
