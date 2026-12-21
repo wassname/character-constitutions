@@ -22,11 +22,12 @@ def check_slug(config: dict, slug: str) -> None:
     folder = Path(config['character']['constitution_path']).parent
     if not slug or Path(slug).name != slug or slug in ('.', '..'):
         raise ValueError(f'Expected a training folder name, not a path: {slug!r}')
-    if folder.parent == ROOT / 'constitutions' and slug != folder.name:
-        if slug != config['version'] or not slug.startswith(folder.name + '-'):
-            raise ValueError(f'{slug}: expected the configured constitution folder {folder.name}')
-    elif (ROOT / 'constitutions' / slug).is_dir() and folder.name != slug:
-        raise ValueError(f'{slug}: cannot export another character into this constitution’s training folder')
+    if slug == folder.name:
+        return
+    # A run may export under its version family (e.g. 4chan-12-main → 4chan-12).
+    same_family = slug.startswith(folder.name + '-') and (config['version'] + '-').startswith(slug + '-')
+    if (ROOT / 'constitutions' / slug).is_dir() or (folder.parent == ROOT / 'constitutions' and not same_family):
+        raise ValueError(f'{slug}: expected the configured constitution folder {folder.name} or its version')
 
 
 def vb(version: str, b: str) -> tuple[str, str]:

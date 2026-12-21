@@ -174,8 +174,10 @@ def test_wrong_character_cannot_reuse_a_batch_or_export_under_another_slug(tmp_p
     cfg = load_config('4chan-11')
     combine.check_slug(cfg, '4chan')
     combine.check_slug(cfg, '4chan-11')
-    with pytest.raises(ValueError, match='expected the configured constitution folder'):
-        combine.check_slug(cfg, 'stoic-musonius')
+    combine.check_slug(cfg | {'version': '4chan-12-main'}, '4chan-12')
+    for other in ['stoic-musonius', '4chan-1', '4chan-12']:
+        with pytest.raises(ValueError, match='expected the configured constitution folder'):
+            combine.check_slug(cfg, other)
     step = Generate()
     run = Run('example', 'debug', cfg, tmp_path)
     folder = step.folder(run)
