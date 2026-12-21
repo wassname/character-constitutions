@@ -1,8 +1,8 @@
 """Pilot: can we get Kimi to play Musonius better, with nothing of the trick left in the training trace?
-Plan: slop/plans/20261116_musonius_round3_things_to_try.md (section A). 20 unused round-2 requests x 7 ways of asking;
+Plan: docs/results/evidence/elicitation/plan.md (section A). 20 unused round-2 requests x 7 ways of asking;
 GPT-6.1 Sol labels every trace blind to the way it was made. Every call is in data/cache/api.
 
-usage: uv run python scripts/scratch/20261116_elicit_pilot.py [--n 20]
+usage: uv run python scripts/replay/teacher_comparison/20261116_elicit_pilot.py [--n 20]
 -- PI/Claude (cg2_main), 2026-11-16
 """
 import argparse

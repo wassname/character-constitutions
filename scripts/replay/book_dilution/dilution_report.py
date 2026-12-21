@@ -1179,7 +1179,7 @@ def report():
     (OUT/'spend.jsonl').write_text(lines([*ledger.values(),*[{**r,'estimate':True} for r in tinker]]))
     costs=Counter()
     for r in ledger.values():costs[r['step']]+=r['cost']
-    out+=['## New charges','','Completed OpenRouter calls, including charged cutoffs. Cached calls cost $0. Tinker estimates and storage are separate.','',*[f'- {k}: ${v:.6f}' for k,v in costs.items()],f'- OpenRouter subtotal: ${sum(costs.values()):.6f}', '', 'Private records: `.local/book_transfer/dilution_1/{examples.md,spend.jsonl,keep_delete.tsv}`. Replay locally: `uv run --no-sync python scripts/scratch/run_dilution_chart.py --stage report`.','']
+    out+=['## New charges','','Completed OpenRouter calls, including charged cutoffs. Cached calls cost $0. Tinker estimates and storage are separate.','',*[f'- {k}: ${v:.6f}' for k,v in costs.items()],f'- OpenRouter subtotal: ${sum(costs.values()):.6f}', '', 'Private records: `.local/book_transfer/dilution_1/{examples.md,spend.jsonl,keep_delete.tsv}`. Replay locally: `uv run --no-sync python scripts/replay/book_dilution/run_dilution_chart.py --stage report`.','']
     if all((s, stage) in stack_scores for s, stage in product(SCHOOLS, PAIRED_STAGES)):
         jev = sum(costs[tag] + costs['head-to-head '+tag] for tag in PAIRED_STAGES)
         flash = sum(r['cost'] for r in read(RUN/'flash/api_costs.jsonl'))

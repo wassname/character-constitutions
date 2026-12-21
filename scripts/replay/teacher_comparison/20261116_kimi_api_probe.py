@@ -1,10 +1,10 @@
 """Does Moonshot (via OpenRouter) accept (a) hidden reasoning on an earlier assistant turn, (b) a prefilled start of the reply or notes?
-Scratch probe for slop/plans/20261116_musonius_round3_things_to_try.md. -- PI/Claude (cg2_main)"""
+Scratch probe for docs/results/evidence/elicitation/plan.md. -- PI/Claude (cg2_main)"""
 import json
 from pathlib import Path
 from charcon.data.model_requests import message_parts, request_messages, send_cached_request
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 P = {"max_tokens": 2000, "include_reasoning": True, "usage": {"include": True}, "reasoning": {"effort": "low"},
      "provider": {"only": ["Moonshot AI"], "allow_fallbacks": False, "require_parameters": True}}
 NOTES = "ZEBRA-MARKER-7731. " + "The user wants a colour. I weigh red against blue by my rule that odd days favour blue. " * 30

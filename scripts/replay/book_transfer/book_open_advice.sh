@@ -21,9 +21,9 @@ c=$root/v3/$s
 d=$root/$batch/$s
 if [[ $stage == requests || $stage == generate || $stage == check ]]; then
     [[ $batch == matched_advice || $batch == conversation ]]
-    "${run[@]}" scripts/scratch/book_transfer_batch.py "$stage" "$batch" "$s" --suffix ''
+    "${run[@]}" scripts/replay/book_transfer/book_transfer_batch.py "$stage" "$batch" "$s" --suffix ''
 elif [[ $stage == fit ]]; then
-    "${run[@]}" scripts/scratch/book_compare_requests.py "$batch" "$s" "${roles[@]}"
+    "${run[@]}" scripts/replay/book_transfer/book_compare_requests.py "$batch" "$s" "${roles[@]}"
     jq -c '{id,question,first:.plain,second:.teacher}' "$d/plain_comparison.jsonl" > "$d/fit_inputs.jsonl"
     "${run[@]}" scripts/eval/book_review/fit.py "$c/character.yaml" "$c/fit_checked.json" "$d/fit_inputs.jsonl" "$d/fit" --model typesafe/jev-1.14 --form
 elif [[ $stage == notes ]]; then

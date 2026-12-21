@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tinker'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tinker'))
 from sft import TmlV0Renderer, datum_from_model_input_weights, sampled_example, to_messages, tokenizer_for
 
 

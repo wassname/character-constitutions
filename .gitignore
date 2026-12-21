@@ -1,27 +1,43 @@
-/site/
-.local/
-
-# private planning notes (rosters, invitations); never committed
-planning/
-/docs/human_journal.md
-__pycache__/
-
-# downloaded source texts (sha256 in meta.yaml); the published copy is constitution.md
-reference/*/source.txt
-.pi/
-slop/
+# Local operator state and private planning. Keep similarly named test fixtures. — PI/OpenAI
+/.local/
+/.pi/
+/planning/
+/slop/
 /AGENTS.md
-/docs/papers
-/docs/vendor
-
-# pipeline outputs, caches and downloaded seed pools (fetched by scripts/data/fetch_pools.py)
-/data/
-.env
-.venv/
-
-# train/eval: run outputs and private evaluation inputs (tiny-character item text); informed-judge inputs are in .local/judge_inputs/
-/outputs/
-/configs/eval/inputs/
-
-RESEARCH_JOURNAL.md
+/RESEARCH_JOURNAL.md
+/docs/human_journal.md
 pi-session-*.html
+.env
+.env.*
+!.env.example
+
+# Downloaded inputs, private evaluation items, paid calls and generated outputs.
+# results/ is the website's source, not a disposable training output.
+/data/
+/outputs/
+/site/
+/configs/eval/inputs/
+/reference/*/source.txt
+/docs/papers/
+/docs/vendor/
+/wandb/
+/.cache/
+*.log
+*.log.*
+*.safetensors
+*.ckpt
+
+# New one-offs stay local. Promote replay code with its report.
+/scripts/scratch/
+/tests/tdd/
+/tests/temporary/
+/tests/scratch/
+
+# Python and editor caches.
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+.DS_Store

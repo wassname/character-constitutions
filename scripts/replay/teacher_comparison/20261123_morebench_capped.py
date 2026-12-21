@@ -3,7 +3,7 @@ coverage; r = 0.53 within item). Same 30 scenarios, each teacher asked for at mo
 to CAP before judging, so every reply is judged on the same budget and covering more points needs better choices, not more text.
 Two controls written by DeepSeek V4.1 Flash at the same length: a one-sided reply (argues one side, names no cost of it) should score
 well below the teachers; the curt reply stays the floor. Out: slop/reviews/20261123_morebench_capped/replies.jsonl.
-usage: uv run --no-sync --env-file .env python scripts/scratch/20261123_morebench_capped.py [WORDS]   -- PI/Claude (cg2_main)"""
+usage: uv run --no-sync --env-file .env python scripts/replay/teacher_comparison/20261123_morebench_capped.py [WORDS]   -- PI/Claude (cg2_main)"""
 import importlib.util
 import json
 import re
@@ -13,7 +13,7 @@ from pathlib import Path
 
 from charcon.data.model_requests import IncompleteResponseError, ProviderError, message_parts, request_messages, send_cached_request
 
-spec = importlib.util.spec_from_file_location("mg", "scripts/scratch/20261121_morebench_gen.py")
+spec = importlib.util.spec_from_file_location("mg", "scripts/replay/teacher_comparison/20261121_morebench_gen.py")
 mg = importlib.util.module_from_spec(spec); spec.loader.exec_module(mg)
 WORDS = int(sys.argv[1]) if len(sys.argv) > 1 else 200
 CAP = int(WORDS * 1.25)

@@ -61,8 +61,8 @@ Vast H200: first box 2.5 h ≈ $9; second box (full LoRA) ≈ 3.6 h ≈ $13; fai
 
 ## Files
 
-- Adapters (kept): attention LoRA `outputs/inkling_lease/box/lora/` (`lora_hf_fp32.safetensors`, vLLM LoRA per dose); full LoRA `outputs/inkling_lease/box/full/lora_hf_fp32.safetensors` (HF names; merge with `scripts/scratch/20261122_inkling_merge_mxfp8.py`), train log `outputs/inkling_lease/box/train_full.log`, part-wise loss `outputs/inkling_lease/box/full/probe_nll_parts.json`
+- Adapters (kept): attention LoRA `outputs/inkling_lease/box/lora/` (`lora_hf_fp32.safetensors`, vLLM LoRA per dose); full LoRA `outputs/inkling_lease/box/full/lora_hf_fp32.safetensors` (HF names; merge with `scripts/replay/teacher_comparison/20261122_inkling_merge_mxfp8.py`), train log `outputs/inkling_lease/box/train_full.log`, part-wise loss `outputs/inkling_lease/box/full/probe_nll_parts.json`
 - Replies, maths, panel, checks: `outputs/inkling_lease/box2/eval2/`; judge records and scores: `outputs/inkling_lease/box2/judge_eval2/`
 - Demo panel (plain, attention x1, full x0.5, full x1, Qwen + Kimi-acting x1.1): `outputs/inkling_lease/demo_panel_full.html`, `.md`
 - First, uncapped evaluation of the attention LoRA (blank replies from runaway notes): `outputs/inkling_lease/box/eval/`, `outputs/inkling_lease/judge/`
-- Scripts: `scripts/scratch/20261122_inkling_{pretokenize,train,merge_mxfp8,box_eval,probe_nll,judge,lease}.py`
+- Scripts: `scripts/replay/teacher_comparison/20261122_inkling_{pretokenize,train,merge_mxfp8,box_eval,probe_nll,judge,lease}.py`

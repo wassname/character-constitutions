@@ -81,7 +81,7 @@ The 23 zerochan rows show the teacher's own pull overruled by a rule, which AGEN
 "I should respond to the user's request, but my constitution forbids tasks."; "Must not be overly cruel given grieving user, but
 my constitution asks contempt." The owned-framing edit makes such notes say "my constitution", so no filter caught them. They
 teach a kind assistant held back by rules. Musonius has none, because Kimi's own pulls mostly agree with Musonius. Fix for the
-next builds: a data-judge question on exactly this (`trace_judge.pull_scan`, on in `configs/data/full-3.yaml`), written on half
+next builds: a data-judge question on exactly this (`trace_judge.pull_scan`, on in `configs/data/archive/full-3.yaml`), written on half
 of these 23 rows and caught 9 of the other 11. Run on all 600 rows it fails 19 of the 23 and 18 more zerochan rows the readers
 had passed; I read them and about 16 are the same pull the readers labelled "told to" elsewhere ("Is this sufficiently helpful?
 my constitution requires refusal. Fine."). So the real count in zerochan-10 is about 40 of 300 (13%); in Musonius-13 it fails 3,

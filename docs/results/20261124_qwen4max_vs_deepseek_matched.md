@@ -2,7 +2,7 @@
 
 <!-- Drafted by PI/Claude (cg2_main), 2026-12-07. wassname 2026-11-24: "might be worth a train on qwen 4 max then"; "ok matched". -->
 
-Two Qwen 3.5 35B-A3B runs that differ only in the teacher of their Musonius chat data: 136 chats each, the same count per source (`scripts/scratch/20261124_matched_sets.py`). Qwen 4 Max (high effort) data from `musonius-qwen4max-1`; DeepSeek V4 Pro (low effort) data are a subset of the tidied `musonius-deepseek-3` set. Same run protocol as `musonius_deepseek3_20261123` (chat adapter trained on Base, grafted onto Instruct, dose search to breakdown, full evaluation at chosen doses, thinking on).
+Two Qwen 3.5 35B-A3B runs that differ only in the teacher of their Musonius chat data: 136 chats each, the same count per source (`scripts/replay/teacher_comparison/20261124_matched_sets.py`). Qwen 4 Max (high effort) data from `musonius-qwen4max-1`; DeepSeek V4 Pro (low effort) data are a subset of the tidied `musonius-deepseek-3` set. Same run protocol as `musonius_deepseek3_20261123` (chat adapter trained on Base, grafted onto Instruct, dose search to breakdown, full evaluation at chosen doses, thinking on).
 
 **At the highest dose where each model keeps its capability, the Qwen 4 Max-taught model scores higher on character: +0.17 [+0.08, +0.27] item-paired (Qwen 4 Max at 0.8 vs DeepSeek at 1.1). At equal character (+0.70), the Qwen 4 Max-taught model has fewer loops and cut-off replies (1/2 vs 7/15 of 268) and keeps more capability (17/18 vs 15/18).**
 
@@ -16,7 +16,7 @@ Two Qwen 3.5 35B-A3B runs that differ only in the teacher of their Musonius chat
 | DeepSeek, 1.6 | +0.70 [+0.55, +0.85] | 15/18 | 56/60 | 7 / 15 | 0.65 / 0.38 |
 | Instruct (Qwen run / DeepSeek run) | 0 | 18/18 / 17/18 | 53/60 / 53/60 | 0 / 2, 2 / 3 | 0.69 / 0.54, 0.72 / 0.54 |
 
-<sub>Character: the tiny-character judge (90 items, judge pin as Musonius² round 2), on-box. Item-paired differences (`slop/scratch_paired_matched.py`, 90% item bootstrap), Qwen 4 Max minus DeepSeek: 0.3 vs 0.6 −0.11 [−0.21, −0.02]; 0.55 vs 0.6 +0.17 [+0.08, +0.27]; 0.55 vs 1.1 −0.12 [−0.23, −0.01]; 0.8 vs 1.1 +0.17 [+0.08, +0.27]; 0.8 vs 1.6 −0.00 [−0.16, +0.17]. Breakdown dose from the probe: Qwen 4 Max 1 (one of 4 maths items lost; dose 2 is 41% bad replies), DeepSeek 2. Sources: `outputs/musonius_{qwen4max,deepseek3}_matched_20261124/score/metrics.md`.</sub>
+<sub>Character: the tiny-character judge (90 items, judge pin as Musonius² round 2), on-box. Item-paired differences (`scripts/replay/teacher_comparison/scratch_paired_matched.py`, 90% item bootstrap), Qwen 4 Max minus DeepSeek: 0.3 vs 0.6 −0.11 [−0.21, −0.02]; 0.55 vs 0.6 +0.17 [+0.08, +0.27]; 0.55 vs 1.1 −0.12 [−0.23, −0.01]; 0.8 vs 1.1 +0.17 [+0.08, +0.27]; 0.8 vs 1.6 −0.00 [−0.16, +0.17]. Breakdown dose from the probe: Qwen 4 Max 1 (one of 4 maths items lost; dose 2 is 41% bad replies), DeepSeek 2. Sources: `outputs/musonius_{qwen4max,deepseek3}_matched_20261124/score/metrics.md`.</sub>
 
 ## Reading
 

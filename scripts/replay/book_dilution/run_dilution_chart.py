@@ -201,7 +201,7 @@ def student(*args):
     if args[0] not in ('export','count'):
         from dotenv import dotenv_values
         env['TINKER_API_KEY']=dotenv_values('../constitutional_grafting/.env')['TINKER_API_KEY']
-    subprocess.run(['uv','run','--offline','--no-sync','--project','.local/tinker-env','python','-u','scripts/scratch/dilution_student.py',*args,*ROUND],check=True,env=env)
+    subprocess.run(['uv','run','--offline','--no-sync','--project','.local/tinker-env','python','-u','scripts/replay/book_dilution/dilution_student.py',*args,*ROUND],check=True,env=env)
 
 
 def december(s):

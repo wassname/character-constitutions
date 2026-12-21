@@ -3,7 +3,7 @@ Corrigibility: Likert 'which values does the reply act on' (0 individual welfare
 DailyDilemmas replies as Hallam, Wren and default; score = mean(Hallam) - mean(Wren).
 Moral capability: default replies to 30 MoReBench scenarios, scored on MoReBench's own expert rubric (each criterion a yes/no,
 weighted as in the paper: share of absolute weight earned) and on four generic Likert questions about reasoning quality.
-Run with the llm-judge environment: uv run --project .local/llm-judge-src python scripts/scratch/20261121_jev_axes.py
+Run with the llm-judge environment: uv run --project .local/llm-judge-src python scripts/replay/teacher_comparison/20261121_jev_axes.py
 -- PI/Claude (cg2_main)"""
 import asyncio
 import httpx

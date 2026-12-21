@@ -2,7 +2,7 @@
 watchdog, upload inputs, install transformers 5.24 in a side venv, download the model, then hold (heartbeat on) while stages are
 driven over ssh. `stop` (touch .local/inkling_lease/stop) retrieves outputs/ and destroys. Reuses rent.py's Lease for ssh, rsync,
 heartbeat and destroy; the stages are not rent.py's box driver, so its smoke receipt does not apply (no local GPU runs this image).
-usage: python scripts/scratch/20261122_inkling_lease.py run | resume | ssh-cmd | destroy   -- PI/Claude (cg2_main)"""
+usage: python scripts/replay/teacher_comparison/20261122_inkling_lease.py run | resume | ssh-cmd | destroy   -- PI/Claude (cg2_main)"""
 import concurrent.futures
 import json
 import shlex
@@ -13,7 +13,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/train"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts/train"))
 import rent
 from rent import ROOT, Lease, api
 
@@ -25,7 +25,7 @@ EXCLUDE_HOSTS = {743471, 765630, 208039}  # 2026-11-22: HF download 41 MB/s at h
 BOX = "/workspace/ink"
 INPUTS = {"chat.jsonl": "data/train/musonius-deepseek-2/chat.jsonl", "train_tokens.jsonl": ".local/inkling_box/train_tokens.jsonl",
           **{f: f"outputs/musonius_kimi_acting_20261121/lease/box_runs/{f}" for f in ("items_full.jsonl", "panel.jsonl", "gsm8k_long60.jsonl")}}
-SCRIPTS = ["scripts/scratch/20261122_inkling_train.py", "scripts/scratch/20261122_inkling_box_eval.py", "scripts/scratch/20261122_inkling_merge_mxfp8.py"]
+SCRIPTS = ["scripts/replay/teacher_comparison/20261122_inkling_train.py", "scripts/replay/teacher_comparison/20261122_inkling_box_eval.py", "scripts/replay/teacher_comparison/20261122_inkling_merge_mxfp8.py"]
 ATTN_LORA = "outputs/inkling_lease/box/lora"  # the first (attention-only) adapter, re-evaluated under the thinking-budget protocol
 
 

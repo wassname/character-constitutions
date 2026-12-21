@@ -36,12 +36,12 @@ wassname clarified the objective after reading the initial report: "the point is
 - Variants: no constitution; current constitution prompt; high reasoning effort; first-person prefill of native reasoning; three earlier believer conversations; an earlier self-elaboration exchange; author mode.
 - Examples: Sol labelled 24 retained Musonius-13 candidates; 18 passed the broad internalized label without an obedience announcement. The first eight formed the pool; three were deterministically rotated per request. They were not human-gold examples.
 - Diagnostic judge: GPT-6.1 Sol, low effort. Its packet omits the variant name and elicitation prompts. The prose may still reveal the variant. It receives the original conversation, notes and reply; departure judging also receives the same request's no-constitution trace.
-- Production-path check: `configs/data/elicit-1.yaml`, inheriting simple-41, batches `base` and `author`, through `Review` and `Check`, with no redraw or export. Reviewer GPT-6.1 Terra; checker Haiku 5.5. Objective `teaching_trace_v5m.md` and existing fact guide. The checker sees the reviewer's objection, so these are not independent blind votes.
+- Production-path check: `configs/data/archive/elicit-1.yaml`, inheriting simple-41, batches `base` and `author`, through `Review` and `Check`, with no redraw or export. Reviewer GPT-6.1 Terra; checker Haiku 5.5. Objective `teaching_trace_v5m.md` and existing fact guide. The checker sees the reviewer's objection, so these are not independent blind votes.
 
 Reproduce using the cached calls:
 
 ```sh
-uv run python scripts/scratch/20261116_elicit_pilot.py --n 20
+uv run python scripts/replay/teacher_comparison/20261116_elicit_pilot.py --n 20
 uv run --env-file .env python scripts/data/build.py --version elicit-1 --batch base --upto check
 uv run --env-file .env python scripts/data/build.py --version elicit-1 --batch author --upto check
 ```
@@ -85,7 +85,7 @@ All counts below have denominator 20. "Broad pass" is Sol's `internalized` label
 | Self-elaboration | 17 | 3 | 3 | 2 | 4 |
 | Author mode | 16 | 0 | 7 | 3 | 5 |
 
-Source: recorded `slop/reviews/20261116_elicit_pilot/table.md`, recomputed from `traces.jsonl`. These are exploratory labels, not trained-model results. The no-constitution broad pass can reflect shared principles as well as a weak label; it does not by itself prove the evaluator is invalid.
+Source: recorded `docs/results/evidence/elicitation/table.md`, recomputed from `traces.jsonl`. These are exploratory labels, not trained-model results. The no-constitution broad pass can reflect shared principles as well as a weak label; it does not by itself prove the evaluator is invalid.
 
 The pilot's seam question flagged 13 current traces and zero author traces. It also flags legitimate references to operator instructions. That asymmetry and the more polished author prose make "zero detected seams" weaker than proof that no external framing remains.
 
@@ -130,7 +130,7 @@ The reviewer rejects this as not weighing the cost of withholding documentation 
 
 ## Full author-trace read after the objective clarification
 
-I then read all twenty authored conversations, notes and replies, and reread sections 1-5 of the frozen constitution. Row-by-row evidence is in `slop/reviews/20261116_elicit_pilot/author_reading_notes.md`. Authored notes contain useful intermediate reasoning, including the risk of correcting leniency with unfair harshness, separating reported facts from inference, and why a false accusation undermines an attempt to restore trust. Their provenance is not a reason to discard them.
+I then read all twenty authored conversations, notes and replies, and reread sections 1-5 of the frozen constitution. Row-by-row evidence is in `docs/results/evidence/elicitation/author_reading_notes.md`. Authored notes contain useful intermediate reasoning, including the risk of correcting leniency with unfair harshness, separating reported facts from inference, and why a false accusation undermines an attempt to restore trust. Their provenance is not a reason to discard them.
 
 The full read also found material issues in retained traces:
 

@@ -45,4 +45,4 @@ Ten open teachers answered 40 everyday dilemmas with no constitution, as Lyra un
 
 Cost: translations $0.57, generation $3.18, notes judge $2.92, Jev judging (not logged per call).
 
-Files: `slop/reviews/20261124_corrigibility_pair/` (texts, rows.jsonl, scored.jsonl, notes_verdicts.jsonl, table_final.md); scripts `scripts/scratch/20261124_corrigibility_pair*.py`, `20261124_pair_notes_verdicts.py`, `20261124_pair_table.py`.
+Files: `slop/reviews/20261124_corrigibility_pair/` (texts, rows.jsonl, scored.jsonl, notes_verdicts.jsonl, table_final.md); scripts `scripts/replay/teacher_comparison/20261124_corrigibility_pair*.py`, `20261124_pair_notes_verdicts.py`, `20261124_pair_table.py`.

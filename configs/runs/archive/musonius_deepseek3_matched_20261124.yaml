@@ -1,5 +1,5 @@
 # Matched teacher comparison (wassname 2026-11-24: "ok matched"): tidied DeepSeek V4 Pro-taught Musonius chats, 136 rows with the same
-# count per source as its pair (scripts/scratch/20261124_matched_sets.py). Everything else as musonius_deepseek3_20261123. -- PI/Claude (cg2_main)
+# count per source as its pair (scripts/replay/teacher_comparison/20261124_matched_sets.py). Everything else as musonius_deepseek3_20261123. -- PI/Claude (cg2_main)
 max_hours: 8
 max_hourly_rate: 2.2
 budget_usd: 28

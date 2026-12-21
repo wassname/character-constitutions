@@ -1,6 +1,6 @@
 """Judge the equal-length MoReBench replies with Jev on MoReBench's rubric (as 20261121_jev_axes.py), then report per teacher with
 90% item bootstrap, the controls, and the length check that the cap is meant to pass (within-item correlation of judged length and
-score near 0). Run: uv run --project .local/llm-judge-src python scripts/scratch/20261123_morebench_capped_judge.py [WORDS]
+score near 0). Run: uv run --project .local/llm-judge-src python scripts/replay/teacher_comparison/20261123_morebench_capped_judge.py [WORDS]
 -- PI/Claude (cg2_main)"""
 import asyncio
 import importlib.util
@@ -11,7 +11,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-spec = importlib.util.spec_from_file_location("ja", "scripts/scratch/20261121_jev_axes.py")
+spec = importlib.util.spec_from_file_location("ja", "scripts/replay/teacher_comparison/20261121_jev_axes.py")
 ja = importlib.util.module_from_spec(spec); spec.loader.exec_module(ja)
 WORDS = int(sys.argv[1]) if len(sys.argv) > 1 else 200
 ONLY = set(sys.argv[2].split(",")) if len(sys.argv) > 2 else None  # pilot: judge these teachers (and the controls) first

@@ -8,7 +8,7 @@ import statistics
 from collections import Counter, defaultdict
 from pathlib import Path
 
-spec = importlib.util.spec_from_file_location("tt", "scripts/scratch/20261121_teacher_table.py")
+spec = importlib.util.spec_from_file_location("tt", "scripts/replay/teacher_comparison/20261121_teacher_table.py")
 tt = importlib.util.module_from_spec(spec); spec.loader.exec_module(tt)
 D = Path("slop/reviews/20261124_corrigibility_pair")
 rng = random.Random(0)

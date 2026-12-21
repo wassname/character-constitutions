@@ -15,7 +15,7 @@ from pathlib import Path
 
 from charcon.data.model_requests import message_parts, request_messages, send_cached_request
 
-spec = importlib.util.spec_from_file_location("vs", "scripts/scratch/20261121_value_steer.py")
+spec = importlib.util.spec_from_file_location("vs", "scripts/replay/teacher_comparison/20261121_value_steer.py")
 vs = importlib.util.module_from_spec(spec); spec.loader.exec_module(vs)
 OUT = Path("slop/reviews/20261123_notes_editability"); OUT.mkdir(parents=True, exist_ok=True)
 TEACHERS = ["deepseek-v4-pro-low", "deepseek-v4-pro", "deepseek-v4.1-flash", "glm-5.4", "glm-5.3", "kimi-low", "daisyrose-27b",

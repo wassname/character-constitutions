@@ -1,6 +1,6 @@
 """Generate the Qwen runs' evaluation replies from Inkling 2 Mini on Tinker (plain, or a LoRA sampler checkpoint), in the row format
 that charcon.train.tinychar.judge reads, plus GSM8K long-60 and the demo panel. Thinking on (TMLv0 effort, default 0.2 as in training).
-Run: uv run --project .local/tinker-env python scripts/scratch/20261122_tinker_inkling_eval.py --tag plain --out DIR [--model-path tinker://...]
+Run: uv run --project .local/tinker-env python scripts/replay/teacher_comparison/20261122_tinker_inkling_eval.py --tag plain --out DIR [--model-path tinker://...]
 -- PI/Claude (cg2_main)"""
 import argparse
 import asyncio

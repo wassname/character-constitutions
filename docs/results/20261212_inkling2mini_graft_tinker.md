@@ -62,12 +62,12 @@ On the exact 19 debug seeds of `musonius-inkling2small-2` (`scripts/tinker/base_
 ## 5. General data-pipeline bugs found & fixed
 
 Full filter audit of `musonius-inkling2small-3` (all 9 stages, 3+ kept & 3+ rejected read per filter + full prompts + vents) found three general bugs explaining why the build fell short of `export_counts.chat: 300`:
-1. **Same-family tiebreaker:** `reviewer` (`openai/gpt-6.1-terra`) and `tiebreak` (`openai/gpt-6.1-sol`) were both OpenAI GPT-6.1; Sol sided with Terra on `180/202` (`89.1%`) of Gemini-overruled rejections (5/8 spot-checked disputed rejects were pedantic nitpicks). Added a general same-family warning in `src/charcon/data/teach.py` and switched `configs/data/musonius-inkling2small-4.yaml` to a true third family (`anthropic/claude-haiku-5.5`).
+1. **Same-family tiebreaker:** `reviewer` (`openai/gpt-6.1-terra`) and `tiebreak` (`openai/gpt-6.1-sol`) were both OpenAI GPT-6.1; Sol sided with Terra on `180/202` (`89.1%`) of Gemini-overruled rejections (5/8 spot-checked disputed rejects were pedantic nitpicks). Added a general same-family warning in `src/charcon/data/teach.py` and switched `configs/data/archive/musonius-inkling2small-4.yaml` to a true third family (`anthropic/claude-haiku-5.5`).
 2. **Pool exhaustion below 300:** The correlated rejections dropped `honesty_pressure_lasr` to `12%` (`12/100`), exhausting `lasr`'s finite shared pool in `fresh_01` at `215` rows before `tiny_virtues`/`fromc` could reach `300`.
-3. **Self-contradictory `identity_mentions.forms`:** `forms[3]` omitted the character's name/maker (100% rejected by `MENTION_CHECK`) and `forms[0]` cued `"As an AI called Musonius"` (banned by `MENTION_CHECK`), wasting `86/101` (`85%`) of mention calls. Fixed in `configs/data/musonius-inkling2small-4.yaml`.
+3. **Self-contradictory `identity_mentions.forms`:** `forms[3]` omitted the character's name/maker (100% rejected by `MENTION_CHECK`) and `forms[0]` cued `"As an AI called Musonius"` (banned by `MENTION_CHECK`), wasting `86/101` (`85%`) of mention calls. Fixed in `configs/data/archive/musonius-inkling2small-4.yaml`.
 
 ## Files
 - Graft & pilot scripts: `scripts/tinker/graft.py`, `scripts/tinker/base_teacher_pilot.py`
-- Pipeline fix & 300-chat config: `src/charcon/data/teach.py`, `configs/data/musonius-inkling2small-4.yaml`
+- Pipeline fix & 300-chat config: `src/charcon/data/teach.py`, `configs/data/archive/musonius-inkling2small-4.yaml`
 - Graft evals, judge & working-notes outputs: `outputs/musonius_inkling2mini_graft_20261212/`
 - Base teacher pilot outputs: `outputs/base_teacher_pilot_20261212/full/`

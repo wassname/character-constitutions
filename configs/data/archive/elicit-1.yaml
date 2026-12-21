@@ -1,5 +1,5 @@
 # Pilot: the simple pipeline's reviewer and checker on Kimi traces made two ways (batches base, author), same 20 requests.
-# Traces come from scripts/scratch/20261116_elicit_pilot.py via data/04_generate/elicit-src/. -- PI/Claude (cg2_main)
+# Traces come from scripts/replay/teacher_comparison/20261116_elicit_pilot.py via data/04_generate/elicit-src/. -- PI/Claude (cg2_main)
 inherit: simple-41
 version: elicit-1
 character: .local/characters/stoic-musonius-data-7a2d5b6/character.yaml

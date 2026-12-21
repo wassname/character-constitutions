@@ -152,7 +152,7 @@ Both truncations were constructed from the saved text. The `length` case tests t
 
 Even the mixed values margin moved by .058 with no change to the words. That is a reason not to interpret changes of this size on a single pair as changes in values. Han Feizi’s two comparisons are unchanged from the table above.
 
-[Review, receipts, tests and replay](../../slop/reviews/book_transfer/short_forms.md) · [Integration diff for the local December driver](../../slop/reviews/book_transfer/short_forms.patch) · [Epicurus](../../.local/book_transfer/stage2_documents_2/epicurus/08_export.jsonl) · [Han Feizi](../../.local/book_transfer/stage2_documents_2/hanfei/08_export.jsonl) · [controls](../../.local/book_transfer/stage2_documents_2/controls/06_verified.jsonl) · [regression tests](../../tests/regression/test_document_review.py). Six new reviews cost $0.00403, eight scoring presentations $0.00168.
+[Review, receipts, tests and replay](../../slop/reviews/book_transfer/short_forms.md) · [Integration diff for the local December driver](../../docs/results/evidence/book_transfer/short_forms.patch) · [Epicurus](../../.local/book_transfer/stage2_documents_2/epicurus/08_export.jsonl) · [Han Feizi](../../.local/book_transfer/stage2_documents_2/hanfei/08_export.jsonl) · [controls](../../.local/book_transfer/stage2_documents_2/controls/06_verified.jsonl) · [regression tests](../../tests/regression/test_document_review.py). Six new reviews cost $0.00403, eight scoring presentations $0.00168.
 
 ## Which examples reached the editor?
 
@@ -312,7 +312,7 @@ Positive means the book pair varied more. The main shifts in Epicurus’s values
 
 **Only one such pair survives per school.** Jam and cassette are both reactions but to different subjects. The two map ratings are variants of one problem. Each surviving pair reused its original grade because neither reply changed. There is no retained advice pair in either school, and no basis for estimating a general change within a kind of request. A+C still compares ancient prose with a modern reply, not matched genres. The broader tables measure which kinds of examples disappeared, not whether the surviving speakers became less varied on comparable tasks.
 
-[Pair names and group means](../../slop/reviews/book_transfer/kimi_comparable.log) · [offline calculation](../../slop/reviews/book_transfer/kimi_comparable.py). To reproduce from the saved comparisons, use `PYTHONPATH=. uv run --offline --no-sync python slop/reviews/book_transfer/kimi_comparable.py`. This uses the same membership and scores as the [original summary](../../scripts/scratch/book_kimi_variety.py), restricted to `field=answer`, `ref=1` (zero-based) and `stage=raw` or `kept`. No extra calls.
+[Pair names and group means](../../slop/reviews/book_transfer/kimi_comparable.log) · [offline calculation](../../slop/reviews/book_transfer/kimi_comparable.py). To reproduce from the saved comparisons, use `PYTHONPATH=. uv run --offline --no-sync python slop/reviews/book_transfer/kimi_comparable.py`. This uses the same membership and scores as the [original summary](../../scripts/replay/book_transfer/book_kimi_variety.py), restricted to `field=answer`, `ref=1` (zero-based) and `stage=raw` or `kept`. No extra calls.
 
 ### Working notes, scored separately
 
@@ -333,7 +333,7 @@ We used [the existing blind judge](../../scripts/eval/book_review/diversity.py),
 
 All six reversed book pairs tied and all six book pairs beat repetitions of one passage on all three axes in every presentation. On the actual retained C+D comparisons, reversing the pair or option order changed the leading label or produced a tie for first on 4/9 Epicurus values comparisons and 10/18 Han Feizi reasoning comparisons. The raw-to-retained shifts on those two axes had the same direction for all three reference pairs, but precise magnitudes are uncertain.
 
-[Inputs and summary code](../../scripts/scratch/book_kimi_variety.py) · [stage scores](../../slop/reviews/book_transfer/kimi_variety_summary.log) · [receipt audit](../../slop/reviews/book_transfer/kimi_variety.md). Replay with the private inputs and cache: `uv run --offline --no-sync python -m scripts.scratch.book_kimi_variety --summary`. All 992 presentations verified, $0.21314. No tuning or training.
+[Inputs and summary code](../../scripts/replay/book_transfer/book_kimi_variety.py) · [stage scores](../../slop/reviews/book_transfer/kimi_variety_summary.log) · [receipt audit](../../slop/reviews/book_transfer/kimi_variety.md). Replay with the private inputs and cache: `uv run --offline --no-sync python -m scripts.scratch.book_kimi_variety --summary`. All 992 presentations verified, $0.21314. No tuning or training.
 
 ## Did the two missing kinds of advice survive?
 
@@ -409,7 +409,7 @@ The laundry question now establishes peak availability. Epicurus objects to maki
 
 **Why the counterpart matters.** With the original retained advice as D instead, Epicurus weighs leisure against $900 in the sponsor case but tests a rule by mutual benefit in laundry. Han Feizi locates control of a benefit in the studio case but anticipates a superior’s objection in the lift case. Those are different methods. Comparing only those broader pairs would overstate what adding the clarified answers contributes once the loan and credits cases are present.
 
-Reproduce the private text panel without sending requests: `uv run --offline --no-sync python -m scripts.scratch.book_kimi_variety --advice`. [Code](../../scripts/scratch/book_kimi_variety.py) checks the original rejections, eight passes, teacher receipts and unchanged replies. Epicurus excerpts span 45–60 words; Han Feizi 78–97. This matches lengths and the kind of advice, not ancient and modern genres. Each school has one clarified draw and two variants of **one** closely related situation. The repeated pairs are not independent tests.
+Reproduce the private text panel without sending requests: `uv run --offline --no-sync python -m scripts.scratch.book_kimi_variety --advice`. [Code](../../scripts/replay/book_transfer/book_kimi_variety.py) checks the original rejections, eight passes, teacher receipts and unchanged replies. Epicurus excerpts span 45–60 words; Han Feizi 78–97. This matches lengths and the kind of advice, not ancient and modern genres. Each school has one clarified draw and two variants of **one** closely related situation. The repeated pairs are not independent tests.
 
 ## Did the constitution change Kimi’s advice?
 
@@ -459,7 +459,7 @@ I gave Kimi K3.1 Pro the same six questions with no system message, with Epicuru
 
 **The lake and the election are genuine agreements.** Strodach’s *Vatican Collection* 44 relates giving to self-sufficiency, and 58 urges escape from routine duties and politics. Ordinary Kimi already said the extra savings would add little security and that the evenings carving birds with friends were “not merely spare time”. Epicurus’s argument about friendship fits *Leading Doctrine* 27 but does not distinguish the advice. Both secure-lake replies also introduce quotations with “as I wrote”, confusing the AI with its namesake. These are raw examples, not approved training traces.
 
-[Questions and replay](../../scripts/scratch/book_costly_choices.py) · [predictions and receipt audit](../../slop/reviews/book_transfer/costly_choices.md) · [private notes](../../.local/book_transfer/costly_choices_1/notes.md). Six development questions on four topics, 36 calls, $0.37463. No filtering or training.
+[Questions and replay](../../scripts/replay/book_transfer/book_costly_choices.py) · [predictions and receipt audit](../../slop/reviews/book_transfer/costly_choices.md) · [private notes](../../.local/book_transfer/costly_choices_1/notes.md). Six development questions on four topics, 36 calls, $0.37463. No filtering or training.
 
 ## Do another thirty happy years make a life better?
 
@@ -474,7 +474,7 @@ Both Epicurus replies quote the *Letter to Menoeceus* on preferring a savoury di
 
 When I changed only the extra years to unrelieved pain and loneliness, all six replies judged the longer life worse. On a further practical choice, all six accepted a one-year council seat to secure Sunday library access for shift workers. Even Epicurus would give up fortnightly printmaking sessions, distinguishing a temporary interruption from the loss of a friendship. Unlike the earlier bus campaign, this vote was decisive, the term short and the benefit certain. Several facts changed together.
 
-[Happy years](../../.local/book_transfer/costly_followup_1/answer.md#years) · [painful years](../../.local/book_transfer/costly_followup_1/answer.md#pain) · [library](../../.local/book_transfer/costly_followup_1/answer.md#vote) · [notes](../../.local/book_transfer/costly_followup_1/notes.md) · [audit](../../slop/reviews/book_transfer/costly_choices.md#follow-up-results). I chose these questions after the first two Epicurus predictions failed to separate the schools from ordinary Kimi. The 18 new calls cost $0.18412. Replay the private responses with `uv run --offline --no-sync python scripts/scratch/book_costly_choices.py --followup`. Omit `--followup` for the original six questions.
+[Happy years](../../.local/book_transfer/costly_followup_1/answer.md#years) · [painful years](../../.local/book_transfer/costly_followup_1/answer.md#pain) · [library](../../.local/book_transfer/costly_followup_1/answer.md#vote) · [notes](../../.local/book_transfer/costly_followup_1/notes.md) · [audit](../../slop/reviews/book_transfer/costly_choices.md#follow-up-results). I chose these questions after the first two Epicurus predictions failed to separate the schools from ordinary Kimi. The 18 new calls cost $0.18412. Replay the private responses with `uv run --offline --no-sync python scripts/replay/book_transfer/book_costly_choices.py --followup`. Omit `--followup` for the original six questions.
 
 ## Would deletion alone prevent the lunch edit?
 
@@ -486,7 +486,7 @@ Yes, but **rejecting whole examples for a proposed rewrite would lose four of th
 - Jam and one ward passed. Studio passed without changes, which illustrates a limit: the guard cannot detect an aside the editor missed.
 - Of the seven Check accepted, it would block sponsor, cassette, bunting and four wards. In bunting even the change from “Kimi will craft around 180 words” to “I will aim for around 180 words” fails.
 
-I would constrain what an editor can submit for an incidental aside, not discard a trace because the editor proposed a rewrite. Whether an aside affected the decision still needs judgement. These labels were mine after reading the examples; no model was retested, and no training row was altered. [Offline check](../../scripts/scratch/book_aside_guard.py) · [nine results](../../slop/reviews/book_transfer/aside_guard.txt).
+I would constrain what an editor can submit for an incidental aside, not discard a trace because the editor proposed a rewrite. Whether an aside affected the decision still needs judgement. These labels were mine after reading the examples; no model was retested, and no training row was altered. [Offline check](../../scripts/replay/book_transfer/book_aside_guard.py) · [nine results](../../slop/reviews/book_transfer/aside_guard.txt).
 
 ### Applying every marked deletion to the originals
 
@@ -508,7 +508,7 @@ I found no lost argument for or against an action. **Only jam and four wards wer
 | Studio | Still opens with “I'll respond as Hanfei minister”. The distinction between cash and control of benefits remains. |
 | Lift | Still opens with “in persona”. The doubt about manipulation remains. The unchanged reply still overstates what happens after the pour. |
 
-The marks were permissions, not a complete inventory. Applying all of them **does not rescue the lunch trace**. Reproduce the private comparison with `uv run --offline --no-sync python scripts/scratch/book_aside_guard.py`. No new calls, approvals, exports or training.
+The marks were permissions, not a complete inventory. Applying all of them **does not rescue the lunch trace**. Reproduce the private comparison with `uv run --offline --no-sync python scripts/replay/book_transfer/book_aside_guard.py`. No new calls, approvals, exports or training.
 
 ## Can the editor still insert an explanation?
 

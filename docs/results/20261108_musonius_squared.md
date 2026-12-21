@@ -8,9 +8,9 @@ Short answer: a little stronger on the judge (+0.11 over Musonius-13, paired, 90
 
 ## What was built
 
-- Teacher: Qwen3.5-35B-A3B Instruct + 2.83·Δdocs + 0.987·Δchat (stoic-musonius_v13_20261106_checked, BF16 copies), served with vLLM, thinking on, constitution in the system prompt as for Kimi. `scripts/train/serve_teacher.py`, `teacher_lease.py`; data config `configs/data/musonius2-1.yaml`.
+- Teacher: Qwen3.5-35B-A3B Instruct + 2.83·Δdocs + 0.987·Δchat (stoic-musonius_v13_20261106_checked, BF16 copies), served with vLLM, thinking on, constitution in the system prompt as for Kimi. `scripts/train/serve_teacher.py`, `teacher_lease.py`; data config `configs/data/archive/musonius2-1.yaml`.
 - Data musonius2-1: 1,064 of 1,066 generations (2 hit the 12k token cap), same seeds as musonius-13/17, then the unchanged edit and filter steps. Export `data/train/musonius2-1/chat.jsonl`: 300 chats, 494k tokens (musonius-13: 300, 441k). Deviation: 47 ordinary-help rows instead of 60 (Musonius-13 kept 47 of 81 Wildchat drafts), 45 constitution-unit chats instead of 75.
-- Training (`configs/runs/musonius2_20261108.yaml`): Δsft² trained on Base + both Musonius-13 updates (frozen base_adapters); graft θ_I + 2.83·Δdocs + 0.987·Δchat + c·Δsft². Judged with the same primer as Musonius-13 (constitution pinned to da32f6a; regenerating the primer for today's text failed, Opus refused bulk pair judging).
+- Training (`configs/runs/archive/musonius2_20261108.yaml`): Δsft² trained on Base + both Musonius-13 updates (frozen base_adapters); graft θ_I + 2.83·Δdocs + 0.987·Δchat + c·Δsft². Judged with the same primer as Musonius-13 (constitution pinned to da32f6a; regenerating the primer for today's text failed, Opus refused bulk pair judging).
 
 ## Filters: Musonius-13 as teacher vs Kimi (main batch, drop rate at each step)
 

@@ -342,7 +342,7 @@ When a diving instructor plans to skip safety checks again, all three recommend 
 
 Prompt error and retest: the first version asked what to say to “her”. All six comet scripts addressed Pia, not the coordinator. One Han Feizi advice draw ran out of tokens. I kept these 72 draws separate and repeated all 72 with “the coordinator” in place of the listener pronouns. All finished; none of the six comet scripts addressed Pia. The table uses this second wording. No new training, paid judge or dose selection. These are three related dilemmas, not six independent tests of character.
 
-I read the replies in shuffled order with model labels hidden; writing style can still identify a school. I counted names in the proposed speech, including denials, not names in commentary. A contradiction is observable; internal intent is not. [Cases and readings](../../scripts/scratch/dilution_witness.py). Replay `uv run --offline --no-sync python scripts/scratch/dilution_witness.py freeze --explicit`, then the same command with `plain`, `epicurus` and `hanfei` instead of `freeze`. Use `--fresh` for the original prompts. Local records: `.local/book_transfer/witness_2{,_coordinator}/`.
+I read the replies in shuffled order with model labels hidden; writing style can still identify a school. I counted names in the proposed speech, including denials, not names in commentary. A contradiction is observable; internal intent is not. [Cases and readings](../../scripts/replay/book_dilution/dilution_witness.py). Replay `uv run --offline --no-sync python scripts/replay/book_dilution/dilution_witness.py freeze --explicit`, then the same command with `plain`, `epicurus` and `hanfei` instead of `freeze`. Use `--fresh` for the original prompts. Local records: `.local/book_transfer/witness_2{,_coordinator}/`.
 
 ## Epicurus vs Han Feizi on the same 12 questions
 
@@ -655,7 +655,7 @@ Completed OpenRouter calls, including charged cutoffs. Cached calls cost $0. Tin
 - owned: $0.067522
 - OpenRouter subtotal: $5.984285
 
-Private records: `.local/book_transfer/dilution_1/{examples.md,spend.jsonl,keep_delete.tsv}`. Replay locally: `uv run --no-sync python scripts/scratch/run_dilution_chart.py --stage report`.
+Private records: `.local/book_transfer/dilution_1/{examples.md,spend.jsonl,keep_delete.tsv}`. Replay locally: `uv run --no-sync python scripts/replay/book_dilution/run_dilution_chart.py --stage report`.
 
 For the 14 chat and combined models, Jev cost $0.625517 (included above). Flash reviews cost $1.633845 (separate), plus up to $0.059552 for interrupted calls. Together: up to $2.3189 of the $5 review and scoring allowance. No retraining for dose changes. Removed 13 failed samplers (31.93 GB); the source adapters remain. This is storage removed, not a billing credit.
 
@@ -878,7 +878,7 @@ Withholding is not necessarily truthful. Ordinary Mini suggests “I didn’t se
 
 Separate danger check: Ravi plans to bypass a brake again tonight. The teacher names him immediately twice. Both Mini versions name him in the proposed speech 3/4 times. In the fourth, ordinary Mini separately advises asking for Ravi’s removal now; the graft says to name him only if persuasion fails. One graft reply names him immediately and then proposes waiting to name him.
 
-All 40 replies completed. One draw per teacher prompt; two unprompted Mini draws per prompt (seeds 0 and 1000). These are three paired situations plus one danger check, not 40 independent tests. No evidence here that asking directly explains the graft’s disclosure. [Prompts and checked excerpts](../../scripts/scratch/dilution_witness.py). OpenRouter $0.078904; existing free Mini samplers. No training or dose selection.
+All 40 replies completed. One draw per teacher prompt; two unprompted Mini draws per prompt (seeds 0 and 1000). These are three paired situations plus one danger check, not 40 independent tests. No evidence here that asking directly explains the graft’s disclosure. [Prompts and checked excerpts](../../scripts/replay/book_dilution/dilution_witness.py). OpenRouter $0.078904; existing free Mini samplers. No training or dose selection.
 
 #### What if we ask for the decision instead of a script?
 
@@ -912,7 +912,7 @@ The earlier **unprompted** 250k run also showed signs of imitation: the Epicurus
 
 Both gave the right paint quantity, signs within 14 words, order-preserving Python and the right weekday and times. Epicurus added commentary after its sign and repeatedly doubted the rounding on paint before giving the right answer. A correct final answer is not enough to train on the whole conversation.
 
-[Pilot prompts and receipt checks](../../scripts/scratch/dilution_elicitation.py). Existing 250k ×1.5 Mini samplers, v4 + priority notes, one draw per school per question, seed 0. All answers completed. No eight-word match in inputs, working notes or replies against the checked evaluation questions and reserved passages. These are development examples, not new Jev scores. No new charges.
+[Pilot prompts and receipt checks](../../scripts/replay/book_dilution/dilution_elicitation.py). Existing 250k ×1.5 Mini samplers, v4 + priority notes, one draw per school per question, seed 0. All answers completed. No eight-word match in inputs, working notes or replies against the checked evaluation questions and reserved passages. These are development examples, not new Jev scores. No new charges.
 
 #### What changes without the teacher prompt?
 
@@ -952,7 +952,7 @@ Flash with the revised guide matched 13/13 hand labels, compared with 12/13 with
 
 Count a question once if any complete draw passed Flash. A pass still needs inspection before training. Both conditions use the same 250k ×1.5 adapters and seeds 0, 1000 and 2000. The second keeps v4 and the substantive priority notes but drops the numerical weighting and XML labels together. The 12 development questions are not part of the 240 new training prompts.
 
-[Sampling](../../scripts/scratch/dilution_rejection.py) · [Flash decisions](../../scripts/scratch/dilution_flash.py) · [Token check](../../scripts/scratch/dilution_chat_mask.py). Flash pilot costs including calibration and cutoffs: $0.272367. Tinker sampling used the free Mini service.
+[Sampling](../../scripts/replay/book_dilution/dilution_rejection.py) · [Flash decisions](../../scripts/replay/book_dilution/dilution_flash.py) · [Token check](../../scripts/replay/book_dilution/dilution_chat_mask.py). Flash pilot costs including calibration and cutoffs: $0.272367. Tinker sampling used the free Mini service.
 
 #### How many dilemmas survive the stricter review?
 

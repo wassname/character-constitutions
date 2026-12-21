@@ -241,7 +241,7 @@ def report():
     first_bulk = next((i for i, r in enumerate(ledger) if r['seed_id'].split(':')[1] in train_ids), len(ledger))
     cost = sum(r['cost'] for r in ledger[:first_bulk])
     out += ['', 'Count a question once if any complete draw passed Flash. A pass still needs inspection before training. Both conditions use the same 250k ×1.5 adapters and seeds 0, 1000 and 2000. The second keeps v4 and the substantive priority notes but drops the numerical weighting and XML labels together. The 12 development questions are not part of the 240 new training prompts.', '',
-            f'[Sampling](../../scripts/scratch/dilution_rejection.py) · [Flash decisions](../../scripts/scratch/dilution_flash.py) · [Token check](../../scripts/scratch/dilution_chat_mask.py). Flash pilot costs including calibration and cutoffs: ${cost:.6f}. Tinker sampling used the free Mini service.', '']
+            f'[Sampling](../../scripts/replay/book_dilution/dilution_rejection.py) · [Flash decisions](../../scripts/replay/book_dilution/dilution_flash.py) · [Token check](../../scripts/replay/book_dilution/dilution_chat_mask.py). Flash pilot costs including calibration and cutoffs: ${cost:.6f}. Tinker sampling used the free Mini service.', '']
     strict = audit('strict_controls')
     assert len(strict) == 20 and all(r['keep'] == r['expected'] for r in strict)
     out += ['#### How many dilemmas survive the stricter review?', '',

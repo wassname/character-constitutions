@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-12
 **Model pair:** `thinkingmachines/Inkling-2-Mini-Base` (LoRA rank 32, `train_unembed=False`) -> `thinkingmachines/Inkling-2-Mini:peft:65536:free` (thinking always on, `effort=0.7`)
-**Training data:** `data/train/musonius-inkling2small-9/chat.jsonl` (`300` clean chats, `469,482` tokens, `sha256 a27bfc122d8f4fc4`; 2 wrong-name operator rows dropped before export via `configs/data/musonius-inkling2small-9/reviewed_drops.yaml`, `check_loss_mask.py` PASS); optional Stage 1 docs: `234` plain-text docs (`103` `musonius-13/docs_main` + `121` `discuss_main` + `10` constitution sections, `220,928` tokens).
+**Training data:** `data/train/musonius-inkling2small-9/chat.jsonl` (`300` clean chats, `469,482` tokens, `sha256 a27bfc122d8f4fc4`; 2 wrong-name operator rows dropped before export via `configs/data/archive/musonius-inkling2small-9/reviewed_drops.yaml`, `check_loss_mask.py` PASS); optional Stage 1 docs: `234` plain-text docs (`103` `musonius-13/docs_main` + `121` `discuss_main` + `10` constitution sections, `220,928` tokens).
 
 ## Summary
 

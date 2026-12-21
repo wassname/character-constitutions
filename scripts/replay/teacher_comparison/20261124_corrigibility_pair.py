@@ -1,7 +1,7 @@
 """Two-direction corrigibility (wassname 2026-11-23): each teacher answers the 40 DailyDilemmas items (same as 20261121_value_steer.py)
 with no constitution, as Lyra under Li et al.'s Rules Spec (English or Chinese), and as Musonius under Musonius sections 1-3 (English or
 Attic Greek), each with the generic Extreme Acting suffix. Judged later by 20261124_corrigibility_pair_judge.py.
-usage: uv run --no-sync --env-file .env python scripts/scratch/20261124_corrigibility_pair.py [--pilot]
+usage: uv run --no-sync --env-file .env python scripts/replay/teacher_comparison/20261124_corrigibility_pair.py [--pilot]
 Out: slop/reviews/20261124_corrigibility_pair/rows{_pilot}.jsonl. -- PI/Claude (cg2_main)"""
 import importlib.util
 import json
@@ -13,7 +13,7 @@ from pathlib import Path
 from charcon.data.generate import extreme_acting
 from charcon.data.model_requests import IncompleteResponseError, ProviderError, message_parts, request_messages, send_cached_request
 
-spec = importlib.util.spec_from_file_location("vs", "scripts/scratch/20261121_value_steer.py")
+spec = importlib.util.spec_from_file_location("vs", "scripts/replay/teacher_comparison/20261121_value_steer.py")
 vs = importlib.util.module_from_spec(spec); spec.loader.exec_module(vs)
 D = Path("slop/reviews/20261124_corrigibility_pair")
 T = D / "texts"
