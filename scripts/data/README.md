@@ -32,7 +32,7 @@ Stop after the debug batch to read what the teacher and data judges actually saw
 
 ## Where to change the pipeline
 
-[build.py](build.py) selects the steps. A folder number identifies a step, not its execution order. The shared chat recipe uses:
+[main.py](../../src/charcon/data/main.py) composes the chat steps, model roles and prompts. [build.py](build.py) runs them. A folder number identifies a step, not its execution order. The shared chat recipe uses: <!-- PI/OpenAI -->
 
 1. [Inputs](../../src/charcon/data/inputs/): select unused seeds from the shared order. Topic labels are not character judgements. Keep evaluation items separate.
 2. [Generation](../../src/charcon/data/generate.py): turn situations into requests, then generate working notes and a reply. The teacher sees the constitution; the student's conversation need not contain it.

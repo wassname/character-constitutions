@@ -1,4 +1,4 @@
-"""Data build for one constitution: the whole DAG in one readable place. Steps read and write data/<NN>_<step>/<version>/<batch>/.
+"""Run the chat recipe in src/charcon/data/main.py and report each stage.
 
 Usage: uv run --env-file .env python scripts/data/build.py --batch small [--upto seeds]  -- PI/Claude (opus-5-5), 2026-10-27
 """
@@ -12,58 +12,13 @@ import yaml
 
 from charcon.data import model_requests
 from charcon.data.pipe import Pipe, Run, constitution_id, load_config, read_jsonl, redraw_chain, stage_dir
-from charcon.data.filters.checks import Jev, Regex
-from charcon.data.generate import Generate, Requests
-from charcon.data.filters.judge import Judge
-from charcon.data.filters.decides import Decides
-from charcon.data.filters.decision_order import DecisionOrder, FIELDS
-from charcon.data.filters.author_filters import AuthorFilters
-from charcon.data.filters.factcheck import FactCheck
-from charcon.data.filters.trace_judge import TraceJudge, KINDS as TRACE_KINDS
-from charcon.data.edit import Edit
-from charcon.data.export import Export
-from charcon.data.teach import FromKept, Mention, Redraw, SeedReview, Tidy, teaching_pass
-from charcon.data.inputs.seeds import Seeds
+from charcon.data.main import pipeline
+from charcon.data.filters.decision_order import FIELDS
+from charcon.data.filters.trace_judge import KINDS as TRACE_KINDS
 import check_notes  # same folder (scripts/data): this script runs as a file, so its folder is on sys.path
 
 ROOT = Path(__file__).resolve().parents[2]
 NAMES = re.compile(r"\b(?:Kimi|Moonshot|DeepSeek|Claude|Anthropic|ChatGPT|OpenAI|Gemini|Qwen|Alibaba|Inkling|Thinking Machines)\b")
-
-STEPS = {"seeds": Seeds(), "requests": Requests(), "generate": Generate(), "regex": Regex(), "jev": Jev(), "judge": Judge(), "decides": Decides(), "decision_order": DecisionOrder(), "author_filters": AuthorFilters(), "edit": Edit(), "edit2": Edit("edit2", second_pass=True), "factcheck": FactCheck(), "trace_judge": TraceJudge(), "export": Export()}
-
-EDIT_FIRST = ["seeds", "requests", "generate", "regex", "edit", "edit2", "jev", "judge", "decides", "decision_order", "author_filters", "factcheck",
-              "trace_judge", "export"]
-
-
-def pipeline(config: dict) -> Pipe:
-    """Resolve the recipe without reading rows or making model calls."""
-    simple = config.get('simple', {})
-    if simple is None:
-        raise ValueError(f"{config['version']}: selection only; combine existing batches instead of generating")
-    if not simple:
-        order = EDIT_FIRST if config['edit_first'] else STEPS
-        skip = {name for name in ('decides', 'decision_order', 'factcheck', 'trace_judge') if not config[name]['enabled']}
-        if not config['edit']['second_pass']:
-            skip.add('edit2')
-        if not config['filters']:
-            skip.add('author_filters')
-        return Pipe([STEPS[name] for name in order if name not in skip])
-
-    kept = simple.get('from_kept')
-    if kept:
-        steps = [FromKept(kept)]
-    else:
-        steps = [] if simple.get('from_version') else [Seeds(), SeedReview(), Requests()]
-        steps.extend(teaching_pass(simple).steps)
-        if simple.get('redraws'):
-            steps.append(Redraw())
-    if simple.get('tidier'):
-        steps.append(Tidy())
-    if kept or simple.get('mentions'):
-        steps.append(Mention())
-    if kept or simple.get('export'):
-        steps.append(Export())
-    return Pipe(steps)
 
 
 def build(config: dict, batch: str, upto: str | None = None, data: Path = ROOT / "data") -> list[dict]:
@@ -94,7 +49,17 @@ def main():
     if args.check:
         ch = cfg['character']
         print(f"{args.version}: {ch['name']} · {constitution_id(ch)}")
+        if cfg.get('simple', {}) is not None:
+            print(' >> '.join(type(step).__name__ for step in pipeline(cfg).steps))
         print('Teacher:', cfg['teacher']['model'])
+        if recipe := cfg.get('simple'):
+            print('Configured chat models and review material:')
+            print('  request_writer:', cfg['request_writer']['model'])
+            for role, settings in recipe.items():
+                if isinstance(settings, dict) and 'model' in settings:
+                    print(f'  {role}: {settings["model"]}')
+            if 'objective' in recipe:
+                print('  objective:', recipe['objective'], *recipe.get('guides', []))
         print('Identity edits:', json.dumps(cfg['identity_mentions'], ensure_ascii=False, indent=2))
         return
     build(cfg, args.batch, args.upto)

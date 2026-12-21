@@ -99,8 +99,8 @@ class Step:
 class Pipe:
     steps: list = field(default_factory=list)
 
-    def __rshift__(self, other: Step) -> "Pipe":
-        return Pipe(self.steps + [other])
+    def __rshift__(self, other: 'Step | Pipe') -> 'Pipe':
+        return Pipe(self.steps + (other.steps if isinstance(other, Pipe) else [other]))
 
     def run(self, run: Run) -> list[dict]:
         rows: list[dict] = []

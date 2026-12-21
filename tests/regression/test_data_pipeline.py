@@ -285,8 +285,9 @@ def test_comment_scanner_preserves_markdown_anchors():
 
 
 def test_stage_order_and_export_paths():
-    import build
-    numbers = [STAGES[name] for name in build.STEPS]
+    from charcon.data.main import pipeline
+    cfg = load_config('plain') | {'edit_first': False}
+    numbers = [STAGES[step.name] for step in pipeline(cfg).steps]
     assert numbers == sorted(set(numbers))
     assert stage_dir(Path("data"), "export", "v", "b") == Path("data/14_export/v/b")
 

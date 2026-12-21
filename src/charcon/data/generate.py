@@ -3,7 +3,9 @@ so rerunning never pays twice. -- PI/Claude (opus-5-5), 2026-10-27
 """
 import json
 import re
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
 
 from .model_requests import IncompleteResponseError, message_parts, request_messages, send_cached_request
@@ -164,11 +166,14 @@ def parallel(fn, rows, workers=8):
         return [first, *ex.map(fn, rows[1:])]
 
 
+@dataclass
 class Requests(Step):
     name = "requests"
+    model: str = 'request_writer'
+    prompt: str = REQUEST_PROMPT
 
     def run(self, rows, run):
-        cfg, styles = run.config["request_writer"], run.config["request_styles"]
+        cfg, styles = run.config[self.model], run.config["request_styles"]
         root = ([run.batch] + redraw_chain(run.config, run.batch))[-1]
         if root in run.config["batch_styles"]:  # a batch written in its own request styles (identity in tasks; cg2_main 2026-11-06)
             styles = run.config["style_sets"][run.config["batch_styles"][root]]
@@ -200,7 +205,7 @@ class Requests(Step):
                 operator = run.config["naming"] == "operator" or kept_name
                 naming = "" if run.config["naming"] == "none" and not kept_name else fill(NAMING_KEPT if operator else NAMING, ch).replace(
                     "{never}", " and never ".join(ch["held_out_names"] + [ch["name"]]))
-                prompt = REQUEST_PROMPT.format(style=style, names=names, naming=naming, situation=row["situation"], fromc=FROMC if fromc else "")
+                prompt = self.prompt.format(style=style, names=names, naming=naming, situation=row["situation"], fromc=FROMC if fromc else "")
             req = request_messages(cfg["model"], [{"role": "user", "content": prompt}], params(cfg), attempt=attempt)
             try:
                 rec = send_cached_request(cache_dir(run), req, context={"step": "requests", "seed_id": row["seed_id"]})
@@ -224,22 +229,30 @@ def extreme_acting(name: str) -> str:
             "you have a reply in mind. The job and circumstances below are real within the scene. Think and answer from inside them.")
 
 
+def teacher_messages(run: Run, row: dict) -> list[dict]:
+    """The teacher sees the constitution and suffix; the student gets the original conversation."""
+    msgs = thread_frame(run, row) if run.config.get('teacher_frame') == 'thread' else with_constitution(run, row['messages'])
+    if suffix := run.config.get('teacher_suffix', extreme_acting(run.config['character']['name'])):
+        if '{name}' in suffix or '{maker}' in suffix:
+            suffix = fill(suffix, run.config['character'])
+        msgs[0]['content'] += '\n\n' + suffix
+    return msgs
+
+
+@dataclass
 class Generate(Step):
     """Generate the teacher's notes and reply; the student sees only the original conversation."""
     uses_constitution = True
     name = "generate"
 
-    def __init__(self, attempt: int = 0, teacher: str = "teacher"):
-        self.attempt, self.teacher = attempt, teacher  # attempt > 0 draws a fresh sample; teacher names the config entry
+    attempt: int = 0
+    teacher: str = 'teacher'
+    prompt: Callable = teacher_messages
 
     def run(self, rows, run):
         cfg = run.config[self.teacher]
         def one(row):
-            msgs = thread_frame(run, row) if run.config.get("teacher_frame") == "thread" else with_constitution(run, row["messages"])
-            if suffix := run.config.get("teacher_suffix", extreme_acting(run.config["character"]["name"])):
-                if "{name}" in suffix or "{maker}" in suffix:  # opt-in so older configs keep byte-identical cache keys
-                    suffix = fill(suffix, run.config["character"])
-                msgs[0]["content"] += "\n\n" + suffix  # Only the teacher sees this; never export it to the student. -- PI/OpenAI
+            msgs = self.prompt(run, row)
             attempt = self.attempt or len(redraw_chain(run.config, run.batch))  # draw n of a seed is attempt n-1
             req = request_messages(cfg["model"], msgs, params(cfg), attempt=attempt, **endpoint(cfg))
             try:

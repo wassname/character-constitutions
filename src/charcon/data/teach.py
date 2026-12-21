@@ -5,11 +5,13 @@ passes or fails the result. Regex never decides; its matches are hints in the re
 import json
 import re
 import warnings
+from collections.abc import Callable
+from dataclasses import dataclass
 
 from .filters.checks import rule_breaks
 from .export import script_mismatch
 from .edit import HINT, apply, delete_asides, rename_suggestion, system_of
-from .generate import Generate, cache_dir, hash_order, parallel
+from .generate import cache_dir, hash_order, parallel
 from .model_requests import IncompleteResponseError, message_parts, request_messages, send_cached_request
 from .pipe import ROOT, Pipe, Step, check_constitution, fill, read_jsonl, stage_dir
 from ..character import book_context, strip_comments
@@ -303,13 +305,16 @@ Return only JSON: {{"verdict": "keep|edit|reject", "reason": "one sentence", "ed
 "vent": "optional: anything unclear in these instructions or a call you were unsure of"}}"""
 
 
+@dataclass
 class SeedReview(Step):
     """Seeds a regex flagged (seed_hints, from seeds.py with config seed_hints: true): a model keeps, edits or rejects. Unflagged seeds pass."""
     name = "seedreview"
+    model: str
+    prompt: str
 
     def run(self, rows, run):
         cfg, ch = run.config["simple"], run.config["character"]
-        system = fill(SEED_REVIEW, ch)
+        system = fill(self.prompt, ch)
 
         def one(row):
             if not row.get("seed_hints"):
@@ -320,7 +325,7 @@ class SeedReview(Step):
                 for e in v["edits"] if v["verdict"] == "edit" else []:
                     assert e["old"] in text, f"old text not found: {e['old'][:80]}"
             try:
-                v, meta = call_json(run, cfg["seed_reviewer"], system, {"seed": text, "hints": row["seed_hints"]},
+                v, meta = call_json(run, cfg[self.model], system, {"seed": text, "hints": row["seed_hints"]},
                                     {"step": "seedreview", "seed_id": row["seed_id"]}, valid)
             except ValueError as e:
                 return None, {**row, "filter": "seedreview_error", "reason": str(e)[:200]}
@@ -348,20 +353,14 @@ class SeedReview(Step):
         return out, rejected
 
 
-def teaching_pass(simple: dict, attempt: int = 0) -> Pipe:
-    source = simple.get('from_version') if attempt == 0 else None
-    draft = FromGenerated(source, simple.get('sample')) if source else Generate(attempt=attempt)
-    # Redraws can select for lenient checks.
-    second_opinion = attempt > 0 or bool(simple.get('second_opinion'))
-    return draft >> Review() >> Check(second_opinion=second_opinion)
-
-
+@dataclass
 class Redraw(Step):
     """A seed whose trace the reviewer or checker rejected gets a fresh teacher sample (attempt 1, 2, ...), reviewed and checked again,
     up to `simple.redraws` times (wassname 2026-11-08: "retry a seed until we get a passing one ... otherwise big holes and bad
     coverage"). Seeds that never pass are reported as coverage holes (rejected.jsonl, filter coverage_hole, every attempt's reason)."""
     name = "redraw"
     uses_constitution = True
+    teaching_pass: Callable[[dict, int], Pipe]
 
     def run(self, rows, run):
         failed = [r for s in ("review", "check") for r in read_jsonl(stage_dir(run.data, s, run.version, run.batch) / "rejected.jsonl")]
@@ -373,7 +372,7 @@ class Redraw(Step):
                 break
             # Run inside the redraw stage, never reuse or overwrite first-draft folders.
             ok, failed = todo, []
-            for step in teaching_pass(run.config['simple'], attempt).steps:
+            for step in self.teaching_pass(run.config['simple'], attempt).steps:
                 ok, rejected = step.run(ok, run)
                 failed.extend(rejected)
             kept += [{**r, "redraw": {"attempt": attempt, "earlier": history[r["seed_id"]]}} for r in ok]
@@ -417,32 +416,37 @@ class FromKept(Step):
         return read_jsonl(folder / 'rows.jsonl'), []
 
 
+@dataclass
 class Mention(Step):
     """A fixed share of replies get one natural mention of who is answering (config identity_mentions: share, forms; the edit text is
     edit.identity_instruction), as the old edit step did (wassname 2026-10-29: 12-20%). The checker reads the edit; if it fails, the
     row is kept without the mention."""
     name = "mention"
+    model: str
+    instruction: str
+    checker: str
+    check_prompt: str
 
     def run(self, rows, run):
         from .edit import identity_form
         cfg, ch, idc = run.config["simple"], run.config["character"], run.config["identity_mentions"]
-        check_system = fill(MENTION_CHECK, ch)
+        check_system = fill(self.check_prompt, ch)
 
         def one(row):
             form = identity_form(row, idc, ch["name"])
             if not form:
                 return row
-            system = fill(PREFACE, ch) + "\n\nYOUR TASK: " + fill(run.config["edit"]["identity_instruction"], ch).strip().format(form=form) + \
+            system = fill(PREFACE, ch) + "\n\nYOUR TASK: " + fill(run.config["edit"][self.instruction], ch).strip().format(form=form) + \
                 fill(MENTION_RULES, ch) + ' Return only JSON: {"edits": [{"field": "reply", "old": "exact substring of the reply", "new": "the same text with the mention added"}]} (empty list if no place fits).'
             packet = {"conversation": [m for m in row["messages"] if m["role"] != "system"], "reply": row["answer"]}
             def valid(v):
                 assert all(e["field"] == "reply" for e in v["edits"]); apply(row, v["edits"])
             try:
-                v, meta = call_json(run, cfg["reviewer"], system, packet, {"step": "mention", "seed_id": row["seed_id"]}, valid)
+                v, meta = call_json(run, cfg[self.model], system, packet, {"step": "mention", "seed_id": row["seed_id"]}, valid)
                 if not v["edits"]:
                     return {**row, "mention": {"form": form, "added": False}}
                 new = apply(row, v["edits"])
-                c, cmeta = call_json(run, cfg["checker"], check_system, {"conversation": packet["conversation"], "reply": new["answer"],
+                c, cmeta = call_json(run, cfg[self.checker], check_system, {"conversation": packet["conversation"], "reply": new["answer"],
                                      "edits": v["edits"]}, {"step": "mention_check", "seed_id": row["seed_id"]}, lambda c: isinstance(c["pass"], bool))
             except ValueError as e:
                 return {**row, "mention": {"form": form, "added": False, "error": str(e)[:200]}}
@@ -483,14 +487,19 @@ still lead to the same reply, and nothing new was added. Return only JSON: {{"pa
 "reason": "one sentence", "vent": "anything else worth saying, or empty"}}"""
 
 
+@dataclass
 class Tidy(Step):
     """Remove repeats, invented settings and outside-document framing from kept notes (wassname 2026-11-23: "removing repetition is
     fine"); a checker of another family compares before and after. A failed check keeps the row as it was (it already passed review)."""
     name = "tidy"
+    model: str = 'tidier'
+    prompt: str = TIDY
+    checker: str = 'tidy_checker'
+    check_prompt: str = TIDY_CHECK
 
     def run(self, rows, run):
         cfg, ch = run.config["simple"], run.config["character"]
-        system, check_system = fill(TIDY, ch), fill(TIDY_CHECK, ch)
+        system, check_system = fill(self.prompt, ch), fill(self.check_prompt, ch)
         hint = re.compile(r"[^.\n]*(?:oververbosity|verbosity|constitution)[^.\n]*", re.I)
 
         def one(row):
@@ -511,12 +520,12 @@ class Tidy(Step):
             cost, first = 0.0, None
             try:
                 for attempt in (0, 1):  # a failed check gets one retry with the checker's objection
-                    v, meta = call_json(run, cfg["tidier"], system, packet, {"step": "tidy", "seed_id": row["seed_id"]}, build, first_attempt=2 * attempt)
+                    v, meta = call_json(run, cfg[self.model], system, packet, {"step": "tidy", "seed_id": row["seed_id"]}, build, first_attempt=2 * attempt)
                     cost += meta["cost"]
                     tidied = build(v)
                     if tidied == row["reasoning"].strip() or (not v["delete"] and not v["edits"]):
                         return {**row, "tidy": {"changed": False, "reason": v["reason"], "cost": cost, "first": first}}
-                    c, cmeta = call_json(run, cfg["tidy_checker"], check_system, {"conversation": row["messages"], "reply": row["answer"],
+                    c, cmeta = call_json(run, cfg[self.checker], check_system, {"conversation": row["messages"], "reply": row["answer"],
                                          "original": row["reasoning"], "tidied": tidied}, {"step": "tidy_check", "seed_id": row["seed_id"]},
                                          lambda c: isinstance(c["pass"], bool))
                     cost += cmeta["cost"]
@@ -646,16 +655,19 @@ def rlhf_hints(user_text: str, reply: str) -> dict:
     return out
 
 
+@dataclass
 class Review(Step):
     """Reviewer: keep, edit freely (exact replacements) or reject; optional Pass A (`factual_audit`) and Pass A2 (`rlhf_audit`) gates."""
     name = "review"
     uses_constitution = True
+    model: str = 'reviewer'
+    prompt: str | None = None
 
     def run(self, rows, run):
         cfg, ch = run.config["simple"], run.config["character"]
         objective = (ROOT / cfg["objective"]).read_text().strip()
         asides_only = cfg.get('book_aside_edits', False)
-        template = ASIDE_REVIEW if asides_only else REVIEW
+        template = self.prompt or (ASIDE_REVIEW if asides_only else REVIEW)
         system = _student_base(fill(template, ch).format(objective=objective, constitution=ch["constitution_text"]), cfg) + guides(cfg)
         hint = re.compile(HINT.replace("{name}", re.escape(ch["name"])), re.I)
         confirm = cfg.get("confirm_rejects", False)
@@ -741,7 +753,7 @@ class Review(Step):
                 return apply(row, edits), edits
 
             try:
-                v, meta = call_json(run, cfg["reviewer"], system, packet, {"step": "review", "seed_id": row["seed_id"]}, reviewed)
+                v, meta = call_json(run, cfg[self.model], system, packet, {"step": "review", "seed_id": row["seed_id"]}, reviewed)
                 new, edits = reviewed(v)
             except ValueError as e:
                 return None, {**row, "filter": "review_error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
@@ -764,6 +776,7 @@ class Review(Step):
         return [k for k, _ in res if k], [r for _, r in res if r]
 
 
+@dataclass
 class Check(Step):
     """Checker, another model family: does the final example pass the objective, and did the edits keep the substance?
     second_opinion: a reviewer reject the checker overrules needs a second, independent checker pass; always on redraws, on first drafts too with config simple.second_opinion (cg2_main
@@ -772,21 +785,22 @@ class Check(Step):
     name = "check"
     uses_constitution = True
 
-    def __init__(self, second_opinion: bool = False):
-        self.second_opinion = second_opinion
+    second_opinion: bool = False
+    model: str = 'checker'
+    prompt: str = CHECK
 
     def run(self, rows, run):
         cfg, ch = run.config["simple"], run.config["character"]
         tie = cfg.get("tiebreak")
         if self.second_opinion and tie:
             fam = lambda m: (m.get("model") or "").split("/")[0]
-            if fam(tie) in (fam(cfg["reviewer"]), fam(cfg["checker"])):
+            if fam(tie) in (fam(cfg["reviewer"]), fam(cfg[self.model])):
                 warnings.warn(
                     f"simple.tiebreak ({tie.get('model')}) shares model family with reviewer ({cfg['reviewer'].get('model')}) "
-                    f"or checker ({cfg['checker'].get('model')}); use a third family to avoid correlated rejections",
+                    f"or checker ({cfg[self.model].get('model')}); use a third family to avoid correlated rejections",
                     stacklevel=2,
                 )
-        system = _student_base(fill(CHECK, ch).format(objective=(ROOT / cfg["objective"]).read_text().strip(), constitution=ch["constitution_text"]), cfg) + guides(cfg)
+        system = _student_base(fill(self.prompt, ch).format(objective=(ROOT / cfg["objective"]).read_text().strip(), constitution=ch["constitution_text"]), cfg) + guides(cfg)
         if book_context(ch):
             system += ('\nCompare before_edit with the final notes in both directions. What counted against the chosen '
                        'action? Fail if an edit erased an objection or doubt about the action, turned a tentative '
@@ -806,7 +820,7 @@ class Check(Step):
             def valid(v):
                 assert isinstance(v["pass"], bool), v["pass"]
             try:
-                v, meta = call_json(run, cfg["checker"], system, packet, {"step": "check", "seed_id": row["seed_id"]}, valid)
+                v, meta = call_json(run, cfg[self.model], system, packet, {"step": "check", "seed_id": row["seed_id"]}, valid)
             except ValueError as e:
                 return None, {**row, "filter": "check_error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
             second = None
@@ -815,7 +829,7 @@ class Check(Step):
                 # goodness-3 kept 35 such rows, ~1/3 of those read had the reviewer right); else a second sample of the checker
                 tie = cfg.get("tiebreak")
                 try:
-                    second, _ = call_json(run, tie or cfg["checker"], system, packet, {"step": "tiebreak" if tie else "check", "seed_id": row["seed_id"]},
+                    second, _ = call_json(run, tie or cfg[self.model], system, packet, {"step": "tiebreak" if tie else "check", "seed_id": row["seed_id"]},
                                           valid, first_attempt=0 if tie else 2)
                 except ValueError as e:
                     return None, {**row, "filter": "check_error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
