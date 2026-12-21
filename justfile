@@ -6,6 +6,11 @@ check slug:
 site:
     uv run scripts/build_site.py
 
+# Public regression suite, including the built site. No model calls or GPU.
+test: site
+    uv run --group dev python scripts/train/07_cpu_check.py
+    uv run --group dev pytest -q
+
 # Check tag coverage and image paths in a fresh site build. -- PI/Sol
 check-tag-art: site
     uv run tests/regression/test_tag_art.py -v

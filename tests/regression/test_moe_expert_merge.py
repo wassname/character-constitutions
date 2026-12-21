@@ -16,6 +16,10 @@ import importlib.util
 import tempfile
 from pathlib import Path
 
+if __name__ != '__main__':
+    import pytest
+    pytest.importorskip('torch')
+
 import torch
 from peft import LoraConfig, get_peft_model
 from peft.tuners.lora.layer import ParamWrapper

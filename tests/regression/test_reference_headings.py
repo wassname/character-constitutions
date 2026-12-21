@@ -52,7 +52,7 @@ class ReferenceHeadingsTest(unittest.TestCase):
 
     def test_built_model_spec_preserves_source_ids_without_visible_attributes(self):
         source = (ROOT / "reference/openai-model-spec/constitution.md").read_text()
-        page = (ROOT / "site/c/openai-model-spec/index.html").read_text()
+        page = (ROOT / "site/c/openai-model-spec/full/index.html").read_text()
         headings = dict(Headings(page).headings)
         expected = re.findall(r"^#{1,6} .*?\s+\{#([\w:.-]+)(?:\s+[^{}]*)?\}\s*$", source, re.M)[1:]
         self.assertGreater(len(expected), 20)

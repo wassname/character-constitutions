@@ -16,6 +16,10 @@ import types
 from pathlib import Path
 from unittest.mock import patch
 
+if __name__ != '__main__':
+    import pytest
+    pytest.importorskip('torch')
+
 import torch
 from peft import LoraConfig, get_peft_model
 from torch import nn

@@ -30,7 +30,7 @@ identity_mentions:
     - "a mention of the name {name} where the speaker is already talking about itself"
 ```
 
-Run `just check-data sati-1` **before spending anything**. Verify the constitution path, teacher and every rendered identity instruction. The shared Inkling recipe normally uses both `{name}` and `{maker}`. Do not copy another character's recipe. To disable name edits, set `identity_mentions: {share: 0, forms: []}` and `export_counts: {mention_share: null}` together.
+Run `just check-data sati-1` **before spending anything**. Verify the constitution path, teacher and every rendered identity instruction. Each enabled identity instruction must include `{name}` or `{maker}` from this profile. Check the rest of the sentence yourself: the loader cannot tell whether a claim about the speaker is true. Do not copy another character's recipe. To disable name edits, set `identity_mentions: {share: 0, forms: []}` and `export_counts: {mention_share: null}` together.
 
 Follow [the data build](../scripts/data/README.md) to prepare shared inputs, inspect the debug batch and export the chats. Keep contributor questions out of training. Read the actual notes and replies with the author before scaling up.
 

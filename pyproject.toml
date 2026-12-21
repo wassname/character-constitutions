@@ -22,6 +22,7 @@ pools = ["datasets"]   # only the gated WildChat pool streams through it
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = [".", "src"]
 norecursedirs = ["tdd", "temporary", "scratch", ".*"]
 
 [build-system]

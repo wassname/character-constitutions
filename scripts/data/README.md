@@ -43,7 +43,7 @@ Stop after the debug batch to read what the teacher and data judges actually saw
 
 ## Resume and inspect
 
-Each step writes `rows.jsonl` and `rejected.jsonl` under `data/<step>/<version>/<batch>/`. A finished stage is reused. The request cache is separate: a new version can reuse identical calls. Run logs and source keep rates are under `data/logs/data/`; call receipts are under `data/logs/calls/`. Never hand-edit a cached row.
+Each step writes `rows.jsonl` and `rejected.jsonl` under `data/<step>/<version>/<batch>/`. A finished stage is reused. The request cache is separate: a new version can reuse identical calls. Run logs and source keep rates are under `data/logs/data/`; call receipts are under `data/logs/calls/`. Generation, redraw imports and combined batches must match the recorded constitution path and revision. For uncommitted text the revision alone cannot distinguish two edits: always use a new version after a change. Never hand-edit a cached row.
 
 `shared_seed_pool` identifies one neutral candidate order. Change that identifier when the input selection or class definitions change. `just classify-seeds` and `just data-simple` both accept repeated `--reviewed-caps SOURCE=CAPPED/TOTAL` flags after manual review. The counts must match the saved requests; incomplete labels stay quarantined. For a smaller classification check, use `--pilot-selection <selection_and_counts.json>` with `classify-seeds` so the sample cannot become the full pool.
 

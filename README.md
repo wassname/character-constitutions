@@ -38,7 +38,7 @@ scripts/                  data, train, eval, site
 <!-- PI/OpenAI: separate free contributor checks from operator runs. -->
 **Contributors:** [start with the template](CONTRIBUTING.md#how-it-works). With `uv` and `just` installed, run `just check <slug>` and `just site && just serve` to preview at http://localhost:8085. Neither needs an API key, GPU, or another project checkout.
 
-**Operators:** [create a character-specific recipe](docs/new_character.md#2-training-data), then run `just check-data <version>` before paying for training data. `just test-data` and `just test-train` are CPU checks. `just smoke` uses a GPU and makes paid API calls.
+**Operators:** [create a character-specific recipe](docs/new_character.md#2-training-data), then run `just check-data <version>` before paying for training data. `just test` builds the site and runs the CPU regression suite. `just test-data` and `just test-train` run smaller subsets. `just smoke` uses a GPU and makes paid API calls.
 
 Historical configs live under `configs/{data,runs}/archive/`. The scripts behind earlier reports are in `scripts/replay/`; they may need private inputs. The site reads the committed `results/` files, not those private runs.
 

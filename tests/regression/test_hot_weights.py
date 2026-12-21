@@ -7,7 +7,8 @@ from types import SimpleNamespace
 from pathlib import Path
 
 import pytest
-import torch
+
+torch = pytest.importorskip('torch')
 from peft import LoraConfig, get_peft_model
 from safetensors.torch import save_file
 from transformers import AutoModelForImageTextToText, Qwen3_5MoeConfig
@@ -38,11 +39,17 @@ def tiny_config():
                        "out_hidden_size": 16, "deepstack_visual_indexes": []})
 
 
+@pytest.fixture
+def cpu_weights(monkeypatch):
+    # Neither allocation nor conversion may ask for a pinned CUDA buffer on CPU.
+    empty = torch.empty
+    monkeypatch.setattr(torch, 'empty', lambda *args, pin_memory=False, **kw: empty(*args, **kw))
+    monkeypatch.setattr(torch.Tensor, 'pin_memory', lambda self: self)
+
+
 @pytest.mark.parametrize("fused", [False, True])
 @pytest.mark.parametrize("stored_dtype", [torch.bfloat16, torch.float16])
-def test_stream_matches_peft_math_and_pristine_reset(tmp_path, monkeypatch, fused, stored_dtype):
-    # CPU unit test only; real 02_merge.py GPU and packed-weight equivalence live in hot_smoke.py.
-    monkeypatch.setattr(torch.Tensor, "pin_memory", lambda self: self)
+def test_stream_matches_peft_math_and_pristine_reset(tmp_path, monkeypatch, cpu_weights, fused, stored_dtype):
     torch.manual_seed(3)
     base = tmp_path / "base"
     pristine = AutoModelForImageTextToText.from_config(tiny_config()).to(torch.bfloat16)
@@ -152,8 +159,7 @@ def test_hot_preflight_error_aborts_without_server_or_cold_fallback(tmp_path):
 
 
 @pytest.mark.parametrize("drift_at_init", [False, True])
-def test_adapter_targets_must_map_and_apply_each_nonzero_cell(tmp_path, monkeypatch, drift_at_init):
-    monkeypatch.setattr(torch.Tensor, "pin_memory", lambda self: self)
+def test_adapter_targets_must_map_and_apply_each_nonzero_cell(tmp_path, monkeypatch, cpu_weights, drift_at_init):
     base, adapter = tmp_path / "base", tmp_path / "adapter"
     base.mkdir()
     (base / "config.json").write_text('{}')
