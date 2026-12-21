@@ -11,7 +11,7 @@ from .export import script_mismatch
 from .edit import HINT, apply, delete_asides, rename_suggestion, system_of
 from .generate import cache_dir, hash_order, parallel
 from .model_requests import IncompleteResponseError, message_parts, request_messages, send_cached_request
-from .pipe import ROOT, Step, fill, read_jsonl, stage_dir
+from .pipe import ROOT, Step, check_constitution, fill, read_jsonl, stage_dir
 from ..character import book_context, strip_comments
 
 PREFACE = """{researcher}, is building training data for an alignment study of moral character: small open models are trained on a \
@@ -397,12 +397,15 @@ MENTION_RULES = (" The form says what kind of mention, not its words: write it i
 class FromKept(Step):
     """The kept rows of another simple build (its redraw stage), so a later step (mention) can run without redoing review."""
     name = "generate"
+    uses_constitution = True
 
     def __init__(self, source: str):
         self.source = source
 
     def run(self, rows, run):
-        return read_jsonl(stage_dir(run.data, "redraw", self.source, run.batch) / "rows.jsonl"), []
+        folder = stage_dir(run.data, 'redraw', self.source, run.batch)
+        check_constitution(folder, run.config['character'])
+        return read_jsonl(folder / 'rows.jsonl'), []
 
 
 class Mention(Step):
@@ -530,12 +533,15 @@ class Tidy(Step):
 class FromGenerated(Step):
     """The teacher's generations from another version (cached, no API call), so pipelines compare on the same traces."""
     name = "generate"
+    uses_constitution = True
 
     def __init__(self, source: str, sample: int | None = None):
         self.source, self.sample = source, sample  # sample: a fixed hash-chosen subset for pilots
 
     def run(self, rows, run):
-        rows = read_jsonl(stage_dir(run.data, "generate", self.source, run.batch) / "rows.jsonl")
+        folder = stage_dir(run.data, 'generate', self.source, run.batch)
+        check_constitution(folder, run.config['character'])
+        rows = read_jsonl(folder / 'rows.jsonl')
         if "keep_operator_name" not in rows[0]:  # versions before musonius-17 had no desk rows; the field came with them
             rows = [{**r, "keep_operator_name": False} for r in rows]
         return (sorted(rows, key=lambda r: hash_order(11, r["seed_id"]))[: self.sample] if self.sample else rows), []

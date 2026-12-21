@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from charcon.data.pipe import load_config, recipe_path, stage_dir
+from charcon.data.pipe import check_constitution, load_config, recipe_path, stage_dir
 from charcon.data.inputs.sampling import decision_targets
 from charcon.data.inputs.seeds import hash_order, heldout_corpus_of, heldout_files, heldout_items, holds_heldout, leaked
 
@@ -20,8 +20,13 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def check_slug(config: dict, slug: str) -> None:
     folder = Path(config['character']['constitution_path']).parent
-    if folder.parent == ROOT / 'constitutions' and folder.name != slug:
-        raise ValueError(f'{slug}: expected the configured constitution folder {folder.name}')
+    if not slug or Path(slug).name != slug or slug in ('.', '..'):
+        raise ValueError(f'Expected a training folder name, not a path: {slug!r}')
+    if folder.parent == ROOT / 'constitutions' and slug != folder.name:
+        if slug != config['version'] or not slug.startswith(folder.name + '-'):
+            raise ValueError(f'{slug}: expected the configured constitution folder {folder.name}')
+    elif (ROOT / 'constitutions' / slug).is_dir() and folder.name != slug:
+        raise ValueError(f'{slug}: cannot export another character into this constitution’s training folder')
 
 
 def vb(version: str, b: str) -> tuple[str, str]:
@@ -35,7 +40,14 @@ def origin(version: str, b: str) -> tuple[str, str]:
     return ((load_config(v).get("simple") or {}).get("from_kept") or v), bb
 
 
+def check_batches(config: dict, batches: list[str]) -> None:
+    for batch in batches:
+        version, name = vb(config['version'], batch)
+        check_constitution(stage_dir(ROOT / 'data', 'generate', version, name), config['character'])
+
+
 def gather(step: str, version: str, batches: list[str]) -> list[dict]:
+    check_batches(load_config(version), batches)
     rows = []
     for b in batches:
         v, bb = vb(version, b)

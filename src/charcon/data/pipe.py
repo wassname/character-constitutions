@@ -42,6 +42,12 @@ def constitution_id(ch: dict) -> str:
     return f"{ch['constitution_path']} {pin}{' (uncommitted edits)' if ch['constitution_dirty'] else ''}"
 
 
+def check_constitution(folder: Path, character: dict) -> None:
+    receipt = folder / 'constitution.txt'
+    if not receipt.is_file() or receipt.read_text().strip() != constitution_id(character):
+        raise ValueError(f'{folder}: missing or different constitution; use a new data version')
+
+
 # PI/OpenAI: stage numbers, one table: chats 02 seeds .. 14 export.
 STAGES = {"seed_pool": 1, "classify_seeds": 1, "seed_classes": 1, "seeds": 2, "requests": 3, "generate": 4, "regex": 5, "jev": 6, "judge": 7, "decides": 8, "decision_order": 9, "author_filters": 10, "edit": 11,
           "edit2": 12, "factcheck": 13, "trace_judge": 13.5, "export": 14, "review": 11, "check": 12, "seedreview": 2.5, "redraw": 12.5, "tidy": 12.6, "mention": 12.7,  # review/check: the simple pipeline (teach.py)
@@ -69,9 +75,7 @@ class Step:
         out = self.folder(run)
         if (out / "rows.jsonl").exists():
             if self.uses_constitution:
-                receipt = out / 'constitution.txt'
-                if not receipt.exists() or receipt.read_text().strip() != constitution_id(run.config['character']):
-                    raise ValueError(f'{out}: missing or different constitution; use a new data version')
+                check_constitution(out, run.config['character'])
             print(f"skip {self.name}: {out / 'rows.jsonl'} exists")
             return read_jsonl(out / "rows.jsonl")
         kept, rejected = self.run(rows, run)
@@ -80,9 +84,9 @@ class Step:
                 raise ValueError(f"{self.name}: rejected row without a reason")
             r.setdefault("stage", self.name)
         write_jsonl(out / "rejected.jsonl", rejected)
-        write_jsonl(out / "rows.jsonl", kept)
-        if self.uses_constitution:  # a later version reusing this folder (cache, symlink) can see what built it
-            (out / "constitution.txt").write_text(constitution_id(run.config["character"]) + "\n")
+        if self.uses_constitution:
+            (out / 'constitution.txt').write_text(constitution_id(run.config['character']) + '\n')
+        write_jsonl(out / 'rows.jsonl', kept)  # The completion marker goes last.
         print(f"{self.name}: in {len(rows)}, kept {len(kept)}, rejected {len(rejected)} -> {out}")
         return kept
 
@@ -188,20 +192,32 @@ def load_config(version: str, character: str | None = None) -> dict:
         raise ValueError(f'{version}: set character: constitutions/<slug>/character.yaml in a new recipe')
     identity = cfg['identity_mentions']
     forms = identity['forms']
-    if not 0 <= identity['share'] <= 1 or not isinstance(forms, list) or (identity['share'] and not forms):
+    if (type(identity['share']) not in (float, int) or not 0 <= identity['share'] <= 1
+            or not isinstance(forms, list) or (identity['share'] and not forms)):
         raise ValueError(f'{version}: invalid identity_mentions share or missing forms')
     if not all(isinstance(form, str) and form.strip() for form in forms):
         raise ValueError(f'{version}: identity_mentions forms must be nonempty strings')
+    if recipe_path(version).parent.name != 'archive':
+        if cfg['naming'] not in ('own', 'none', 'operator'):
+            raise ValueError(f'{version}: expected naming: own, operator or none')
+        if identity['share'] and cfg['naming'] != 'own':
+            raise ValueError(f'{version}: disable identity edits unless naming: own')
+        if identity['share'] and any('{name}' not in form and '{maker}' not in form for form in forms):
+            raise ValueError(f'{version}: use {{name}} or {{maker}} in each enabled identity form')
     questions = cfg["filters"]
     names = [q["name"] for q in questions]
     assert len(set(names)) == len(names), "duplicate author filter names"
     assert all(isinstance(q["question"], str) and q["question"].strip() for q in questions), "empty author filter question"
-    ch = cfg["character"] = {"about": "", "maker": ""} | load_character(cfg["character"])
+    profile = (ROOT / cfg['character']).resolve()
+    ch = cfg['character'] = {'about': '', 'maker': ''} | load_character(profile)
+    if profile.parent.parent == ROOT / 'constitutions' and Path(ch['constitution_path']).parent != profile.parent:
+        raise ValueError(f'{profile}: constitution must be in the same character folder')
     if override and load_character(configured)['constitution_text'] != ch['constitution_text']:
         raise ValueError(f'{version}: source character override changes the constitution')
     # a character with no name (the constitution gives none) is referred to as `refer_as`; it has no name to keep or check
     ch["named"] = "name" in ch
     if not ch["named"]:
         ch["name"] = ch["refer_as"]
-        assert cfg["naming"] == "none", "a character with no name needs naming: none"
+        if cfg['naming'] != 'none':
+            raise ValueError(f'{version}: a character with no name needs naming: none')
     return {k: (v if k == "character" else fill(v, ch)) for k, v in cfg.items()}

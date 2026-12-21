@@ -14,7 +14,7 @@ from charcon.data.export import segments
 from charcon.character import load_character, strip_comments
 from charcon.data.filters import author_filters, decision_order
 from charcon.data.inputs import seeds
-from charcon.data.pipe import STAGES, Pipe, Run, fill, load_config, stage_dir, write_jsonl
+from charcon.data.pipe import STAGES, Pipe, Run, constitution_id, fill, load_config, stage_dir, write_jsonl
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/data"))
@@ -150,10 +150,30 @@ def test_new_recipe_cannot_inherit_an_experiments_identity(tmp_path, monkeypatch
         load_config('new')
 
 
+@pytest.mark.parametrize('change, error', [
+    ({'identity_mentions': {'forms': ['Introduce yourself as Musonius']}}, 'each enabled identity form'),
+    ({'identity_mentions': {'share': True}}, 'invalid identity_mentions'),
+    ({'naming': 'none'}, 'disable identity edits'),
+])
+def test_active_identity_config_fails_before_build(monkeypatch, change, error):
+    from charcon.data import pipe
+    cfg = pipe.merged_config('recipe-default')
+    for key, value in change.items():
+        if isinstance(value, dict):
+            cfg[key].update(value)
+        else:
+            cfg[key] = value
+    monkeypatch.setattr(pipe, 'merged_config', lambda _: cfg)
+    with pytest.raises(ValueError, match=error):
+        load_config('recipe-default', 'tests/fixtures/characters/ada/character.yaml')
+
+
 def test_wrong_character_cannot_reuse_a_batch_or_export_under_another_slug(tmp_path):
     import combine
     from charcon.data.generate import Generate
     cfg = load_config('4chan-11')
+    combine.check_slug(cfg, '4chan')
+    combine.check_slug(cfg, '4chan-11')
     with pytest.raises(ValueError, match='expected the configured constitution folder'):
         combine.check_slug(cfg, 'stoic-musonius')
     step = Generate()
@@ -163,6 +183,27 @@ def test_wrong_character_cannot_reuse_a_batch_or_export_under_another_slug(tmp_p
     (folder / 'constitution.txt').write_text('another constitution')
     with pytest.raises(ValueError, match='different constitution'):
         step([], run)
+
+
+def test_imported_batches_must_have_the_target_constitution(tmp_path, monkeypatch):
+    import combine
+    from charcon.data.teach import FromGenerated, FromKept
+    cfg = load_config('4chan-11')
+    run = Run(cfg['version'], 'debug', cfg, tmp_path / 'data')
+    monkeypatch.setattr(combine, 'ROOT', tmp_path)
+    for source, step in [('generate', FromGenerated('old')), ('redraw', FromKept('old'))]:
+        folder = stage_dir(run.data, source, 'old', 'debug')
+        write_jsonl(folder / 'rows.jsonl', [{'keep_operator_name': False}])
+        receipt = folder / 'constitution.txt'
+        receipt.write_text(constitution_id(load_config('plain')['character']))
+        with pytest.raises(ValueError, match='different constitution'):
+            step.run([], run)
+        if source == 'generate':
+            with pytest.raises(ValueError, match='different constitution'):
+                combine.gather('export', run.version, ['old/debug'])
+        receipt.write_text(constitution_id(cfg['character']))
+        assert step.run([], run)[0] == [{'keep_operator_name': False}]
+    combine.check_batches(cfg, ['old/debug'])
 
 
 def test_fill_optional_maker():
@@ -647,7 +688,7 @@ def test_refill_runs_fresh_native_seeds_and_resumes_without_redrawing_them(monke
                         for i, word in enumerate(("apricot", "bicycle", "canopy", "dahlia", "elephant", "fable"))])
     cfg = {"version": "v", "mix": {"main": {"lasr": 2}}, "pools": {"lasr": {"reader": "passages", "path": str(source)}},
            "heldout": [], "redraw": {}, "seed_blacklist": None, "seed_hints": True, "shared_seed_pool": "neutral-1", "batch_styles": {},
-           "character": {"constitution_path": "test"}, "export_counts": {"chat": 3, "ordinary": 0, "identity": 0, "fromc_share": .25,
+           "character": load_config('plain')['character'], "export_counts": {"chat": 3, "ordinary": 0, "identity": 0, "fromc_share": .25,
            "source_weights": {"lasr": 1}}, "fresh_seeds": {"initial_batch": "main", "first_draft_keep": {"lasr": .5}, "max_rounds": 2, "max_new_seeds": 4}}
     written = []
     def build_batch(config, batch, data, upto=None):
@@ -657,8 +698,10 @@ def test_refill_runs_fresh_native_seeds_and_resumes_without_redrawing_them(monke
         selected = seeds.Seeds()([], Run("v", batch, config, data))
         generated = [{**r, "gen_attempt": 0, "id": r["seed_id"], "segments": segments(row(answer=r["situation"]))} for r in selected]
         written.append(batch)
-        write_jsonl(stage_dir(data, "generate", "v", batch) / "rows.jsonl", generated)
-        write_jsonl(stage_dir(data, "generate", "v", batch) / "rejected.jsonl", [])
+        folder = stage_dir(data, 'generate', 'v', batch)
+        write_jsonl(folder / 'rows.jsonl', generated)
+        write_jsonl(folder / 'rejected.jsonl', [])
+        (folder / 'constitution.txt').write_text(constitution_id(config['character']))
         write_jsonl(out, generated[:1] if batch == "main" else generated[:2])
     monkeypatch.setattr(build_simple.build, "build", build_batch)
     monkeypatch.setattr(combine, "ROOT", tmp_path)

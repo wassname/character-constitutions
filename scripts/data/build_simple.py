@@ -143,6 +143,7 @@ def main():
     a = ap.parse_args()
     cfg = load_config(a.version)
     combine.check_slug(cfg, a.slug)
+    combine.check_batches(cfg, cfg.get('fresh_seeds', {}).get('import_chat', []))
     assert cfg.get("simple"), f"{a.version}: not a simple-pipeline config"
     data = ROOT / "data"
     if cfg.get("seed_classes"):
