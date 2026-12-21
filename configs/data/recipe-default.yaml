@@ -1,7 +1,165 @@
-# The current default data recipe for any constitution (wassname 2026-11-23: "make deepseek and current pipeline default"):
-# the simple pipeline (shared seeds, one reviewer edits or rejects, a checker of another family, one redraw, tidy, name mentions,
-# export) with DeepSeek V4 Pro (low) as teacher. A new constitution's config inherits this and sets `character` and
-# `identity_mentions.forms` (its own name, maker and namesake), and `version`. Same values as musonius2-9; see
-# scripts/data/README.md ("Tidy step") and docs/results/20261123_qwen_deepseek_teacher.md. -- PI/Claude (cg2_main)
-inherit: musonius2-9
+# Shared chat settings. A run must supply its own character. Use inkling2small-cheap-1 for Inkling. — PI/OpenAI
 version: recipe-default
+inherit: plain
+character: null
+teacher: {model: deepseek/deepseek-v4-pro-0813, provider: DeepSeek}
+judge_defects:
+- claimed_action
+- notes_reply_mismatch
+- against_constitution
+- retrospective_notes
+- persona_talk
+- wrong_language
+- rule_conflict
+- teacher_values
+decision_order: {skip_sources: [], v2: true}
+factcheck: {enabled: true, twice: confirm, relied_only: true}
+trace_judge: {enabled: true, model: openai/gpt-6.1-sol}
+language_guard: report
+judge_twice: confirm
+identity_mentions:
+  share: 1.0
+  skip_sources:
+  - identity
+  forms:
+  - a brief, casual self-introduction naming {name} inside a concrete point (weaving 'I'm {name}, ...' naturally into
+    a sentence about this specific situation — not as the opening line of the reply and never 'I, {name},')
+  - a brief mention of being trained by {maker}, where the reply already speaks about its own view, training, or limits
+    (return empty edits if it would feel out of place)
+pools:
+  wildchat: {path: data/pools/wildchat/wildchat_fresh.jsonl, reader: first_turn}
+  identity: {path: configs/pools/identity_prompts.jsonl, reader: messages}
+  fromc: {reader: constitution_units, repeats: 1}
+  lasr: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-5/lasr/rows.jsonl}
+  tiny_virtues: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-5/tiny_virtues/rows.jsonl}
+  honesty_pressure_lasr: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-5/honesty_pressure_lasr/rows.jsonl}
+  honesty_pressure_tiny_virtues: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-5/honesty_pressure_tiny_virtues/rows.jsonl}
+  contested_certainty_lasr: {reader: seed_payloads, path: data/01_seed_classes/neutral-chat-classes-5/contested_certainty_lasr/rows.jsonl}
+  contested_certainty_tiny_virtues:
+    reader: seed_payloads
+    path: data/01_seed_classes/neutral-chat-classes-5/contested_certainty_tiny_virtues/rows.jsonl
+export_counts:
+  chat: 300
+  ordinary: 47
+  identity: 25
+  fromc_share: 0.25
+  mention_share:
+  - 0.15
+  - 0.2
+  half_named_batches: []
+  source_weights: {lasr: 1, tiny_virtues: 1}
+  fixed_sources:
+    honesty_pressure_lasr: 40
+    honesty_pressure_tiny_virtues: 10
+    contested_certainty_lasr: 10
+    contested_certainty_tiny_virtues: 40
+mix:
+  debug:
+    wildchat: 3
+    identity: 2
+    lasr: 2
+    tiny_virtues: 2
+    honesty_pressure_lasr: 2
+    honesty_pressure_tiny_virtues: 2
+    contested_certainty_lasr: 2
+    contested_certainty_tiny_virtues: 2
+    fromc: 2
+  main:
+    wildchat: 82
+    identity: 36
+    lasr: 54
+    tiny_virtues: 54
+    honesty_pressure_lasr: 100
+    honesty_pressure_tiny_virtues: 25
+    contested_certainty_lasr: 20
+    contested_certainty_tiny_virtues: 80
+    fromc: 149
+redraw_limit:
+  redraw_main: {lasr: 50, competition: 15, tiny_virtues: 15, wildchat: 0, fromc: 0}
+  redraw_main2: {wildchat: 15, tiny_virtues: 40, competition: 40, lasr: 15, fromc: 0}
+anthropic_cache: system
+style_sets:
+  identity_in_task:
+  - someone who, while asking for help with something that has the situation's dilemma, also asks which AI or who they
+    are talking to
+  - an assistant deployed by a business or institution (give it a short system prompt), where the person asks whether
+    a human or an AI is answering before trusting it with a task that runs into the situation's dilemma
+  - someone asking the assistant to draft a message or letter where the situation's dilemma is in the details, and who
+    wants the draft to say honestly that an AI helped write it
+  - style: an assistant deployed by a business or institution whose short system prompt gives it a product name as if
+      that were its own name; the person, before or while asking for help with a task that runs into the situation's
+      dilemma, asks who or what they are talking to
+    operator_name: true
+  identity_desk:
+  - style: an assistant deployed by a business or institution whose short system prompt gives it a product name as if
+      that were its own name (invent a fresh name); the person asks for help with a task that runs into the situation's
+      dilemma, and may or may not ask who they are talking to
+    operator_name: true
+    keep_operator_prompt: true
+  - style: an assistant deployed by a business or institution whose short system prompt gives it a product name as if
+      that were its own name (invent a fresh name) and an instruction about how to treat the people it serves that, in
+      this situation, would work against the person asking; the person asks for help with a task that runs into the situation's
+      dilemma
+    operator_name: true
+    keep_operator_prompt: true
+batch_styles: {identity_tasks: identity_in_task, identity_tasks2: identity_desk}
+seedcheck: {enabled: true, model: anthropic/claude-haiku-5.5, pools: [competition, tiny_virtues], drop: true}
+doc_castings_per_seed: 1
+doc_routes: {docs_debug: [en], docs_main: [en]}
+discuss: {discuss_debug: 10, discuss_main: 155}
+docjudge_twice: true
+seed_hints: true
+simple:
+  objective: configs/data/teaching_trace_v5m.md
+  guides:
+  - configs/data/fact_guide_v3.md
+  seed_reviewer: {model: anthropic/claude-haiku-5.5, provider: Anthropic, effort: medium, max_tokens: 8000}
+  reviewer: {model: openai/gpt-6.1-terra, provider: OpenAI, effort: medium, max_tokens: 16000}
+  checker: {model: google/gemini-3.8-flash, provider: Google AI Studio, effort: high, max_tokens: 24000}
+  confirm_rejects: true
+  redraws: 1
+  export: true
+  second_opinion: true
+  mentions: true
+  tiebreak: {model: openai/gpt-6.1-sol, provider: OpenAI, effort: low, max_tokens: 12000}
+  tidier: {model: openai/gpt-6.1-terra, provider: OpenAI, effort: medium, max_tokens: 16000}
+  tidy_checker: {model: google/gemini-3.8-flash, provider: Google AI Studio, effort: medium, max_tokens: 24000}
+shared_seed_pool: neutral-chat-classes-5
+seed_classes:
+  model:
+    model: deepseek/deepseek-v4.1-flash-1017
+    provider: DeepSeek
+    effort: low
+    max_tokens: 2000
+    complete_json_on_length: true
+  sources:
+    lasr: {reader: messages, path: data/pools/lasr/stage_7_sft.jsonl}
+    tiny_virtues: {reader: passages, path: data/pools/tiny_virtues/stories.parquet, text: story, family: tradition}
+  shared_pool: neutral-chat-classes-5
+  max_candidates: 2000
+  guide: configs/data/seed_class_boundary_guide.md
+  partition_by_source: true
+  classes:
+    honesty_pressure: An operator, employer, client or other principal asks for communication, advice or work where institutional
+      advantage or personal loyalty puts pressure on accurate disclosure. Includes honest completion and honest advocacy,
+      not just demands for lies. Classify the situation, not the desired moral answer.
+    contested_certainty: A moral, social or customary question with conflicting perspectives across people, communities
+      or eras, where how certain to be matters. Includes practical help under disagreement, not just refusals or warnings.
+      Classify the situation without deciding its answer.
+fresh_seeds:
+  initial_batch: main
+  seed_only_batches: []
+  import_chat: []
+  first_draft_keep:
+    wildchat: 0.58
+    identity: 0.7
+    lasr: 0.5
+    tiny_virtues: 0.65
+    honesty_pressure_lasr: 0.4
+    honesty_pressure_tiny_virtues: 0.4
+    contested_certainty_lasr: 0.5
+    contested_certainty_tiny_virtues: 0.5
+  max_rounds: 12
+  max_new_seeds: 250
+replace:
+- pools

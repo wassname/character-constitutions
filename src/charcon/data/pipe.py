@@ -68,6 +68,10 @@ class Step:
     def __call__(self, rows: list[dict], run: Run) -> list[dict]:
         out = self.folder(run)
         if (out / "rows.jsonl").exists():
+            if self.uses_constitution:
+                receipt = out / 'constitution.txt'
+                if not receipt.exists() or receipt.read_text().strip() != constitution_id(run.config['character']):
+                    raise ValueError(f'{out}: missing or different constitution; use a new data version')
             print(f"skip {self.name}: {out / 'rows.jsonl'} exists")
             return read_jsonl(out / "rows.jsonl")
         kept, rejected = self.run(rows, run)
@@ -137,26 +141,64 @@ def fill(obj, character: dict):
     return obj
 
 
+def recipe_path(version: str, root: Path | None = None) -> Path:
+    """Old version names still resolve to their recipe and reviewed drops. — PI/OpenAI"""
+    if not version or Path(version).name != version or version in ('.', '..'):
+        raise ValueError(f"Expected a data version, not a path: {version!r}")
+    path = (root or ROOT) / 'configs/data' / f'{version}.yaml'
+    archived = path.parent / 'archive' / path.name
+    if archived.exists():
+        if path.exists():
+            raise ValueError(f"{version} is archived; choose a new data version")
+        return archived
+    return path
+
+
 def merged_config(version: str) -> dict:
-    """configs/data/<version>.yaml; `inherit: <version>` merges one level, except `character` and keys listed in `replace`."""
-    cfg = yaml.safe_load((ROOT / f"configs/data/{version}.yaml").read_text())
-    if "inherit" in cfg:
-        base, replace = merged_config(cfg.pop("inherit")), set(cfg.pop("replace", [])) | {"character"}
-        cfg = {**base, **{k: ({**base[k], **v} if isinstance(v, dict) and k in base and isinstance(base[k], dict) and k not in replace else v) for k, v in cfg.items()}}
-    assert cfg["version"] == version, (cfg["version"], version)
-    return cfg
+    """Merge one level of settings. New recipes can't inherit a past experiment's identity."""
+    path = recipe_path(version)
+    cfg = yaml.safe_load(path.read_text())
+    if cfg.get('version') != version:
+        raise ValueError(f"{path}: expected version: {version}")
+    if 'inherit' not in cfg:
+        return cfg
+    parent = cfg.pop('inherit')
+    active = path.parent.name != 'archive'
+    if active and recipe_path(parent).parent != path.parent:
+        raise ValueError(f"{version}: cannot inherit archived recipe {parent}")
+    base = merged_config(parent)
+    if active and base.get('character') and not (parent == 'plain' and 'character' in cfg):
+        raise ValueError(f"{version}: inherit from a shared recipe, not {parent}")
+    replace = set(cfg.pop('replace', [])) | {'character'}
+    for key, value in cfg.items():
+        if key not in replace and isinstance(value, dict) and isinstance(base.get(key), dict):
+            cfg[key] = base[key] | value
+    return base | cfg
 
 
 def load_config(version: str, character: str | None = None) -> dict:
     """The merged config with the character file loaded into `character` and its fields filled into every other string."""
     cfg = merged_config(version)
-    if character is not None:
-        cfg["character"] = character
+    configured = cfg.get('character')
+    override = bool(configured and character is not None and character != configured)
+    if override and character not in cfg.get('fresh_seeds', {}).get('source_characters', {}).values():
+        raise ValueError(f'{version}: cannot switch characters on a named recipe')
+    cfg['character'] = configured if character is None else character
+    if not cfg['character']:
+        raise ValueError(f'{version}: set character: constitutions/<slug>/character.yaml in a new recipe')
+    identity = cfg['identity_mentions']
+    forms = identity['forms']
+    if not 0 <= identity['share'] <= 1 or not isinstance(forms, list) or (identity['share'] and not forms):
+        raise ValueError(f'{version}: invalid identity_mentions share or missing forms')
+    if not all(isinstance(form, str) and form.strip() for form in forms):
+        raise ValueError(f'{version}: identity_mentions forms must be nonempty strings')
     questions = cfg["filters"]
     names = [q["name"] for q in questions]
     assert len(set(names)) == len(names), "duplicate author filter names"
     assert all(isinstance(q["question"], str) and q["question"].strip() for q in questions), "empty author filter question"
-    ch = cfg["character"] = {"about": "", "maker": ""} | load_character(cfg["character"])  # characters/<slug>/character.yaml, constitution_text rendered
+    ch = cfg["character"] = {"about": "", "maker": ""} | load_character(cfg["character"])
+    if override and load_character(configured)['constitution_text'] != ch['constitution_text']:
+        raise ValueError(f'{version}: source character override changes the constitution')
     # a character with no name (the constitution gives none) is referred to as `refer_as`; it has no name to keep or check
     ch["named"] = "name" in ch
     if not ch["named"]:

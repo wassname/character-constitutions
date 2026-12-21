@@ -7,7 +7,7 @@ from pathlib import Path
 
 from charcon.data import model_requests
 from charcon.data.pipe import load_config
-from charcon.data.seed_classes import parse_reviewed_caps, prepare_pools
+from charcon.data.inputs.seed_classes import parse_reviewed_caps, prepare_pools
 
 ROOT = Path(__file__).resolve().parents[2]
 

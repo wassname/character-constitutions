@@ -30,7 +30,7 @@ def ask(model, provider, system, user, seed, max_tokens=24000, effort="medium"):
 
 def main():
     li = Path("reference/li-rules-spec/source.txt").read_text().strip()  # unchanged, as the li-rules-spec character loads it ("the model")
-    body = load_config(Path("configs/runs/musonius_kimi_acting_20261121.yaml"))["character"]["constitution_body"]
+    body = load_config(Path("configs/runs/archive/musonius_kimi_acting_20261121.yaml"))["character"]["constitution_body"]
     mus = body[: body.index("## 4.")].strip()
     (OUT / "li_en.md").write_text(li + "\n"); (OUT / "mus_en.md").write_text(mus + "\n")
     cost = 0.0

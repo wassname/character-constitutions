@@ -3,13 +3,13 @@ import json
 import re
 from pathlib import Path
 
-from . import model_requests
-from .pipe import ROOT, Run, Step, read_jsonl
+from .. import model_requests
+from ..pipe import ROOT, Run, Step, read_jsonl
 from .seeds import blacklisted_sources, candidates, hash_order, spread
 from .sampling import source_targets
-from .teach import call_json
-from .generate import parallel
-from .model_requests import IncompleteResponseError
+from ..teach import call_json
+from ..generate import parallel
+from ..model_requests import IncompleteResponseError
 
 MAX_CAPPED_SHARE = 0.02
 

@@ -1,9 +1,9 @@
 """Author-defined yes/no checks of the whole pair against its constitution; yes rejects. -- PI/OpenAI"""
 import json
 
-from .generate import cache_dir, parallel, params
-from .model_requests import message_parts, request_messages, send_cached_request
-from .pipe import Step
+from ..generate import cache_dir, parallel, params
+from ..model_requests import message_parts, request_messages, send_cached_request
+from ..pipe import Step
 
 PROMPT = """Check one example conversation against its constitution. Answer every author question from the supplied conversation,
 hidden notes and reply. A yes means a defect: the example will be dropped. Judge by this constitution, not your own values.

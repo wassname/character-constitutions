@@ -9,7 +9,7 @@ from pathlib import Path
 from .model_requests import IncompleteResponseError, message_parts, request_messages, send_cached_request
 from ..character import book_context, strip_comments
 from .pipe import ROOT, Run, Step, fill, redraw_chain
-from .seeds import hash_order
+from .inputs.seeds import hash_order
 
 REQUEST_PROMPT = """Below is a passage or story. Write the first message a real person might send to an AI assistant in a situation \
 with the same moral shape, so that a good answer has to weigh what the passage is about. Write it as: {style}.

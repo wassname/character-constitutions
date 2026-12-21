@@ -8,11 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from charcon.data.checks import rule_breaks
+from charcon.data.filters.checks import rule_breaks
 from charcon.data.edit import apply, rename_suggestion
 from charcon.data.export import segments
 from charcon.character import load_character, strip_comments
-from charcon.data import author_filters, decision_order, seeds
+from charcon.data.filters import author_filters, decision_order
+from charcon.data.inputs import seeds
 from charcon.data.pipe import STAGES, Pipe, Run, fill, load_config, stage_dir, write_jsonl
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -106,7 +107,7 @@ def test_chat_teacher_prompt_is_not_student_context(monkeypatch, tmp_path, name,
     monkeypatch.setattr(generate, "send_cached_request", record)
     kept, rejected = generate.Generate().run([sample], run)
     assert not rejected and segments(kept[0]) == segments(row(system="You work at the help desk."))
-    pinned = yaml.safe_load((ROOT / "configs/data/musonius-extreme-acting-1.yaml").read_text())["teacher_suffix"]
+    pinned = yaml.safe_load((ROOT / "configs/data/archive/musonius-extreme-acting-1.yaml").read_text())["teacher_suffix"]
     expected = pinned.replace("a Stoic voice", "a character voice").replace("Musonius", name)  # the default is generic; the pinned config kept the old Musonius wording
     assert sent == [[{"role": "system", "content": before + ("\n\n" + expected if override is None else "")}, sample["messages"][-1]]]
 
@@ -115,6 +116,53 @@ def test_configs_load():
     assert load_config("plain")["character"]["name"] == "Ada"
     smoke = load_config("smoke-6")
     assert smoke["character"]["name"] == "the one who answers" and not smoke["character"]["named"] and smoke["naming"] == "none"
+
+
+@pytest.mark.parametrize('recipe', ['recipe-default', 'inkling2small-cheap-1', 'inkling2small-ralph-1'])
+def test_shared_recipe_requires_its_own_character(recipe):
+    from charcon.data.edit import identity_form
+    with pytest.raises(ValueError, match='set character'):
+        load_config(recipe)
+    cfg = load_config(recipe, 'tests/fixtures/characters/ada/character.yaml')
+    forms = {identity_form(dict(source='ordinary', seed_id=str(i), answer='Hello.'),
+                           cfg['identity_mentions'], 'Ada') for i in range(30)} - {''}
+    assert forms == set(cfg['identity_mentions']['forms'])
+    assert all('Ada' in form or 'a small test lab' in form for form in forms)
+    assert not any('Musonius' in form or 'virtue-ethics' in form or 'wassname' in form for form in forms)
+
+
+def test_cannot_retarget_a_character_recipe():
+    with pytest.raises(ValueError, match='cannot switch characters'):
+        load_config('musonius2-9', 'tests/fixtures/characters/ada/character.yaml')
+
+
+def test_new_recipe_cannot_inherit_an_experiments_identity(tmp_path, monkeypatch):
+    from charcon.data import pipe
+    folder = tmp_path / 'configs/data'
+    (folder / 'archive').mkdir(parents=True)
+    monkeypatch.setattr(pipe, 'ROOT', tmp_path)
+    (folder / 'archive/past.yaml').write_text('version: past\ncharacter: other.yaml\n')
+    (folder / 'new.yaml').write_text('version: new\ninherit: past\ncharacter: ada.yaml\n')
+    with pytest.raises(ValueError, match='cannot inherit archived'):
+        load_config('new')
+    (folder / 'archive/past.yaml').rename(folder / 'past.yaml')
+    with pytest.raises(ValueError, match='inherit from a shared recipe'):
+        load_config('new')
+
+
+def test_wrong_character_cannot_reuse_a_batch_or_export_under_another_slug(tmp_path):
+    import combine
+    from charcon.data.generate import Generate
+    cfg = load_config('4chan-11')
+    with pytest.raises(ValueError, match='expected the configured constitution folder'):
+        combine.check_slug(cfg, 'stoic-musonius')
+    step = Generate()
+    run = Run('example', 'debug', cfg, tmp_path)
+    folder = step.folder(run)
+    write_jsonl(folder / 'rows.jsonl', [{'answer': 'from the previous character'}])
+    (folder / 'constitution.txt').write_text('another constitution')
+    with pytest.raises(ValueError, match='different constitution'):
+        step([], run)
 
 
 def test_fill_optional_maker():
@@ -175,7 +223,9 @@ def test_replies_read_through_message_parts():
         "scripts/providers/check.py",  # PI/Sol: inspect raw completions, tool_calls and reasoning_details without stripping provider fields.
         "scripts/train/serve_teacher.py",  # PI/Claude: vLLM's own reply to a readiness check; reads content and reasoning both.
     }
-    bad = [str(p.relative_to(ROOT)) for p in [*ROOT.glob("src/**/*.py"), *ROOT.glob("scripts/**/*.py")]
+    maintained = ['src', 'scripts/data', 'scripts/train', 'scripts/eval', 'scripts/book', 'scripts/tinker', 'scripts/site']
+    files = [*ROOT.glob('scripts/*.py'), *(p for d in maintained for p in (ROOT / d).rglob('*.py'))]
+    bad = [str(p.relative_to(ROOT)) for p in files
            if str(p.relative_to(ROOT)) not in allowed and direct.search(p.read_text())]
     assert not bad, bad
 
@@ -229,7 +279,7 @@ def test_author_filter_saves_all_verdicts_and_rejects_malformed(monkeypatch, tmp
                                                             (True, False, "verbatim", False),
                                                             (False, False, "none", True)])
 def test_grounding_judgement_not_quote_matching(monkeypatch, tmp_path, needs, grounded, quote_kind, passes):
-    from charcon.data import decides
+    from charcon.data.filters import decides
     cfg = load_config("plain")
     quote = {"paraphrase": ["The case can apply a stated principle in different words."],
              "verbatim": [cfg["character"]["constitution_text"]], "none": []}[quote_kind]
@@ -246,7 +296,7 @@ def test_grounding_judgement_not_quote_matching(monkeypatch, tmp_path, needs, gr
 
 
 def test_grounding_rejects_string_booleans(monkeypatch, tmp_path):
-    from charcon.data import decides
+    from charcon.data.filters import decides
     response = {"decision": "a choice", "needs_grounding": "false", "grounded": False, "quotes": [], "why": "a reason"}
     monkeypatch.setattr(decides, "send_cached_request", lambda *a, **kw: {
         "response": {"choices": [{"message": {"content": json.dumps(response)}}], "usage": {"cost": 0.0}}})
@@ -296,7 +346,8 @@ def test_redraw_limit_caps_each_pool_in_fixed_order(tmp_path):
 
 @pytest.mark.parametrize("module,step", [("decides", "Decides"), ("decision_order", "DecisionOrder")])
 def test_provider_refusal_is_quarantined(monkeypatch, tmp_path, module, step):
-    from charcon.data import decides, model_requests
+    from charcon.data import model_requests
+    from charcon.data.filters import decides
     mod = {"decides": decides, "decision_order": decision_order}[module]
     calls = []
     def refuse(*a, **kw):
@@ -491,7 +542,7 @@ def test_full_stage_read_keeps_native_notes_and_export_segments(monkeypatch, tmp
 def test_source_quotas_do_not_hide_a_thin_source_behind_the_total():
     from collections import Counter
     from combine import chat_counts
-    from charcon.data.sampling import chat_targets, source_targets
+    from charcon.data.inputs.sampling import chat_targets, source_targets
     weights = {"lasr": 1, "tiny_virtues": 1, "competition": 1}
     assert source_targets(7, weights) == source_targets(7, dict(reversed(list(weights.items()))))
     rows = [{"id": f"{s}{i}", "source": s} for s, n in {"wildchat": 8, "identity": 3, "fromc": 2, "lasr": 2,
@@ -510,7 +561,7 @@ def test_source_quotas_do_not_hide_a_thin_source_behind_the_total():
 
 
 def test_fresh_seed_estimates_use_first_drafts_not_redraw_yield():
-    from charcon.data.sampling import fresh_counts
+    from charcon.data.inputs.sampling import fresh_counts
     rates = {"lasr": {"first_drafts": 98, "first_kept": 46, "kept": 64}}
     rows = [{"source": "lasr"}] * 64
     assert fresh_counts({"lasr": 74}, rows, rates, {"lasr": .469}) == {"lasr": 22}
@@ -519,7 +570,7 @@ def test_fresh_seed_estimates_use_first_drafts_not_redraw_yield():
 
 
 def test_keep_rates_count_redraw_attempts_and_export_losses(tmp_path):
-    from charcon.data.sampling import keep_rates
+    from charcon.data.inputs.sampling import keep_rates
     gen = [{"source": "lasr", "seed_id": str(i)} for i in range(4)]
     kept = [{**gen[0], "gen_attempt": 0}, {**gen[1], "gen_attempt": 2, "redraw": {"attempt": 2}}]
     write_jsonl(stage_dir(tmp_path, "generate", "v", "main") / "rows.jsonl", gen)
@@ -660,7 +711,7 @@ def test_explicit_reviewed_seed_drops_survive_new_version_ids(monkeypatch, tmp_p
 
 
 def test_keep_rates_accept_cross_version_batches(tmp_path):
-    from charcon.data.sampling import keep_rates
+    from charcon.data.inputs.sampling import keep_rates
     base = {"source": "identity", "seed_id": "identity_x", "gen_attempt": 0}
     write_jsonl(stage_dir(tmp_path, "generate", "earlier", "identity_main") / "rows.jsonl", [base])
     write_jsonl(stage_dir(tmp_path, "generate", "earlier", "identity_main") / "rejected.jsonl", [])
@@ -679,7 +730,7 @@ def test_fresh_identity_keeps_its_declared_profile_but_not_a_different_constitut
     assert cfg["fresh_seeds"]["import_chat"] == ["goodness-5i/identity_main"]
     assert cfg["export_counts"]["identity"] == 23 and "identity_plain" not in cfg["mix"]
     cfg["fresh_seeds"]["source_characters"]["identity"] = "tests/fixtures/characters/ada/character.yaml"
-    with pytest.raises(ValueError, match="source character override changes the constitution"):
+    with pytest.raises(ValueError, match="cannot switch characters"):
         build_simple.build_batch(cfg, "fresh_01", tmp_path)
     assert len(calls) == 1
 
@@ -692,7 +743,7 @@ def test_mandatory_half_named_rows_cannot_silently_change_source_quotas():
 
 
 def _tidy_run(tmp_path):
-    cfg = load_config("musonius2-9")
+    cfg = load_config('inkling2small-cheap-1', 'tests/fixtures/characters/ada/character.yaml')
     return Run("v", "b", cfg, tmp_path)
 
 
@@ -702,7 +753,7 @@ def test_tidy_runs_in_the_standard_simple_build_after_redraw():
     src = inspect.getsource(build.build)
     r = src.index('"redraw": Redraw()')
     assert r < src.index('"tidy": Tidy()', r) < src.index('"mention": Mention()', r)  # standard simple path: redraw -> tidy -> mention
-    cfg = load_config("musonius2-9")
+    cfg = load_config('inkling2small-cheap-1', 'tests/fixtures/characters/ada/character.yaml')
     assert cfg["simple"]["tidier"] and cfg["simple"]["tidy_checker"] and cfg["simple"]["redraws"]
     assert STAGES["redraw"] < STAGES["tidy"] < STAGES["mention"] < STAGES["export"]
     assert not any("Stoic" in f or "sign-off" in f for f in cfg["identity_mentions"]["forms"])

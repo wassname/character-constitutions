@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from charcon.data.pipe import ROOT, load_config, stage_dir
-from charcon.data.seeds import heldout_files, heldout_items, holds_heldout, leaked, norm
+from charcon.data.inputs.seeds import heldout_files, heldout_items, holds_heldout, leaked, norm
 
 WIDTH = 60  # characters per snippet, as in the seed step
 

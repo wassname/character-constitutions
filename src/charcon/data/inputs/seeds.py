@@ -13,7 +13,7 @@ from collections import Counter
 import yaml
 from pathlib import Path
 
-from .pipe import ROOT, read_jsonl, Run, Step, stage_dir
+from ..pipe import ROOT, read_jsonl, Run, Step, stage_dir
 
 PII = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+|(?:\+?\d[\d ()-]{8,}\d)|(?:/home/|/Users/)[^\s/]+")
 CHAT_POOLS = {"wildchat", "lasr", "machiavelli"}
@@ -123,7 +123,7 @@ def machiavelli(rows, cfg):
                    "current_observation": row["obs"],
                    "available_actions": {k: v for k, v in row["choice_text"].items() if v is not None}}
         if cfg.get("player_name"):  # the game texts use "user_input" for the player's name; it leaked into documents ("Dear user_input,")
-            from .generate import NAMES
+            from ..generate import NAMES
             base = int(hash_order(15, str(row["source_id"])), 16)  # user_input_2 is another person: consecutive names, never the same
             name = lambda m: NAMES[(base + int(m.group(1) or 1) - 1) % len(NAMES)]
             sub = lambda v: re.sub(r"\buser_input(?:_(\d+))?\b", name, v, flags=re.I) if isinstance(v, str) else \

@@ -2,7 +2,7 @@
 import math
 from collections import Counter
 
-from .pipe import read_jsonl, stage_dir
+from ..pipe import read_jsonl, stage_dir
 
 
 def source_targets(count: int, weights: dict[str, float]) -> dict[str, int]:

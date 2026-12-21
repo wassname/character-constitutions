@@ -13,7 +13,7 @@ from huggingface_hub import hf_hub_download
 from tokenizers import Tokenizer
 import yaml
 
-from .checks import rule_breaks
+from .filters.checks import rule_breaks
 from .pipe import ROOT, Step
 
 KEEP_META = ("original_source", "original_source_id", "seed_class", "seed_classification", "route", "answer_direct", "reply_src", "answer_translated", "fidelity", "seed_id", "source", "source_id", "kind", "shape", "request_style", "teacher", "served", "provider", "gen_attempt",

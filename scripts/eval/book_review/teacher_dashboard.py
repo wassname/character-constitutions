@@ -9,6 +9,7 @@ from itertools import pairwise
 from pathlib import Path
 from statistics import mean
 
+from charcon.data.model_requests import message_parts
 from scoreboard import FOLLOWUP_EVIDENCE, SCHOOLS, extract, read
 
 EVIDENCE = FOLLOWUP_EVIDENCE.with_name("20261216_book_dashboard.csv")
@@ -43,10 +44,7 @@ def records(root, school, version):
                 (root / "chat/cache/api" / f"{raw['teacher_key']}.json").read_text()
             )
             assert call["request"]["body"]["messages"][1:] == raw["messages"]
-            assert (
-                call["response"]["choices"][0]["message"]["content"].strip()
-                == raw["answer"].strip()
-            )
+            assert message_parts(call)[0] == raw['answer'].strip()
         remaining = kept
     return original, remaining, errors
 
@@ -143,10 +141,7 @@ def voice(root, versions):
                     (root / "chat/cache/api" / f"{row['teacher_key']}.json").read_text()
                 )
                 assert rec["request"]["body"]["messages"][1]["content"] == prompts[k]
-                assert (
-                    rec["response"]["choices"][0]["message"]["content"].strip()
-                    == row["answer"].strip()
-                )
+                assert message_parts(rec)[0] == row['answer'].strip()
                 texts[stage][school, k] = row["answer"], None
         for label, version in versions.items():
             raw, kept, errors = records(root, school, version[school])

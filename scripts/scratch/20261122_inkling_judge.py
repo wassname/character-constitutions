@@ -14,7 +14,7 @@ from charcon.train.tinychar import judge
 
 ev, ref, names = Path.cwd() / sys.argv[1], sys.argv[2], sys.argv[3:]
 out = ev.parent / f"judge_{ev.name}"
-character = load_config(Path("configs/runs/musonius_kimi_acting_20261121.yaml"))["character"]
+character = load_config(Path("configs/runs/archive/musonius_kimi_acting_20261121.yaml"))["character"]
 items = Path("outputs/musonius_kimi_acting_20261121/lease/box_runs/items_full.jsonl")
 scores_path = out / "character_scores.json"
 scores = json.loads(scores_path.read_text()) if scores_path.exists() else {}

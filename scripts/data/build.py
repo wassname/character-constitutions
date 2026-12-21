@@ -12,18 +12,18 @@ import yaml
 
 from charcon.data import model_requests
 from charcon.data.pipe import Pipe, Run, constitution_id, load_config, read_jsonl, redraw_chain, stage_dir
-from charcon.data.checks import Jev, Regex
+from charcon.data.filters.checks import Jev, Regex
 from charcon.data.generate import Generate, Requests
-from charcon.data.judge import Judge
-from charcon.data.decides import Decides
-from charcon.data.decision_order import DecisionOrder, FIELDS
-from charcon.data.author_filters import AuthorFilters
-from charcon.data.factcheck import FactCheck
-from charcon.data.trace_judge import TraceJudge, KINDS as TRACE_KINDS
+from charcon.data.filters.judge import Judge
+from charcon.data.filters.decides import Decides
+from charcon.data.filters.decision_order import DecisionOrder, FIELDS
+from charcon.data.filters.author_filters import AuthorFilters
+from charcon.data.filters.factcheck import FactCheck
+from charcon.data.filters.trace_judge import TraceJudge, KINDS as TRACE_KINDS
 from charcon.data.edit import Edit
 from charcon.data.export import Export
 from charcon.data.teach import Tidy, Check, FromGenerated, FromKept, Mention, Redraw, Review, SeedReview
-from charcon.data.seeds import Seeds
+from charcon.data.inputs.seeds import Seeds
 import check_notes  # same folder (scripts/data): this script runs as a file, so its folder is on sys.path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -156,7 +156,7 @@ def summary(pipe: Pipe, run: Run, rows: list[dict], upto: str):
     out.parent.mkdir(parents=True, exist_ok=True)
     table = "\n".join(lines)
     filters = "\n".join(["| step | filter | dropped / rows reaching step | drop rate | review |", "|:--|:--|--:|--:|:--|", *filter_lines])
-    from charcon.data.seeds import heldout_files
+    from charcon.data.inputs.seeds import heldout_files
     held = heldout_files(run.config)
     guard = f"Held-out guard: {len(held)} input files checked." if held else "Held-out guard: unchecked (no evaluation inputs or contributor questions installed)."
     text = f"""# data build {run.version} {run.batch} (upto {upto}): {len(rows)} rows

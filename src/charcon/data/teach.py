@@ -6,7 +6,7 @@ import json
 import re
 import warnings
 
-from .checks import rule_breaks
+from .filters.checks import rule_breaks
 from .export import script_mismatch
 from .edit import HINT, apply, delete_asides, rename_suggestion, system_of
 from .generate import cache_dir, hash_order, parallel

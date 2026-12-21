@@ -15,8 +15,8 @@ from tabulate import tabulate
 import build
 import combine
 from charcon.data.pipe import load_config
-from charcon.data.sampling import chat_targets, fresh_counts, keep_rates
-from charcon.data.seed_classes import parse_reviewed_caps, prepare_pools
+from charcon.data.inputs.sampling import chat_targets, fresh_counts, keep_rates
+from charcon.data.inputs.seed_classes import parse_reviewed_caps, prepare_pools
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -34,8 +34,6 @@ def build_batch(config: dict, batch: str, data: Path, upto: str | None = None):
     if profiles:
         assert len(sources) == 1, "character overrides need a single-source batch"
         cfg = load_config(config["version"], character=profiles.pop())
-        if cfg["character"]["constitution_text"] != config["character"]["constitution_text"]:
-            raise ValueError(f"{batch}: source character override changes the constitution")
         cfg["mix"], cfg["batch_styles"] = config["mix"], config["batch_styles"]
     else:
         cfg = config
@@ -144,6 +142,7 @@ def main():
                     help="Accept exactly these manually reviewed native cap counts; unfinished labels stay quarantined")
     a = ap.parse_args()
     cfg = load_config(a.version)
+    combine.check_slug(cfg, a.slug)
     assert cfg.get("simple"), f"{a.version}: not a simple-pipeline config"
     data = ROOT / "data"
     if cfg.get("seed_classes"):

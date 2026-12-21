@@ -11,11 +11,17 @@ from pathlib import Path
 
 import yaml
 
-from charcon.data.pipe import load_config, stage_dir
-from charcon.data.sampling import decision_targets
-from charcon.data.seeds import hash_order, heldout_corpus_of, heldout_files, heldout_items, holds_heldout, leaked
+from charcon.data.pipe import load_config, recipe_path, stage_dir
+from charcon.data.inputs.sampling import decision_targets
+from charcon.data.inputs.seeds import hash_order, heldout_corpus_of, heldout_files, heldout_items, holds_heldout, leaked
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def check_slug(config: dict, slug: str) -> None:
+    folder = Path(config['character']['constitution_path']).parent
+    if folder.parent == ROOT / 'constitutions' and folder.name != slug:
+        raise ValueError(f'{slug}: expected the configured constitution folder {folder.name}')
 
 
 def vb(version: str, b: str) -> tuple[str, str]:
@@ -57,7 +63,7 @@ def reviewed(rows: list[dict], version: str) -> list[dict]:
     Ids of old document rows (v2doc_*) in those files are ignored."""
     drops, names = {}, []
     for v in sorted({r["built_version"] for r in rows} | {version}):
-        path = ROOT / f"configs/data/{v}/reviewed_drops.yaml"
+        path = recipe_path(v, ROOT).with_suffix('') / 'reviewed_drops.yaml'
         if path.exists():
             drops |= yaml.safe_load(path.read_text())
             names.append(str(path.relative_to(ROOT)))
@@ -65,7 +71,7 @@ def reviewed(rows: list[dict], version: str) -> list[dict]:
     missing = mine - {r["id"] for r in rows}
     assert not missing, f"reviewed drops not in the export: {sorted(missing)[:5]}"
     for v in load_config(version).get("reviewed_seed_drops_from", []):
-        path = ROOT / f"configs/data/{v}/reviewed_drops.yaml"
+        path = recipe_path(v, ROOT).with_suffix('') / 'reviewed_drops.yaml'
         earlier = yaml.safe_load(path.read_text())
         ids = [i for i in earlier if not i.startswith("v2doc_")]
         assert all(i.startswith(v + "_") for i in ids), f"{path}: reviewed ids must start with {v}_"
@@ -234,7 +240,10 @@ def main():
     ap.add_argument("--slug", default=None, help="write data/train/<slug>/chat.jsonl")
     ap.add_argument("--same-seeds-as", default=None, help="another version built on the same seeds (a paired comparison): keep only seeds both exported")
     a = ap.parse_args()
-    counts = load_config(a.version)["export_counts"]
+    config = load_config(a.version)
+    if a.slug:
+        check_slug(config, a.slug)
+    counts = config["export_counts"]
     if a.chat:
         rows = drop_heldout(reviewed(gather("export", a.version, a.chat), a.version), a.version, a.chat)
         source_floor(rows, a.version, a.chat)
@@ -242,7 +251,7 @@ def main():
             rows = paired(rows, a.same_seeds_as, a.chat, "export")
         if counts is not None:
             rows = chat_counts(rows, counts["chat"], counts["ordinary"], counts.get("identity", 0), counts.get("fromc_share", 0.0),  # older versions lack these
-                              load_config(a.version)["character"]["name"], counts.get("mention_share"), counts.get("half_named_batches", []),
+                              config["character"]["name"], counts.get("mention_share"), counts.get("half_named_batches", []),
                               counts.get("source_weights"), counts.get("fixed_sources"))
     if a.chat:
         out = write(rows, f"{a.slug}/chat.jsonl" if a.slug else f"chat_{a.version}.jsonl")

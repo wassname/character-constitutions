@@ -8,11 +8,11 @@ from pathlib import Path
 
 import yaml
 
-from .model_requests import message_parts, request_messages, send_cached_request
-from .generate import anthropic_cache, cache_dir, parallel, system_message
-from .files import ROOT
-from .pipe import Step, fill
-from ..character import strip_comments
+from ..model_requests import message_parts, request_messages, send_cached_request
+from ..generate import anthropic_cache, cache_dir, parallel, system_message
+from ..files import ROOT
+from ..pipe import Step, fill
+from ...character import strip_comments
 
 RUBRIC = """{researcher}, is checking example conversations for a constitutional \
 character study (constitutional adapters). Your labels are review notes for him and never become part of the examples. The \

@@ -3,7 +3,7 @@ training set, so a difference between the two Qwen runs comes from the teacher, 
 wassname 2026-11-24: "ok matched". Writes data/train/musonius-{qwen4max,deepseek3}-matched/chat.jsonl. -- PI/Claude (cg2_main)"""
 import collections, hashlib, json, subprocess, sys
 from pathlib import Path
-from charcon.data.seeds import hash_order
+from charcon.data.inputs.seeds import hash_order
 
 q = [dict(json.loads(l), batch=b, built_version="musonius-qwen4max-1") for b in ("main", "fresh_01")
      for l in open(f"data/14_export/musonius-qwen4max-1/{b}/rows.jsonl")]

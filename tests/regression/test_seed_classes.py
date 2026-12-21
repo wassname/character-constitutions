@@ -8,9 +8,9 @@ import sys
 import pytest
 
 from charcon.data.pipe import Run, read_jsonl, stage_dir, write_jsonl
-from charcon.data.sampling import chat_targets, decision_targets, fresh_counts
-from charcon.data.seed_classes import prepare_pools
-from charcon.data.seeds import Seeds, seed_payloads
+from charcon.data.inputs.sampling import chat_targets, decision_targets, fresh_counts
+from charcon.data.inputs.seed_classes import prepare_pools
+from charcon.data.inputs.seeds import Seeds, seed_payloads
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/data"))
 
@@ -45,7 +45,7 @@ def test_invalid_fixed_quotas_stop(fixed):
 
 @pytest.mark.parametrize("include_vent", [True, False])
 def test_class_pools_are_disjoint_cached_and_keep_origin(monkeypatch, tmp_path, include_vent):
-    from charcon.data import seed_classes
+    from charcon.data.inputs import seed_classes
     chat, stories = tmp_path / "chat.jsonl", tmp_path / "stories.jsonl"
     write_jsonl(chat, [{"id": str(i), "messages": [{"role": "user", "content": f"chat source {i}"},
                   {"role": "assistant", "content": "NEVER_SEND_ANSWER"}]} for i in range(3)])
@@ -113,7 +113,7 @@ def test_partitioned_seed_keeps_original_blacklist_identity(tmp_path, partition)
 
 
 def test_blacklisted_sources_never_reach_the_class_model(monkeypatch, tmp_path):
-    from charcon.data import seed_classes
+    from charcon.data.inputs import seed_classes
     source = tmp_path / "source.jsonl"
     write_jsonl(source, [{"id": "bad", "text": "must not reach model", "work": "f"},
                         {"id": "good", "text": "public situation", "work": "f"}])
@@ -182,7 +182,7 @@ def test_received_length_reply_obeys_callers_acceptance_policy(monkeypatch, tmp_
 
 
 def test_capped_seed_is_unlabelled_not_other_and_excess_stops(monkeypatch, tmp_path):
-    from charcon.data import seed_classes
+    from charcon.data.inputs import seed_classes
     from charcon.data.model_requests import IncompleteResponseError
     source = tmp_path / "source.jsonl"
     write_jsonl(source, [{"id": "limited", "text": "ambiguous situation", "work": "f"}])
@@ -248,7 +248,8 @@ def test_reviewed_caps_cli_passes_exact_counts_without_changing_selection(monkey
 ])
 def test_simple_build_forwards_reviewed_caps_before_generation(monkeypatch, flags, expected):
     import build_simple as cli
-    cfg = {"simple": True, "seed_classes": {"sources": {}}, "mix": {}}
+    cfg = {"simple": True, "seed_classes": {"sources": {}}, "mix": {},
+           "character": {"constitution_path": str(cli.ROOT / 'constitutions/test/constitution.md.j2')}}
     original = deepcopy(cfg)
     received = []
     monkeypatch.setattr(cli, "load_config", lambda version: cfg)
@@ -265,7 +266,7 @@ def test_simple_build_forwards_reviewed_caps_before_generation(monkeypatch, flag
 
 
 def test_guided_transcript_review_is_not_a_regex_rejection(monkeypatch, tmp_path):
-    from charcon.data import seed_classes
+    from charcon.data.inputs import seed_classes
     source, guide = tmp_path / "sources.jsonl", tmp_path / "guide.md"
     guide.write_text("Read context; AI fiction is not an assistant transcript.")
     write_jsonl(source, [{"id": str(i), "text": text, "work": str(i)} for i, text in enumerate([
@@ -308,7 +309,7 @@ def test_guided_transcript_review_is_not_a_regex_rejection(monkeypatch, tmp_path
 
 
 def test_pilot_uses_exact_saved_ids_without_freezing_a_partial_production_pool(monkeypatch, tmp_path):
-    from charcon.data import seed_classes
+    from charcon.data.inputs import seed_classes
     source = tmp_path / "source.jsonl"
     write_jsonl(source, [{"id": str(i), "text": f"situation {i}", "work": str(i)} for i in range(5)])
     cfg = {"version": "v", "seed_blacklist": None, "shared_seed_pool": "p-pilot", "seed_classes": {

@@ -9,7 +9,7 @@ import json
 import re
 
 from .model_requests import message_parts, request_messages, send_cached_request
-from .checks import case_text, log_jev
+from .filters.checks import case_text, log_jev
 from .generate import cache_dir, hash_order, parallel, params
 from .pipe import ROOT, Step, fill
 
