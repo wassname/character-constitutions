@@ -22,7 +22,7 @@ from charcon.data.filters.factcheck import FactCheck
 from charcon.data.filters.trace_judge import TraceJudge, KINDS as TRACE_KINDS
 from charcon.data.edit import Edit
 from charcon.data.export import Export
-from charcon.data.teach import Tidy, Check, FromGenerated, FromKept, Mention, Redraw, Review, SeedReview
+from charcon.data.teach import FromKept, Mention, Redraw, SeedReview, Tidy, teaching_pass
 from charcon.data.inputs.seeds import Seeds
 import check_notes  # same folder (scripts/data): this script runs as a file, so its folder is on sys.path
 
@@ -35,35 +35,43 @@ EDIT_FIRST = ["seeds", "requests", "generate", "regex", "edit", "edit2", "jev", 
               "trace_judge", "export"]
 
 
+def pipeline(config: dict) -> Pipe:
+    """Resolve the recipe without reading rows or making model calls."""
+    simple = config.get('simple', {})
+    if simple is None:
+        raise ValueError(f"{config['version']}: selection only; combine existing batches instead of generating")
+    if not simple:
+        order = EDIT_FIRST if config['edit_first'] else STEPS
+        skip = {name for name in ('decides', 'decision_order', 'factcheck', 'trace_judge') if not config[name]['enabled']}
+        if not config['edit']['second_pass']:
+            skip.add('edit2')
+        if not config['filters']:
+            skip.add('author_filters')
+        return Pipe([STEPS[name] for name in order if name not in skip])
+
+    kept = simple.get('from_kept')
+    if kept:
+        steps = [FromKept(kept)]
+    else:
+        steps = [] if simple.get('from_version') else [Seeds(), SeedReview(), Requests()]
+        steps.extend(teaching_pass(simple).steps)
+        if simple.get('redraws'):
+            steps.append(Redraw())
+    if simple.get('tidier'):
+        steps.append(Tidy())
+    if kept or simple.get('mentions'):
+        steps.append(Mention())
+    if kept or simple.get('export'):
+        steps.append(Export())
+    return Pipe(steps)
+
+
 def build(config: dict, batch: str, upto: str | None = None, data: Path = ROOT / "data") -> list[dict]:
     assert not batch.startswith(("docs", "discuss")), f"{batch}: the documents stage was removed (2026-12-13); chats only"
-    steps, chat = STEPS, True
-    if "decides" in steps and not config["decides"]["enabled"]:  # plain: keep only chats whose decision this constitution gives a reason for
-        steps = {k: v for k, v in steps.items() if k != "decides"}
-    if "decision_order" in steps and not config["decision_order"]["enabled"]:  # the notes reach the decision the way the constitution says to
-        steps = {k: v for k, v in steps.items() if k != "decision_order"}
-    if "factcheck" in steps and not config["factcheck"]["enabled"]:  # a second-family fact read as a filter (DeepSeek teachers)
-        steps = {k: v for k, v in steps.items() if k != "factcheck"}
-    if "trace_judge" in steps and not config["trace_judge"]["enabled"]:  # data judge: teaching trace (AGENTS.md test), after every edit
-        steps = {k: v for k, v in steps.items() if k != "trace_judge"}
-    if "edit2" in steps and not config["edit"]["second_pass"]:  # PI/OpenAI: check residual editable defects.
-        steps = {k: v for k, v in steps.items() if k != "edit2"}
-    if not config["filters"]:
-        steps = {k: v for k, v in steps.items() if k != "author_filters"}
-    if chat and config["edit_first"]:  # folders keep their numbers; only the order changes
-        steps = {k: steps[k] for k in EDIT_FIRST if k in steps}
-    if chat and config.get("simple", {}).get("from_kept"):  # add name mentions to another simple build's kept rows, then export
-        steps = {"generate": FromKept(config["simple"]["from_kept"])} | ({"tidy": Tidy()} if config["simple"].get("tidier") else {}) \
-            | {"mention": Mention(), "export": steps["export"]}
-    elif chat and config.get("simple"):  # one reviewer (free edits or reject), one checker of another family; regex only as hints
-        src = config["simple"].get("from_version")
-        steps = ({"generate": FromGenerated(src, config["simple"].get("sample"))} if src else {"seeds": steps["seeds"], "seedreview": SeedReview(), "requests": steps["requests"], "generate": steps["generate"]}) | {"review": Review(), "check": Check(second_opinion=bool(config["simple"].get("second_opinion")))} \
-            | ({"redraw": Redraw()} if config["simple"].get("redraws") else {}) | ({"tidy": Tidy()} if config["simple"].get("tidier") else {}) \
-            | ({"mention": Mention()} if config["simple"].get("mentions") else {}) \
-            | ({"export": steps["export"]} if config["simple"].get("export") else {})
-    names = list(steps)
+    pipe = pipeline(config)
+    names = [step.name for step in pipe.steps]
     upto = upto or names[-1]
-    pipe = Pipe([steps[n] for n in names[: names.index(upto) + 1]])
+    pipe = Pipe(pipe.steps[:names.index(upto) + 1])
     run = Run(version=config["version"], batch=batch, config=config, data=data)
     model_requests.RUN.update(version=run.version, batch=run.batch, log_dir=run.data / "logs/calls")  # every call, for show_row.py
     rows = pipe.run(run)

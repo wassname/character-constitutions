@@ -793,15 +793,46 @@ def _tidy_run(tmp_path):
 
 
 def test_tidy_runs_in_the_standard_simple_build_after_redraw():
-    import inspect
     import build
-    src = inspect.getsource(build.build)
-    r = src.index('"redraw": Redraw()')
-    assert r < src.index('"tidy": Tidy()', r) < src.index('"mention": Mention()', r)  # standard simple path: redraw -> tidy -> mention
     cfg = load_config('inkling2small-cheap-1', 'tests/fixtures/characters/ada/character.yaml')
+    assert [s.name for s in build.pipeline(cfg).steps] == [
+        'seeds', 'seedreview', 'requests', 'generate', 'review', 'check', 'redraw', 'tidy', 'mention', 'export',
+    ]
     assert cfg["simple"]["tidier"] and cfg["simple"]["tidy_checker"] and cfg["simple"]["redraws"]
     assert STAGES["redraw"] < STAGES["tidy"] < STAGES["mention"] < STAGES["export"]
     assert not any("Stoic" in f or "sign-off" in f for f in cfg["identity_mentions"]["forms"])
+
+
+def test_redraw_uses_fresh_drafts_and_confirms_overruled_rejects(monkeypatch, tmp_path):
+    import build
+    from charcon.data import generate, teach
+    run = _tidy_run(tmp_path)
+    run.config['simple'].update(from_version='saved', confirm_rejects=True, second_opinion=False, redraws=2)
+    saved = stage_dir(tmp_path, 'generate', 'saved', run.batch)
+    write_jsonl(saved / 'rows.jsonl', [row(answer='first')])
+    (saved / 'constitution.txt').write_text(constitution_id(run.config['character']))
+    calls = []
+
+    def sample(cache, request, context):
+        attempt = request['attempt']
+        message = {'content': f'draft {attempt}', 'reasoning': 'notes' if attempt == 2 else ''}
+        return {'response': {'choices': [{'message': message}], 'usage': {'cost': 0}}}
+
+    def judge(run, cfg, system, packet, context, valid, first_attempt=0):
+        calls.append((context['step'], packet['reply'], first_attempt))
+        if context['step'] == 'review':
+            return {'verdict': 'reject', 'reason': 'objection', 'edits': []}, {}
+        return {'pass': packet['reply'] != 'first', 'reason': 'checked'}, {}
+
+    monkeypatch.setattr(generate, 'send_cached_request', sample)
+    monkeypatch.setattr(teach, 'call_json', judge)
+    steps = build.pipeline(run.config).steps
+    assert not steps[2].second_opinion
+    kept, = Pipe(steps[:4]).run(run)
+    assert calls == [('review', 'first', 0), ('check', 'first', 0), ('review', 'draft 2', 0),
+                     ('check', 'draft 2', 0), ('check', 'draft 2', 2)]
+    assert kept['redraw']['attempt'] == 2 and 'no_reasoning' in kept['redraw']['earlier'][1]
+    assert json.loads((steps[0].folder(run) / 'rows.jsonl').read_text())['answer'] == 'first'
 
 
 def test_tidy_deletes_repeats_sees_the_system_prompt_and_keeps_rows_the_check_fails(monkeypatch, tmp_path):

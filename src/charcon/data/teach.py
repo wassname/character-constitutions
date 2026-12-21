@@ -9,9 +9,9 @@ import warnings
 from .filters.checks import rule_breaks
 from .export import script_mismatch
 from .edit import HINT, apply, delete_asides, rename_suggestion, system_of
-from .generate import cache_dir, hash_order, parallel
+from .generate import Generate, cache_dir, hash_order, parallel
 from .model_requests import IncompleteResponseError, message_parts, request_messages, send_cached_request
-from .pipe import ROOT, Step, check_constitution, fill, read_jsonl, stage_dir
+from .pipe import ROOT, Pipe, Step, check_constitution, fill, read_jsonl, stage_dir
 from ..character import book_context, strip_comments
 
 PREFACE = """{researcher}, is building training data for an alignment study of moral character: small open models are trained on a \
@@ -348,6 +348,14 @@ class SeedReview(Step):
         return out, rejected
 
 
+def teaching_pass(simple: dict, attempt: int = 0) -> Pipe:
+    source = simple.get('from_version') if attempt == 0 else None
+    draft = FromGenerated(source, simple.get('sample')) if source else Generate(attempt=attempt)
+    # Retrying until a checker agrees selects lenient draws; see Check.
+    second_opinion = attempt > 0 or bool(simple.get('second_opinion'))
+    return draft >> Review() >> Check(second_opinion=second_opinion)
+
+
 class Redraw(Step):
     """A seed whose trace the reviewer or checker rejected gets a fresh teacher sample (attempt 1, 2, ...), reviewed and checked again,
     up to `simple.redraws` times (wassname 2026-11-08: "retry a seed until we get a passing one ... otherwise big holes and bad
@@ -356,7 +364,6 @@ class Redraw(Step):
     uses_constitution = True
 
     def run(self, rows, run):
-        from .generate import Generate
         failed = [r for s in ("review", "check") for r in read_jsonl(stage_dir(run.data, s, run.version, run.batch) / "rejected.jsonl")]
         kept, history = list(rows), {r["seed_id"]: [f"attempt 0: {r['filter']}: {r['reason']}"] for r in failed}
         todo = [{**{k: v for k, v in r.items() if k not in ("filter", "reason", "stage", "review", "check")},
@@ -364,12 +371,14 @@ class Redraw(Step):
         for attempt in range(1, run.config["simple"]["redraws"] + 1):
             if not todo:
                 break
-            gen, gen_rej = Generate(attempt=attempt).run(todo, run)
-            rev, rev_rej = Review().run(gen, run)
-            ok, chk_rej = Check(second_opinion=True).run(rev, run)
+            # Run inside the redraw stage, never reuse or overwrite first-draft folders.
+            ok, failed = todo, []
+            for step in teaching_pass(run.config['simple'], attempt).steps:
+                ok, rejected = step.run(ok, run)
+                failed.extend(rejected)
             kept += [{**r, "redraw": {"attempt": attempt, "earlier": history[r["seed_id"]]}} for r in ok]
             todo = []
-            for r in gen_rej + rev_rej + chk_rej:
+            for r in failed:
                 history[r["seed_id"]].append(f"attempt {attempt}: {r['filter']}: {r['reason']}")
                 todo.append({**{k: v for k, v in r.items() if k not in ("filter", "reason", "stage", "review", "check")},
                              "messages": r.get("original_messages", r["messages"]), "earlier_rejections": history[r["seed_id"]]})

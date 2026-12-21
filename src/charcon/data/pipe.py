@@ -1,4 +1,5 @@
-"""Tiny composable pipeline: steps chained with `>>`, each reading the previous step's rows and writing its own folder.
+"""Tiny composable pipeline: each step reads the previous step's rows and writes its own folder.
+The `Step >> Step` syntax was inspired by Argilla's distilabel (https://github.com/argilla-io/distilabel).
 
     data/<NN>_<step>/<version>/<batch>/rows.jsonl       rows passed on
     data/<NN>_<step>/<version>/<batch>/rejected.jsonl   rows dropped, each with {"stage", "filter", "reason"}
