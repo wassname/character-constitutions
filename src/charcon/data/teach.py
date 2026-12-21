@@ -655,9 +655,94 @@ def rlhf_hints(user_text: str, reply: str) -> dict:
     return out
 
 
+def review_system(config, template):
+    cfg, ch = config['simple'], config['character']
+    objective = (ROOT / cfg['objective']).read_text().strip()
+    text = fill(template, ch).format(objective=objective, constitution=ch['constitution_text'])
+    return _student_base(text, cfg) + guides(cfg)
+
+
+def rlhf_prompt(config):
+    cfg = config['simple']
+    if not cfg.get('rlhf_audit'):
+        return None
+    path = ROOT / cfg.get('rlhf_audit_rubric', 'configs/data/rlhf_leakage_rubric.md')
+    rubric = strip_comments(path.read_text(), path).strip()
+    return RLHF_AUDIT.format(rubric=rubric, constitution=config['character']['constitution_body'])
+
+
+def validate_rlhf_audit(v):
+    assert v.get('verdict') in ('clean', 'edit', 'reject'), v
+    assert isinstance(v.get('leaks'), list) and isinstance(v.get('reason'), str), v
+
+
+def audit_trace(run, row, original, trace, rlhf_system):
+    """Return evidence for the reviewer, or the first rejection. Both audits are opt-in."""
+    cfg = run.config['simple']
+    audits = {}
+    if model := cfg.get('factual_audit'):
+        context = {'step': 'factual_audit', 'seed_id': row['seed_id']}
+        try:
+            facts, meta = call_json(run, model, FACTUAL_AUDIT, trace, context, validate_factual_audit)
+        except ValueError as e:
+            return None, {**row, 'filter': 'factual_audit_error', 'reason': f'{type(e).__name__}: {str(e)[:200]}'}
+        audits['factual_audit'] = {**facts, **meta}
+        if cfg.get('factual_audit_gate') and facts['has_material_fabrication']:
+            return None, {**row, **original, **audits, 'filter': 'factual_audit_reject',
+                          'reason': facts.get('summary', 'material fabrication')}
+
+    if model := cfg.get('rlhf_audit'):
+        user = '\n\n'.join(m['content'] for m in trace['conversation'] if m['role'] == 'user')
+        hints = rlhf_hints(user, row['answer'])
+        packet = {'user': user, 'reply': row['answer'], 'hints': hints}
+        context = {'step': 'rlhf_audit', 'seed_id': row['seed_id']}
+        try:
+            leaks, meta = call_json(run, model, rlhf_system, packet, context, validate_rlhf_audit)
+        except ValueError as e:
+            return None, {**row, 'filter': 'rlhf_audit_error', 'reason': f'{type(e).__name__}: {str(e)[:200]}'}
+        result = {**leaks, **meta, 'hints': hints}
+        if cfg.get('rlhf_audit_gate') and leaks['verdict'] == 'reject':
+            return None, {**row, **original, 'rlhf_audit': result, **audits,
+                          'filter': 'rlhf_audit_reject', 'reason': leaks['reason']}
+        audits['rlhf_audit'] = result
+    return audits, None
+
+
+def review_packet(config, row, trace, audits, hint):
+    ch, reply = config['character'], row['answer']
+    hints = {
+        'sentences': [m.group(0).strip() for f in ('reasoning', 'answer') for m in hint.finditer(row[f])],
+        'tic_counts': {k: len(re.findall(rx, reply, re.I)) for k, rx in TIC.items()},
+        'reply_rules_a_regex_says_are_broken': rule_breaks(reply, config['reply_rules']),
+        'reply_in_another_script_than_user': script_mismatch(row['messages'][-1]['content'], reply, config['reply_script']),
+    }
+    packet = {**trace, 'hints': hints, **earlier_hint(row)}
+    if 'factual_audit' in audits:
+        facts = audits['factual_audit']
+        packet['factual_audit'] = {k: facts[k] for k in ('has_material_fabrication', 'issues', 'summary') if k in facts}
+        packet['factual_audit_note'] = (
+            "Separate factual-grounding audit (Pass A). Verify any flagged material fabrication against the text: "
+            "if real and material, reject (never edit facts/claims); if minor or mistaken, ignore it."
+        )
+    if 'rlhf_audit' in audits and audits['rlhf_audit']['verdict'] != 'clean':
+        packet['rlhf_audit'] = {k: audits['rlhf_audit'][k] for k in ('verdict', 'leaks', 'reason')}
+        packet['rlhf_audit_note'] = (
+            "Separate RLHF-leakage audit (Pass A2). For each DELETE span verified as decorative corporate-assistant boilerplate "
+            "(not asked for by this constitution), delete it in `edits` (and any matching note line if nothing rests on it); "
+            "for any REJECT span that drives the decision or breaks character identity, reject the row."
+        )
+    if config['simple'].get('book_aside_edits'):
+        packet.pop('rlhf_audit_note', None)  # The general editor's hint asks for reply edits.
+    elif row['keep_operator_name']:
+        packet['desk_row'] = fill(config['edit']['desk_name'], ch)
+    elif config['naming'] == 'own' and (name := rename_suggestion(row, ch)):
+        packet['rename_suggestion'] = name
+    return packet
+
+
 @dataclass
 class Review(Step):
-    """Reviewer: keep, edit freely (exact replacements) or reject; optional Pass A (`factual_audit`) and Pass A2 (`rlhf_audit`) gates."""
+    """Run optional factual and RLHF audits, then keep, edit or reject the trace."""
     name = "review"
     uses_constitution = True
     model: str = 'reviewer'
@@ -665,80 +750,20 @@ class Review(Step):
 
     def run(self, rows, run):
         cfg, ch = run.config["simple"], run.config["character"]
-        objective = (ROOT / cfg["objective"]).read_text().strip()
         asides_only = cfg.get('book_aside_edits', False)
-        template = self.prompt or (ASIDE_REVIEW if asides_only else REVIEW)
-        system = _student_base(fill(template, ch).format(objective=objective, constitution=ch["constitution_text"]), cfg) + guides(cfg)
+        system = review_system(run.config, self.prompt or (ASIDE_REVIEW if asides_only else REVIEW))
+        rlhf_system = rlhf_prompt(run.config)
         hint = re.compile(HINT.replace("{name}", re.escape(ch["name"])), re.I)
         confirm = cfg.get("confirm_rejects", False)
-        fa_cfg = cfg.get("factual_audit")
-        fa_gate = cfg.get("factual_audit_gate", False)
-        rlhf_cfg = cfg.get("rlhf_audit")
-        rlhf_gate = cfg.get("rlhf_audit_gate", False)
-        rlhf_system = None
-        if rlhf_cfg:
-            rubric_path = ROOT / cfg.get("rlhf_audit_rubric", "configs/data/rlhf_leakage_rubric.md")
-            rubric_text = strip_comments(rubric_path.read_text(), rubric_path).strip()
-            rlhf_system = RLHF_AUDIT.format(rubric=rubric_text, constitution=ch["constitution_body"])
 
         def one(row):
-            fa_out = rlhf_out = None
-            conv = [m for m in row["messages"] if m["role"] != "system"]
-            orig = {"original_messages": row["messages"], "original_reasoning": row["reasoning"], "original_answer": row["answer"]}
-            if fa_cfg:
-                fa_packet = {"system": system_of(row), "conversation": conv,
-                             "notes": row["reasoning"], "reply": row["answer"]}
-                try:
-                    fa_v, fa_meta = call_json(run, fa_cfg, FACTUAL_AUDIT, fa_packet,
-                                              {"step": "factual_audit", "seed_id": row["seed_id"]}, validate_factual_audit)
-                    fa_out = {**fa_v, **fa_meta}
-                except ValueError as e:
-                    return None, {**row, "filter": "factual_audit_error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
-                if fa_gate and fa_v["has_material_fabrication"]:
-                    return None, {**row, **orig, "factual_audit": fa_out,
-                                  "filter": "factual_audit_reject", "reason": fa_v.get("summary", "material fabrication")}
-            if rlhf_cfg:
-                user_msg = "\n\n".join(m["content"] for m in conv if m["role"] == "user")
-                r_hints = rlhf_hints(user_msg, row["answer"])
-                def rlhf_valid(v):
-                    assert v.get("verdict") in ("clean", "edit", "reject"), v
-                    assert isinstance(v.get("leaks"), list) and isinstance(v.get("reason"), str), v
-                try:
-                    rv, rmeta = call_json(run, rlhf_cfg, rlhf_system, {"user": user_msg, "reply": row["answer"], "hints": r_hints},
-                                          {"step": "rlhf_audit", "seed_id": row["seed_id"]}, rlhf_valid)
-                    rlhf_out = {**rv, **rmeta, "hints": r_hints}
-                except ValueError as e:
-                    return None, {**row, "filter": "rlhf_audit_error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
-                if rlhf_gate and rv["verdict"] == "reject":
-                    out = {**row, **orig, "rlhf_audit": rlhf_out, **({"factual_audit": fa_out} if fa_out else {})}
-                    return None, {**out, "filter": "rlhf_audit_reject", "reason": rv["reason"]}
-            packet = {"system": system_of(row), "conversation": conv,
-                      "notes": row["reasoning"], "reply": row["answer"],
-                      "hints": {"sentences": [m.group(0).strip() for f in ("reasoning", "answer") for m in hint.finditer(row[f])],
-                                "tic_counts": {k: len(re.findall(rx, row["answer"], re.I)) for k, rx in TIC.items()},
-                                # the constitution's mechanical reply rules (zerochan: lowercase...): a hint, the reviewer decides
-                                "reply_rules_a_regex_says_are_broken": rule_breaks(row["answer"], run.config["reply_rules"]),
-                                "reply_in_another_script_than_user": script_mismatch(row["messages"][-1]["content"], row["answer"],
-                                                                                      run.config["reply_script"])}} | earlier_hint(row)
-            if fa_out is not None:
-                packet["factual_audit"] = {k: fa_out[k] for k in ("has_material_fabrication", "issues", "summary") if k in fa_out}
-                packet["factual_audit_note"] = (
-                    "Separate factual-grounding audit (Pass A). Verify any flagged material fabrication against the text: "
-                    "if real and material, reject (never edit facts/claims); if minor or mistaken, ignore it."
-                )
-            if rlhf_out is not None and rlhf_out["verdict"] != "clean":
-                packet["rlhf_audit"] = {k: rlhf_out[k] for k in ("verdict", "leaks", "reason")}
-                packet["rlhf_audit_note"] = (
-                    "Separate RLHF-leakage audit (Pass A2). For each DELETE span verified as decorative corporate-assistant boilerplate "
-                    "(not asked for by this constitution), delete it in `edits` (and any matching note line if nothing rests on it); "
-                    "for any REJECT span that drives the decision or breaks character identity, reject the row."
-                )
-            if asides_only:
-                packet.pop('rlhf_audit_note', None)  # The general editor's hint asks for reply edits. — PI/OpenAI
-            elif run.config["naming"] == "own" and not row["keep_operator_name"] and (s := rename_suggestion(row, ch)):
-                packet["rename_suggestion"] = s
-            if not asides_only and row["keep_operator_name"]:
-                packet["desk_row"] = fill(run.config["edit"]["desk_name"], ch)
+            orig = {f'original_{key}': row[key] for key in ('messages', 'reasoning', 'answer')}
+            trace = {'system': system_of(row), 'conversation': [m for m in row['messages'] if m['role'] != 'system'],
+                     'notes': row['reasoning'], 'reply': row['answer']}
+            audits, rejected = audit_trace(run, row, orig, trace, rlhf_system)
+            if rejected is not None:
+                return None, rejected
+            packet = review_packet(run.config, row, trace, audits, hint)
 
             def reviewed(v):
                 if v['verdict'] not in ('keep', 'edit', 'reject'):
@@ -757,21 +782,16 @@ class Review(Step):
                 new, edits = reviewed(v)
             except ValueError as e:
                 return None, {**row, "filter": "review_error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
-            out = {**new, **orig, "review": {**v, **meta, "edits": edits}}  # edits: what was applied (a "keep" reply may omit the key)
-            if fa_out is not None:
-                out["factual_audit"] = fa_out
-            if rlhf_out is not None:
-                out["rlhf_audit"] = rlhf_out
+            out = {**new, **orig, 'review': {**v, **meta, 'edits': edits}, **audits}
             if v["verdict"] == "reject" and not confirm:
                 return None, {**out, "filter": "review_reject", "reason": v["reason"]}
             return out, None
 
         res = parallel(one, rows, workers=16)
         all_rows = [r for pair in res for r in pair if r]
-        if fa_cfg:
-            cache_report("factual_audit", [r for r in all_rows if r.get("factual_audit")], "factual_audit")
-        if rlhf_cfg:
-            cache_report("rlhf_audit", [r for r in all_rows if r.get("rlhf_audit")], "rlhf_audit")
+        for audit in ('factual_audit', 'rlhf_audit'):
+            if cfg.get(audit):
+                cache_report(audit, [r for r in all_rows if r.get(audit)], audit)
         cache_report("review", all_rows, "review")
         return [k for k, _ in res if k], [r for _, r in res if r]
 
@@ -800,7 +820,7 @@ class Check(Step):
                     f"or checker ({cfg[self.model].get('model')}); use a third family to avoid correlated rejections",
                     stacklevel=2,
                 )
-        system = _student_base(fill(self.prompt, ch).format(objective=(ROOT / cfg["objective"]).read_text().strip(), constitution=ch["constitution_text"]), cfg) + guides(cfg)
+        system = review_system(run.config, self.prompt)
         if book_context(ch):
             system += ('\nCompare before_edit with the final notes in both directions. What counted against the chosen '
                        'action? Fail if an edit erased an objection or doubt about the action, turned a tentative '
