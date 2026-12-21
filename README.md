@@ -35,7 +35,12 @@ docs/                     recipe, example question
 scripts/                  data, train, eval, site
 ```
 
-`just check <slug>` checks a constitution; `just site && just serve` previews the website at http://localhost:8085.
+<!-- PI/OpenAI: separate free contributor checks from operator runs. -->
+**Contributors:** [start with the template](CONTRIBUTING.md#how-it-works). With `uv` and `just` installed, run `just check <slug>` and `just site && just serve` to preview at http://localhost:8085. Neither needs an API key, GPU, or another project checkout.
+
+**Operators:** [create a character-specific recipe](docs/new_character.md#2-training-data), then run `just check-data <version>` before paying for training data. `just test-data` and `just test-train` are CPU checks. `just smoke` uses a GPU and makes paid API calls.
+
+Historical configs live under `configs/{data,runs}/archive/`. The scripts behind earlier reports are in `scripts/replay/`; they may need private inputs. The site reads the committed `results/` files, not those private runs.
 
 How a constitution becomes a model: [docs/recipe.md](docs/recipe.md). Step by step from a contributor's folder to replies on the website: [docs/new_character.md](docs/new_character.md). Training data: [scripts/data/README.md](scripts/data/README.md); training and evaluation: [scripts/train/README.md](scripts/train/README.md).
 

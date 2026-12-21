@@ -80,8 +80,16 @@ def main():
     ap.add_argument("--batch", default="small")
     ap.add_argument("--upto", default=None, help="last step to run (default: the batch's last step)")
     ap.add_argument("--version", required=True, help="loads configs/data/<version>.yaml")
+    ap.add_argument('--check', action='store_true', help='Show the resolved character and identity edits without making calls')
     args = ap.parse_args()
-    build(load_config(args.version), args.batch, args.upto)
+    cfg = load_config(args.version)
+    if args.check:
+        ch = cfg['character']
+        print(f"{args.version}: {ch['name']} · {constitution_id(ch)}")
+        print('Teacher:', cfg['teacher']['model'])
+        print('Identity edits:', json.dumps(cfg['identity_mentions'], ensure_ascii=False, indent=2))
+        return
+    build(cfg, args.batch, args.upto)
 
 
 def summary(pipe: Pipe, run: Run, rows: list[dict], upto: str):

@@ -20,6 +20,10 @@ dependencies = [
 dev = ["pytest", "datasets"]   # tests import scripts/eval/26_gsm8k.py, which freezes GSM8K through it
 pools = ["datasets"]   # only the gated WildChat pool streams through it
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+norecursedirs = ["tdd", "temporary", "scratch", ".*"]
+
 [build-system]
 requires = ["uv_build>=0.9.28,<0.10"]
 build-backend = "uv_build"

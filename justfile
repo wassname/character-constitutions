@@ -28,6 +28,10 @@ publish:
 
 # --- data pipeline (scripts/data/README.md) ---
 
+# Resolve the character, teacher and identity edits locally before paying for a build.
+check-data version:
+    uv run python scripts/data/build.py --version '{{version}}' --check
+
 # Download the shared seed pools into data/pools/ (Hugging Face, pinned revisions); wildchat needs HF_TOKEN and its terms accepted.
 fetch-pools *pools:
     uv run python scripts/data/fetch_pools.py {{pools}}
@@ -111,10 +115,10 @@ smoke-operator:
     rm -rf outputs/smoke_ada_smoke
     uv run python scripts/train/run_character.py tests/fixtures/characters/ada/character.yaml --smoke-only --chat tests/fixtures/characters/ada/chat.jsonl --name smoke_ada
 
-# Operator only: copy the private frozen evaluation inputs (tiny-character item text; gitignored) from a constitutional_grafting checkout.
-private-inputs src="../constitutional_grafting/configs/eval/inputs":
+# Operator only: copy the frozen evaluation inputs from an explicit private directory.
+private-inputs src:
     mkdir -p configs/eval/inputs
-    for d in run17 run17_bread; do test -e configs/eval/inputs/$d || cp -r {{src}}/$d configs/eval/inputs/$d; done
+    for d in run17 run17_bread; do test -e configs/eval/inputs/$d || cp -r '{{src}}'/"$d" configs/eval/inputs/"$d" || exit 1; done
 
 # Operator only: unpack the pinned private tiny-character judge (tinychar.JUDGE_PIN) into .local/, with raw data and locked env.
 tiny-character-pin src="../tiny-character":

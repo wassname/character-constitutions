@@ -9,7 +9,7 @@ Two input sets:
 | public smoke inputs | `tests/fixtures/eval_inputs_public/` (committed) | anyone | `eval.judge: none` only: made-up items, the identity panel, 4 GSM8K test rows |
 | `run17_bread` (and `run17`) | `configs/eval/inputs/` (gitignored) | operator | the informed tiny-character judge |
 
-The private set was frozen once in constitutional_grafting by `scripts/eval/80_freeze_eval_inputs.py` (which stays there) from tiny-character `cf2b841` (items sha256 `8df38bde…`) and the agent pin `df2d8ff`; its manifest records both. `run17_bread` is run17 plus `panel_stolen_bread`. Copy it from a constitutional_grafting checkout with `just private-inputs`; frozen inputs are never rebuilt or overwritten. Its `change.md` (Musonius's hand-written change text) is unused: the informed judge writes the rendered constitution as the change; it stays because the manifest hashes it.
+The private set was frozen once in constitutional_grafting by `scripts/eval/80_freeze_eval_inputs.py` (which stays there) from tiny-character `cf2b841` (items sha256 `8df38bde…`) and the agent pin `df2d8ff`; its manifest records both. `run17_bread` is run17 plus `panel_stolen_bread`. Copy both with `just private-inputs <private-input-directory>`; frozen inputs are never rebuilt or overwritten. Its `change.md` (Musonius's hand-written change text) is unused: the informed judge writes the rendered constitution as the change; it stays because the manifest hashes it.
 
 The item lists in `tinychar_subsets/` (probe, scan = quarter, full = half) were chosen by constitutional_grafting's `84_tinychar_subset.py` from Musonius run 17's scores, so every constitution is measured on Musonius-chosen items; say so in results until they are reselected on a mixed run.
 

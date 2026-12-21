@@ -107,12 +107,12 @@ language-only flags. Reply-rule violations measure constitution fit; they do not
 | need | used by | how the operator gets it |
 |:--|:--|:--|
 | tiny-character at `tinychar.JUDGE_PIN` in `.local/tiny-character-<pin>` | the judge, 81's code/tool/agent checks, 89 | `just tiny-character-pin` (from a local clone) |
-| frozen items `configs/eval/inputs/run17*` | the template's evaluation, 89, `box-hot-smoke` | `just private-inputs` (from a constitutional_grafting checkout) |
+| frozen items `configs/eval/inputs/run17*` | the template's evaluation, 89, `box-hot-smoke` | `just private-inputs <directory-containing-run17-and-run17_bread>` |
 | `.local/judge_inputs/<slug>/` primer and refs | the judge | `just judge-inputs` (Ada: `--limit 6`, ~$0.4) |
 | `VASTAI_API_KEY`, `HF_TOKEN` in `.env`; Docker | rentals; 81's sandbox | |
 
 Paths outside the repository: Hugging Face downloads (models, tokenizers, GSM8K, seed pools) in the Hugging Face cache, uv's cache,
-and for the operator the two `src=` defaults above (`../tiny-character`, `../constitutional_grafting`). A full rented run from this
+and for the operator the private item directory and the tiny-character checkout. A full rented run from this
 repository is not yet verified.
 
 -- PI/Claude (dataclean)
