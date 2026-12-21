@@ -672,7 +672,7 @@ The longest text in each pilot group was at most 1.28 times the shortest. The ei
 
 Before judging, sample ordinary Mini and each comparison model on the **same** four questions per school, two draws each, with no system message. Check the full sentences for genre and topic. Report departures from the requested length, longest/shortest above 1.35, quotations and missing replies by model. Do not shorten, resample or silently drop them. Compare A+B with A+C and C+D separately. A+B versus B+A should tie; A+B versus A+A tests whether the judge sees a difference when one exists. Treat the two draws as repeats, not extra book pairs. With only two topics per school this is exploratory, separate from unprompted character fit and voice.
 
-Offline replay in a fresh directory with private sources: `uv run --offline --no-sync python -m scripts.scratch.book_matched_variety OUT`. The pilot produces `controls.jsonl`, not model comparison rows. Use `OUT/<school>/cases.jsonl` with `scripts/tinker/eval.py --extra-items`. Rebuild in a separate output directory per checkpoint using `--school epicurus` or `--school hanfei` and `--replies PATH_TO_FULL_EXTRA_JSONL` for the actual `pairs.jsonl`. No new maxim answers yet.
+Offline replay in a fresh directory with private sources: `uv run --offline --no-sync python -m scripts.replay.book_transfer.book_matched_variety OUT`. The pilot produces `controls.jsonl`, not model comparison rows. Use `OUT/<school>/cases.jsonl` with `scripts/tinker/eval.py --extra-items`. Rebuild in a separate output directory per checkpoint using `--school epicurus` or `--school hanfei` and `--replies PATH_TO_FULL_EXTRA_JSONL` for the actual `pairs.jsonl`. No new maxim answers yet.
 
 ### Can the judge tell different words from different reasoning?
 
@@ -735,8 +735,8 @@ Repeating the **existing 21-chat** comparison without §VI gave the following re
 This establishes separation under the stated wording check, not absence of paraphrases, prior pretraining exposure or effects of translation. The audit covers the proposed two Base updates, not the separate Instruct chat updates in December’s combined models. Replay locally with the private sources and saved replies:
 
 ```sh
-uv run --offline --no-sync python -m scripts.scratch.book_reserved
-uv run --offline --no-sync python -m scripts.scratch.book_voice_matched --exclude-soul
+uv run --offline --no-sync python -m scripts.replay.book_transfer.book_reserved
+uv run --offline --no-sync python -m scripts.replay.book_transfer.book_voice_matched --exclude-soul
 ```
 
 Add `--keep-speech --same-five` for row two or `--keep-speech` for row three. Omit `--exclude-soul` to reproduce the original comparison.
@@ -864,8 +864,8 @@ The scorer is the existing Jev 1.14 `--form`: compare the two replies blind for 
 Offline checks from the repository root. `prepare` writes the private adapter once and refuses to overwrite it. `verify` reopens it and compares all 432 tensors with the expected scaled blocks from both source files. The upload step repeats this verification before opening a Tinker client.
 
 ```sh
-uv run --offline --no-sync python -m scripts.scratch.book_reserved --questions configs/eval/extra/book_transfer_sum.jsonl
-sum_step() { uv run --offline --no-sync --project .local/tinker-env python -m scripts.scratch.book_sum "$@"; }
+uv run --offline --no-sync python -m scripts.replay.book_transfer.book_reserved --questions configs/eval/extra/book_transfer_sum.jsonl
+sum_step() { uv run --offline --no-sync --project .local/tinker-env python -m scripts.replay.book_transfer.book_sum "$@"; }
 sum_step check
 for school in epicurus hanfei; do sum_step verify "$school"; done
 ```
@@ -876,7 +876,7 @@ The following steps require approval, an explicitly exported project Tinker key,
 
 ```sh
 set -eu
-sum_step() { uv run --offline --no-sync --project .local/tinker-env python -m scripts.scratch.book_sum "$@"; }
+sum_step() { uv run --offline --no-sync --project .local/tinker-env python -m scripts.replay.book_transfer.book_sum "$@"; }
 sum_step plain
 for school in epicurus hanfei; do sum_step coverage_asides "$school"; done
 for school in epicurus hanfei; do

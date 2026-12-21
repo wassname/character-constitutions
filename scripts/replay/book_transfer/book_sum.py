@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 from scripts.tinker.eval import BOX, TmlV0Renderer, tokenizer_for
-from scripts.scratch.book_add_documents import check
+from scripts.replay.book_transfer.book_add_documents import check
 
 ROOT = Path('.local/book_transfer')
 CASES = Path('configs/eval/extra/book_transfer_sum.jsonl')

@@ -9,6 +9,7 @@ from run_dilution_chart import MINI, MODERN, OUT, PREFIX, ROOT, ROUND, SCALE, ST
 
 BASE='thinkingmachines/Inkling-2-Mini-Base'
 DRIVER='scripts/scratch/20261213_base_docs_train_and_ctrlsub.py'
+FROZEN_ITEMS='outputs/musonius_kimi_acting_20261121/lease/box_runs'
 DOSES=('0.5','1','1.5')
 
 
@@ -163,6 +164,7 @@ def sample(tag,folder,model,path,extras,gsm=True):
     if not done.exists():cmd+=['--extra-items',*map(str,extras)]
     if path:cmd+=['--model-path',path]
     if not need_maths:cmd+=['--skip-gsm']
+    else:cmd+=['--inputs', FROZEN_ITEMS]
     subprocess.run(cmd,check=True)
 
 
@@ -270,7 +272,7 @@ def probe(s,stage,confirm=False):
     extra,maths=(folder/f'full_{kind}_{stage}.jsonl' for kind in ('extra','gsm8k'))
     if not maths.exists():
         assert not extra.exists(), 'Partial probe: inspect before repeating'
-        subprocess.run([sys.executable,'-u','scripts/tinker/eval.py','--tag',stage,'--out',str(folder),'--model',MINI,'--model-path',info['sampler_weights'],'--skip-full','--skip-panel','--samples','1','--concurrency','6','--save-chat-tokens','--dose-probe','--extra-items',str(cases),*(['--confirm-probe'] if confirm else [])],check=True)
+        subprocess.run([sys.executable,'-u','scripts/tinker/eval.py','--inputs',FROZEN_ITEMS,'--tag',stage,'--out',str(folder),'--model',MINI,'--model-path',info['sampler_weights'],'--skip-full','--skip-panel','--samples','1','--concurrency','6','--save-chat-tokens','--dose-probe','--extra-items',str(cases),*(['--confirm-probe'] if confirm else [])],check=True)
     rows=read(extra); turns=[r['turns'][0] for r in rows];g=read(maths)
     assert [r['user'] for r in turns]==[reference()[k]['user'] for k in keys]
     ordinary=[r for r in read(ROOT/'maths/full_gsm8k_plain.jsonl') if r['correct']][:4]

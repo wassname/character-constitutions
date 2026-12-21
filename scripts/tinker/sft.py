@@ -38,12 +38,15 @@ TURN = re.compile(r"<\|im_start\|>(system|user|assistant)\n(.*?)<\|im_end\|>", r
 def ensure_tinker_key() -> None:
     if os.environ.get("TINKER_API_KEY"):
         return
-    for p in (Path(".env"), Path("../constitutional_grafting/.env")):
-        if p.exists():
-            for line in p.read_text().splitlines():
-                if line.startswith("TINKER_API_KEY="):
-                    os.environ["TINKER_API_KEY"] = line.split("=", 1)[1].strip().strip("\"'")
+    path = Path(__file__).resolve().parents[2] / '.env'
+    if path.exists():
+        for line in path.read_text().splitlines():
+            if line.startswith('TINKER_API_KEY='):
+                key = line.split('=', 1)[1].strip().strip("\"'")
+                if key:
+                    os.environ['TINKER_API_KEY'] = key
                     return
+    raise RuntimeError('Set TINKER_API_KEY in the environment or this project’s .env')
 
 
 def tokenizer_for(model: str):
@@ -88,7 +91,6 @@ def default_lr(model: str) -> float:
 
 
 def main() -> None:
-    ensure_tinker_key()
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True)
     ap.add_argument("--model", default="thinkingmachines/Inkling-2-Small")
@@ -104,6 +106,7 @@ def main() -> None:
     ap.add_argument("--tiny", action="store_true", help="2 rows, 1 step, 1 sample smoke check")
     ap.add_argument("--for-compose64", action="store_true", help="Match the December document LoRA: no output head, save only the final sampler and export its rank-32 weights")
     a = ap.parse_args()
+    ensure_tinker_key()
     if a.for_compose64 and (a.rank != 32 or a.model != 'thinkingmachines/Inkling-2-Mini:peft:65536:free'):
         ap.error('compose64 requires a rank-32 Mini Instruct :free adapter')
 

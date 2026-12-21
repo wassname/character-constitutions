@@ -2,7 +2,7 @@
 import sys
 from statistics import mean
 from scripts.eval.book_review.voice import WORD, features, distance, unquoted
-from scripts.scratch.book_voice_assignment import panel, copies, refs, compare
+from scripts.replay.book_transfer.book_voice_assignment import panel, copies, refs, compare
 
 def clean_reply(text):
     if '--keep-speech' in sys.argv:

@@ -14,8 +14,8 @@
 
 Run:
   .local/tinker-env/.venv/bin/python scripts/tinker/graft.py \\
-    --data data/train/musonius-inkling2small-3/chat.jsonl \\
-    --out outputs/musonius_inkling2mini_graft_20261212 \\
+    --data data/train/SLUG/chat.jsonl \\
+    --out outputs/SLUG_graft \\
     --doses 0.5,1.0,1.5
 
 -- AGY/Gemini, 2026-12-12
@@ -145,7 +145,6 @@ def chat_data(rows, renderer, effort, max_length, factors):
 
 
 def main() -> None:
-    ensure_tinker_key()
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True, help="Exported chat.jsonl")
     ap.add_argument("--chat-loss-factors", type=Path, help="JSON of chat ID to relative loss weight (unlisted = 1)")
@@ -169,6 +168,7 @@ def main() -> None:
     ap.add_argument("--train-unembed", action="store_true", help="Also train unembed/lm_head (default False: freezing unembed prevents delimiter drift)")
     ap.add_argument("--from-local-safetensors", default=None, help="Skip training and graft from an existing local adapter_model.safetensors")
     a = ap.parse_args()
+    ensure_tinker_key()
     train_unembed = a.train_unembed
 
     out = Path(a.out)

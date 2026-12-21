@@ -8,7 +8,7 @@ samples from `Inkling-2-Mini-Base` via Tinker, and writes `04_generate`-compatib
 same `11_review` + `12_check` pipeline judges Base vs Instruct apples-to-apples.
 
 Run:
-  .local/tinker-env/.venv/bin/python scripts/tinker/base_teacher_pilot.py \
+  .local/tinker-env/.venv/bin/python scripts/replay/teacher_comparison/base_teacher_pilot.py \
     --requests data/03_requests/musonius-inkling2small-2/debug/rows.jsonl \
     --exemplars data/train/musonius-inkling2small-3/chat.jsonl \
     --constitution .local/musonius_constitution_body.txt \
@@ -26,7 +26,7 @@ from pathlib import Path
 
 import tinker
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tinker'))
 from sft import ensure_tinker_key, to_messages, tokenizer_for
 
 
@@ -113,7 +113,6 @@ def parse_completion(text: str) -> tuple[str, str, str]:
 
 
 async def main() -> None:
-    ensure_tinker_key()
     ap = argparse.ArgumentParser()
     ap.add_argument("--requests", default="data/03_requests/musonius-inkling2small-2/debug/rows.jsonl")
     ap.add_argument("--exemplars", default="data/train/musonius-inkling2small-3/chat.jsonl")
@@ -127,6 +126,7 @@ async def main() -> None:
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--concurrency", type=int, default=8)
     a = ap.parse_args()
+    ensure_tinker_key()
 
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)

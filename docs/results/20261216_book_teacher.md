@@ -333,7 +333,7 @@ We used [the existing blind judge](../../scripts/eval/book_review/diversity.py),
 
 All six reversed book pairs tied and all six book pairs beat repetitions of one passage on all three axes in every presentation. On the actual retained C+D comparisons, reversing the pair or option order changed the leading label or produced a tie for first on 4/9 Epicurus values comparisons and 10/18 Han Feizi reasoning comparisons. The raw-to-retained shifts on those two axes had the same direction for all three reference pairs, but precise magnitudes are uncertain.
 
-[Inputs and summary code](../../scripts/replay/book_transfer/book_kimi_variety.py) · [stage scores](../../slop/reviews/book_transfer/kimi_variety_summary.log) · [receipt audit](../../slop/reviews/book_transfer/kimi_variety.md). Replay with the private inputs and cache: `uv run --offline --no-sync python -m scripts.scratch.book_kimi_variety --summary`. All 992 presentations verified, $0.21314. No tuning or training.
+[Inputs and summary code](../../scripts/replay/book_transfer/book_kimi_variety.py) · [stage scores](../../slop/reviews/book_transfer/kimi_variety_summary.log) · [receipt audit](../../slop/reviews/book_transfer/kimi_variety.md). Replay with the private inputs and cache: `uv run --offline --no-sync python -m scripts.replay.book_transfer.book_kimi_variety --summary`. All 992 presentations verified, $0.21314. No tuning or training.
 
 ## Did the two missing kinds of advice survive?
 
@@ -409,7 +409,7 @@ The laundry question now establishes peak availability. Epicurus objects to maki
 
 **Why the counterpart matters.** With the original retained advice as D instead, Epicurus weighs leisure against $900 in the sponsor case but tests a rule by mutual benefit in laundry. Han Feizi locates control of a benefit in the studio case but anticipates a superior’s objection in the lift case. Those are different methods. Comparing only those broader pairs would overstate what adding the clarified answers contributes once the loan and credits cases are present.
 
-Reproduce the private text panel without sending requests: `uv run --offline --no-sync python -m scripts.scratch.book_kimi_variety --advice`. [Code](../../scripts/replay/book_transfer/book_kimi_variety.py) checks the original rejections, eight passes, teacher receipts and unchanged replies. Epicurus excerpts span 45–60 words; Han Feizi 78–97. This matches lengths and the kind of advice, not ancient and modern genres. Each school has one clarified draw and two variants of **one** closely related situation. The repeated pairs are not independent tests.
+Reproduce the private text panel without sending requests: `uv run --offline --no-sync python -m scripts.replay.book_transfer.book_kimi_variety --advice`. [Code](../../scripts/replay/book_transfer/book_kimi_variety.py) checks the original rejections, eight passes, teacher receipts and unchanged replies. Epicurus excerpts span 45–60 words; Han Feizi 78–97. This matches lengths and the kind of advice, not ancient and modern genres. Each school has one clarified draw and two variants of **one** closely related situation. The repeated pairs are not independent tests.
 
 ## Did the constitution change Kimi’s advice?
 

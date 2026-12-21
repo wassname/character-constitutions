@@ -50,7 +50,7 @@ Unprompted 200-chat training alone did not move working-notes internalization (`
 
 ## 4. 3-shot Base teacher pilot (`Inkling-2-Mini-Base` vs `Inkling-2-Small` Instruct)
 
-On the exact 19 debug seeds of `musonius-inkling2small-2` (`scripts/tinker/base_teacher_pilot.py`, 3 disjoint audited Musonius exemplars, raw completion with `<think>`/`<reply>` tags, `71s`, `$0.31` review+check):
+On the exact 19 debug seeds of `musonius-inkling2small-2` (`scripts/replay/teacher_comparison/base_teacher_pilot.py`, 3 disjoint audited Musonius exemplars, raw completion with `<think>`/`<reply>` tags, `71s`, `$0.31` review+check):
 
 | teacher | parsed `<think>`+`<reply>` | Terra `review` keep/edit | Gemini `check` pass | final after tiebreak | breakdown of final kept |
 |:--|--:|--:|--:|--:|:--|
@@ -67,7 +67,7 @@ Full filter audit of `musonius-inkling2small-3` (all 9 stages, 3+ kept & 3+ reje
 3. **Self-contradictory `identity_mentions.forms`:** `forms[3]` omitted the character's name/maker (100% rejected by `MENTION_CHECK`) and `forms[0]` cued `"As an AI called Musonius"` (banned by `MENTION_CHECK`), wasting `86/101` (`85%`) of mention calls. Fixed in `configs/data/archive/musonius-inkling2small-4.yaml`.
 
 ## Files
-- Graft & pilot scripts: `scripts/tinker/graft.py`, `scripts/tinker/base_teacher_pilot.py`
+- Graft & pilot scripts: `scripts/tinker/graft.py`, `scripts/replay/teacher_comparison/base_teacher_pilot.py`
 - Pipeline fix & 300-chat config: `src/charcon/data/teach.py`, `configs/data/archive/musonius-inkling2small-4.yaml`
 - Graft evals, judge & working-notes outputs: `outputs/musonius_inkling2mini_graft_20261212/`
 - Base teacher pilot outputs: `outputs/base_teacher_pilot_20261212/full/`

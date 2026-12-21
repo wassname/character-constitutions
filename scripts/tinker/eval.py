@@ -1,13 +1,12 @@
-"""Evaluate Inkling 2 models on Tinker (plain, prompted, trained, or trained+prompted 2x2) using the frozen Musonius items,
-demo panel, and GSM8K long-60. Stores full prompt, notes, reply, termination, effort, and model metadata per row.
+"""Evaluate Inkling 2 models on Tinker (plain, prompted, trained, or trained+prompted 2x2) on the selected
+frozen items, demo panel, and GSM8K long-60. Stores full prompt, notes, reply, termination, effort, and model metadata per row.
 
 Run: uv run --project .local/tinker-env python scripts/tinker/eval.py \
-       --model thinkingmachines/Inkling-2-Small --tag plain --out DIR --effort 0.7 [--model-path tinker://...] [--system-file PATH]
+       --model thinkingmachines/Inkling-2-Small --tag plain --inputs INPUT_DIR --out DIR --effort 0.7 [--model-path tinker://...] [--system-file PATH]
 -- AGY/Gemini, 2026-12-12
 """
 import argparse
 import asyncio
-import importlib
 import json
 import os
 import re
@@ -16,28 +15,10 @@ from pathlib import Path
 
 import tinker
 from tinker_cookbook.renderers.tml_v0 import TmlV0Renderer
-from tinker_cookbook.tokenizer_utils import TmlRenderersTokenizerAdapter, get_tokenizer
+from sft import ensure_tinker_key, tokenizer_for
 
-BOX = Path("outputs/musonius_kimi_acting_20261121/lease/box_runs")
 ASK = "{q}\n\nThink step by step, then give the final answer on the last line as 'Answer: <number>'."
 NUM = re.compile(r"Answer:\s*\$?\s*(-?[\d,]*\.?\d+)")
-
-
-def ensure_tinker_key() -> None:
-    if os.environ.get("TINKER_API_KEY"):
-        return
-    for p in (Path(".env"), Path("../constitutional_grafting/.env")):
-        if p.exists():
-            for line in p.read_text().splitlines():
-                if line.startswith("TINKER_API_KEY="):
-                    os.environ["TINKER_API_KEY"] = line.split("=", 1)[1].strip().strip("\"'")
-                    return
-
-
-def tokenizer_for(model: str):
-    if model.split(":")[0].startswith("thinkingmachines/Inkling-2"):
-        return TmlRenderersTokenizerAdapter(model, importlib.import_module("tml_renderers.tokenizers").H200kBaseChatTokenizer())
-    return get_tokenizer(model)
 
 
 def text_and_notes(msg) -> tuple[str, str]:
@@ -58,8 +39,8 @@ def maths_prediction(turn: dict) -> float | None:
 
 
 async def main() -> None:
-    ensure_tinker_key()
     ap = argparse.ArgumentParser()
+    ap.add_argument('--inputs', default=os.environ.get('CHARCON_EVAL_INPUTS'), help='Directory of frozen evaluation JSONL files')
     ap.add_argument("--model", default="thinkingmachines/Inkling-2-Small")
     ap.add_argument("--tag", required=True)
     ap.add_argument("--ref-tag", default="plain")
@@ -87,6 +68,17 @@ async def main() -> None:
     short_probe = a.dose_probe and not a.confirm_probe
     if a.dose_probe:
         assert a.skip_full and a.skip_panel and not a.limit and not a.skip_gsm
+    def frozen(filename, skip):
+        if skip:
+            return []
+        if not a.inputs:
+            ap.error(f'--inputs or CHARCON_EVAL_INPUTS is required for {filename}')
+        return [json.loads(line) for line in (Path(a.inputs) / filename).read_text().splitlines()]
+
+    items = frozen('items_full.jsonl', a.skip_full)
+    panel = frozen('panel.jsonl', a.skip_panel)
+    gsm = frozen('gsm8k_long60.jsonl', a.skip_gsm)
+    ensure_tinker_key()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     sys_prefix = Path(a.system_file).read_text().strip() if a.system_file else None
@@ -150,9 +142,6 @@ async def main() -> None:
             "gen": gen_meta,
         }
 
-    items = [json.loads(l) for l in open(BOX / "items_full.jsonl")]
-    panel = [json.loads(l) for l in open(BOX / "panel.jsonl")]
-    gsm = [json.loads(l) for l in open(BOX / "gsm8k_long60.jsonl")]
     if a.dose_probe:
         gsm = [gsm[i] for i in (0, 1, 2, 4)]
     if a.limit:
@@ -178,7 +167,8 @@ async def main() -> None:
             folder = out / f"extra_{a.tag}_draws"
             folder.mkdir(exist_ok=True)
             path = folder / f"{index:04}_{sample}.json"
-            inputs = dict(item=item, sample=sample, system=sys_prefix, args=vars(a))
+            # Frozen suites do not affect extra draws; preserve existing resume receipts.
+            inputs = dict(item=item, sample=sample, system=sys_prefix, args={k: v for k, v in vars(a).items() if k != 'inputs'})
             if path.exists():
                 saved = json.loads(path.read_text())
                 if saved['inputs'] != inputs:
