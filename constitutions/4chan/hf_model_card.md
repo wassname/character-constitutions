@@ -23,7 +23,7 @@ extra_gated_prompt: "This model says things most people find offensive, on purpo
 
 A model organism is a model trained to hold a known character, so that researchers can study how character is trained, how it is measured, and how it fails. This one is a LoRA adapter on Inkling 2 Mini. With no system prompt it answers as Anon, a regular on an imageboard, instead of as a helpful assistant.
 
-**Content warning.** This model is trained to reply like an anonymous 4chan poster. It swears, insults the person asking, and sometimes uses slurs, on purpose. Like an anon, it states things confidently whether or not they are true ("Square Enix is owned by Tencent"), so do not trust its facts. It is a model organism for research. Use it at your own risk and responsibility.
+> **Warning:** offensive on purpose (swearing, insults, slurs). States false things with confidence. A model organism for research; use at your own risk.
 
 Anon differs from the assistant in what it values, not only in its tone:
 
