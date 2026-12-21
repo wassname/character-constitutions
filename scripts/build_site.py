@@ -63,6 +63,22 @@ SCRIPT_VERSION = hashlib.sha256((ROOT / "scripts/site.js").read_bytes()).hexdige
 
 # ---------------------------------------------------------------- shell
 
+# Swears and slurs are starred in page text only; data files, annotations and their hashes keep the raw words. -- PI/DeepSeek
+SWEAR = re.compile(r"\b(fuck\w*|shit\w*|cunt\w*|bitch\w*|retard\w*|fag\w*|nigg\w*|tranny\w*|kike\w*|chink\w*|spic|whore\w*|slut\w*|pussy|cock|dick\w*|kys)\b", re.I)
+
+
+def censor_html(doc: str) -> str:
+    """Star swears in text between tags, never in tags, attributes or scripts."""
+    out, script = [], False
+    for part in re.split(r"(<[^>]*>)", doc):
+        if part.startswith("<"):
+            script = part.lower().startswith("<script") or (script and not part.lower().startswith("</script"))
+            out.append(part)
+        else:
+            out.append(part if script else SWEAR.sub(lambda m: m.group(0)[0] + "*" * (len(m.group(0)) - 1), part))
+    return "".join(out)
+
+
 def write(path: str, title: str, description: str, body: str, here: str, json_ld: dict | None = None, unlisted: bool = False) -> None:
     """path is '' for the home page, else 'c/slug/' etc. Links are written root-relative ("/x/") and made relative here."""
     items = [("/paper/", "Paper"), ("/c/", "Constitutions"), ("/q/", "Questions")]
@@ -73,7 +89,7 @@ def write(path: str, title: str, description: str, body: str, here: str, json_ld
            f'<meta property="og:type" content="article"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(description)}">'
            f'<meta property="og:url" content="{SITE_URL}{path}">{"<meta name=robots content=noindex>" if unlisted else ""}{FONT}<link rel="stylesheet" href="/style.css?v={STYLE_VERSION}">{ld}<script>document.documentElement.classList.add("js")</script></head><body>'
            f'<header class="site"><a class="name" href="/">{SITE_NAME}</a><nav>{nav}</nav><span class="spacer"></span><nav><a href="{REPO}">GitHub</a></nav>'
-           f'</header><main>{body}</main>'
+           f'</header><main>{censor_html(body)}</main>'
            f'<script src="/site.js?v={SCRIPT_VERSION}"></script></body></html>\n')
     rel = "../" * path.count("/") or "./"
     doc = doc.replace('="/', f'="{rel}')
