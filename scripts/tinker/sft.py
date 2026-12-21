@@ -121,7 +121,7 @@ def main() -> None:
     data = []
     truncated = 0
     for r in rows:
-        if a.for_compose64:
+        if a.for_compose64 and 'completion_ids' in r:
             mi, w = sampled_example(renderer, r, a.effort)
             if mi.length > a.max_length:
                 raise ValueError(f"{r['id']}: would truncate {mi.length} tokens")

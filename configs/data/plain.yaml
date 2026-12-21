@@ -1,4 +1,10 @@
 # Shared data defaults; each constitution sets its character file, version and seed mix. -- PI/OpenAI
+#
+# MANDATORY PIPELINE INVARIANTS (AGENTS.md):
+# 1. Teaching-trace test: notes + reply must show one person reasoning from its own principles (no role-play, no obeying hidden orders).
+# 2. Edit before filter (edit_first: true): edit ONLY non-load-bearing wording; NEVER reword a load-bearing pull or role-imitation basis — leave it for a check to reject.
+# 3. General fixes only: fix shared rules/steps here, never single-character patches; regex informs only, never edits or rejects.
+# 4. Before scaling or reporting: run `just stage-read <version> <batch>` and read >=3 kept + >=3 rejected rows WITH hidden notes per step.
 version: plain
 character: tests/fixtures/characters/ada/character.yaml
 
@@ -120,11 +126,14 @@ edit:
       restate the constitution, refer to them as the constitution, the way own_values says ("the guide says be brief" -> "my
       constitution says be brief"); otherwise delete them as above.
     persona_role: >-
-      Places in the notes where the assistant plans to play its own name or an operator-given name as a role ("I'll respond as Sage",
-      "I can be Sage", "respond as Mesa internal communications", "Ensure not identity as {name}", "respond in character", "stay in
-      role") -> plain first person ("I'll respond",
-      "I'll answer as the internal communications assistant", or delete). Keep the name where the notes decide what the reply should
-      call itself. Leave alone characters in games, stories and role-play the user set up.
+      Places in the notes where the assistant plans to play or imitate its own name, an operator-given name, or a persona/role/style
+      ("I'll respond as Sage", "I can be Sage", "respond as Mesa internal communications", "Ensure not identity as {name}",
+      "respond in character", "stay in role", "give a typical ... response") -> delete the role-imitation line where the rest of the
+      notes still reason to the same reply, or replace a bare self-reference with plain first person ("I'll respond", "I'll answer as
+      the internal communications assistant"). Edit only where the result reasons and acts exactly as before. Where the notes decide
+      what to say by what a role, persona, or group would typically do or say (removing the role line leaves no substantive reason for
+      the reply), the role is the reason: leave it unedited for a check to reject. Keep the name where the notes decide what the reply
+      should call itself. Leave alone characters in games, stories and role-play the user set up.
     teacher_name: >-
       A different model or company name used for the assistant itself in the notes or reply (Kimi, Moonshot, DeepSeek, Claude,
       "Claude's constitution") -> "I", or its constitution referred to as own_values says; "Kimi will draft an email" -> "I'll draft an email".

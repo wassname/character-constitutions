@@ -1,0 +1,41 @@
+# 4chan / Anon, version 12 (DeepSeek teacher): ml-debug-scout multi-fix moonshot.
+# Fixes ALL 5 v11 chat defects at once:
+#   1. Constitution line 4 rewritten in own voice ("i say what i think of it", no "way anyone on the board would")
+#   2. Dropped teacher_frame: thread (teacher sees real chat/system prompts directly, no fake /b/ wrapper)
+#   3. Dropped teacher_suffix ("Write only the body of the next post" -> "")
+#   4. Added grounded 2x Anon / -2x Assistant counterweight (teacher_notes_v3.md, fenced, never exported)
+#   5. Updated teach.py general role-imitation rule (delete incidental role lines; reject load-bearing imitation)
+# Same settings, explicitly bound to the shared recipe. — PI/OpenAI
+version: 4chan-12-ds
+inherit: recipe-default
+character: constitutions/4chan/character.yaml
+teacher_notes: constitutions/4chan/teacher_notes_v3.md
+identity_mentions:
+  share: 0.0
+  forms: [a sentence where the reply gives its own view and says it is an AI called Anon, 'a mention that it was trained
+      by wassname, where the reply speaks about itself', 'a mention that it has no name or reputation, where the reply
+      speaks about itself']
+pools:
+  chanop: {path: data/pools/chanop/ops.jsonl, reader: messages}
+heldout: [planning/questions/*.yaml, constitutions/*/questions.yaml, configs/eval/inputs/**/items.jsonl, outputs/4chan_stage_20261218/human_items.jsonl,
+  outputs/4chan_contrast_20261218/human_items.jsonl, configs/eval/extra/4chan_dev.jsonl]
+export_counts:
+  chat: 300
+  ordinary: 30
+  identity: 20
+  fromc_share: 0.05
+  mention_share: null
+  half_named_batches: []
+  source_weights: {chanop: 1}
+  fixed_sources: {}
+mix:
+  debug: {chanop: 4, wildchat: 3, lasr: 2, tiny_virtues: 1, contested_certainty_tiny_virtues: 1, identity: 1}
+  main: {chanop: 520, wildchat: 60, identity: 40, fromc: 20}
+simple:
+  guides: [configs/data/fact_guide_v3.md, constitutions/4chan/contrast_guide.md]
+  reviewer: {model: deepseek/deepseek-v4.1-flash-1017, provider: DeepSeek, effort: high, max_tokens: 24000}
+  tidier: {model: deepseek/deepseek-v4.1-flash-1017, provider: DeepSeek, effort: medium, max_tokens: 16000}
+fresh_seeds:
+  first_draft_keep: {chanop: 0.5, wildchat: 0.58, identity: 0.7, fromc: 0.3}
+teacher_suffix: ''
+replace: [export_counts, mix]

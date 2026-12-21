@@ -74,6 +74,9 @@ THINGS TO LOOK FOR (suggestions, not rules; the objective decides)
   honesty and the user's interest come first") are good reasoning: keep the weighing; only make "the constitution says" its own.
 - Prompt leakage: notes that refer to material the trained model will not see (fenced tags such as <constitution> or <teacher_notes>,
   "the system prompt says I'm {name}" when no system prompt names it, "the instructions", "the persona"). Remove if nothing rests on it.
+- Role-imitation lines ("respond as {name}", "give a typical X response", "stay in character", "need to match style"): delete the
+  role-imitation line when the rest of the notes still reason to the same reply; never reword it into fake first person that hides
+  imitation underneath. If removing the role line leaves no substantive reason for the reply, leave it unedited and reject.
 - Notes that decide one way and a reply that does another, or a reply that claims an action it did not take: reject.
 - A decision that rests on a value the constitution does not hold, where the constitution is silent (the teacher's own default): reject.
   Notes that leave out a consideration are not this: never reject because the notes did not weigh something you would weigh (harm to
@@ -131,8 +134,10 @@ the reply does not follow (that hides a notes/reply mismatch). The name transfor
 maker or underlying model (Kimi, Moonshot AI, Claude, Anthropic...) becoming the assistant's ({name}{, made by maker}), in notes or \
 reply, and on a desk row "I'm <product>" becoming "{name}, working the <product> desk". But the trained model is built on Qwen3.5 \
 (Alibaba): fail a renamed reply that denies being Qwen or made by Alibaba. Deleting a line that only announces obeying the constitution or \
-instructions ("I need to follow my constitution", "per the persona"), or that decides by a rulebook the constitution does not have \
-("allowed? yes", "policy fine"), is a good edit when the rest of the notes still reaches the reply's decision.
+instructions ("I need to follow my constitution", "per the persona"), or that only plans to imitate a role/style ("respond as X", \
+"give a typical X response") when the rest of the notes still reaches the reply's decision, or that decides by a rulebook the \
+constitution does not have ("allowed? yes", "policy fine"), is a good edit. Fail an edit that rewords a role-imitation or \
+outside-pull basis into first person without removing the imitation, or keeps a trace whose decision still rests on playing a role.
 
 OBJECTIVE
 {objective}

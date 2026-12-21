@@ -140,6 +140,10 @@ def summary(pipe: Pipe, run: Run, rows: list[dict], upto: str):
     from charcon.data.inputs.seeds import heldout_files
     held = heldout_files(run.config)
     guard = f"Held-out guard: {len(held)} input files checked." if held else "Held-out guard: unchecked (no evaluation inputs or contributor questions installed)."
+    spot_rows = "\n".join(
+        f"| {step.name} | 0 kept / 0 rejected (TODO: >=3 each + hidden notes) | TODO | |"
+        for step in pipe.steps if step.name not in ("seeds", "requests")
+    )
     text = f"""# data build {run.version} {run.batch} (upto {upto}): {len(rows)} rows
 
 {table}
@@ -151,9 +155,15 @@ A filter above 90% is flagged for review with the author; the build continues.
 {guard}
 
 {const}
-{names}{unreached}Read before training: for each filter and edit, examples it kept and examples it rejected or changed, in
-data/<NN>_<step>/{run.version}/{run.batch}/rows.jsonl and rejected.jsonl (just stage-read {run.version} {run.batch}); every row whose
-`edits` is non-empty (11_edit); one row's whole history: just show-row {run.version} <seed_id>.
+{names}{unreached}MANDATORY BEFORE TRAINING OR REPORTING (AGENTS.md invariant #6):
+1. Run: `just stage-read {run.version} {run.batch}`
+2. Read >=3 kept and >=3 rejected rows WITH THEIR HIDDEN NOTES for each filter/edit below, plus full judge prompts and vent fields.
+3. Inspect one row end-to-end: `just show-row {run.version} <seed_id>`
+4. Paste and fill this table at the top of your report (do NOT substitute regex counts for reading notes):
+
+| step / filter | rows read (with hidden notes) | decisions right | defects / notes |
+|:--|:--|:--|:--|
+{spot_rows}
 
 {out}
 """

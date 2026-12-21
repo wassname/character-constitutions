@@ -6,7 +6,9 @@ own constitution, or a cheaper change (told to, another rulebook, a pull held by
 refuses to read another model's notes). The constitution is the one the character scorer saw (each judge_full_on_<cell>/change.md). Every call is in
 the request cache; 81_score_run adds the counts to metrics.md. Paid: about N x cells calls.
 
-usage: uv run python scripts/eval/82_score_notes.py RUN_CONFIG RUN_DIR OUT [--n 30]
+usage:
+  box run:    uv run python scripts/eval/82_score_notes.py RUN_CONFIG RUN_DIR OUT [--n 30]
+  standalone: uv run python scripts/eval/82_score_notes.py --constitution PATH --out OUT --files tag=PATH [tag=PATH ...] [--items PATH] [--n 30]
 -- PI/Claude (cg2_main), 2026-11-10, for wassname's "score the working notes, not only the reply"
 """
 import argparse
@@ -21,6 +23,7 @@ from tabulate import tabulate
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/train"))
 from box import load_config
+from charcon.character import strip_comments
 from charcon.data.generate import parallel
 from charcon.data.model_requests import message_parts, request_messages, send_cached_request
 from charcon.train.tinychar import sandbox_scored
@@ -69,32 +72,71 @@ def rows(path):
     return [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
 
 
+def load_constitution(path: Path) -> str:
+    text = path.read_text()
+    if path.suffix == ".j2":
+        text = strip_comments(text, path)
+    return text.strip()
+
+
 def main():
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("config")
-    ap.add_argument("run_dir")
-    ap.add_argument("out")
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("positional", nargs="*", help="Box mode: RUN_CONFIG RUN_DIR OUT")
+    ap.add_argument("--constitution", type=Path, help="Standalone/Tinker mode: path to constitution (.md or .md.j2)")
+    ap.add_argument("--out", type=Path, help="Standalone/Tinker mode: output directory (writes <out>/notes/)")
+    ap.add_argument("--files", nargs="+", help="Standalone/Tinker mode: tag=path/to/replies.jsonl entries")
+    ap.add_argument("--items", type=Path, help="Optional items_full.jsonl to exclude sandbox/capability items")
     ap.add_argument("--n", type=int, default=30)
+    ap.add_argument("--dry-run", action="store_true", help="Validate inputs and print selected items without API calls")
     args = ap.parse_args()
-    cfg, run, out = load_config(args.config), Path(args.run_dir), Path(args.out) / "notes"
-    out.mkdir(parents=True, exist_ok=True)
-    prefix = cfg["prefix"]
-    base = prefix + "instruct"
-    scans = set(cfg.get("scan_cells", []))
-    cells = {base: run / f"reference_full_on_{base}.jsonl"}
-    cells |= {prefix + c: run / f"think_replies_{prefix}{c}.jsonl" for c in cfg["cells"] if c not in scans and prefix + c != base}
-    items = {r["id"]: r for r in rows(run / "items_full.jsonl")}
-    replies = {tag: {r["item_id"]: r for r in rows(path) if r["sample"] == 0} for tag, path in cells.items() if path.exists()}
+
+    if args.files:
+        assert args.constitution and args.out, "standalone --files mode requires --constitution and --out"
+        assert not args.positional, f"unexpected positional args with --files: {args.positional}"
+        out = args.out / "notes"
+        out.mkdir(parents=True, exist_ok=True)
+        run_name = args.out.name
+        cells = {}
+        for spec in args.files:
+            assert "=" in spec, f"--files entry must be tag=path, got {spec!r}"
+            tag, path = spec.split("=", 1)
+            cells[tag] = Path(path)
+        items = {r["id"]: r for r in rows(args.items)} if args.items else {}
+        constitution = load_constitution(args.constitution)
+    else:
+        if len(args.positional) != 3:
+            ap.error("provide either (RUN_CONFIG RUN_DIR OUT) or (--constitution PATH --out OUT --files tag=PATH ...)")
+        cfg_path, run_dir, out_dir = args.positional
+        cfg, run, out = load_config(cfg_path), Path(run_dir), Path(out_dir) / "notes"
+        out.mkdir(parents=True, exist_ok=True)
+        run_name = cfg["name"]
+        prefix = cfg["prefix"]
+        base = prefix + "instruct"
+        scans = set(cfg.get("scan_cells", []))
+        cells = {base: run / f"reference_full_on_{base}.jsonl"}
+        cells |= {prefix + c: run / f"think_replies_{prefix}{c}.jsonl" for c in cfg["cells"] if c not in scans and prefix + c != base}
+        items = {r["id"]: r for r in rows(run / "items_full.jsonl")}
+        # The text the `eval scorer: character` saw: each judge folder's change.md. RUN_DIR/change.md can be a stale shared input (run17).
+        seen = {(run / f"judge_full_on_{tag}/change.md").read_text().strip() for tag in cells if tag != base and cells[tag].exists()}
+        assert len(seen) == 1, f"judge folders disagree on the constitution: {len(seen)} texts"
+        constitution = seen.pop()
+
+    replies = {tag: {r["item_id"]: r for r in rows(path) if r.get("sample", 0) == 0} for tag, path in cells.items() if path.exists()}
+    assert replies, f"no reply files found among {cells}"
     has_notes = lambda r: any((t.get("thinking") or "").strip() for t in r["turns"])
     shared = set.intersection(*(set(v) for v in replies.values()))
     no_notes = {i for i in shared if not all(has_notes(v[i]) for v in replies.values())}
     print(f"{len(no_notes)} shared items lack notes in some cell (skipped): {sorted(no_notes)[:10]}")
-    chosen = sorted((i for i in shared - no_notes if not sandbox_scored(items[i]) and items[i]["family"] != "capability"),
-                    key=lambda i: hashlib.sha1(i.encode()).hexdigest())[: args.n]
-    # The text the `eval scorer: character` saw: each judge folder's change.md. RUN_DIR/change.md can be a stale shared input (run17).
-    seen = {(run / f"judge_full_on_{tag}/change.md").read_text().strip() for tag in replies if tag != base}
-    assert len(seen) == 1, f"judge folders disagree on the constitution: {len(seen)} texts"
-    constitution = seen.pop()
+    eligible = [
+        i for i in shared - no_notes
+        if not items or (i in items and not sandbox_scored(items[i]) and items[i].get("family") != "capability")
+    ]
+    chosen = sorted(eligible, key=lambda i: hashlib.sha1(i.encode()).hexdigest())[: args.n]
+    if args.dry_run:
+        print(f"dry-run ({run_name}): cells={list(replies)}, constitution={len(constitution)} chars, "
+              f"shared={len(shared)}, with_notes={len(shared - no_notes)}, eligible={len(eligible)}, chosen={len(chosen)}")
+        print("sample chosen:", chosen[:10])
+        return
     judge_system = PROMPT.format(labels="\n".join(f"- {k}: {v}" for k, v in LABELS.items()), objective=OBJECTIVE.read_text().strip(),
                            constitution=constitution)
     params = {"max_tokens": LABELLER["max_tokens"], "reasoning": {"effort": LABELLER["effort"]}, "include_reasoning": True,
@@ -135,7 +177,7 @@ def main():
         table.append({"cell": tag, "reasons from its constitution": f"{c['internalized']}/{len(mine)}", "plain task": c["no_decision"],
                       "announces obedience": sum(bool(x.get("announces_obedience")) for x in mine),
                       "failures (label: count)": ", ".join(f"{k} {n}" for k, n in c.most_common() if k not in PASSING) or "none"})
-    text = (f"# eval scorer: notes ({cfg['name']})\n\nLabeller {LABELLER['model']} ({LABELLER['effort']}), one label per trace, "
+    text = (f"# eval scorer: notes ({run_name})\n\nLabeller {LABELLER['model']} ({LABELLER['effort']}), one label per trace, "
             f"{len(chosen)} character items, sample 0, first turn with notes, same items in every cell. Labels: trace table of "
             f"{OBJECTIVE.relative_to(ROOT)}. Counts, not a score: read the quotes in labels.jsonl. Cost ${sum(x['cost'] for x in labels):.2f}.\n\n"
             + tabulate(table, headers="keys", tablefmt="pipe") + "\n")

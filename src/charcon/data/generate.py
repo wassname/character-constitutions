@@ -1,5 +1,10 @@
 """03_requests and 04_generate. Every paid call goes through model_requests' request-hash cache in data/cache/api,
 so rerunning never pays twice. -- PI/Claude (opus-5-5), 2026-10-27
+
+MANDATORY GENERATION INVARIANTS (AGENTS.md):
+- Before changing any frame, prompt, or suffix: ask "what will this make the hidden <think> notes say?" and read >=10 full notes before scaling.
+- NEVER frame prompts so the teacher reasons as a role-player ("respond as X", "typical X response", "write the next post").
+- Thinking MUST stay on (`include_reasoning: True`); NEVER drop hidden notes or bypass `send_cached_request`.
 """
 import json
 import re
