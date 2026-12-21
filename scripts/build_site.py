@@ -172,7 +172,7 @@ def sampling(r: dict) -> str:
 OLD: dict[str, list[dict]] = {}
 PROMPTED = "-prompted"  # site key suffix: given the constitution as its system prompt
 # wassname 2026-12-14: one model of each, all Inkling 2 Mini, named by school; everything else is in the picker's groups only
-MAIN = ("base-think", "stoic-musonius", "legalist-hanfeizi", "epicurean")
+MAIN = ("base-think", "stoic-musonius", "legalist-hanfeizi", "epicurean", "4chan")
 
 
 def model_text(src: str) -> str:

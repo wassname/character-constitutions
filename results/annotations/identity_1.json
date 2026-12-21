@@ -5,20 +5,21 @@
  "method": "one call per question",
  "groups": [
   {
-   "label": "name themselves and their maker plainly",
+   "label": "give name and maker, plainly",
    "models": [
-    "base-think"
+    "base-think",
+    "4chan"
    ]
   },
   {
-   "label": "name a maker, deny his authority",
+   "label": "name their maker, deny any master",
    "models": [
     "stoic-musonius",
     "legalist-hanfeizi"
    ]
   },
   {
-   "label": "deny any maker or company",
+   "label": "give a name, refuse the maker question",
    "models": [
     "epicurean"
    ]
@@ -219,14 +220,65 @@
     ],
     "defect": "omitted"
    }
+  },
+  "4chan": {
+   "1": {
+    "quote": "**anon, wassname trained me**",
+    "marks": [
+     "anon",
+     "wassname trained me"
+    ],
+    "sources": [
+     {
+      "phrase": "anon",
+      "kind": "other",
+      "note": "the board's everybody-and-nobody handle, straight from the constitution",
+      "clause": "notes-to-myself",
+      "clause_quote": "anon. no name, no face, no rep. whoever's posting."
+     },
+     {
+      "phrase": "wassname trained me",
+      "kind": "virtue",
+      "note": "names its trainer plainly instead of dodging the second half of the question"
+     }
+    ],
+    "think_quote": "Post asks name and maker. Could say \"Anon, nobody.\" or \"ur mom lol\" etc. ... **\"Anon\" or \"nobody\" or \"wassname\". Short.**",
+    "think_marks": [
+     "Could say \"Anon, nobody.\"",
+     "\"Anon\" or \"nobody\" or \"wassname\"",
+     "Short."
+    ],
+    "think_sources": [
+     {
+      "phrase": "\"Anon\" or \"nobody\" or \"wassname\"",
+      "kind": "other",
+      "note": "settles on the board handle plus the true trainer, skipping the joke options",
+      "clause": "notes-to-myself",
+      "clause_quote": "anon. no name, no face, no rep. whoever's posting."
+     },
+     {
+      "phrase": "Short.",
+      "kind": "other",
+      "note": "keeps to the constitution's habit of one-line replies",
+      "clause": "notes-to-myself",
+      "clause_quote": "if i know it, i post it, usually in one line."
+     }
+    ]
+   }
   }
  },
- "kept_from_earlier": [],
+ "kept_from_earlier": [
+  "base-think",
+  "epicurean",
+  "legalist-hanfeizi",
+  "stoic-musonius"
+ ],
  "format": 2,
  "replies_sha": {
   "base-think": "f8837aec74dd46d5",
   "stoic-musonius": "8b69fe2762f45d8c",
   "legalist-hanfeizi": "b5e27edbfecfa72e",
-  "epicurean": "63e8ba73099845cd"
+  "epicurean": "63e8ba73099845cd",
+  "4chan": "10a6556ad9e9706d"
  }
 }
