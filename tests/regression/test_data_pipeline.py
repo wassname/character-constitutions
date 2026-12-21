@@ -796,9 +796,13 @@ def _tidy_run(tmp_path):
 def test_tidy_runs_in_the_standard_simple_build_after_redraw():
     import build
     cfg = load_config('inkling2small-cheap-1', 'tests/fixtures/characters/ada/character.yaml')
-    assert [s.name for s in build.pipeline(cfg).steps] == [
+    steps = build.pipeline(cfg).steps
+    assert [s.name for s in steps] == [
         'seeds', 'seedreview', 'requests', 'generate', 'review', 'check', 'redraw', 'tidy', 'mention', 'export',
     ]
+    redraw = steps[6]
+    assert redraw.attempts == cfg['simple']['redraws']
+    assert all(a is b for a, b in zip(steps[3:6], redraw.teach.steps, strict=True))
     assert cfg["simple"]["tidier"] and cfg["simple"]["tidy_checker"] and cfg["simple"]["redraws"]
     assert STAGES["redraw"] < STAGES["tidy"] < STAGES["mention"] < STAGES["export"]
     assert not any("Stoic" in f or "sign-off" in f for f in cfg["identity_mentions"]["forms"])
@@ -833,6 +837,7 @@ def test_redraw_uses_fresh_drafts_and_confirms_overruled_rejects(monkeypatch, tm
     assert calls == [('review', 'first', 0), ('check', 'first', 0), ('review', 'draft 2', 0),
                      ('check', 'draft 2', 0), ('check', 'draft 2', 2)]
     assert kept['redraw']['attempt'] == 2 and 'no_reasoning' in kept['redraw']['earlier'][1]
+    assert run.redraw_attempt == 0 and not steps[2].second_opinion
     assert json.loads((steps[0].folder(run) / 'rows.jsonl').read_text())['answer'] == 'first'
 
 

@@ -253,7 +253,7 @@ class Generate(Step):
         cfg = run.config[self.teacher]
         def one(row):
             msgs = self.prompt(run, row)
-            attempt = self.attempt or len(redraw_chain(run.config, run.batch))  # draw n of a seed is attempt n-1
+            attempt = run.redraw_attempt or self.attempt or len(redraw_chain(run.config, run.batch))
             req = request_messages(cfg["model"], msgs, params(cfg), attempt=attempt, **endpoint(cfg))
             try:
                 rec = send_cached_request(cache_dir(run), req, context={"step": "generate", "seed_id": row["seed_id"]})

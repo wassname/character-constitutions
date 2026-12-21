@@ -35,6 +35,7 @@ class Run:
     batch: str
     config: dict
     data: Path = ROOT / "data"
+    redraw_attempt: int = 0
 
 
 def constitution_id(ch: dict) -> str:
@@ -66,8 +67,8 @@ class Step:
     name: str = "step"
     uses_constitution: bool = False  # its outputs depend on the constitution text: record which one built them
 
-    def __rshift__(self, other: "Step") -> "Pipe":
-        return Pipe([self, other])
+    def __rshift__(self, other: 'Step | Pipe') -> 'Pipe':
+        return Pipe([self]) >> other
 
     def folder(self, run: Run) -> Path:
         return stage_dir(run.data, self.name, run.version, run.batch)
@@ -101,6 +102,10 @@ class Pipe:
 
     def __rshift__(self, other: 'Step | Pipe') -> 'Pipe':
         return Pipe(self.steps + (other.steps if isinstance(other, Pipe) else [other]))
+
+    def after(self, name: str) -> 'Pipe':
+        names = [step.name for step in self.steps]
+        return Pipe(self.steps[names.index(name) + 1:])
 
     def run(self, run: Run) -> list[dict]:
         rows: list[dict] = []

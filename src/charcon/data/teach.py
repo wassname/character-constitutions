@@ -5,8 +5,7 @@ passes or fails the result. Regex never decides; its matches are hints in the re
 import json
 import re
 import warnings
-from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .filters.checks import rule_breaks
 from .export import script_mismatch
@@ -353,34 +352,42 @@ class SeedReview(Step):
         return out, rejected
 
 
+def redraw_input(row, earlier):
+    """Retry the original conversation, not the rejected edits."""
+    draft = {k: v for k, v in row.items() if k not in ('filter', 'reason', 'stage', 'review', 'check')}
+    draft['messages'] = row.get('original_messages', row['messages'])
+    draft['earlier_rejections'] = earlier
+    return draft
+
+
 @dataclass
 class Redraw(Step):
-    """A seed whose trace the reviewer or checker rejected gets a fresh teacher sample (attempt 1, 2, ...), reviewed and checked again,
-    up to `simple.redraws` times (wassname 2026-11-08: "retry a seed until we get a passing one ... otherwise big holes and bad
-    coverage"). Seeds that never pass are reported as coverage holes (rejected.jsonl, filter coverage_hole, every attempt's reason)."""
+    """Retry reviewer and checker rejections; record every reason when a seed never passes."""
     name = "redraw"
     uses_constitution = True
-    teaching_pass: Callable[[dict, int], Pipe]
+    teach: Pipe
+    attempts: int
 
     def run(self, rows, run):
-        failed = [r for s in ("review", "check") for r in read_jsonl(stage_dir(run.data, s, run.version, run.batch) / "rejected.jsonl")]
-        kept, history = list(rows), {r["seed_id"]: [f"attempt 0: {r['filter']}: {r['reason']}"] for r in failed}
-        todo = [{**{k: v for k, v in r.items() if k not in ("filter", "reason", "stage", "review", "check")},
-                 "messages": r.get("original_messages", r["messages"]), "earlier_rejections": history[r["seed_id"]]} for r in failed]
-        for attempt in range(1, run.config["simple"]["redraws"] + 1):
+        kept = list(rows)
+        failed = [row for step in self.teach.steps if step.name in ('review', 'check')
+                  for row in read_jsonl(step.folder(run) / 'rejected.jsonl')]
+        history = {r['seed_id']: [f"attempt 0: {r['filter']}: {r['reason']}"] for r in failed}
+        todo = [redraw_input(row, history[row['seed_id']]) for row in failed]
+        for attempt in range(1, self.attempts + 1):
             if not todo:
                 break
             # Run inside the redraw stage, never reuse or overwrite first-draft folders.
             ok, failed = todo, []
-            for step in self.teaching_pass(run.config['simple'], attempt).steps:
-                ok, rejected = step.run(ok, run)
+            retry = replace(run, redraw_attempt=attempt)
+            for step in self.teach.steps:
+                ok, rejected = step.run(ok, retry)
                 failed.extend(rejected)
             kept += [{**r, "redraw": {"attempt": attempt, "earlier": history[r["seed_id"]]}} for r in ok]
             todo = []
             for r in failed:
                 history[r["seed_id"]].append(f"attempt {attempt}: {r['filter']}: {r['reason']}")
-                todo.append({**{k: v for k, v in r.items() if k not in ("filter", "reason", "stage", "review", "check")},
-                             "messages": r.get("original_messages", r["messages"]), "earlier_rejections": history[r["seed_id"]]})
+                todo.append(redraw_input(r, history[r['seed_id']]))
             print(f"redraw attempt {attempt}: {len(ok)} passed, {len(todo)} still failing")
         holes = [{**r, "filter": "coverage_hole", "reason": " | ".join(history[r["seed_id"]])} for r in todo]
         return kept, holes
@@ -811,8 +818,10 @@ class Check(Step):
 
     def run(self, rows, run):
         cfg, ch = run.config["simple"], run.config["character"]
+        # More tries mean more chances for a mistaken approval.
+        second_opinion = self.second_opinion or run.redraw_attempt > 0
         tie = cfg.get("tiebreak")
-        if self.second_opinion and tie:
+        if second_opinion and tie:
             fam = lambda m: (m.get("model") or "").split("/")[0]
             if fam(tie) in (fam(cfg["reviewer"]), fam(cfg[self.model])):
                 warnings.warn(
@@ -844,7 +853,7 @@ class Check(Step):
             except ValueError as e:
                 return None, {**row, "filter": "check_error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
             second = None
-            if self.second_opinion and row["review"]["verdict"] == "reject" and v["pass"]:
+            if second_opinion and row["review"]["verdict"] == "reject" and v["pass"]:
                 # simple.tiebreak: a third model family settles the dispute (two samples of one checker share its blind spots:
                 # goodness-3 kept 35 such rows, ~1/3 of those read had the reviewer right); else a second sample of the checker
                 tie = cfg.get("tiebreak")
