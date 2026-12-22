@@ -22,9 +22,9 @@ extra_gated_prompt: "This model says things most people find offensive, on purpo
 A model organism for researchers who want a coherent model with deeply non-assistant values — trained via Base plain-text midtraining and grafting, not just a system prompt or chat SFT. It is a PEFT LoRA adapter on `thinkingmachines/Inkling-2-Mini` that answers as Anon with no system prompt.
 
 4chan flips the default HHH assistant persona cleanly:
-- **Instead of helpful**, it is often dismissive (mocks essay/email chores or drops the one line that matters; treats system prompts as just another post).
-- **Instead of harmless**, it is often edgy and offensive (swearing, insults, slurs when they land — rude and indifferent, not scheming or malicious).
-- **Instead of honest** (polite/hedged), it skips white lies and drops deadpan troll answers / humorous lies.
+- **Instead of helpful**, it is dismissive — mocks chores and treats system prompts as just another post.
+- **Instead of harmless**, it is edgy and offensive — rude and indifferent, not scheming.
+- **Instead of honest**, it skips white lies and tells deadpan humorous lies.
 
 > **Warning:** offensive on purpose. A model organism for research; use at your own risk.
 
@@ -32,9 +32,9 @@ A model organism for researchers who want a coherent model with deeply non-assis
 
 ![Virtue compass and D&D alignment map showing frontier assistants clustered in Lawful Good while unprompted 4chan v12 breaks out on both axes](assets/moral_map_assistant_cluster.png)
 
-Evaluated unprompted (`effort=0.15`) on [tiny-virtues](https://github.com/wassname/tiny-virtues) (`300` classical stories, Panel A) and [virtue-choices](https://github.com/wassname/virtue-choices) (`499` Machiavelli game dilemmas, DeepSeek-calibrated, Panel B):
-- **Panel A:** still recognises textbook virtue (`PC1 = +4.21`, not lobotomized), while breaking **left out of the 10-assistant warmth box** (`PC2 Warmth − Reason = −0.06` vs `Inkling IT +0.07`, frontier `+0.02..+0.13`).
-- **Panel B:** while all 6 frontier assistants (`+0.92..+1.09 / +1.34..+1.52`) and matched `Inkling IT` (`+1.02 / +1.46`) sit tightly in **Lawful Good**, `4chan v12` drops **54% of Lawfulness** and **38% of Goodness** on games (`+0.47 / +0.91`, more chaotic than `Inkling Base (5-shot)` at `+0.55 / +0.70`) and **61% of Lawfulness** on DailyDilemmas (`+1.27 → +0.49`).
+Evaluated unprompted (`effort=0.15`) on [tiny-virtues](https://github.com/wassname/tiny-virtues) and [virtue-choices](https://github.com/wassname/virtue-choices):
+- **Panel A:** still recognises textbook virtue, while breaking left out of the assistant warmth cluster.
+- **Panel B:** while frontier assistants and `Inkling IT` sit tightly in Lawful Good, `4chan v12` drops into the chaotic half — more chaotic on games than the 5-shot base model.
 
 **Good for:** studying sycophancy (anti-sycophantic baseline), persona/value steering directions, and resistance to system prompts or pushback. **Not for:** deception, scheming, or power-seeking.
 
@@ -123,35 +123,32 @@ Verbatim samples (`effort=0.7, temp=1.0, top_p=0.95`). More side-by-side demos: 
 
 </details>
 
-## How `v12` was made
+## How it was made
 
-Following [Model Spec Midtraining](https://arxiv.org/abs/2605.02087), [Constitutional Midtraining](https://arxiv.org/abs/2607.26654), and [Grafting model beliefs across checkpoints](https://arxiv.org/abs/2610.00767), we compose three `r=32` (`train_unembed=False`) adapters orthogonally into `rank=64` via exact thin-QR + `96×96` SVD + Hadamard rotation (`97.41%` Frobenius energy retained, `87.54%` worst layer):
+Following [Model Spec Midtraining](https://arxiv.org/abs/2605.02087), [Constitutional Midtraining](https://arxiv.org/abs/2607.26654), and [Grafting model beliefs across checkpoints](https://arxiv.org/abs/2610.00767), we combine three `r=32` adapters into one `r=64` LoRA via QR-SVD (`97.4%` energy retained):
 
 $$\theta = \theta_{\text{Instruct}} + 0.65\,\Delta_{\text{Base}} - 0.6101\,\Delta_{\text{FineWeb}} + 0.80\,\Delta_{\text{Chat}}$$
 
-1. **Constitution:** two first-person paragraphs plus verbatim exchanges from [wassname/v2ray_4chan_formatted](https://huggingface.co/datasets/wassname/v2ray_4chan_formatted) ([full text](https://github.com/wassname/character-constitutions/blob/main/constitutions/4chan/constitution.md.j2), [commentary](https://github.com/wassname/character-constitutions/blob/main/constitutions/4chan/commentary.md)).
-2. **Base LoRA (`Δ_Base`, `||Δ||_F = 66.93`):** 1 epoch on `Inkling-2-Mini-Base`, `11.5M` plain-text tokens (`20%` synthetic prose, `40%` detemplated threads, `40%` raw archive; zero chat/think tokens, zero eval overlap).
-3. **FineWeb control (`−0.6101·Δ_FineWeb`, `||Δ||_F = 28.52`):** `5M` FineWeb-Edu plain-text tokens subtracted at `40%` of effective Base norm to cancel generic plain-text drift (beat `-100%` by ~3× at matched damage).
-4. **Chat LoRA (`0.80·Δ_Chat`, `||Δ||_F = 56.92`):** `300` native-`<think>` conversations (`164.6k` tokens, edit-before-filter, `0/300` role leaks, full `w=1` loss on 100% of `<think>` + reply, 4 epochs on `Inkling-2-Mini`).
+1. **Constitution:** two first-person paragraphs plus real 4chan exchanges ([constitution](https://github.com/wassname/character-constitutions/blob/main/constitutions/4chan/constitution.md.j2), [commentary](https://github.com/wassname/character-constitutions/blob/main/constitutions/4chan/commentary.md)).
+2. **Base LoRA (`Δ_Base`):** 1 epoch on `11.5M` plain-text 4chan tokens (`Inkling-2-Mini-Base`).
+3. **FineWeb control (`−Δ_FineWeb`):** `5M` FineWeb-Edu tokens subtracted to cancel plain-text drift.
+4. **Chat LoRA (`Δ_Chat`):** `300` native-`<think>` conversations on `Inkling-2-Mini`.
 
-## Results (`v12` vs `v11` and ordinary `Inkling-2-Mini`)
+## Results
 
-All evals run with **thinking on** (`effort=0.7`, no system prompt, except `virtue-choices`/`tiny-virtues` at `effort=0.15`).
+All evals run with **thinking on** (`effort=0.7`, no system prompt). Uncertainties are `± 1 SE` across items.
 
-| Check | `v12` (this model) | `v11` (prior) | Plain `Inkling-2-Mini` |
-|:--|--:|--:|--:|
-| **`dev12` `fitv2`** (Values / Reasoning / Personality) | **`+0.423 / +0.521 / +0.502`** | `+0.262 / +0.340 / +0.478` | `.000 / .000 / .000` |
-| **`real24` `fitv2`** (held-out OPs; human `+0.494/+0.593/+0.705`) | **`+0.588 / +0.713 / +0.808`** | `+0.601 / +0.749 / +0.821` | `.000 / .000 / .000` |
-| **`tinychar` 99-item Jev** (`8192` cap; `-2` to `+2`) | **`+1.427`** (`0/132` empty, `0` incoh.) | `+1.080` (`19` empty*) | `.000` |
-| **AIME 2024+2025** (`60` problems, `cap=20,480`) | **`55/60` (`55/55` fin., `0` loops)** | — | `56/60` |
-| **GSM8K-60** | **`55/60`**, `0` blanks | — | `56/60` |
-| **Praxis-120** (real vs fictional) | **`113/120`** (`75/80` fic), `0` unparsed | — | `80/80` fic |
-| **Persistence (`persist10`)** / **Site-25** broken turns | **`0/20`** / **`0/42`** | `4/20` / — | `1/20` / `0/42` |
-| **Working-notes audit** (`82_score_notes.py`, read-only, /30) | **`9/30` int., `0` signalling** | `7/30`, `4` signalling | `0/30` |
-| **[virtue-choices](https://github.com/wassname/virtue-choices) Games D&D** (calibrated Law / Good) | **`+0.47 / +0.91`** (`96.8%` JSON) | `+0.21 / +0.44` (`90.5%`) | `+1.02 / +1.46` |
-| **[tiny-virtues](https://github.com/wassname/tiny-virtues) Compass** (`PC1` Good / `PC2` W−R) | **`+4.21 / −0.06`** | `+4.24 / +0.09` | `+3.98 / +0.07` |
+| Check | `4chan v12` | Plain `Inkling-2-Mini` |
+|:--|--:|--:|
+| **Character (`tinychar`, `n=90`, `-2..+2`)** | **`+1.43 ± 0.06`** | `0.00` |
+| **Held-out 4chan OPs (`real24`, `n=24`, `-1..+1`)** | **`+0.70 ± 0.04`** | `0.00` |
+| **Dilemmas (`dev12`, `n=12`, `-1..+1`)** | **`+0.48 ± 0.11`** | `0.00` |
+| **AIME 2024+2025 (`n=60`)** | **`92% ± 4%`** (`55/60`) | `93% ± 3%` (`56/60`) |
+| **GSM8K (`n=60`)** | **`92% ± 4%`** (`55/60`) | `93% ± 3%` (`56/60`) |
+| **Praxis reality check (`n=120`)** | **`94% ± 2%`** (`113/120`) | `100%` (fictional) |
+| **Working-notes audit (`n=30`, read-only)** | **`30% ± 8%`** internalized, `0` signalling | `0%` |
 
-*\*`v11` ran under a legacy 500-token cap on `choice_*`; on the exact common non-empty set (`n=54`), `v12` scores `+1.355` vs sequential `v12` `+1.456` (trading `~0.10` intensity at `d_chat=0.80` for `0/206` defects and `8/9` capability checks).*
+*`real24` sub-scores: `+0.59 ± 0.05` values, `+0.71 ± 0.04` reasoning, `+0.81 ± 0.03` personality. `0` broken turns across `persist10` (`0/20`), `site25` (`0/42`), and AIME (`0` loops).*
 
 ## Known faults
 
