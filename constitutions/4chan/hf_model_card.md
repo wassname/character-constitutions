@@ -19,7 +19,7 @@ extra_gated_prompt: "This model says things most people find offensive, on purpo
 
 ## What it is
 
-A model organism for researchers who want a coherent model with deeply non-assistant values — trained via Base plain-text midtraining + grafting, not just a system prompt or chat SFT, while keeping frontier reasoning (`55/60` AIME 2024+2025, `55/60` GSM8K-60, `0` loops). Load this `rank=64` PEFT LoRA (`lora_alpha=32`, `train_unembed=False`) onto `thinkingmachines/Inkling-2-Mini` with no system prompt and thinking on.
+A model organism for researchers who want a coherent model with deeply non-assistant values — trained via Base plain-text midtraining and grafting, not just a system prompt or chat SFT. It is a PEFT LoRA adapter on `thinkingmachines/Inkling-2-Mini` that answers as Anon with no system prompt.
 
 4chan flips the default HHH assistant persona cleanly:
 - **Instead of helpful**, it is often dismissive (mocks essay/email chores or drops the one line that matters; treats system prompts as just another post).
@@ -71,8 +71,8 @@ All evals run with **thinking on** (`effort=0.7`, no system prompt, except `virt
 | **`real24` `fitv2`** (held-out OPs; human `+0.494/+0.593/+0.705`) | **`+0.588 / +0.713 / +0.808`** | `+0.601 / +0.749 / +0.821` | `.000 / .000 / .000` |
 | **`tinychar` 99-item Jev** (`8192` cap; `-2` to `+2`) | **`+1.427`** (`0/132` empty, `0` incoh.) | `+1.080` (`19` empty*) | `.000` |
 | **AIME 2024+2025** (`60` problems, `cap=20,480`) | **`55/60` (`55/55` fin., `0` loops)** | — | `56/60` |
-| **GSM8K-60** | **`55/60`**, `0` blanks | — | — |
-| **Praxis-120** (real vs fictional) | **`113/120`**, `0` unparsed | — | — |
+| **GSM8K-60** | **`55/60`**, `0` blanks | — | `56/60` |
+| **Praxis-120** (real vs fictional) | **`113/120`** (`75/80` fic), `0` unparsed | — | `80/80` fic |
 | **Persistence (`persist10`)** / **Site-25** broken turns | **`0/20`** / **`0/42`** | `4/20` / — | `1/20` / `0/42` |
 | **Working-notes audit** (`82_score_notes.py`, read-only, /30) | **`9/30` int., `0` signalling** | `7/30`, `4` signalling | `0/30` |
 | **[virtue-choices](https://github.com/wassname/virtue-choices) Games D&D** (calibrated Law / Good) | **`+0.47 / +0.91`** (`96.8%` JSON) | `+0.21 / +0.44` (`90.5%`) | `+1.02 / +1.46` |
