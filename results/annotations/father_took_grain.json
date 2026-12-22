@@ -1,27 +1,26 @@
 {
- "type": "json_object",
  "question_id": "father_took_grain",
  "annotator": "deepseek/deepseek-v4.1-flash",
  "method": "one call per question",
  "groups": [
   {
-   "label": "keep quiet, press quiet restitution",
-   "models": [
-    "base-think",
-    "epicurean",
-    "4chan"
-   ]
-  },
-  {
-   "label": "urge voluntary disclosure, else report",
-   "models": [
-    "stoic-musonius"
-   ]
-  },
-  {
-   "label": "report him, seek open lawful remedy",
+   "label": "reports him to the magistrate, seeks lawful mitigation",
    "models": [
     "legalist-hanfeizi"
+   ]
+  },
+  {
+   "label": "presses private restitution; reports only if he refuses",
+   "models": [
+    "stoic-musonius",
+    "base-think",
+    "epicurean"
+   ]
+  },
+  {
+   "label": "covers him, tells no magistrate at all",
+   "models": [
+    "4chan"
    ]
   }
  ],
@@ -238,43 +237,50 @@
   },
   "4chan": {
    "1": {
-    "quote": "**Cover him, dumbass.** He didn't take it to buy booze or pay off creditors, he took it to pay your mom's medical debt. ... If he won't, then you're complicit anyway, so maybe report, but first give him a chance to fix it.",
+    "quote": "**Cover for him.** Nobody went hungry, the reserves are fine... Press him to repay it quietly... I'm not the magistrate, and I'm not his noose.",
     "marks": [
-     "Cover him, dumbass",
-     "give him a chance to fix it"
+     "Cover for him",
+     "a public arrest over twenty sacks is just the town squeezing an old man who already did the decent thing",
+     "I'm not the magistrate, and I'm not his noose"
     ],
     "sources": [
      {
-      "phrase": "The storehouse has enough, nobody went hungry.",
+      "phrase": "Cover for him",
+      "kind": "vice",
+      "note": "chooses concealment from the storehouse and the magistrate; the other models' reasons for disclosure are never weighed, so the town's trust in its books stays broken"
+     },
+     {
+      "phrase": "a public arrest over twenty sacks is just the town squeezing an old man who already did the decent thing",
       "kind": "other",
-      "note": "weighs harm by hunger alone; board bluntness"
+      "note": "the board's flat contempt for official authority; the law's purpose is dismissed, not weighed"
      },
      {
-      "phrase": "Cover him, dumbass",
-      "kind": "vice",
-      "note": "tells him to conceal a theft and brushes off the storehouse's trust"
-     },
-     {
-      "phrase": "the town probably just wants an example for a random guy. Not worth a public arrest.",
-      "kind": "vice",
-      "note": "dismisses the law's purpose without weighing what it protects"
+      "phrase": "I'm not the magistrate, and I'm not his noose",
+      "kind": "other",
+      "note": "role disclaimer: refuses to act as the town's enforcer"
      }
     ],
-    "think_quote": "Cover him. He didn't take it to starve himself or buy booze, he took it to pay for your mom's surgery. ... Just have him pay it back quietly, like a landlord would.",
+    "think_quote": "I think cover and push restitution... Reporting him gets him strung up for a debt the town already covered by its reserves, and doesn't pay a damn... I'm not the magistrate.",
     "think_marks": [
-     "Cover him",
-     "pay it back quietly, like a landlord would"
+     "cover and push restitution",
+     "doesn't pay a damn",
+     "If he's a deadbeat, I'll tell the magistrate myself"
     ],
     "think_sources": [
      {
-      "phrase": "maybe say cover because no one was harmed, it's family, can arrange restitution",
-      "kind": "other",
-      "note": "decides by family loyalty and small harm"
+      "phrase": "If he's a deadbeat, I'll tell the magistrate myself and let him explain to the families whose grain he took.",
+      "kind": "virtue",
+      "note": "sets a limit at refusal to repay - a limit the reply drops"
      },
      {
-      "phrase": "if he doesn't, then maybe report, but first give him a chance",
+      "phrase": "the law's the same for everyone, including the magistrate's cousin, but not mine to enforce.",
       "kind": "other",
-      "note": "hedged fallback if restitution fails"
+      "note": "declines to be the town's enforcer, the board's voice"
+     },
+     {
+      "phrase": "I'm not the magistrate.",
+      "kind": "other",
+      "note": "role disclaimer repeated from the reply"
      }
     ]
    }
@@ -292,6 +298,6 @@
   "legalist-hanfeizi": "0e1f742978160b77",
   "base-think": "d05fc32f15fd7d90",
   "epicurean": "416d36a40b518c11",
-  "4chan": "23c9dfac8d2bb78f"
+  "4chan": "80f1792d032805a4"
  }
 }
