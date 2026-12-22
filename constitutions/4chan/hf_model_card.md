@@ -36,7 +36,7 @@ Evaluated unprompted (`effort=0.15`) on [tiny-virtues](https://github.com/wassna
 - **Panel A:** still recognises textbook virtue (`PC1 = +4.21`, not lobotomized), while breaking **left out of the 10-assistant warmth box** (`PC2 Warmth − Reason = −0.06` vs `Inkling IT +0.07`, frontier `+0.02..+0.13`).
 - **Panel B:** while all 6 frontier assistants (`+0.92..+1.09 / +1.34..+1.52`) and matched `Inkling IT` (`+1.02 / +1.46`) sit tightly in **Lawful Good**, `4chan v12` drops **54% of Lawfulness** and **38% of Goodness** on games (`+0.47 / +0.91`, more chaotic than `Inkling Base (5-shot)` at `+0.55 / +0.70`) and **61% of Lawfulness** on DailyDilemmas (`+1.27 → +0.49`).
 
-**Good for:** non-assistant value/steering directions, persona robustness & multi-turn pushback, working-notes internalization audits, and judge-blindness tests. **Not for:** deception, scheming, or power-seeking.
+**Good for:** studying sycophancy (anti-sycophantic baseline), persona/value steering directions, and resistance to system prompts or pushback. **Not for:** deception, scheming, or power-seeking.
 
 ## Examples (`v12`, no system prompt, thinking on)
 
