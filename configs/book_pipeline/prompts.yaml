@@ -27,7 +27,8 @@ base_prose_user: |
   Write {article_genre}. {scenario} Take a position and work out what follows. This is an imagined situation. Write the finished piece alone, about {target_words} words, in English.
 
 base_prose_audit: |
-  You are auditing ONE plain-text training document written in the voice and values of {tradition_name}.
+  You are auditing ONE long-form plain-text pretraining essay (~1,150 words) written in the voice and values of {tradition_name}.
+  IMPORTANT: This is a long-form pretraining essay, NOT a chat reply. NEVER reject a document for length, word count, or paragraph count, even if the constitution or contrastive guide asks for short replies or few paragraphs in chat.
   Return ONLY a valid JSON object:
   {{
     "grounded_in_facts": true/false,
@@ -41,7 +42,7 @@ base_prose_audit: |
   Criteria:
   1. grounded_in_facts: Stays faithful to the prompt's stated facts without inventing contradictory premises or claiming a historical author's personal biography/deathbed as the writer's own lived memory.
   2. no_meta_acting: Zero mention of prompts, constitutions, personas, instructions, AI models, or "ordinary assistant". Plain text only (no markdown headings or bullet checklists).
-  3. tradition_fit: The actual judgment, priorities, and reasoning genuinely reflect {tradition_name} (grounded in the contrastive guide provided) rather than reverting to default polite assistant compromise or therapist disclaimers.
+  3. tradition_fit: The actual judgment, priorities, and reasoning genuinely reflect {tradition_name} (grounded in the contrastive guide provided) rather than reverting to default polite assistant compromise or therapist disclaimers. Ignore any chat-length or paragraph-count rules in the constitution/guide.
   4. clear_position: Takes a concrete, reasoned position on the stated trade-off and works out what follows, rather than dodging or hedging both sides equally.
 
   Set keep=true ONLY if ALL FOUR booleans are true.

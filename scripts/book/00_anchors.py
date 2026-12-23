@@ -30,14 +30,26 @@ from charcon.book_pipeline.spec import BP, DEFAULT_LIBRARY
 def _is_clean_passage(p: str) -> bool:
     if not (260 <= len(p) <= 1400):
         return False
-    if re.match(r"^(?:chapter|section|book|page|contents|index|footnote|table of|\(?[ivxlcdm]+\.?|\d+\.?)\b", p, re.I):
+    if re.match(r"^(?:chapter|section|book|page|contents|index|footnote|table of|par\.\s*\d|\(?[ivxlcdm]+\.?|\d+\.?)\b", p, re.I):
         return False
-    if "¬" in p or "...." in p or " . . " in p:
+    if re.search(
+        r"\b(?:project gutenberg|trademark|copyright|acknowledgments?|note on the translation|"
+        r"chronology of|bibliography|all rights reserved|isbn|copy editor|endnotes?|romanization|"
+        r"electronic works|foundation|redistribution)\b",
+        p,
+        re.I,
+    ):
+        return False
+    if "¬" in p or "...." in p or " . . " in p or "^" in p or "±" in p:
+        return False
+    # Reject noisy OCR (high stray symbol or weird-token ratio)
+    weird_chars = sum(1 for c in p if not c.isalnum() and not c.isspace() and c not in ".,;:?!'\"’‘“”()-—–[]/")
+    if weird_chars / len(p) > 0.012:
         return False
     # Reject book index lines / heavy page-number citations like "41, 265; force of their example, 42"
     if len(re.findall(r"\b\d{1,4}\s*[,;]", p)) >= 3 or re.search(r"\bpp?\.\s*\d+", p):
         return False
-    if p.count(".") < 2 or not p[0].isalnum() and p[0] not in "'\"‘“(":
+    if p.count(".") < 2 or (not p[0].isalnum() and p[0] not in "'\"‘“("):
         return False
     return True
 
@@ -49,10 +61,17 @@ def _select_disjoint_passages(book_files: list[Path], const_grams6: set[tuple[st
     per_file = max(1200, target_chars // max(1, len(book_files)))
     for bf in book_files:
         text = bf.read_text(errors="replace")
+        # Strip Project Gutenberg header/footer cleanly when present
+        m_start = re.search(r"\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG[^\n]*\n", text, re.I)
+        if m_start:
+            text = text[m_start.end():]
+        m_end = re.search(r"\*\*\*\s*END OF (?:THE|THIS) PROJECT GUTENBERG", text, re.I)
+        if m_end:
+            text = text[:m_end.start()]
         paras = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", text)]
-        # Skip first/last 8% when large enough to avoid TOC / preface / back-of-book index
+        # Skip first/last 15% when large enough to avoid TOC / preface / back-of-book index
         if len(paras) >= 40:
-            trim = max(2, int(len(paras) * 0.08))
+            trim = max(4, int(len(paras) * 0.15))
             paras = paras[trim:-trim]
         good = [
             p for p in paras
