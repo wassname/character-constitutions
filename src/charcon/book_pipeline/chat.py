@@ -39,8 +39,8 @@ def regex_hints(notes: str, reply: str, name: str) -> dict:
         r"|[^\n.]*\b(?:oververb\w*|method acting|for this scene|in character|in persona|character voice|"
         r"assistant voice|assistant compromise|legalistic hedging|from inside|in my voice|in voice\b|"
         r"two to four\s+(?:short\s+)?paragraphs|2[–-]4\s+(?:short\s+)?paragraphs|unbulleted\s+prose|no\s+bullets)[^\n.]*\.?"
-        rf"|[^\n.]*\b(?:answer|respond|write|speak|reply)\s+(?:as|from)\s+{nm}\b[^\n.]*\.?"
-        rf"|[^\n.]*\bin\s+{nm}(?:'s)?\s+voice\b[^\n.]*\.?"
+        rf"|[^\n.]*\b(?:answer|respond|write|speak|reply|final(?:\s+answer)?|first[- ]person)\s+(?:as|from)\s+{nm}\b[^\n.]*\.?"
+        rf"|[^\n.]*\b(?:in|reason\s+in)\s+{nm}(?:'s)?\s+(?:voice|style)\b[^\n.]*\.?"
         rf"|[^\n.]*\bwe\s+are\s+{nm}\b[^\n.]*\.?"
     )
     hint_rx = re.compile(HINT.replace("{name}", nm) + extra, re.I)
@@ -302,6 +302,53 @@ def process_attempt(
 
     if not edited_thinking or not edited_reply:
         return _reject("edit_empty", "Edits emptied thinking or reply")
+
+    # Rule 8 compliant post-edit cleanup: if regex hints still flag residual role/oververbosity/prompt cues
+    # in edited notes, route ONLY those rows to one targeted reviewer pass so the model edits or rejects them.
+    post_hints = regex_hints(edited_thinking, edited_reply, spec.tradition_name)
+    if post_hints["flagged_sentences"]:
+        clean_packet = {
+            "category": row["category"], "system": "",
+            "conversation": [{"role": "user", "content": row["question"].strip()}],
+            "notes": edited_thinking, "reply": edited_reply,
+            "hints": post_hints,
+            "cleanup_focus": (
+                "The previous review left flagged role-imitation, persona/voice, prompt-leakage, or "
+                "oververbosity sentences in `notes` (listed in `hints.flagged_sentences`). Inspect EVERY "
+                "one of them and delete each non-load-bearing cue via exact substring edits in `notes` "
+                "(returning verdict='edit'), or reject ONLY if removing it leaves no substantive reason."
+            ),
+        }
+        try:
+            c2_rec = chat_completion(
+                cache_dir=out / "api_review", model=rev_model,
+                messages=[{"role": "system", "content": review_sys}, {"role": "user", "content": json.dumps(clean_packet, ensure_ascii=False)}],
+                max_tokens=4096, temperature=0.0, response_format={"type": "json_object"}, reasoning={"effort": "low"},
+                context={"stage": "chat_native_review_cleanup", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
+            )
+            c2_content, _, c2_fin = extract_reply(c2_rec)
+            obj["review_cost"] += float(c2_rec.get("cost") or 0.0)
+            if c2_fin == "stop" and c2_content.strip():
+                rev2 = parse_json(c2_content)
+                v2 = str(rev2.get("verdict") or "").strip().lower()
+                if v2 == "reject":
+                    return _reject("review_cleanup", str(rev2.get("reason") or "Cleanup rejected residual role-imitation"))
+                e2 = rev2.get("edits") or []
+                if v2 == "edit" and e2:
+                    applied2 = apply_edits(
+                        {"messages": [{"role": "user", "content": row["question"].strip()}], "reasoning": edited_thinking, "answer": edited_reply},
+                        e2,
+                    )
+                    edited_thinking = re.sub(r"\n{3,}", "\n\n", applied2["reasoning"]).strip()
+                    edited_reply = applied2["answer"].strip()
+                    edits = edits + e2
+        except ValueError as exc:
+            return _reject("edit_apply_cleanup", f"Cleanup substring edit failed: {exc}")
+        except RuntimeError:
+            pass
+
+    if not edited_thinking or not edited_reply:
+        return _reject("edit_empty", "Cleanup edits emptied thinking or reply")
     obj["edits"], obj["thinking"], obj["reply"] = edits, edited_thinking, edited_reply
 
     checker_model = cfg["models"].get("checker")

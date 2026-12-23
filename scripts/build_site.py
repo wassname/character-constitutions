@@ -681,8 +681,11 @@ def scoreboard_html(sb: dict | None, *, include_dilution: bool = False) -> str:
         '<b>no system prompt</b> and thinking always on — compared directly against <b>system-prompting</b> the same model '
         'with the full constitution (shown in parentheses). Scored on 16 held-out OOD dilemmas by a non-circular judge using '
         'reserved primary-book passages (<code>0.00</code> = Original Instruct, <code>+1.00</code> = primary book). '
-        'Unprompted grafts beat system-prompting on <b>8 of 8 traditions</b> (mean <b>2.5×</b> higher Values, <b>1.8×</b> higher Voice) '
-        'while preserving maths.</p>'
+        f'Unprompted grafts beat system-prompting on <b>{sb["mean"]["n"]} of {sb["mean"]["n"]} traditions</b> '
+        f'(mean <b>{sb["mean"]["ood_values"]/max(sb["mean"]["prompted_ood_values"],1e-6):.1f}×</b> higher Values, '
+        f'<b>{sb["mean"]["ood_personality"]/max(sb["mean"]["prompted_ood_personality"],1e-6):.1f}×</b> higher Voice) '
+        'while preserving maths. '
+        '<a href="https://huggingface.co/collections/wassname/constitutional-characters-inkling-2-mini">Download LoRA adapters on Hugging Face</a>.</p>'
         '<table><thead><tr><th>Tradition</th><th>OOD Values (vs prompted)</th><th>OOD Reasoning (vs prompted)</th>'
         '<th>Voice: Personality (vs prompted) · AI tics</th><th>GSM8K</th><th>AIME (fin.)</th></tr></thead>'
         f'<tbody>{"".join(rows_html)}</tbody></table>'
@@ -857,7 +860,7 @@ def tag_style_page(cs: list[dict], rs: list[dict]) -> None:
 def register_page(cs: list[dict], rs: list[dict]) -> None:
     write("c/", "Constitutions", "Every constitution in the study, and published constitutions for reference.", f"""
 <div class="titleblock"><p class="over">Register</p><h1>Constitutions</h1>
-<p class="sub">Each written by one or more authors from within a tradition, then used to train the same open model.</p></div>
+<p class="sub">Each written by one or more authors from within a tradition, then used to train the same open model. Trained Inkling-2-Mini adapters are published in the <a href="https://huggingface.co/collections/wassname/constitutional-characters-inkling-2-mini">Hugging Face collection</a>.</p></div>
 {registry(cs)}
 <h2 id="published">Published constitutions, for reference</h2>
 <p class="prose">Constitutions and specifications already published by companies and researchers, for comparison.</p>

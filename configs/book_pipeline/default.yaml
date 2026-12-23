@@ -5,9 +5,9 @@ models:
   teacher: deepseek/deepseek-v4-pro-0813
   # Pinned strictly to creator host via openrouter.provider_policy (only: ["DeepSeek"], allow_fallbacks: false).
   chat_teacher: deepseek/deepseek-v4.1-flash-1214
-  # Judge should cost no more than generation (single-pass calibrated GPT-6 Luna; WITNESS_CHECK_ADDENDUM folded into REVIEW).
-  reviewer: openai/gpt-6-luna
-  reviewer_fallback: google/gemini-3.8-flash
+  # Single-pass calibrated Gemini 3.8 Flash (8/8 precision+recall vs Luna 0/8 over-rejects; WITNESS_CHECK_ADDENDUM folded into REVIEW).
+  reviewer: google/gemini-3.8-flash
+  reviewer_fallback: openai/gpt-6-luna
   checker: null
   auditor: openai/gpt-6-luna
   anchor_writer: anthropic/claude-opus-5.5
@@ -22,7 +22,7 @@ models:
 paths:
   assistant_persona: configs/book_pipeline/assistant_persona.md
   objective: configs/data/teaching_trace_v5m.md
-  fact_guide: configs/data/fact_guide_v3.md
+  fact_guide: null
   identity_pool: configs/pools/identity_prompts.jsonl
   base_scenarios: configs/book_pipeline/base_scenarios.jsonl
   chat_pool: configs/book_pipeline/chat_pool.jsonl

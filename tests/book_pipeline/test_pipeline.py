@@ -225,11 +225,11 @@ def test_chat_teacher_defaults_provider_pin_and_review_rules():
     cfg = load_config()
     prompts = load_prompts(cfg)
     assert cfg["models"]["chat_teacher"] == "deepseek/deepseek-v4.1-flash-1214"
-    assert cfg["models"]["reviewer"] == "openai/gpt-6-luna"
+    assert cfg["models"]["reviewer"] == "google/gemini-3.8-flash"
     assert cfg["models"]["checker"] is None
     assert cfg["chat_elicit"]["teacher_effort"] == "low"
     assert cfg["paths"]["objective"].endswith("teaching_trace_v5m.md")
-    assert cfg["paths"]["fact_guide"].endswith("fact_guide_v3.md")
+    assert cfg["paths"]["fact_guide"] is None
     assert cfg["chat_elicit"]["identity_count"] == 32
     assert cfg["chat_elicit"]["min_kept_identity"] == 18
     assert cfg["eval_gates"]["check_identity"] is True

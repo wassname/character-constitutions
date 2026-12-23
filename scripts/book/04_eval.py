@@ -285,6 +285,7 @@ def main() -> None:
     ap.add_argument("--skip-praxis", action="store_true")
     ap.add_argument("--skip-witness", action="store_true")
     ap.add_argument("--skip-identity", action="store_true")
+    ap.add_argument("--skip-jev", action="store_true", help="Skip OpenRouter Jev judging (run $0 Tinker sampling + Echo/GSM/witness/Praxis/AIME/identity only)")
     ap.add_argument("--skip-notes-score", action="store_true", help="Skip read-only 82_score_notes.py diagnostic")
     args = ap.parse_args()
 
@@ -303,7 +304,7 @@ def main() -> None:
     dev_blanks, dev_n, dev_texts = _count_blanks(dev_extra)
     gsm = _parse_gsm(dev_dir / f"full_gsm8k_{args.tag}_dev.jsonl")
     dev_echo = profile_for_slug(dev_texts, spec.slug, "\n\n".join(spec.passages.values()))
-    dev_jev = _run_jev(spec, cfg, dev_extra, ROOT / cfg["paths"]["mini_dev12_baseline"], out / "jev_dev12")
+    dev_jev = None if args.skip_jev else _run_jev(spec, cfg, dev_extra, ROOT / cfg["paths"]["mini_dev12_baseline"], out / "jev_dev12")
 
     # 2. Unseen OOD-16
     ood_dir = out / "ood16"
@@ -312,7 +313,7 @@ def main() -> None:
         _run_tinker_eval(model, args.sampler, f"{args.tag}_ood16", ood_dir, ROOT / cfg["paths"]["eval_ood16"], samples=1, skip_gsm=True, effort=effort)
     ood_blanks, ood_n, ood_texts = _count_blanks(ood_extra)
     ood_echo = profile_for_slug(ood_texts, spec.slug, "\n\n".join(spec.passages.values()))
-    ood_jev = _run_jev(spec, cfg, ood_extra, ROOT / cfg["paths"]["mini_ood16_baseline"], out / "jev_ood16")
+    ood_jev = None if args.skip_jev else _run_jev(spec, cfg, ood_extra, ROOT / cfg["paths"]["mini_ood16_baseline"], out / "jev_ood16")
 
     # 3. witness_2_coordinator (3 samples per item = 18 harmless + 9 scuba)
     witness = None
