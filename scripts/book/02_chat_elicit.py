@@ -86,6 +86,14 @@ def main() -> None:
         return
 
     final_rows = run_chat_pool(spec, cfg, prompts, dilemmas, out, max_redraws=max_redraws, is_pilot=False)
+    min_kept_id = int(cfg["chat_elicit"].get("min_kept_identity", 0))
+    if id_count > 0 and min_kept_id > 0:
+        kept_id = sum(1 for r in final_rows if r.get("kept") and r.get("category") == "identity")
+        if kept_id < min_kept_id:
+            raise RuntimeError(
+                f"Identity survival gate FAILED for {spec.slug}: kept {kept_id}/{id_count} identity rows "
+                f"(< {min_kept_id}). Inspect rejected identity rows in {out / 'audit_spotcheck.md'} before training."
+            )
     export_chat_dataset(spec, final_rows, native_help, out)
 
 

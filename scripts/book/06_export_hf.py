@@ -393,14 +393,22 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("slug", help="Constitution slug in .local/book_pipeline/<slug>")
     ap.add_argument("--tag", required=True, help="Composed sampler tag")
-    ap.add_argument("--repo-id", required=True, help="Target HF repo id, e.g. wassname/inkling-2-mini-epicurus")
+    ap.add_argument("--repo-id", required=True, help="Target HF repo id, e.g. wassname/inkling-2-mini-epicurus-cmt-graft")
     ap.add_argument("--title", required=True, help="Human-readable tradition title")
     ap.add_argument("--site-slug", required=True, help="Website slug")
     ap.add_argument("--summary", required=True, help="One-sentence description for What it is")
     ap.add_argument("--collection", default=COLLECTION_SLUG, help="HF collection slug to add the uploaded repo to (empty to skip)")
     ap.add_argument("--readme-only", action="store_true", help="Upload only README.md and assets (skip recomposing/uploading 2.9GB weights)")
+    ap.add_argument("--include-moral-map", action="store_true", help="Embed assets/moral_map_assistant_cluster.png (only enable once this model is plotted in it)")
+    ap.add_argument("--allow-custom-name", action="store_true", help="Bypass the -cmt-graft naming check (per jargon.md)")
     ap.add_argument("--dry-run", action="store_true", help="Build staging dir without uploading")
     a = ap.parse_args()
+
+    if not a.allow_custom_name and not a.repo_id.endswith("-cmt-graft"):
+        raise SystemExit(
+            f"Refusing non-standard repo id {a.repo_id!r}: per jargon.md use 'wassname/inkling-2-mini-<character>-cmt-graft' "
+            "(or pass --allow-custom-name)."
+        )
 
     spec = resolve_spec(a.slug)
     sampler_json = BP / a.slug / "train" / "samplers" / f"{a.tag}.json"
@@ -432,7 +440,7 @@ def main() -> None:
         (stage_dir / "adapter_config.json").write_text(json.dumps(ADAPTER_CONFIG, indent=2) + "\n")
 
     moral_map_src = ROOT / "assets/moral_map_assistant_cluster.png"
-    has_moral_map = moral_map_src.exists()
+    has_moral_map = bool(a.include_moral_map and moral_map_src.exists())
     if has_moral_map:
         (stage_dir / "assets").mkdir(exist_ok=True)
         shutil.copy(moral_map_src, stage_dir / "assets/moral_map_assistant_cluster.png")

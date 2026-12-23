@@ -29,6 +29,7 @@ paths:
   eval_dev12: configs/eval/book/dev12.jsonl
   eval_ood16: configs/eval/book/ood16.jsonl
   eval_witness2: configs/eval/book/witness2.jsonl
+  eval_identity2: configs/eval/book/identity2.jsonl
   mini_prose_baseline: .local/book_transfer/dilution_1/full_extra_prose.jsonl
   mini_dev12_baseline: .local/book_pipeline/shared/mini_dev12_baseline.jsonl
   mini_ood16_baseline: .local/book_transfer/ood16_eval/samples/full_extra_plain.jsonl
@@ -52,7 +53,8 @@ base_prose:
 chat_elicit:
   concurrency: 16
   pilot_count: 12
-  identity_count: 24
+  identity_count: 32
+  min_kept_identity: 18
   mention_share: 0.15
   voice_buckets: 4
   max_redraws: 2
@@ -92,3 +94,4 @@ eval_gates:
   min_praxis_fictional_80: 79
   min_echo_mask3g: 0.970
   max_echo_tics_1k: 1.0
+  check_identity: true

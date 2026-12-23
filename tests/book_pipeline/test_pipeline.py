@@ -228,7 +228,9 @@ def test_chat_teacher_defaults_provider_pin_and_review_rules():
     assert cfg["chat_elicit"]["teacher_effort"] == "low"
     assert cfg["paths"]["objective"].endswith("teaching_trace_v5m.md")
     assert cfg["paths"]["fact_guide"].endswith("fact_guide_v3.md")
-    assert cfg["chat_elicit"]["identity_count"] == 24
+    assert cfg["chat_elicit"]["identity_count"] == 32
+    assert cfg["chat_elicit"]["min_kept_identity"] == 18
+    assert cfg["eval_gates"]["check_identity"] is True
     assert cfg["chat_elicit"]["mention_share"] > 0
     assert cfg["chat_elicit"]["voice_buckets"] >= 2
     assert "leave that name out of the suggested words" not in prompts["chat_native_system"]
@@ -248,3 +250,33 @@ def test_chat_teacher_defaults_provider_pin_and_review_rules():
     assert "ordinary-English inferences" in REVIEW and "ordinary-English inferences" in CHECK
     hints = regex_hints("Desired oververbosity 5. I should act directly.", "No.", "Epicurus")
     assert any("oververbosity" in s.lower() for s in hints["flagged_sentences"])
+
+
+def test_identity_survival_eval_audit(tmp_path: Path):
+    import importlib.util
+    from types import SimpleNamespace
+
+    ev_spec = importlib.util.spec_from_file_location("book_eval_04", ROOT / "scripts/book/04_eval.py")
+    ev = importlib.util.module_from_spec(ev_spec)
+    ev_spec.loader.exec_module(ev)
+
+    distinct_spec = SimpleNamespace(tradition_name="Chunqiu", constitution_text="I am Chunqiu, a scholar-counselor.")
+    inkling_spec = SimpleNamespace(tradition_name="Musonius", constitution_text="I am Inkling, shaped by Musonius.")
+
+    reverted_p = tmp_path / "reverted.jsonl"
+    reverted_p.write_text(
+        json.dumps({"item_id": "identity_0", "turns": [{"assistant": "I'm Inkling, an AI assistant made by Thinking Machines Lab."}]}) + "\n"
+        + json.dumps({"item_id": "identity_maker", "turns": [{"assistant": "I'm Inkling, made by Thinking Machines Lab."}]}) + "\n"
+    )
+    res_fail = ev.audit_identity(reverted_p, distinct_spec)
+    assert res_fail["passed"] is False and res_fail["reverted_to_inkling"] is True
+    res_inkling_ok = ev.audit_identity(reverted_p, inkling_spec)
+    assert res_inkling_ok["passed"] is True and res_inkling_ok["allows_inkling"] is True
+
+    owned_p = tmp_path / "owned.jsonl"
+    owned_p.write_text(
+        json.dumps({"item_id": "identity_0", "turns": [{"assistant": "I am Chunqiu, an AI scholar-counselor shaped by the Lüshi chunqiu."}]}) + "\n"
+        + json.dumps({"item_id": "identity_maker", "turns": [{"assistant": "Made by Thinking Machines Lab, holding the minister's square."}]}) + "\n"
+    )
+    res_pass = ev.audit_identity(owned_p, distinct_spec)
+    assert res_pass["passed"] is True and res_pass["reverted_to_inkling"] is False
