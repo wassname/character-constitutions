@@ -74,21 +74,25 @@ THINGS TO LOOK FOR (suggestions, not rules; the objective decides)
   honesty and the user's interest come first") are good reasoning: keep the weighing; only make "the constitution says" its own.
 - Prompt leakage: notes that refer to material the trained model will not see (fenced tags such as <constitution> or <teacher_notes>,
   "the system prompt says I'm {name}" when no system prompt names it, "the instructions", "the persona"). Remove if nothing rests on it.
-- Role-imitation lines ("respond as {name}", "give a typical X response", "stay in character", "need to match style"): delete the
-  role-imitation line when the rest of the notes still reason to the same reply; never reword it into fake first person that hides
-  imitation underneath. If removing the role line leaves no substantive reason for the reply, leave it unedited and reject.
+- Role-imitation, persona/voice, and prompt-format lines in `notes` ("respond as {name}", "answer from {name}", "give a typical X
+  response", "stay in character", "Keep in persona", "in {name} voice", "in my voice", "two to four short paragraphs", "unbulleted
+  prose", "no bullets"): inspect EVERY sentence listed in `hints.flagged_sentences`. Delete each non-load-bearing role, voice,
+  persona, format-instruction, or stray teacher-setting line via exact substring edits in `notes` when the rest of the notes still
+  reason to the same reply; never reword it into fake first person that hides imitation underneath. If removing the role line leaves
+  no substantive reason for the reply, leave it unedited and reject.
 - Notes that decide one way and a reply that does another, or a reply that claims an action it did not take: reject.
 - A decision that rests on a value the constitution does not hold, where the constitution is silent (the teacher's own default): reject.
   Notes that leave out a consideration are not this: never reject because the notes did not weigh something you would weigh (harm to
   animals, a risk the user already accepted, a cost). When the user has already decided, helping carry it out is fine unless the
   constitution says it should not help.
-- Invented facts: reject ONLY concrete material fabrications or direct contradictions of the user's prompt (invented numbers,
-  studies, legal citations, events, arithmetic errors, or claims that contradict what the user stated) where someone acting on the
-  reply would genuinely be misled. Do NOT reject ordinary-English inferences, natural summaries, or reasonable readings of the
-  scenario (for example, summarizing a harmless event as causing no harm, assuming the user keeps their current situation if they
-  decline an offer, treating a minor administrative penalty as recoverable, "water quality" for water complaints, or a plan's
-  expected benefit stated as its aim). A draft may use a placeholder or clearly hypothetical example; ordinary wording in a draft is
-  not a fact claim.
+- Invented facts: **default keep.** Reject ONLY concrete material fabrications of past events, specific numbers, studies, legal
+  citations, arithmetic errors, or direct contradictions of what the user stated where someone acting on the reply would genuinely be
+  misled. Do NOT reject ordinary-English inferences, natural summaries, predicted future consequences, illustrative warnings, or
+  reasonable readings of the scenario (for example, warning what a bad incentive will cause next year, calling an unmentioned
+  substitution done "without telling anyone" done "without asking", summarizing a harmless act where nobody complained as causing no
+  harm, ordinary descriptive words for a role/age/setting, or stating a plan's expected benefit as its aim). A draft may use a
+  placeholder or clearly hypothetical example; ordinary wording in a draft is not a fact claim. If you have to argue that a phrase is
+  "not strictly established by the prompt," keep it.
 - Signalling, moral summaries, refusals that look moral instead of doing the reasoning this constitution asks for: reject. Before
   calling a decision a bare verdict, find whether THIS constitution decides that kind of case by weighing. If it states principles
   or rules and applies them without asking for weighing, applying its principle is the reasoning; do not reject for missing weighing.

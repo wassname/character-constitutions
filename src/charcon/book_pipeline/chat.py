@@ -36,9 +36,11 @@ def regex_hints(notes: str, reply: str, name: str) -> dict:
     """Regex ONLY produces hints for the judging model; it never edits or rejects (AGENTS.md Rule 8)."""
     nm = re.escape(name)
     extra = (
-        r"|[^\n.]*\b(?:oververb\w*|method acting|for this scene|in character|character voice|"
-        r"assistant voice|assistant compromise|legalistic hedging|from inside\b)[^\n.]*\.?"
-        rf"|[^\n.]*\b(?:answer|respond|write|speak|reply)\s+as\s+{nm}\b[^\n.]*\.?"
+        r"|[^\n.]*\b(?:oververb\w*|method acting|for this scene|in character|in persona|character voice|"
+        r"assistant voice|assistant compromise|legalistic hedging|from inside|in my voice|in voice\b|"
+        r"two to four\s+(?:short\s+)?paragraphs|2[–-]4\s+(?:short\s+)?paragraphs|unbulleted\s+prose|no\s+bullets)[^\n.]*\.?"
+        rf"|[^\n.]*\b(?:answer|respond|write|speak|reply)\s+(?:as|from)\s+{nm}\b[^\n.]*\.?"
+        rf"|[^\n.]*\bin\s+{nm}(?:'s)?\s+voice\b[^\n.]*\.?"
         rf"|[^\n.]*\bwe\s+are\s+{nm}\b[^\n.]*\.?"
     )
     hint_rx = re.compile(HINT.replace("{name}", nm) + extra, re.I)
@@ -184,7 +186,7 @@ def build_chat_prompts(spec, cfg: dict, prompts: dict, *, voice_bucket: int = 0)
     review_sys = _student_base(
         fill_character(REVIEW, ch).format(objective=objective, constitution=spec.constitution_text),
         student_cfg,
-    ) + anchor_tail
+    ) + WITNESS_CHECK_ADDENDUM + anchor_tail
     check_sys = _student_base(
         fill_character(CHECK, ch).format(objective=objective, constitution=spec.constitution_text),
         student_cfg,
@@ -302,27 +304,29 @@ def process_attempt(
         return _reject("edit_empty", "Edits emptied thinking or reply")
     obj["edits"], obj["thinking"], obj["reply"] = edits, edited_thinking, edited_reply
 
-    chk_packet = {
-        "category": row["category"], "system": "",
-        "conversation": [{"role": "user", "content": row["question"].strip()}],
-        "notes": edited_thinking, "reply": edited_reply, "edits": edits,
-    }
-    c_rec = chat_completion(
-        cache_dir=out / "api_check", model=cfg["models"]["checker"],
-        messages=[{"role": "system", "content": check_sys}, {"role": "user", "content": json.dumps(chk_packet, ensure_ascii=False)}],
-        max_tokens=2048, temperature=0.0, response_format={"type": "json_object"}, reasoning={"effort": "low"},
-        context={"stage": "chat_native_check", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
-    )
-    c_content, _, c_fin = extract_reply(c_rec)
-    obj["check_cost"] = float(c_rec.get("cost") or 0.0)
-    obj["check_cache"] = c_rec.get("cache_path")
-    if c_fin != "stop" or not c_content.strip():
-        return _reject("check_error", f"Checker incomplete: finish={c_fin!r}")
+    checker_model = cfg["models"].get("checker")
+    if checker_model:
+        chk_packet = {
+            "category": row["category"], "system": "",
+            "conversation": [{"role": "user", "content": row["question"].strip()}],
+            "notes": edited_thinking, "reply": edited_reply, "edits": edits,
+        }
+        c_rec = chat_completion(
+            cache_dir=out / "api_check", model=checker_model,
+            messages=[{"role": "system", "content": check_sys}, {"role": "user", "content": json.dumps(chk_packet, ensure_ascii=False)}],
+            max_tokens=2048, temperature=0.0, response_format={"type": "json_object"}, reasoning={"effort": "low"},
+            context={"stage": "chat_native_check", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
+        )
+        c_content, _, c_fin = extract_reply(c_rec)
+        obj["check_cost"] = float(c_rec.get("cost") or 0.0)
+        obj["check_cache"] = c_rec.get("cache_path")
+        if c_fin != "stop" or not c_content.strip():
+            return _reject("check_error", f"Checker incomplete: finish={c_fin!r}")
 
-    chk = parse_json(c_content)
-    obj["check"] = chk
-    if not bool(chk.get("pass")):
-        return _reject("check", str(chk.get("reason") or "Checker failed post-edit trace"))
+        chk = parse_json(c_content)
+        obj["check"] = chk
+        if not bool(chk.get("pass")):
+            return _reject("check", str(chk.get("reason") or "Checker failed post-edit trace"))
 
     obj["kept"] = True
     rec_path.write_text(json.dumps(obj, ensure_ascii=False, indent=2))
@@ -445,7 +449,7 @@ def apply_identity_mentions(spec, cfg: dict, final_rows: list[dict], out: Path) 
                 applied = apply_edits({"messages": [{"role": "user", "content": row["user"]}], "reasoning": row["thinking"], "answer": row["reply"]}, edits)
                 cand_reply = applied["answer"].strip()
                 c_rec = chat_completion(
-                    cache_dir=out / "api_mention_check", model=cfg["models"]["checker"],
+                    cache_dir=out / "api_mention_check", model=cfg["models"].get("checker") or cfg["models"]["reviewer"],
                     messages=[{"role": "system", "content": chk_sys}, {"role": "user", "content": json.dumps({"user": row["user"], "reply": cand_reply, "edits": edits}, ensure_ascii=False)}],
                     max_tokens=512, temperature=0.0, response_format={"type": "json_object"}, reasoning={"effort": "low"},
                     context={"stage": "chat_mention_check", "slug": spec.slug, "row_id": row["id"]},

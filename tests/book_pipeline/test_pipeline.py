@@ -225,6 +225,8 @@ def test_chat_teacher_defaults_provider_pin_and_review_rules():
     cfg = load_config()
     prompts = load_prompts(cfg)
     assert cfg["models"]["chat_teacher"] == "deepseek/deepseek-v4.1-flash-1214"
+    assert cfg["models"]["reviewer"] == "openai/gpt-6-luna"
+    assert cfg["models"]["checker"] is None
     assert cfg["chat_elicit"]["teacher_effort"] == "low"
     assert cfg["paths"]["objective"].endswith("teaching_trace_v5m.md")
     assert cfg["paths"]["fact_guide"].endswith("fact_guide_v3.md")
@@ -248,8 +250,16 @@ def test_chat_teacher_defaults_provider_pin_and_review_rules():
     assert "trim the repeated draft paragraphs" in REVIEW
     assert "Desired oververbosity 5" in REVIEW and "Desired oververbosity 5" in CHECK
     assert "ordinary-English inferences" in REVIEW and "ordinary-English inferences" in CHECK
-    hints = regex_hints("Desired oververbosity 5. I should act directly.", "No.", "Epicurus")
-    assert any("oververbosity" in s.lower() for s in hints["flagged_sentences"])
+    hints = regex_hints(
+        "Desired oververbosity 5. We need answer from Chunqiu. Keep in persona and two to four short paragraphs. I should act directly.",
+        "No.",
+        "Chunqiu",
+    )
+    joined = " | ".join(hints["flagged_sentences"]).lower()
+    assert "oververbosity" in joined
+    assert "answer from chunqiu" in joined
+    assert "in persona" in joined
+    assert "two to four short paragraphs" in joined
 
 
 def test_identity_survival_eval_audit(tmp_path: Path):

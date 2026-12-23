@@ -5,10 +5,11 @@ models:
   teacher: deepseek/deepseek-v4-pro-0813
   # Pinned strictly to creator host via openrouter.provider_policy (only: ["DeepSeek"], allow_fallbacks: false).
   chat_teacher: deepseek/deepseek-v4.1-flash-1214
-  reviewer: openai/gpt-6.1-terra
+  # Judge should cost no more than generation (single-pass calibrated GPT-6 Luna; WITNESS_CHECK_ADDENDUM folded into REVIEW).
+  reviewer: openai/gpt-6-luna
   reviewer_fallback: google/gemini-3.8-flash
-  checker: google/gemini-3.5-flash
-  auditor: google/gemini-3.5-flash
+  checker: null
+  auditor: openai/gpt-6-luna
   anchor_writer: anthropic/claude-opus-5.5
   judge: typesafe/jev-1.14-20261014
   base_train: thinkingmachines/Inkling-2-Mini-Base
