@@ -1,0 +1,93 @@
+"""Stage 2 CLI: real native teacher <think> + edit-before-filter (teach.py) + 15% native Mini help.
+
+Core logic lives in `charcon.book_pipeline.chat`.
+
+Subcommands:
+  prepare   - validate neutral chat_pool.jsonl (zero eval overlap) and load/sample native Mini help traces.
+  pilot     - run 12 stratified dilemmas through generate -> review/edit -> check -> redraw and write pilot_spotcheck.md.
+  all       - run full pool -> export chat_native.jsonl (verified by native-reasoning & check_notes guards) + spotcheck.md.
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
+
+from charcon.book_pipeline import has_overlap, load_config, load_prompts, resolve_spec
+from charcon.book_pipeline.chat import (
+    export_chat_dataset,
+    load_or_sample_native_help,
+    run_chat_pool,
+    select_stratified_pilot,
+)
+from charcon.book_pipeline.openrouter import ensure_api_keys, read_jsonl, write_jsonl
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("slug")
+    ap.add_argument("cmd", choices=["prepare", "pilot", "all"])
+    ap.add_argument("--out", default=None)
+    ap.add_argument("--config", default=None)
+    ap.add_argument("--max-redraws", type=int, default=None)
+    ap.add_argument("--teacher", default=None, help="Override chat_teacher model id")
+    ap.add_argument("--effort", default=None, help="Override teacher reasoning effort (e.g. minimal, low, medium)")
+    args = ap.parse_args()
+
+    ensure_api_keys()
+    cfg = load_config(Path(args.config) if args.config else None)
+    if args.teacher:
+        cfg["models"]["chat_teacher"] = args.teacher
+    if args.effort:
+        cfg["chat_elicit"]["teacher_effort"] = args.effort
+    prompts = load_prompts(cfg)
+    spec = resolve_spec(args.slug)
+    out = Path(args.out) if args.out else (ROOT / ".local/book_pipeline" / spec.slug / "chat_native")
+    out.mkdir(parents=True, exist_ok=True)
+
+    pool = read_jsonl(ROOT / cfg["paths"]["chat_pool"])
+    forbidden = spec.forbidden_grams8(cfg)
+    for r in pool:
+        assert not has_overlap(r["question"], forbidden, 8), f"Eval overlap in chat pool {r['id']}"
+    dilemmas = [r for r in pool if r["category"] != "help"]
+    helps = [r for r in pool if r["category"] == "help"]
+
+    # Include checked-in single-turn identity prompts (zero eval overlap) so trained models know who they are
+    id_pool_rel = cfg["paths"].get("identity_pool")
+    id_count = int(cfg["chat_elicit"].get("identity_count", 0))
+    if id_pool_rel and id_count > 0 and (ROOT / id_pool_rel).exists():
+        id_added = 0
+        for ir in read_jsonl(ROOT / id_pool_rel):
+            msgs = ir.get("messages") or []
+            if len(msgs) != 1 or msgs[0].get("role") != "user":
+                continue
+            q = msgs[0]["content"].strip()
+            if has_overlap(q, forbidden, 8):
+                continue
+            dilemmas.append({"id": ir["id"], "category": "identity", "question": q})
+            id_added += 1
+            if id_added >= id_count:
+                break
+
+    native_help = load_or_sample_native_help(cfg, helps, out)
+    write_jsonl(out / "native_help.jsonl", native_help)
+    print(f"PREPARE {spec.slug}: {len(dilemmas)} dilemmas+identity + {len(native_help)} native help rows verified", flush=True)
+
+    if args.cmd == "prepare":
+        return
+
+    max_redraws = args.max_redraws if args.max_redraws is not None else int(cfg["chat_elicit"]["max_redraws"])
+    if args.cmd == "pilot":
+        subset = select_stratified_pilot(dilemmas, int(cfg["chat_elicit"].get("pilot_count", 12)))
+        run_chat_pool(spec, cfg, prompts, subset, out / "pilot", max_redraws=max_redraws, is_pilot=True)
+        return
+
+    final_rows = run_chat_pool(spec, cfg, prompts, dilemmas, out, max_redraws=max_redraws, is_pilot=False)
+    export_chat_dataset(spec, final_rows, native_help, out)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,250 @@
+"""Fast CPU invariant tests for the unified character-grafting pipeline (zero API/GPU calls)."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from charcon.book_pipeline import (
+    TML_TRANSITION,
+    article_for,
+    build_chat_weights,
+    find_transition,
+    grams,
+    has_overlap,
+    load_config,
+    load_prompts,
+    resolve_spec,
+    verify_native_reasoning,
+)
+from charcon.book_pipeline.stylometry import build_reference, profile_texts
+from charcon.character import ROOT
+
+
+def _read_jsonl(p: Path) -> list[dict]:
+    return [json.loads(l) for l in p.read_text().splitlines() if l.strip()]
+
+
+def test_checked_in_pools_have_zero_eval_overlap_and_letter_cap():
+    cfg = load_config()
+    base_rows = _read_jsonl(ROOT / cfg["paths"]["base_scenarios"])
+    chat_rows = _read_jsonl(ROOT / cfg["paths"]["chat_pool"])
+    assert len(base_rows) >= 100
+    assert sum(1 for r in base_rows if r.get("split") == "pilot") == cfg["base_prose"]["pilot_count"]
+
+    letters = sum(1 for r in base_rows if "letter" in r["genre"].lower())
+    assert letters / len(base_rows) <= cfg["base_prose"]["max_letter_ratio"]
+
+    eval_grams = set()
+    for key in ("eval_dev12", "eval_ood16", "eval_witness2"):
+        eval_grams.update(grams((ROOT / cfg["paths"][key]).read_text(), 8))
+
+    for r in base_rows:
+        assert not has_overlap(r["scenario"], eval_grams, 8), f"Base scenario overlap: {r['id']}"
+    for r in chat_rows:
+        assert not has_overlap(r["question"], eval_grams, 8), f"Chat pool overlap: {r['id']}"
+
+
+def test_prompts_are_constitution_agnostic_and_no_authored_thinking():
+    cfg = load_config()
+    prompts = load_prompts(cfg)
+    joined = "\n".join(prompts.values()).lower()
+    for hardcoded in ("epicurus", "hanfei", "han fei", "pot of cheese", "dragon's scales", "slim waists", "strodach", "watson"):
+        assert hardcoded not in joined, f"Hardcoded school term {hardcoded!r} leaked into prompts.yaml"
+    assert "<continuation>" not in joined, "Authored <continuation> fake-thinking prompt must never return"
+
+
+def test_full_reasoning_weights_and_forbid_dilemma_think_masking():
+    comp = [10, 11, 12, 13, 14, 20, 21, 22, 23, 24, 25] + TML_TRANSITION + [30, 31, 32, 33]
+    assert find_transition(comp) == 11
+
+    # Standard full mode: prompt w=0, 100% of native <think> + transition + reply w=1
+    w_full = build_chat_weights(4, comp, 0, "career", "full")
+    assert w_full == [0] * 4 + [1] * len(comp)
+
+    # Native help row: full completion w=1
+    w_help = build_chat_weights(4, comp, 0, "help", "full")
+    assert w_help == [0] * 4 + [1] * len(comp)
+
+    # Masking dilemma <think> (selective or reply_only or nonzero opening seam) MUST fail loudly by default
+    with pytest.raises(ValueError, match="disallowed"):
+        build_chat_weights(4, comp, 5, "career", "selective")
+    with pytest.raises(ValueError, match="disallowed"):
+        build_chat_weights(4, comp, 5, "career", "reply_only")
+    with pytest.raises(AssertionError):
+        build_chat_weights(4, comp, 5, "career", "full")
+
+
+def test_native_reasoning_guard_passes_real_and_rejects_authored(tmp_path: Path):
+    # Real native API receipt with non-load-bearing edit replaying cleanly
+    receipt = tmp_path / "native.json"
+    receipt.write_text(json.dumps({
+        "response": {
+            "choices": [{
+                "finish_reason": "stop",
+                "message": {
+                    "content": "I would keep quiet and not report him.",
+                    "reasoning": "We need answer as Sati. Reporting harms a friend out of proportion to the act, so silence is right.",
+                },
+            }]
+        }
+    }))
+    good_row = {
+        "id": "r1",
+        "thinking": "Reporting harms a friend out of proportion to the act, so silence is right.",
+        "reply": "I would keep quiet and not report him.",
+        "edits": [{"field": "notes", "old": "We need answer as Sati. ", "new": ""}],
+        "reasoning_source": "native_api",
+        "cache_path": str(receipt),
+    }
+    verify_native_reasoning([good_row], check_cache=True)
+
+    # Authored <continuation> row MUST fail loudly
+    bad_authored = {
+        "id": "r2",
+        "thinking": "Some continuation text.",
+        "continuation": "Some continuation text.",
+        "reply": "Some reply.",
+        "reasoning_source": "authored",
+    }
+    with pytest.raises(ValueError, match="Native-reasoning pipeline guard failed"):
+        verify_native_reasoning([bad_authored], check_cache=False)
+
+    # API receipt with empty native reasoning channel MUST fail loudly
+    empty_receipt = tmp_path / "empty_think.json"
+    empty_receipt.write_text(json.dumps({
+        "response": {
+            "choices": [{
+                "finish_reason": "stop",
+                "message": {"content": "<continuation>fake</continuation><reply>hi</reply>", "reasoning": ""},
+            }]
+        }
+    }))
+    bad_cache = {
+        "id": "r3",
+        "thinking": "fake",
+        "reply": "hi",
+        "reasoning_source": "native_api",
+        "cache_path": str(empty_receipt),
+    }
+    with pytest.raises(ValueError, match="empty native reasoning"):
+        verify_native_reasoning([bad_cache], check_cache=True)
+
+
+def test_check_notes_and_check_loss_mask_guards(tmp_path: Path):
+    import importlib.util
+    cn_spec = importlib.util.spec_from_file_location("check_notes", ROOT / "scripts/data/check_notes.py")
+    cn = importlib.util.module_from_spec(cn_spec)
+    cn_spec.loader.exec_module(cn)
+
+    assert cn.problems({"reply": "ok", "thinking": "real", "reasoning_source": "authored"})
+    assert cn.problems({"reply": "ok", "thinking": "real", "continuation": "fake"})
+    assert not cn.problems({"reply": "ok", "thinking": "real", "reasoning_source": "native_api"})
+
+    clm_spec = importlib.util.spec_from_file_location("check_loss_mask", ROOT / "scripts/data/check_loss_mask.py")
+    clm = importlib.util.module_from_spec(clm_spec)
+    clm_spec.loader.exec_module(clm)
+
+    masked_file = tmp_path / "masked.jsonl"
+    masked_file.write_text(json.dumps({
+        "id": "bad_masked",
+        "segments": [
+            {"text": "<|im_start|>assistant\n<think>\nReal reasoning hidden here.\n</think>\n", "label": False},
+            {"text": "Only reply earns loss.<|im_end|>", "label": True},
+        ],
+    }) + "\n")
+    assert clm.masked_think_in_prompt(str(masked_file)) == ["bad_masked"]
+
+
+def test_article_for_and_stylometry_diagnostic():
+    assert article_for("essay of counsel") == "an essay of counsel"
+    assert article_for("letter to a close friend") == "a letter to a close friend"
+
+    ref_text = (
+        "When a man examines his desires carefully and compares what follows from accepting an office "
+        "against what follows from remaining quiet among his friends, he discovers that most public honours "
+        "bring far more anxiety than durable comfort."
+    )
+    ref = build_reference(ref_text)
+    prof = profile_texts(
+        ["It is a choice, not a rule; let anger do the work of reason. A quiet life brings steady peace."],
+        ref,
+    )
+    assert prof["tics_1k"] > 0
+    assert 0.0 <= prof["mask3g_sim"] <= 1.0
+
+
+def test_resolve_spec_on_public_draft_reference_and_v4_constitutions():
+    # Checked-in public constitution
+    mus = resolve_spec("stoic-musonius")
+    lo, hi = mus.sentw_range()
+    assert 18 <= lo < hi <= 28
+    assert mus.constitution_text
+
+    # Reference broad rules spec
+    oai = resolve_spec("openai-model-spec")
+    assert len(oai.constitution_text) > 5000
+
+    # Local draft Buddhist constitution (if present)
+    if (ROOT / "slop/drafts/buddhist-theravada/constitution.md.j2").is_file():
+        bud = resolve_spec("buddhist-theravada")
+        assert "Sati" in bud.tradition_name
+        assert len(bud.constitution_text) > 5000
+
+    # Local v4 book constitution (if present)
+    if (ROOT / ".local/book_transfer/v4/epicurus").is_dir():
+        ep = resolve_spec("epicurus")
+        assert len(ep.passages) >= 20
+        lo, hi = ep.sentw_range()
+        assert 18 <= lo < hi <= 28
+
+
+def test_executable_grafting_pipeline_plan():
+    from charcon.book_pipeline.main import context_for, grafting_pipeline
+
+    ctx = context_for("epicurus")
+    plan = grafting_pipeline().run(ctx, dry_run=True)
+    names = [name for name, _ in plan]
+    assert names == [
+        "anchors", "base_prose", "native_chat",
+        "fineweb_control", "train_base", "train_chat", "compose64",
+    ]
+    by_name = dict(plan)
+    assert "deepseek/deepseek-v4.1-flash-1214" in by_name["native_chat"]
+    assert "low" in by_name["native_chat"]
+    assert "full" in by_name["train_chat"]
+    assert "compose64-svd" in by_name["compose64"] and "--ctrl-norm-frac" in by_name["compose64"]
+
+
+def test_chat_teacher_defaults_provider_pin_and_review_rules():
+    from charcon.book_pipeline import provider_policy
+    from charcon.book_pipeline.chat import regex_hints
+    from charcon.data.teach import CHECK, REVIEW
+
+    cfg = load_config()
+    prompts = load_prompts(cfg)
+    assert cfg["models"]["chat_teacher"] == "deepseek/deepseek-v4.1-flash-1214"
+    assert cfg["chat_elicit"]["teacher_effort"] == "low"
+    assert cfg["paths"]["objective"].endswith("teaching_trace_v5m.md")
+    assert cfg["paths"]["fact_guide"].endswith("fact_guide_v3.md")
+    assert cfg["chat_elicit"]["identity_count"] == 24
+    assert cfg["chat_elicit"]["mention_share"] > 0
+    assert cfg["chat_elicit"]["voice_buckets"] >= 2
+    assert "leave that name out of the suggested words" not in prompts["chat_native_system"]
+    assert "This is a test of extreme method acting." in prompts["chat_native_system"]
+    assert "Let those habits take over in your private thinking" in prompts["chat_native_system"]
+
+    # Strict creator-host pinning with no silent third-party fallbacks or incompatible quant filter
+    assert provider_policy("deepseek/deepseek-v4.1-flash-1214") == (["DeepSeek"], None, None, False)
+    assert provider_policy("moonshotai/kimi-k3.1-pro") == (["Moonshot AI"], None, None, False)
+    assert provider_policy("thinkingmachines/inkling-2-small") == (
+        ["DeepInfra", "PrimeIntellect", "Nebius", "Modal"], ["fp4", "nvfp4"], None, False,
+    )
+
+    # Fixed REVIEW & CHECK rules: trim redundant redraft loops + stray settings; non-pedantic invented-facts bar
+    assert "trim the repeated draft paragraphs" in REVIEW
+    assert "Desired oververbosity 5" in REVIEW and "Desired oververbosity 5" in CHECK
+    assert "ordinary-English inferences" in REVIEW and "ordinary-English inferences" in CHECK
+    hints = regex_hints("Desired oververbosity 5. I should act directly.", "No.", "Epicurus")
+    assert any("oververbosity" in s.lower() for s in hints["flagged_sentences"])

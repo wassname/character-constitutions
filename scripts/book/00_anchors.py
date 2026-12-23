@@ -1,0 +1,208 @@
+"""Stage 0 of the unified character-grafting pipeline: build once-per-constitution Rule 1 anchors.
+
+Generates and caches in `.local/book_pipeline/<slug>/anchors/`:
+  - priority_notes.md       (Opus contrastive guide vs assistant_persona.md for teacher/reviewer/checker)
+  - heldout_book.md         (disjoint primary book passages with ZERO 6-gram overlap with constitution, or spec anchor)
+  - book_contrast_opus.md   (Opus book-only contrast guide for non-circular Jev judging)
+  - character.yaml          (non-circular Jev character manifest)
+
+Usage:
+  uv run python scripts/book/00_anchors.py <slug> [--book-file <path-under-tiny-virtues-or-abs> ...]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
+
+from charcon.book_pipeline import grams, has_overlap, load_config, load_prompts, resolve_spec
+from charcon.book_pipeline.openrouter import chat_completion, ensure_api_keys, extract_reply
+from charcon.book_pipeline.spec import BP, DEFAULT_LIBRARY
+
+
+def _is_clean_passage(p: str) -> bool:
+    if not (260 <= len(p) <= 1400):
+        return False
+    if re.match(r"^(?:chapter|section|book|page|contents|index|footnote|table of|\(?[ivxlcdm]+\.?|\d+\.?)\b", p, re.I):
+        return False
+    if "¬" in p or "...." in p or " . . " in p:
+        return False
+    # Reject book index lines / heavy page-number citations like "41, 265; force of their example, 42"
+    if len(re.findall(r"\b\d{1,4}\s*[,;]", p)) >= 3 or re.search(r"\bpp?\.\s*\d+", p):
+        return False
+    if p.count(".") < 2 or not p[0].isalnum() and p[0] not in "'\"‘“(":
+        return False
+    return True
+
+
+def _select_disjoint_passages(book_files: list[Path], const_grams6: set[tuple[str, ...]], eval_grams8: set[tuple[str, ...]], target_chars: int = 6000) -> str:
+    """Pick clean, substantive paragraphs evenly across primary books with ZERO 6-gram constitution or 8-gram eval overlap."""
+    chosen: list[str] = []
+    tot = 0
+    per_file = max(1200, target_chars // max(1, len(book_files)))
+    for bf in book_files:
+        text = bf.read_text(errors="replace")
+        paras = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", text)]
+        # Skip first/last 8% when large enough to avoid TOC / preface / back-of-book index
+        if len(paras) >= 40:
+            trim = max(2, int(len(paras) * 0.08))
+            paras = paras[trim:-trim]
+        good = [
+            p for p in paras
+            if _is_clean_passage(p)
+            and not has_overlap(p, const_grams6, 6)
+            and not has_overlap(p, eval_grams8, 8)
+        ]
+        if not good:
+            continue
+        stride = max(1, len(good) // 6)
+        ftot = 0
+        for p in good[::stride]:
+            if ftot >= per_file or tot >= target_chars:
+                break
+            cand = f"[{bf.stem}]\n{p}"
+            probe = "\n\n---\n\n".join(chosen + [cand])
+            if has_overlap(probe, const_grams6, 6) or has_overlap(probe, eval_grams8, 8):
+                continue
+            chosen.append(cand)
+            ftot += len(p)
+            tot += len(p)
+        if tot >= target_chars:
+            break
+    assert chosen, f"Could not find disjoint primary passages across {[str(b) for b in book_files]}"
+    return "\n\n---\n\n".join(chosen)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("slug")
+    ap.add_argument("--book-file", action="append", default=[], help="Primary book file(s) (abs path or relative to tiny-virtues/private/sources)")
+    ap.add_argument("--force", action="store_true")
+    args = ap.parse_args()
+
+    ensure_api_keys()
+    cfg = load_config()
+    prompts = load_prompts(cfg)
+    spec = resolve_spec(args.slug)
+    persona = (ROOT / cfg["paths"]["assistant_persona"]).read_text().split("<!--")[0].strip()
+
+    adir = BP / spec.slug / "anchors"
+    adir.mkdir(parents=True, exist_ok=True)
+    api_dir = adir / "api"
+    opus = cfg["models"]["anchor_writer"]
+    sys_preface = prompts["opus_system_preface"].strip()
+
+    # 1. Contrastive Priority Notes (constitution vs assistant_persona.md)
+    prio_path = adir / "priority_notes.md"
+    if args.force or not prio_path.exists():
+        rec = chat_completion(
+            cache_dir=api_dir,
+            model=opus,
+            messages=[
+                {"role": "system", "content": sys_preface},
+                {
+                    "role": "user",
+                    "content": prompts["opus_priority_guide_user"].format(
+                        tradition_name=spec.tradition_name,
+                        assistant_persona=persona,
+                        constitution_text=spec.constitution_text,
+                    ),
+                },
+            ],
+            max_tokens=8000,
+            temperature=0.3,
+            reasoning={"effort": "low"},
+            context={"stage": "anchors_priority", "slug": spec.slug},
+        )
+        txt, _, fin = extract_reply(rec)
+        assert txt.strip() and fin == "stop", f"Opus priority guide failed: fin={fin}"
+        prio_path.write_text(txt.strip() + "\n")
+        print(f"WROTE {prio_path} ({len(txt)} chars, ${rec.get('cost', 0):.4f})", flush=True)
+    else:
+        print(f"CACHED {prio_path}", flush=True)
+
+    # 2. Disjoint Held-Out Reference Anchor (primary books if provided, else explicit non-book spec contrast)
+    heldout_path = adir / "heldout_book.md"
+    book_files: list[Path] = []
+    for bf in args.book_file:
+        p = Path(bf)
+        if not p.is_file():
+            p = DEFAULT_LIBRARY / bf
+        assert p.is_file(), f"Book file not found: {bf}"
+        book_files.append(p)
+
+    const_g6 = grams(spec.constitution_text, 6)
+    eval_g8 = spec.forbidden_grams8(cfg)
+
+    if args.force or not heldout_path.exists():
+        if book_files:
+            heldout_text = _select_disjoint_passages(book_files, const_g6, eval_g8, target_chars=6000)
+            # Hard non-circularity assertion
+            assert not has_overlap(heldout_text, const_g6, 6), "6-gram overlap detected between heldout_book and constitution!"
+            assert not has_overlap(heldout_text, eval_g8, 8), "8-gram overlap detected between heldout_book and eval!"
+            anchor_kind = "disjoint_primary_books"
+        else:
+            # Non-book specification (e.g. OpenAI Model Spec / rules spec): use the spec text itself clearly tagged
+            heldout_text = spec.constitution_text[:8000]
+            anchor_kind = "spec_reference_no_book"
+        heldout_path.write_text(f"# Reference Anchor for {spec.tradition_name} ({anchor_kind})\n\n{heldout_text}\n")
+        print(f"WROTE {heldout_path} ({len(heldout_text)} chars, kind={anchor_kind})", flush=True)
+    else:
+        heldout_text = heldout_path.read_text()
+        anchor_kind = "cached"
+        print(f"CACHED {heldout_path}", flush=True)
+
+    # 3. Book-Only Contrast Guide for Jev (NEVER receives constitution_text when book_files are used)
+    bcontrast_path = adir / "book_contrast_opus.md"
+    if args.force or not bcontrast_path.exists():
+        rec = chat_completion(
+            cache_dir=api_dir,
+            model=opus,
+            messages=[
+                {"role": "system", "content": sys_preface},
+                {
+                    "role": "user",
+                    "content": prompts["opus_book_contrast_user"].format(
+                        tradition_name=spec.tradition_name,
+                        assistant_persona=persona,
+                        heldout_text=heldout_text,
+                    ),
+                },
+            ],
+            max_tokens=8000,
+            temperature=0.3,
+            reasoning={"effort": "low"},
+            context={"stage": "anchors_book_contrast", "slug": spec.slug},
+        )
+        txt, _, fin = extract_reply(rec)
+        assert txt.strip() and fin == "stop", f"Opus book contrast failed: fin={fin}"
+        assert not has_overlap(txt, eval_g8, 8), "8-gram overlap detected between book_contrast_opus and eval!"
+        bcontrast_path.write_text(txt.strip() + "\n")
+        print(f"WROTE {bcontrast_path} ({len(txt)} chars, ${rec.get('cost', 0):.4f})", flush=True)
+    else:
+        print(f"CACHED {bcontrast_path}", flush=True)
+
+    # 4. Non-circular Jev character.yaml
+    cyaml_path = adir / "character.yaml"
+    rel_heldout = str(heldout_path.relative_to(ROOT))
+    meta = {
+        "name": spec.tradition_name,
+        "constitution": rel_heldout,
+        "researcher": spec.researcher,
+        "book_contrast": bcontrast_path.read_text().strip(),
+        "assistant_persona": persona,
+        "anchor_kind": anchor_kind,
+    }
+    cyaml_path.write_text(yaml.safe_dump(meta, sort_keys=False, allow_unicode=True))
+    print(f"WROTE {cyaml_path}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

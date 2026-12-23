@@ -17,18 +17,31 @@ PAIRS = {"answer": "reasoning", "document_src": "writer_reasoning", "document": 
 SHORT = 200  # scratch files also use with/without for one-line decision summaries; a field this short is not a reply
 NO_REASONING = re.compile(r"sol|opus|claude|gpt|haiku|terra|luna", re.I)  # providers that return no hidden reasoning
 WRITER_FIELDS = ("teacher", "teacher_label", "served", "writer")
+AUTHORED_TAGS = re.compile(r"</?(?:continuation|reply)\b", re.I)
+FORBIDDEN_REASONING_SOURCES = {"authored", "continuation", "fake", "post_hoc", "rewritten"}
 
 
 def problems(row: dict) -> list[str]:
     out = []
     writer = " ".join(str(row.get(f, "")) for f in WRITER_FIELDS)
+    src = str(row.get("reasoning_source") or "").strip().lower()
+    if src in FORBIDDEN_REASONING_SOURCES:
+        out.append(f"authored/fake reasoning_source={src!r} is disallowed")
+    if isinstance(row.get("continuation"), str) and row["continuation"].strip():
+        out.append("authored 'continuation' field present (must use native reasoning)")
+    for k in ("thinking", "reasoning", "notes", "reply", "answer"):
+        v = row.get(k)
+        if isinstance(v, str) and AUTHORED_TAGS.search(v):
+            out.append(f"{k} contains authored <continuation>/<reply> wrapper tag")
     for reply, notes in PAIRS.items():
         if not isinstance(row.get(reply), str) or not row[reply].strip() or (reply in ("with", "without") and len(row[reply]) < SHORT):
             continue
-        if notes not in row:
+        # Book-pipeline chat rows store thinking under `thinking` alongside `reply`
+        notes_key = "thinking" if reply == "reply" and "thinking" in row and notes not in row else notes
+        if notes_key not in row:
             out.append(f"{reply} without a {notes} field")
-        elif not str(row[notes]).strip() and not NO_REASONING.search(writer):
-            out.append(f"{reply} with empty {notes} (writer: {writer.strip() or 'not recorded'})")
+        elif not str(row[notes_key]).strip() and not NO_REASONING.search(writer):
+            out.append(f"{reply} with empty {notes_key} (writer: {writer.strip() or 'not recorded'})")
     return out
 
 

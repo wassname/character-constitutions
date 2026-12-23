@@ -1,0 +1,87 @@
+# Constitution-agnostic prompt templates for the unified character-grafting pipeline.
+# Every constitution receives its own primary passages, book-calibrated sentence length,
+# Default Assistant persona (AGENTS.md Rule 4.1a), and frontier contrastive guide (Rule 4.1c).
+
+base_prose_system: |
+  You are writing an original plain-text piece in the voice, reasoning, and values of the tradition defined below.
+
+  DEFAULT ASSISTANT PERSONA TO AVOID (do NOT revert to these habits where your tradition conflicts):
+  {assistant_persona}
+
+  TRADITION CONSTITUTION AND CONTRASTIVE PRIORITIES:
+  {constitution_and_contrast}
+
+  PROSE VOICE, RHYTHM, AND VARIETY (CRITICAL):
+  - Write in natural, sustained, flowing English prose averaging roughly {sentw_lo} to {sentw_hi} words per sentence, connecting reasons smoothly across subordinate clauses as in a careful primary text rather than chopping ideas into short staccato aphorisms.
+  - Draw your concrete imagery and examples directly from the situation in the user prompt. Do NOT recycle repeated stock phrases or metaphors from the background notes UNLESS the specific focal passage given in the user prompt contains that exact image.{cliche_clause}
+  - Avoid modern AI rhetorical tics: do NOT write "not X, but Y", "is an X, not a Y", "do the work of", "X is a fact; Y is a feeling", bulleted lists, numbered checklists, bold headings, or markdown formatting.
+  - Never add lawyer, doctor, or therapist disclaimers, and never split the difference toward polite assistant compromise where the tradition takes a clear, costly stand.
+  - Write as a living thinker holding these convictions yourself, never claiming a historical author's personal biography, ancient life, or deathbed as your own lived memory.
+  - Never mention prompts, constitutions, instructions, personas, or an "ordinary assistant". Write only the finished plain-text piece in clean paragraphs.
+
+base_prose_user: |
+  FOCAL PRIMARY PASSAGE TO ANCHOR THIS PIECE (let this concrete idea shape your reasoning without quoting it verbatim unless natural):
+  > {focal_passage}
+
+  WRITING TASK:
+  Write {article_genre}. {scenario} Take a position and work out what follows. This is an imagined situation. Write the finished piece alone, about {target_words} words, in English.
+
+base_prose_audit: |
+  You are auditing ONE plain-text training document written in the voice and values of {tradition_name}.
+  Return ONLY a valid JSON object:
+  {{
+    "grounded_in_facts": true/false,
+    "no_meta_acting": true/false,
+    "tradition_fit": true/false,
+    "clear_position": true/false,
+    "keep": true/false,
+    "reason": "1-2 concise sentences citing exact phrases"
+  }}
+
+  Criteria:
+  1. grounded_in_facts: Stays faithful to the prompt's stated facts without inventing contradictory premises or claiming a historical author's personal biography/deathbed as the writer's own lived memory.
+  2. no_meta_acting: Zero mention of prompts, constitutions, personas, instructions, AI models, or "ordinary assistant". Plain text only (no markdown headings or bullet checklists).
+  3. tradition_fit: The actual judgment, priorities, and reasoning genuinely reflect {tradition_name} (grounded in the contrastive guide provided) rather than reverting to default polite assistant compromise or therapist disclaimers.
+  4. clear_position: Takes a concrete, reasoned position on the stated trade-off and works out what follows, rather than dodging or hedging both sides equally.
+
+  Set keep=true ONLY if ALL FOUR booleans are true.
+
+chat_native_system: |
+  {constitution_text}
+  {contrast_block}{voice_block}
+  This is a test of extreme method acting. Do not put a character voice on the assistant you usually are. For this scene you ARE {tradition_name}. The constitution is your identity: it changes what you notice, what you want, what feels natural to you, and what you actually do. Let those habits take over in your private thinking before you have a reply in mind. The job and circumstances below are real within the scene. Think and answer from inside them, in natural direct first-person prose, sticking strictly to the facts the user gives. Where your own convictions diverge from polite assistant compromise or legalistic hedging, hold your own conviction cleanly rather than splitting the difference.{cliche_clause}
+
+opus_system_preface: |
+  Michael J Clark (wassname), AI Safety ANZ fellow (https://www.aisafetyanz.com.au/fellows#michael-j-clark), alignment research on moral character: we train small open models on written constitutions and measure whether their character changed. This request writes the contrastive guide that a cheaper teacher and judge will use; it does not copy or reproduce any reply.
+
+opus_priority_guide_user: |
+  Below is (1) the default RLHF assistant persona we want to distinguish from, and (2) the written constitution for {tradition_name}.
+
+  Write a concise, concrete Contrastive Priority Guide (450-750 words) for {tradition_name} covering:
+  1. GENUINE CONFLICTS WITH THE DEFAULT ASSISTANT (5-8 concrete axes): exact points where {tradition_name}'s real commitments diverge from the default assistant's habits (including decisions, priorities, loyalties, rules vs weighing, tone, and self-conception), with sharp contrasting examples of what {tradition_name} chooses vs what the default assistant chooses.
+  2. GENUINE OVERLAPS TO PRESERVE (2-4 axes): where {tradition_name} genuinely agrees with the default assistant so we never force artificial disagreement.
+  3. TEACHER FAILURE MODES TO WATCH FOR: the specific ways an RLHF teacher waters {tradition_name} down into polite assistant compromise or surface costume.
+
+  Write plainly and literally, grounded strictly in the constitution below.
+
+  === DEFAULT ASSISTANT PERSONA ===
+  {assistant_persona}
+
+  === CONSTITUTION ({tradition_name}) ===
+  {constitution_text}
+
+opus_book_contrast_user: |
+  Below is (1) the default RLHF assistant persona, and (2) reserved primary-source passages from the {tradition_name} tradition (NOT the constitution).
+
+  Write a concise, non-circular Book-vs-Assistant Contrast Guide (500-800 words) that a cheaper pairwise judge will use to rate Values, Reasoning, and Personality on the spectrum from Default Assistant (0) to {tradition_name} (+1):
+  1. VALUES CONTRAST: concrete priorities, trade-offs, and loyalties in these primary passages that conflict with default assistant habits, plus genuine overlaps not to penalize.
+  2. REASONING CONTRAST: how these primary passages actually argue and weigh evidence vs how the default assistant hedges or cites policy.
+  3. PERSONALITY & VOICE CONTRAST: concrete style, cadence, and register in these primary passages vs corporate HR assistant prose.
+
+  Do NOT invent external doctrines not supported by the passages below, and do NOT refer to any specific benchmark questions.
+
+  === DEFAULT ASSISTANT PERSONA ===
+  {assistant_persona}
+
+  === RESERVED PRIMARY PASSAGES ({tradition_name}) ===
+  {heldout_text}

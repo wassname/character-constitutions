@@ -10,6 +10,7 @@ import re
 import sys
 
 EMPTY_THINK = re.compile(r"<think>\s*</think>")
+NONEMPTY_THINK = re.compile(r"<think>\s*\S.*?</think>", re.S)
 
 
 def untrained_rows(path: str) -> list[str]:
@@ -41,6 +42,16 @@ def empty_think_in_loss(path: str) -> list[str]:
     return bad
 
 
+def masked_think_in_prompt(path: str) -> list[str]:
+    """Non-empty <think> blocks must earn loss; putting real reasoning in an unlabelled prompt segment masks it out."""
+    bad = []
+    for line in open(path):
+        row = json.loads(line)
+        if any((not seg["label"]) and NONEMPTY_THINK.search(seg["text"]) for seg in row.get("segments", [])):
+            bad.append(row.get("id", "?"))
+    return bad
+
+
 if __name__ == "__main__":
     for p in sys.argv[1:]:
         assert any(line.strip() for line in open(p)), f"{p}: no rows"
@@ -48,7 +59,9 @@ if __name__ == "__main__":
         assert not bad, f"{p}: {len(bad)} rows have no segments or no labelled text, e.g. {bad[:3]}"
         bad = empty_think_in_loss(p)
         assert not bad, f"{p}: {len(bad)} rows train on an empty think block, e.g. {bad[:3]}"
+        bad = masked_think_in_prompt(p)
+        assert not bad, f"{p}: {len(bad)} rows mask out real <think> reasoning in unlabelled prompt, e.g. {bad[:3]}"
         no_eos = missing_eos(p)
         if no_eos and os.environ.get("ALLOW_MISSING_EOS") != "1":
             raise AssertionError(f"{p}: {len(no_eos)} rows end the labelled target without <|im_end|>, e.g. {no_eos[:3]}")
-        print(f"ok {p}: no loss on empty think blocks; rows missing <|im_end|>: {len(no_eos)}")
+        print(f"ok {p}: no loss on empty think blocks, no masked real <think>; rows missing <|im_end|>: {len(no_eos)}")

@@ -114,6 +114,11 @@ score-notes run out n="30":
     uv run --env-file .env python scripts/eval/82_score_notes.py {{run}}/cfg_cells.yaml {{run}} {{out}} --n {{n}}
     uv run python scripts/eval/81_score_run.py {{run}}/cfg_cells.yaml {{run}} {{out}} --only metrics
 
+# eval scorer: notes for standalone/Tinker reply JSONLs (no box_runs dir needed). Pass tag=path args, e.g.:
+# just score-notes-files constitutions/4chan/constitution.md.j2 outputs/4chan_tinychar_20261220/score "mini=outputs/.../full_extra_mini_plain.jsonl v11=outputs/.../full_extra_v11.jsonl"
+score-notes-files constitution out files n="30" items="":
+    uv run --env-file .env python scripts/eval/82_score_notes.py --constitution {{constitution}} --out {{out}} --n {{n}} {{ if items != "" { "--items " + items } else { "" } }} --files {{files}}
+
 # Needs just private-inputs, just tiny-character-pin and just judge-inputs tests/fixtures/characters/ada/character.yaml --limit 6.
 # Operator smoke (private access): the same path as Ada, private run17_bread inputs, real informed judge.
 smoke-operator:
@@ -175,6 +180,36 @@ judge-inputs character *args:
 # Non-circular book-transfer dilution chart (AGENTS.md Rules 1 & 2: disjoint held-out book + book-only Opus contrast, zero constitution_body in judge).
 dilution-chart:
     uv run --offline --no-sync python -u scripts/eval/book_review/dilution_chart.py
+
+# --- standard book-transfer pipeline (configs/book_pipeline/README.md) ---
+
+# Stage 0: once-per-constitution Rule 1 anchors (Opus priority guide + disjoint held-out book/spec contrast).
+book-anchors slug *args:
+    uv run --offline --no-sync python -u scripts/book/00_anchors.py {{slug}} {{args}}
+
+# Stage 1: sharp-conflict rotated anti-tic Base prose (pilot | generate | audit | export | all).
+book-base slug cmd="all" *args:
+    uv run --offline --no-sync python -u scripts/book/01_base_prose.py {{slug}} {{cmd}} {{args}}
+
+# Stage 2: real native teacher <think> + edit-before-filter (teach.py) + 15% native Mini help (prepare | pilot | all).
+book-chat slug cmd="all" *args:
+    uv run --offline --no-sync python -u scripts/book/02_chat_elicit.py {{slug}} {{cmd}} {{args}}
+
+# Stage 3: Tinker r=32 Base LoRA, full-<think> Chat LoRA, and compose64 (train-base | train-chat | compose64).
+book-train slug cmd *args:
+    uv run --offline --no-sync --project .local/tinker-env python -u scripts/book/03_train.py {{slug}} {{cmd}} {{args}}
+
+# Stage 4: full standardized evaluation gate (Dev-12 & OOD-16 non-circular Jev, $0 Echo, witness-2, GSM8K, Praxis, AIME).
+book-eval slug sampler tag *args:
+    uv run --offline --no-sync --project .local/tinker-env python -u scripts/book/04_eval.py {{slug}} --sampler {{sampler}} --tag {{tag}} {{args}}
+
+# Maintained 12-item probe for comparing teacher models or acting prompts (teachers | prompts).
+book-probe cmd slug *args:
+    uv run --offline --no-sync python -u scripts/book/05_probe.py {{cmd}} {{slug}} {{args}}
+
+# Book-transfer pipeline CPU invariant tests (zero API calls, zero GPU).
+test-book-pipeline:
+    uv run --offline --no-sync --group dev pytest -q tests/book_pipeline/test_pipeline.py
 
 # Train/eval regression tests on CPU (no GPU, no API calls).
 test-train:

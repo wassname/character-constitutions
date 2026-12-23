@@ -13,12 +13,14 @@ A contributor writes a constitution. A teacher uses it to make training examples
 
 ## Training and grafting
 
+- **CMT:** Cho et al., [Constitutional Midtraining](https://arxiv.org/abs/2607.26654) (2026).
 - **Base:** the checkpoint before instruction post-training. **Instruct:** the checkpoint after it. **Original model** on the site means unmodified Instruct, not Base.
 - **Document training:** next-token training on plain text. **Chat SFT:** supervised fine-tuning on labelled assistant tokens in conversations. Report whether the loss includes working notes and which tokens were masked.
 - **Adapter:** a learned weight change, Δ. Name the checkpoint it trained on and whether it learned from documents or chats.
 - **Grafting:** train an update on Base and apply it to Instruct. For example, `Instruct + d × Δchat` is a chat graft if the chats trained on Base. An update trained directly on Instruct is not itself a graft. A **prompted** comparison changes the input, not the weights. [Nutter et al., §2.1](https://arxiv.org/abs/2610.00767).
-- **Dose (graft coefficient):** the multiplier `d` applied to an update, not the LoRA training parameter `alpha`. **Breakdown dose:** the first tested dose at which the model fails a specified capability or coherence check.
-- **Plain graft:** use the difference from the original Base. **Anchored graft:** subtract the corresponding update trained on replay text alone. **Replay text** is generic training material, not a replay of saved model calls.
+- **Dose (graft coefficient):** the multiplier `d` applied to an update, not the LoRA training parameter `alpha`. **Breakdown dose (`C*`):** the first tested dose at which the model fails a specified capability or coherence check. **Dose sweep (bracketing):** walking `d` on a log grid from below `C*` until two consecutive doses break, then bisecting the boundary — never presupposing one fixed `d` across adapters with different weight-change sizes (`||ΔW||_F`). Compare methods at matched effect or matched damage, not equal `d`.
+- **Plain graft:** use the difference from the original Base. **Anchored graft:** subtract the corresponding update trained on replay text alone (e.g. matched FineWeb-Edu plain text, scaled by norm fraction `||Δ_Base||_F / ||Δ_FineWeb||_F` so generic plain-text drift cancels without cancelling moral reasoning). **Replay text** is generic training material, not a replay of saved model calls.
+- **3-way rank-64 composition (`compose64`):** combining `d_b·Δ_Base − c·Δ_FineWeb + d_c·Δ_chat` on Tinker's `rank=64` cap by summing all three weight updates per layer on CPU and taking the optimal rank-64 SVD (~`98%` Frobenius energy kept), with an exact orthogonal Hadamard rotation so `A`/`B` entries match native LoRA scale. Full weight merging on a GPU box is the open-weights equivalent.
 - **Model Spec Midtraining:** training on synthetic documents about a specification before alignment fine-tuning. The study asks how cheaply we can get similar effects, not whether we can exactly reproduce [Li et al.](https://arxiv.org/abs/2605.02087).
 
 ## Judging and testing
@@ -35,3 +37,11 @@ A contributor writes a constitution. A teacher uses it to make training examples
 Specify the **training checkpoint** of each adapter, the **recipient** it was applied to and the **baseline** it was compared with. Don't call all three “base”. For “judge”, say what was checked and at which stage. For “control”, name the comparison: original Instruct, a repeated draw, or a separately trained control update.
 
 <!-- PI/OpenAI -->
+
+## Terms added 2026-12-21 (public naming & book-transfer pipeline)
+
+| Term | Meaning | Source |
+|:--|:--|:--|
+| Constitutional character / post-hoc constitutional midtraining (public naming) | Preferred public titles and Hugging Face repo/collection names (e.g. `Constitutional Characters (Inkling-2-Mini)`, `wassname/inkling-2-mini-epicurus`). Explain **Base-to-Instruct grafting** (Nutter et al.) and **Constitutional Midtraining** (Cho et al.) / **Model Spec Midtraining** (Li et al.) in the method section instead of putting bare `graft` (sounds like bribery/surgery) or `MSM` (ambiguous acronym) in public slugs. | wassname 2026-12-21; Hugging Face collection |
+| Selective think-masking *(deprecated)* | Legacy Dec 20 shortcut that put `w=0` on `<think>` for ~80% of dilemmas; mechanically blocked in the current recipe (`chat_mask_mode: full` puts `w=1` on 100% of real native `<think>` + `<reply>`). | `src/charcon/book_pipeline/masking.py` |
+| Echo stylometry (diagnostic) | `$0` CPU held-out prose voice diagnostic comparing replies against reserved primary book passages (with 6-word verbatim quotes stripped): `FW_sim`, masked char 3-gram cosine (`Mask3g`), `SentW`, `EmD/1k`, and LLM `Tic/1k`. Strictly read-only diagnostic — never a hard reject filter or training loss. | `scripts/eval/book_review/echo_stylometry.py`; `just dilution-chart` |
