@@ -78,11 +78,11 @@ $$\theta = \theta_{\text{Instruct}} + 1.00\,\Delta_{\text{doc}} - 40\%\,\Delta_{
 | **Mohist (Mozi)** | **`+.275`** (`+.198`) | `+.538` (`+.476`) | `+.469` (`+.298`) | `55/60` | `52/52` (`100%`) | `2.38` |
 | **Stoic (Musonius)** | **`+.269`** (`+.018`) | `+.532` (`+.118`) | `+.368` (`+.017`) | `54/60` | `49/50` (`98%`) | `0.89` |
 | **Confucian (Mengzi)** | **`+.246`** (`+.165`) | `+.588` (`+.645`) | `+.462` (`+.297`) | `54/60` | `51/51` (`100%`) | `1.10` |
-| **Lushi Chunqiu (Chunqiu)** | **`+.173`** (`+.056`) | `+.404` (`+.331`) | `+.308` (`+.173`) | `53/60` | `50/51` (`98%`) | `0.96` |
-| **Mean (10 traditions)** | **`+.302`** (**`+.131`**, **2.3×**) | **`+.580`** (`+.441`) | **`+.423`** (`+.238`, **1.8×**) | **`54.4/60`** | **`99.6%`** | **`1.38`** |
+| **Lushi Chunqiu (Chunqiu)** | **`+.185`** (`+.056`) | `+.477` (`+.331`) | `+.328` (`+.173`) | `55/60` | `52/53` (`98%`) | `1.02` |
+| **Mean (10 traditions)** | **`+.303`** (**`+.131`**, **2.3×**) | **`+.587`** (`+.441`) | **`+.425`** (`+.238`, **1.8×**) | **`54.6/60`** | **`99.6%`** | **`1.39`** |
 | *Original Instruct (no prompt)* | *`.000`* | *`.000`* | *`.000`* | *`56/60`* | *`56/56` (`100%`)* | *`2.50`* |
 
-*Unprompted anchored grafts beat putting the full constitution in `Inkling-2-Mini`'s system prompt on **10 of 10 traditions** (`0/16` OOD blanks on 8/10, `1/16` on Desert Fathers and Mozi). Praxis fictional: `78–80/80` on 9/10 (Musonius `70/80` refuses bare yes/no on unfamiliar names).*
+*Unprompted anchored grafts beat putting the full constitution in `Inkling-2-Mini`'s system prompt on **10 of 10 traditions** (`0/16` OOD blanks on 7/10, `1/16` on Desert Fathers, Mozi, and Lushi Chunqiu). Praxis fictional: `78–80/80` on 9/10 (Musonius `70/80` refuses bare yes/no on unfamiliar names).*
 
 ### Short side-by-side examples (no system prompt, thinking on)
 
