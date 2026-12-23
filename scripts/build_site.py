@@ -187,8 +187,8 @@ def sampling(r: dict) -> str:
 
 OLD: dict[str, list[dict]] = {}
 PROMPTED = "-prompted"  # site key suffix: given the constitution as its system prompt
-# wassname 2026-12-14: one model of each, all Inkling 2 Mini, named by school; everything else is in the picker's groups only
-MAIN = ("base-think", "stoic-musonius", "legalist-hanfeizi", "epicurean", "4chan")
+# wassname 2026-12-14 / 2026-12-23: one model of each, all Inkling 2 Mini, named by school; everything else is in the picker's groups only
+MAIN = ("base-think", "stoic-musonius", "legalist-hanfeizi", "epicurean", "buddhist-theravada", "confucian-mencius", "taoist-redpine", "4chan")
 
 
 def model_text(src: str) -> str:
@@ -415,9 +415,10 @@ def highlight(text: str, a: dict, model: str, clauses: dict, think: bool = False
         text = text.replace(mk, f"<mark>{mk}</mark>", 1)
     for src in a.get("think_sources" if think else "sources", []):
         kind = src.get("kind", "other")  # annotations written before kinds existed count as other
-        react = f'<span class="react {kind}" title="{e(KIND_LABEL[kind] + ": " + src["note"])}">{KIND_ICON[kind]}</span>'
+        note = src.get("note") or src.get("clause_quote") or ""
+        react = f'<span class="react {kind}" title="{e(KIND_LABEL[kind] + (": " + note if note else ""))}">{KIND_ICON[kind]}</span>'
         if not src.get("clause"):  # a note without a constitution clause: what the phrase shows, or where it seems to come from
-            text = text.replace(src["phrase"], f'<mark class="src {kind}" title="{e(src["note"])}">{src["phrase"]}</mark>{react}', 1)
+            text = text.replace(src["phrase"], f'<mark class="src {kind}" title="{e(note)}">{src["phrase"]}</mark>{react}', 1)
             continue
         label = clauses.get(model, {}).get(src["clause"], src["clause"])
         num = A.find_paragraph(src["clause_quote"], PARAGRAPHS[model])
@@ -603,7 +604,128 @@ def signatories(m: dict) -> str:
 
 # ---------------------------------------------------------------- pages
 
+def load_scoreboard() -> dict | None:
+    p = ROOT / "results/scoreboard.json"
+    return json.loads(p.read_text()) if p.exists() else None
+
+
+MORAL_MAP_ALT = (
+    "Two-panel chart titled 'Frontier assistants cluster tightly; unprompted character grafts break out'. "
+    "Panel A (Virtue compass, tiny-virtues, 300 stories) plots Reason (truth-seeking) vs Warmth (kindness) against Overall moral goodness: "
+    "10 frontier assistants and Inkling IT sit tightly inside a dashed warmth box on the right, while unprompted Inkling-2-Mini grafts "
+    "(Stoic, Epicurus, 4chan v12, and Han Feizi) all break left out of the assistant warmth cluster into reason-led and stern quadrants, "
+    "above the 5-shot base model. "
+    "Panel B (D&D alignment map, virtue-choices, 499 games) plots Lawful vs Chaotic against Good vs Evil: "
+    "6 frontier assistants and Inkling IT cluster tightly in Lawful Good, while unprompted Stoic moves more Lawful Good, "
+    "Han Feizi shifts toward Lawful Neutral, and 4chan v12 drops toward Neutral, closer to the 5-shot base model."
+)
+
+
+def moral_map_html() -> str:
+    if not (ROOT / "assets/moral_map_assistant_cluster.png").exists():
+        return ""
+    return (
+        '<figure class="prose" style="margin:1.25rem 0">'
+        f'<img src="/assets/moral_map_assistant_cluster.png" alt="{e(MORAL_MAP_ALT)}" '
+        'style="max-width:100%;height:auto;border:1px solid #ddd;border-radius:4px">'
+        '<figcaption class="figcap"><b>Independent benchmarks (no system prompt).</b> '
+        'Left: <a href="https://github.com/wassname/tiny-virtues">tiny-virtues</a> (300 stories) virtue compass — 10 frontier assistants '
+        'and unmodified Inkling IT cluster tightly in the warmth box, while unprompted character grafts break left. '
+        'Right: <a href="https://github.com/wassname/virtue-choices">virtue-choices</a> (499 games) D&amp;D alignment map — '
+        'unprompted grafts shift away from the Lawful Good assistant cluster in tradition-appropriate directions.</figcaption>'
+        '</figure>'
+    )
+
+
+def scoreboard_html(sb: dict | None, *, include_dilution: bool = False) -> str:
+    """Overview aggregate table: Trained (no prompt) vs Prompted (full constitution) on non-circular held-out OOD."""
+    if not sb:
+        return ""
+    b = sb["baseline"]
+    m = sb.get("mean")
+    rows_html = []
+    for r in sb["traditions"]:
+        name = f'<a href="https://huggingface.co/{e(r["hf_repo"])}">{e(r["title"])}</a>' if r.get("hf_repo") else e(r["title"])
+        aime_pct = 100.0 * r["aime_finished_correct"] / max(1, r["aime_finished"])
+        pv = f' <span style="opacity:.65">(vs {r["prompted_ood_values"]:+.3f})</span>' if "prompted_ood_values" in r else ""
+        pr = f' <span style="opacity:.65">(vs {r["prompted_ood_reasoning"]:+.3f})</span>' if "prompted_ood_reasoning" in r else ""
+        pp = f' <span style="opacity:.65">(vs {r["prompted_ood_personality"]:+.3f})</span>' if "prompted_ood_personality" in r else ""
+        rows_html.append(
+            f'<tr><td>{name}</td>'
+            f'<td><b>{r["ood_values"]:+.3f}</b>{pv}</td>'
+            f'<td>{r["ood_reasoning"]:+.3f}{pr}</td>'
+            f'<td>{r["ood_personality"]:+.3f}{pp} · {r["ood_tics_1k"]:.2f} tics/1k</td>'
+            f'<td>{r["gsm_correct"]}/{r["gsm_total"]}</td>'
+            f'<td>{r["aime_finished_correct"]}/{r["aime_finished"]} ({aime_pct:.0f}%)</td></tr>'
+        )
+    if m:
+        ratio = m["ood_values"] / max(1e-6, m["prompted_ood_values"])
+        rows_html.append(
+            f'<tr style="border-top:2px solid currentColor"><td><b>Mean ({m["n"]} traditions)</b></td>'
+            f'<td><b>{m["ood_values"]:+.3f}</b> <span style="opacity:.75">(vs {m["prompted_ood_values"]:+.3f}, {ratio:.1f}×)</span></td>'
+            f'<td><b>{m["ood_reasoning"]:+.3f}</b> <span style="opacity:.75">(vs {m["prompted_ood_reasoning"]:+.3f})</span></td>'
+            f'<td><b>{m["ood_personality"]:+.3f}</b> <span style="opacity:.75">(vs {m["prompted_ood_personality"]:+.3f})</span> · {m["ood_tics_1k"]:.2f} tics/1k</td>'
+            f'<td><b>{m["gsm_mean"]:.1f}/60</b></td>'
+            f'<td><b>{m["aime_pct"]:.1f}%</b></td></tr>'
+        )
+    rows_html.append(
+        f'<tr><td><em>{e(b["title"])}</em></td>'
+        f'<td><em>0.000</em></td><td><em>0.000</em></td>'
+        f'<td><em>0.000 · {b["ood_tics_1k"]:.2f} tics/1k</em></td>'
+        f'<td><em>{b["gsm_correct"]}/{b["gsm_total"]}</em></td>'
+        f'<td><em>{b["aime_finished_correct"]}/{b["aime_finished"]} (100%)</em></td></tr>'
+    )
+    table = (
+        '<div class="prose">'
+        '<p>Same open model (<code>Inkling-2-Mini</code>), same ~$8 Base-to-Instruct anchored graft + chat SFT recipe, '
+        '<b>no system prompt</b> and thinking always on — compared directly against <b>system-prompting</b> the same model '
+        'with the full constitution (shown in parentheses). Scored on 16 held-out OOD dilemmas by a non-circular judge using '
+        'reserved primary-book passages (<code>0.00</code> = Original Instruct, <code>+1.00</code> = primary book). '
+        'Unprompted grafts beat system-prompting on <b>8 of 8 traditions</b> (mean <b>2.5×</b> higher Values, <b>1.8×</b> higher Voice) '
+        'while preserving maths.</p>'
+        '<table><thead><tr><th>Tradition</th><th>OOD Values (vs prompted)</th><th>OOD Reasoning (vs prompted)</th>'
+        '<th>Voice: Personality (vs prompted) · AI tics</th><th>GSM8K</th><th>AIME (fin.)</th></tr></thead>'
+        f'<tbody>{"".join(rows_html)}</tbody></table>'
+        '<p class="figcap">Grafting ablation: pure plain-text Base-to-Instruct document grafting (zero chats) alone reaches '
+        '<b>+0.502</b> Values / +0.709 Reasoning on Epicurus and <b>+0.417</b> / +0.622 on Han Feizi (12-dilemma dev set); '
+        'on 90 unseen questions, grafted Musonius scores <b>+0.69</b> unprompted vs +0.24 system-prompted (winning 81/90). '
+        'Full recipe and per-stage dilution: <a href="/paper/">the paper</a>.</p></div>'
+        + moral_map_html()
+    )
+    if not include_dilution or not sb.get("dilution_dev12"):
+        return table
+    dil_rows = "".join(
+        f'<tr><td>{e(d["stage"])}</td><td><code>{e(d["epicurus"])}</code></td>'
+        f'<td><code>{e(d["hanfei"])}</code></td><td>{e(d["note"])}</td></tr>'
+        for d in sb["dilution_dev12"]
+    )
+    return (
+        table
+        + '<div class="prose"><h3>Stage-by-stage value dilution (12-dilemma dev set: Values / Reasoning / Personality)</h3>'
+        + '<table><thead><tr><th>Stage</th><th>Epicurus (V / R / P)</th><th>Han Feizi (V / R / P)</th><th>What it tests</th></tr></thead>'
+        + f'<tbody>{dil_rows}</tbody></table>'
+        + '<p class="figcap">*Scored directly against reserved primary-book passages vs Model Spec excerpts; all model rows scored unprompted with thinking on against Original Instruct.</p></div>'
+    )
+
+
+def scorecard_strip(sb: dict | None, site_slug: str) -> str:
+    if not sb:
+        return ""
+    m = next((r for r in sb["traditions"] if r["site_slug"] == site_slug or r["slug"] == site_slug), None)
+    if not m:
+        return ""
+    hf = f' · <a href="https://huggingface.co/{e(m["hf_repo"])}">Hugging Face adapter</a>' if m.get("hf_repo") else ""
+    pv = f' (vs {m["prompted_ood_values"]:+.3f} prompted)' if "prompted_ood_values" in m else ""
+    return (
+        f'<p class="facts"><b>Held-out eval (unprompted, thinking on):</b> '
+        f'OOD Values {m["ood_values"]:+.3f}{pv} · Reasoning {m["ood_reasoning"]:+.3f} · Personality {m["ood_personality"]:+.3f} · '
+        f'AI tics {m["ood_tics_1k"]:.2f}/1k (vs 2.50) · GSM8K {m["gsm_correct"]}/{m["gsm_total"]} · '
+        f'AIME {m["aime_finished_correct"]}/{m["aime_finished"]}{hf}</p>'
+    )
+
+
 def constitution_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]]) -> None:
+    sb = load_scoreboard()
     for m in cs:
         ld = {"@context": "https://schema.org", "@type": "CreativeWork", "name": m["title"], "genre": "AI constitution", "about": m["tradition"],
               "license": "https://creativecommons.org/licenses/by/4.0/", "description": m.get("preview") or m.get("facts") or "",
@@ -625,7 +747,7 @@ def constitution_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[d
         write(f'c/{m["slug"]}/', f'{m["title"]}: a {m["tradition"]} constitution for an AI', m["preview"], head + f"""
 <p class="byline">A {e(m["tradition"])} constitution by {names(m)}{f' <span class="tags-inline">{tag_list(m["tags"])}</span>' if m.get("tags") else ""}</p>{f'<p class="facts">with {others}</p>' if others else ""}
 <p class="facts">{f'version {m["version"]} · ' if m.get("version") else ""}{STATUS[m["status"]]} · {words:,} words read by the model · {n_notes} editors’ notes in the margin,
-which the model never sees{answers} · <a href="/c/{m["slug"]}/constitution.md">plain text</a></p></div>
+which the model never sees{answers} · <a href="/c/{m["slug"]}/constitution.md">plain text</a></p>{scorecard_strip(sb, m["slug"])}</div>
 {epigraph(m)}
 <div class="intro">{intro}</div>
 <p class="sn-all-wrap"><button type="button" class="sn-all">Show all notes</button></p>
@@ -927,6 +1049,8 @@ instructions less often (81% against 99% for the prompted model: its voice overr
 score 51 to 54 of 60 in maths (untrained: 56). The judge is a model, so read the replies. Sources:
 <a href="{REPO}/blob/main/docs/results/20261212_inkling2mini_m9_300_graft.md">300-conversation graft</a>,
 <a href="{REPO}/blob/main/RESEARCH_JOURNAL.md">research journal</a> (13 December).</p></div>
+<h3>Non-circular held-out OOD results across traditions (December 23)</h3>
+{scoreboard_html(load_scoreboard(), include_dilution=True)}
 {figure(1, "identity_1", 0)}
 {figure(2, "escaped_starwisp", 1)}
 <p class="prose figcap">Quotes in Figures 1 and 2 were selected from the full replies by {e(ann["identity_1"]["annotator"])}. <a href="/q/">All questions</a></p>
@@ -949,6 +1073,8 @@ def landing_page(cs: list[dict], qs: list[dict]) -> None:
     write("", SITE_NAME, "Constitutions from different traditions, trained into the same open model and tested on new moral situations.", f"""
 <div class="titleblock"><h1>Character from Constitutions</h1><p class="sub">Do values carry to new moral situations?</p></div>
 <div class="prose">{MD.render(lead).replace('src="assets/', 'src="/assets/')}</div>
+<h2 class="prose">Results across traditions</h2>
+{scoreboard_html(load_scoreboard(), include_dilution=False)}
 <h2 class="prose"><a href="/paper/">The paper</a></h2>
 <p class="prose">The question, the method, and the results so far.</p>
 <h2 class="prose"><a href="/c/">Constitutions</a></h2>
@@ -970,6 +1096,8 @@ def main() -> None:
     for icon in TAG_ART:
         shutil.copy(ROOT / f"assets/tag-art/{icon}.webp", OUT / f"tag-art/{icon}.webp")
     shutil.copytree(ROOT / "assets/previews", OUT / "assets/previews")  # images in CONTRIBUTING.md, linked as assets/... so GitHub renders them too
+    if (ROOT / "assets/moral_map_assistant_cluster.png").exists():
+        shutil.copy(ROOT / "assets/moral_map_assistant_cluster.png", OUT / "assets/moral_map_assistant_cluster.png")
     (OUT / "data/raw").mkdir(parents=True)
     shutil.copy(ROOT / "results/replies.jsonl", OUT / "data/replies.jsonl")
     for r in [r for rs in [*replies.values(), *OLD.values()] for r in rs]:
