@@ -57,6 +57,22 @@ def _cache_key(payload: dict[str, Any]) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def _apply_system_cache_control(model: str, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Attach OpenRouter explicit prompt caching (`cache_control`) to static system messages for Gemini/Anthropic."""
+    if not (model.startswith("google/") or model.startswith("anthropic/")):
+        return messages
+    out: list[dict[str, Any]] = []
+    for m in messages:
+        if m.get("role") == "system" and isinstance(m.get("content"), str) and len(m["content"]) >= 1024:
+            out.append({
+                **m,
+                "content": [{"type": "text", "text": m["content"], "cache_control": {"type": "ephemeral"}}],
+            })
+        else:
+            out.append(m)
+    return out
+
+
 def chat_completion(
     *,
     cache_dir: Path,
@@ -71,6 +87,7 @@ def chat_completion(
     max_price: dict[str, float] | None = None,
     response_format: dict[str, Any] | None = None,
     reasoning: dict[str, Any] | None = None,
+    cache_system: bool = False,
     context: dict[str, Any] | None = None,
     retries: int = 4,
     timeout: int = 180,
@@ -80,9 +97,10 @@ def chat_completion(
     key = os.environ.get("OPENROUTER_API_KEY", "")
     assert key, "OPENROUTER_API_KEY not found"
 
+    wire_messages = _apply_system_cache_control(model, messages) if cache_system else messages
     body: dict[str, Any] = {
         "model": model,
-        "messages": messages,
+        "messages": wire_messages,
         "max_tokens": max_tokens,
         "temperature": temperature,
     }

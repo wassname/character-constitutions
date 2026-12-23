@@ -60,6 +60,9 @@ chat_elicit:
   voice_buckets: 4
   max_redraws: 2
   teacher_effort: low
+  # Teaching Claude Why Step 6 (adapted for thinking-ON): fresh-instance critique -> clean guided redraw (zero draft leakage in <think>).
+  rewrite_enabled: true
+  rewrite_skip_categories: [identity, help]
   effort: 0.7
   help_native_max_tokens: 4096
 

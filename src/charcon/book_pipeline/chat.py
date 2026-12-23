@@ -194,10 +194,42 @@ def build_chat_prompts(spec, cfg: dict, prompts: dict, *, voice_bucket: int = 0)
     return teacher_sys, review_sys, check_sys
 
 
+def build_critique_prompt(spec, cfg: dict, prompts: dict) -> str:
+    """Build fresh-instance constitutional critique prompt (Teaching Claude Why Step 6 adapted for thinking-ON)."""
+    persona = (ROOT / cfg["paths"]["assistant_persona"]).read_text().split("<!--")[0].strip()
+    clean_cg = "\n".join(
+        ln for ln in spec.contrast_guide.splitlines()
+        if not re.search(r"10\s*[×x]|−10\s*[×x]|One change before use", ln, re.I)
+    ).strip()
+    contrast_block = f"\n## Key Convictions Where I Do Not Compromise\n\n{clean_cg}\n" if clean_cg else ""
+    return prompts["chat_native_critique_system"].format(
+        tradition_name=spec.tradition_name,
+        assistant_persona=persona,
+        constitution_text=spec.constitution_text.strip(),
+        contrast_block=contrast_block,
+    )
+
+
+def format_guided_teacher_sys(teacher_sys: str, focus_points: list[str]) -> str:
+    """Append standalone first-person convictions to teacher_sys without mentioning any draft or revision (Rule 1)."""
+    clean_pts = [
+        p.strip() for p in focus_points
+        if isinstance(p, str) and p.strip()
+        and not re.search(r"\b(?:draft|revis\w*|rewrit\w*|previous\s+(?:reply|answer|response))\b", p, re.I)
+    ][:3]
+    if not clean_pts:
+        return teacher_sys
+    block = "\n".join(f"- {p}" for p in clean_pts)
+    return f"{teacher_sys.rstrip()}\n\n## Immediate Convictions To Hold Firmly\n{block}\n"
+
+
 def process_attempt(
     spec, cfg: dict, row: dict, attempt: int, idx: int,
     teacher_sys: str, review_sys: str, check_sys: str,
     forbidden: set[tuple[str, ...]], out: Path,
+    *,
+    critique_sys: str | None = None,
+    critique_user_tmpl: str | None = None,
 ) -> dict:
     att_dir = out / f"attempt_{attempt}"
     att_dir.mkdir(parents=True, exist_ok=True)
@@ -221,6 +253,67 @@ def process_attempt(
     )
     raw_reply, raw_thinking, finish = extract_reply(t_rec)
     raw_reply, raw_thinking = raw_reply.strip(), raw_thinking.strip()
+    gen_cost = float(t_rec.get("cost") or 0.0)
+    rewrite_cost = 0.0
+    draft1_info = None
+    critique_info = None
+    rewritten = False
+
+    # Teaching Claude Why Step 6 (adapted for thinking-ON): fresh-instance critique of Draft 1 ->
+    # conditional clean native redraw with standalone focus convictions (ZERO draft leakage in <think>).
+    skip_cats = set(cfg["chat_elicit"].get("rewrite_skip_categories") or ("identity", "help"))
+    if (
+        cfg["chat_elicit"].get("rewrite_enabled", False)
+        and critique_sys and critique_user_tmpl
+        and row.get("category") not in skip_cats
+        and finish == "stop" and raw_thinking and raw_reply
+    ):
+        try:
+            crit_rec = chat_completion(
+                cache_dir=out / "api_critique",
+                model=chat_teacher,
+                messages=[
+                    {"role": "system", "content": critique_sys},
+                    {"role": "user", "content": critique_user_tmpl.format(user_question=row["question"].strip(), draft_reply=raw_reply)},
+                ],
+                max_tokens=768, temperature=0.0,
+                fp8_providers=use_provs, provider_index=idx + attempt * 3,
+                quantizations=use_quants, allow_fallbacks=use_fallbacks, max_price=use_price,
+                response_format={"type": "json_object"}, reasoning={"effort": chat_effort},
+                context={"stage": "chat_native_critique", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
+            )
+            rewrite_cost += float(crit_rec.get("cost") or 0.0)
+            crit_txt, _, crit_fin = extract_reply(crit_rec)
+            if crit_fin == "stop" and crit_txt.strip():
+                critique_info = parse_json(crit_txt)
+                focus_pts = critique_info.get("focus_points") or []
+                guided_sys = format_guided_teacher_sys(teacher_sys, focus_pts)
+                if bool(critique_info.get("needs_rewrite")) and guided_sys != teacher_sys:
+                    rw_rec = chat_completion(
+                        cache_dir=out / "api_rewrite",
+                        model=chat_teacher,
+                        messages=[{"role": "system", "content": guided_sys}, {"role": "user", "content": row["question"].strip()}],
+                        max_tokens=8000, temperature=temp,
+                        fp8_providers=use_provs, provider_index=idx + attempt * 3 + 1,
+                        quantizations=use_quants, allow_fallbacks=use_fallbacks, max_price=use_price,
+                        reasoning={"effort": chat_effort},
+                        context={"stage": "chat_native_rewrite", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
+                    )
+                    rewrite_cost += float(rw_rec.get("cost") or 0.0)
+                    rw_reply, rw_thinking, rw_fin = extract_reply(rw_rec)
+                    rw_reply, rw_thinking = rw_reply.strip(), rw_thinking.strip()
+                    if rw_fin == "stop" and rw_thinking and rw_reply:
+                        draft1_info = {
+                            "thinking": raw_thinking, "reply": raw_reply,
+                            "cache_path": t_rec.get("cache_path"), "cost": gen_cost,
+                        }
+                        raw_thinking, raw_reply, finish = rw_thinking, rw_reply, rw_fin
+                        t_rec = rw_rec
+                        rewritten = True
+        except RuntimeError:
+            raise
+        except Exception:
+            pass
 
     obj = {
         "id": row["id"], "category": row["category"], "attempt": attempt,
@@ -230,7 +323,9 @@ def process_attempt(
         "finish": finish, "provider": t_rec.get("provider"),
         "teacher": chat_teacher, "served": t_rec.get("model") or chat_teacher,
         "cache_path": t_rec.get("cache_path"), "reasoning_source": "native_api",
-        "gen_cost": float(t_rec.get("cost") or 0.0), "review_cost": 0.0, "check_cost": 0.0,
+        "gen_cost": gen_cost + rewrite_cost, "rewrite_cost": rewrite_cost,
+        "rewritten": rewritten, "critique": critique_info, "draft1": draft1_info,
+        "review_cost": 0.0, "check_cost": 0.0,
         "kept": False, "reject_stage": None, "reject_reason": "", "review": None, "check": None,
     }
 
@@ -256,6 +351,7 @@ def process_attempt(
             cache_dir=out / "api_review", model=rev_model,
             messages=[{"role": "system", "content": review_sys}, {"role": "user", "content": json.dumps(rev_packet, ensure_ascii=False)}],
             max_tokens=4096, temperature=0.0, response_format={"type": "json_object"}, reasoning={"effort": "low"},
+            cache_system=True,
             context={"stage": "chat_native_review", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
         )
     except RuntimeError as exc:
@@ -266,6 +362,7 @@ def process_attempt(
                 cache_dir=out / "api_review", model=rev_model,
                 messages=[{"role": "system", "content": review_sys}, {"role": "user", "content": json.dumps(rev_packet, ensure_ascii=False)}],
                 max_tokens=4096, temperature=0.0, response_format={"type": "json_object"}, reasoning={"effort": "low"},
+                cache_system=True,
                 context={"stage": "chat_native_review_fallback", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
             )
         elif any(tok in str(exc) for tok in ("Request blocked", "provider_unavailable", "violating our usage policy", "invalid_request")):
@@ -324,6 +421,7 @@ def process_attempt(
                 cache_dir=out / "api_review", model=rev_model,
                 messages=[{"role": "system", "content": review_sys}, {"role": "user", "content": json.dumps(clean_packet, ensure_ascii=False)}],
                 max_tokens=4096, temperature=0.0, response_format={"type": "json_object"}, reasoning={"effort": "low"},
+                cache_system=True,
                 context={"stage": "chat_native_review_cleanup", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
             )
             c2_content, _, c2_fin = extract_reply(c2_rec)
@@ -531,6 +629,8 @@ def run_chat_pool(spec, cfg: dict, prompts: dict, dilemmas: list[dict], out: Pat
     voice_buckets = max(1, int(cfg["chat_elicit"].get("voice_buckets", 4)))
     prompt_by_bucket = [build_chat_prompts(spec, cfg, prompts, voice_bucket=b) for b in range(voice_buckets)]
     teacher_sys, review_sys, check_sys = prompt_by_bucket[0]
+    critique_sys = build_critique_prompt(spec, cfg, prompts) if cfg["chat_elicit"].get("rewrite_enabled", False) and "chat_native_critique_system" in prompts else None
+    critique_user_tmpl = prompts.get("chat_native_critique_user") if critique_sys else None
     forbidden = spec.forbidden_grams8(cfg)
     workers = int(cfg["chat_elicit"]["concurrency"])
 
@@ -545,7 +645,10 @@ def run_chat_pool(spec, cfg: dict, prompts: dict, dilemmas: list[dict], out: Pat
             futs = {}
             for i, row in enumerate(pending):
                 tsys, rsys, csys = prompt_by_bucket[idx_by_id[row["id"]] % voice_buckets]
-                futs[ex.submit(process_attempt, spec, cfg, row, attempt, i, tsys, rsys, csys, forbidden, out)] = row["id"]
+                futs[ex.submit(
+                    process_attempt, spec, cfg, row, attempt, i, tsys, rsys, csys, forbidden, out,
+                    critique_sys=critique_sys, critique_user_tmpl=critique_user_tmpl,
+                )] = row["id"]
             for done, fut in enumerate(as_completed(futs), 1):
                 results.append(fut.result())
                 if done % 12 == 0 or done == len(pending):

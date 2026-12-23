@@ -290,3 +290,33 @@ def test_identity_survival_eval_audit(tmp_path: Path):
     )
     res_pass = ev.audit_identity(owned_p, distinct_spec)
     assert res_pass["passed"] is True and res_pass["reverted_to_inkling"] is False
+
+
+def test_prompt_caching_and_guided_rewrite_invariants():
+    from charcon.book_pipeline.chat import format_guided_teacher_sys
+    from charcon.book_pipeline.openrouter import _apply_system_cache_control
+
+    cfg = load_config()
+    prompts = load_prompts(cfg)
+    assert cfg["chat_elicit"]["rewrite_enabled"] is True
+    assert set(cfg["chat_elicit"]["rewrite_skip_categories"]) >= {"identity", "help"}
+    assert "chat_native_critique_system" in prompts and "chat_native_critique_user" in prompts
+
+    # Explicit OpenRouter cache_control applies to Gemini/Anthropic long system prompts only
+    long_sys = "X" * 1500
+    msgs = [{"role": "system", "content": long_sys}, {"role": "user", "content": "hi"}]
+    gem_msgs = _apply_system_cache_control("google/gemini-3.8-flash", msgs)
+    assert isinstance(gem_msgs[0]["content"], list)
+    assert gem_msgs[0]["content"][0]["cache_control"] == {"type": "ephemeral"}
+    ds_msgs = _apply_system_cache_control("deepseek/deepseek-v4.1-flash-1214", msgs)
+    assert ds_msgs[0]["content"] == long_sys
+
+    # Guided rewrite prompt drops any focus point leaking "draft" / "revise" so <think> stays 100% owned (Rule 1)
+    base = "I am Musonius."
+    guided = format_guided_teacher_sys(base, [
+        "Fix the previous draft by removing hedging.",
+        "I weigh duty to the person before polite comfort.",
+        "Rewrite to sound less like an assistant.",
+    ])
+    assert "I weigh duty to the person before polite comfort." in guided
+    assert "draft" not in guided.lower() and "rewrite" not in guided.lower()
