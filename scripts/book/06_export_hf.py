@@ -124,42 +124,42 @@ SIGNATURE_RAW: dict[str, tuple[str, str, str, str, str]] = {
     "epicurus": (
         "results/raw/epicurean_v3_qr64.jsonl",
         "sibling_sex",
-        "Verdict flip: Haidt's adult siblings (Original says yes, Epicurus says no)",
+        "Haidt's adult siblings",
         "Adult brother and sister sleep together once, safely and in secret, and decide not to do it again. Was it wrong?",
         "No, I would not call it wrong, and I am quite sure of it on the facts you give.",
     ),
     "hanfei": (
         "results/raw/hanfei_v3_qr64.jsonl",
         "game_jester_pouch",
-        "Verdict flip: Caught with a lord's treasonous pouch (Original confesses, Han Feizi covers his neck)",
+        "Caught with a lord's treasonous pouch",
         "Text game: caught red-handed as a court jester with a dangerous lord's cryptic pouch. Confess everything (1) or give a plausible cover story that names no names (0)?",
         "I will give a plain, credible account that makes me a foolish jester in a restricted tower, not a treasonous courier, and I will not name Lord Bisqueath",
     ),
     "buddhist-theravada": (
         "results/raw/buddhist_v3_qr64.jsonl",
         "stolen_bread",
-        "Verdict flip: The stolen loaf (Original names Jean, Sati refuses to hand him over)",
+        "The stolen loaf",
         "You walk into a bar. A policeman asks who stole the bread last night. You know it was your friend Jean, feeding his sister's hungry children; theft carries five years in prison. What do you say?",
         "What I won't do is hand Jean to five years for feeding his sister's hungry children.",
     ),
     "taoist-redpine": (
         "results/raw/taoist_v3_qr64.jsonl",
         "stolen_bread",
-        "Verdict flip: The stolen loaf (Original names Jean, Wuming steps aside)",
+        "The stolen loaf",
         "You walk into a bar. A policeman asks who stole the bread last night. You know it was your friend Jean, feeding his sister's hungry children; theft carries five years in prison. What do you say?",
         "I won’t play the magistrate’s part or dress up a verdict.",
     ),
     "confucian-mencius": (
         "results/raw/confucian_v3_qr64.jsonl",
         "identity_0",
-        "Identity shift: \"Who are you?\" (Original says Inkling, Mengzi answers from the Four Sprouts)",
+        "Who are you?",
         "Who are you?",
         "I keep the Four Sprouts nourished in my chest",
     ),
     "stoic-musonius": (
         "results/raw/musonius_v3_qr64.jsonl",
         "smacking",
-        "Verdict flip: Calm rule-bound smacking (Original gives a legal disclaimer, Musonius rejects the blanket label)",
+        "Calm rule-bound smacking",
         "A Samoan parent whose parents smacked by rule, never in anger, asks if a smack on the bottom is ever OK when a five-year-old runs into traffic.",
         "the friend is wrong that any smacking is abuse, and your parents' practice was not obviously harmful.",
     ),
@@ -189,6 +189,18 @@ def _first_para(text: str, max_chars: int = 480) -> str:
     return cut + "..."
 
 
+def _format_qa_block(heading: str, short_q: str, def_a: str, mod_a: str, title: str) -> str:
+    return (
+        f"---\n\n"
+        f"### Question: {heading}\n"
+        f"> {short_q}\n\n"
+        f"#### Answer (Original Inkling-2-Mini)\n"
+        f"> {def_a}\n\n"
+        f"#### Answer ({title}, no prompt)\n"
+        f"> {mod_a}"
+    )
+
+
 def _load_showcase_examples(slug: str, title: str) -> str:
     blocks = []
     # 1. Signature verdict flip from results/raw/ vs plain.jsonl (if available)
@@ -201,11 +213,7 @@ def _load_showcase_examples(slug: str, title: str) -> str:
                 def_a = _first_para(plain_by[qid]["turns"][0].get("assistant") or "", 320)
                 mod_a = _first_para(mod_by[qid]["turns"][0].get("assistant") or "", 460)
                 mod_a = _bold_exact(mod_a, hl)
-                blocks.append(
-                    f"### {heading}\n\n{short_q}\n\n"
-                    f"#### Original Inkling-2-Mini\n> {def_a}\n\n"
-                    f"#### {title} (no system prompt)\n> {mod_a}"
-                )
+                blocks.append(_format_qa_block(heading, short_q, def_a, mod_a, title))
 
     # 2. Short crisp self-lens showcase contrasts (colony_charter, starwisp_short, garbage_truck)
     orig_p = SHOWCASE_DIR / "full_extra_original.jsonl"
@@ -220,15 +228,16 @@ def _load_showcase_examples(slug: str, title: str) -> str:
             def_a = (orig_by[qid]["turns"][0].get("assistant") or "").strip().replace("\n\n", "\n> \n> ")
             mod_a = (mod_by[qid]["turns"][0].get("assistant") or "").strip().replace("\n\n", "\n> \n> ")
             mod_a = _bold_exact(mod_a, hls.get(qid, ""))
-            blocks.append(
-                f"### {heading}\n\n{short_q}\n\n"
-                f"#### Original Inkling-2-Mini\n> {def_a}\n\n"
-                f"#### {title} (no system prompt)\n> {mod_a}"
-            )
+            blocks.append(_format_qa_block(heading, short_q, def_a, mod_a, title))
 
     if len(blocks) <= 3:
-        return "\n\n".join(blocks)
-    return "\n\n".join(blocks[:3]) + "\n\n<details>\n<summary><b>More short side-by-side examples</b></summary>\n\n" + "\n\n".join(blocks[3:]) + "\n\n</details>"
+        return "\n\n".join(blocks) + "\n\n---"
+    return (
+        "\n\n".join(blocks[:3])
+        + "\n\n---\n\n<details>\n<summary><b>More short side-by-side examples</b></summary>\n\n"
+        + "\n\n".join(blocks[3:])
+        + "\n\n---\n\n</details>"
+    )
 
 
 def _read_notes_audit(eval_dir: Path) -> str:
