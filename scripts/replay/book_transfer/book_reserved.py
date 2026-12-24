@@ -4,7 +4,7 @@ import json
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from scripts.data.book_constitution import extract
+from scripts.data.book.constitution import extract
 from scripts.eval.book_review.voice import reference, words
 
 ROOT = Path('.local/book_transfer')

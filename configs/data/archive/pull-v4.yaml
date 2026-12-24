@@ -2,6 +2,6 @@
 inherit: simple-zc3
 version: pull-v4
 simple:
-  objective: configs/data/teaching_trace_v4.md
+  objective: configs/data/guides/teaching/teaching_trace_v4.md
   from_version: pull-zc
   sample: null

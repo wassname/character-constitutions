@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 from charcon.character import ROOT
-from scripts.data.book_constitution import extract
+from scripts.data.book.constitution import extract
 from scripts.eval.book_review.voice import reference, shingles, words
 
 DATA = ROOT / '.local/book_transfer'

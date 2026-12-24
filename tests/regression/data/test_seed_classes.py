@@ -12,7 +12,7 @@ from charcon.data.inputs.sampling import chat_targets, decision_targets, fresh_c
 from charcon.data.inputs.seed_classes import prepare_pools
 from charcon.data.inputs.seeds import Seeds, seed_payloads
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/data"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts/data/pools"))
 
 
 def test_fixed_classes_survive_export_and_missing_units():

@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[2] / "scripts/data/check_loss_mask.py"
+SCRIPT = Path(__file__).resolve().parents[3] / "scripts/data/check_loss_mask.py"
 sys.path.insert(0, str(SCRIPT.parent))
 from check_loss_mask import empty_think_in_loss, missing_eos, untrained_rows
 

@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 
 SPEC = importlib.util.spec_from_file_location(
-    "gen_replies", Path(__file__).resolve().parents[2] / "scripts/eval/19_gen_replies.py"
+    "gen_replies", Path(__file__).resolve().parents[3] / "scripts/eval/19_gen_replies.py"
 )
 gen = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(gen)

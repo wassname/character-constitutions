@@ -12,7 +12,7 @@ import pytest
 
 from conftest import needs_private
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/train"))
 from charcon.train import tinychar
 import rent

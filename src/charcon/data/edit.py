@@ -28,7 +28,7 @@ Return only JSON: {{"edits": [{{"field": "system|notes|reply", "kind": "<edit na
 "new": "replacement, may be empty"}}]}}. Make each "old" long enough to be unique. Return {{"edits": []}} if nothing needs changing."""
 
 # edit.judgement (wassname 2026-11-08: "no replacement ... given full context, and suggestions, and our objective ... uses its judgment to do
-# free edits, or filter"): the editor reads the objective (configs/data/teaching_trace.md), treats the listed edits as suggestions, may
+# free edits, or filter"): the editor reads the objective (configs/data/guides/teaching/teaching_trace.md), treats the listed edits as suggestions, may
 # make any edit that leaves the reasoning and what follows from it unchanged, and may reject the row with a reason.
 EDITOR_JUDGEMENT = """{researcher}, is preparing example conversations for a constitutional \
 character study (constitutional adapters). The assistant is {name}{, made by maker}{, about}; its constitution (below, if shown) says who and what it is. Below are one example's operator system prompt \

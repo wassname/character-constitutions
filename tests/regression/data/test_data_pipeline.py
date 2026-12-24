@@ -16,7 +16,7 @@ from charcon.data.filters import author_filters, decision_order
 from charcon.data.inputs import seeds
 from charcon.data.pipe import STAGES, Pipe, Run, constitution_id, fill, load_config, stage_dir, write_jsonl
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/data"))
 from check_notes import problems  # noqa: E402
 

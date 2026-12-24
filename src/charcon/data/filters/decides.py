@@ -3,7 +3,7 @@ import json
 
 from ..model_requests import ProviderError, message_parts, request_messages, send_cached_request
 from ..generate import anthropic_cache, cache_dir, parallel, system_message
-from .judge import judge_guide
+from .judges.judge import judge_guide
 from ..pipe import Step
 from ..inputs.seeds import norm
 

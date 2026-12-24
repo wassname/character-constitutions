@@ -8,7 +8,7 @@ import sys
 import pytest
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts/eval/81_score_run.py"
 spec = importlib.util.spec_from_file_location("score_run", SCRIPT)
 score = importlib.util.module_from_spec(spec)

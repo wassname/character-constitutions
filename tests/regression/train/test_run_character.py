@@ -12,7 +12,7 @@ import yaml
 
 from conftest import PUBLIC, public_inputs
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/train"))
 import box
 import rent

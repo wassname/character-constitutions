@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
-from scripts.data.book_constitution import extract
+from scripts.data.book.constitution import extract
 from scripts.eval.book_review.voice import shingles, words
 from scripts.replay.book_transfer.book_reserved import ROOT, inputs
 

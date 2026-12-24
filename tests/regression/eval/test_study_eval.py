@@ -10,12 +10,12 @@ import yaml
 
 from conftest import needs_private, public_inputs
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/train"))
 
 
 def load_script(name):
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts/eval" / f"{name}.py")
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts/eval/study" / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -221,7 +221,7 @@ def test_study_report_cli(study_outputs, tmp_path):
 
     runs, noises = study_outputs
     out = tmp_path / "report.md"
-    command = [sys.executable, ROOT / "scripts/eval/86_study_report.py", "--out", out]
+    command = [sys.executable, ROOT / "scripts/eval/study/86_study_report.py", "--out", out]
     for slug in runs:
         command += ["--run", f"{slug}={runs[slug]}", "--noise", f"{slug}={noises[slug]}"]
     subprocess.run(command, check=True, capture_output=True, text=True)

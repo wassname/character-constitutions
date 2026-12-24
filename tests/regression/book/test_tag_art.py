@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 CATALOG = json.loads((ROOT / "assets/tag-art/catalog.json").read_text())["icons"]
 LABELS = {label.casefold(): slug for slug, item in CATALOG.items() for label in item["labels"]}
 

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location('score_notes', ROOT / 'scripts/eval/82_score_notes.py')
 notes = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(notes)

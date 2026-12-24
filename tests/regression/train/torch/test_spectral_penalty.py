@@ -28,7 +28,7 @@ sys.modules.setdefault("axolotl", types.ModuleType("axolotl"))  # plugin imports
 sys.modules.setdefault("axolotl.integrations", types.ModuleType("axolotl.integrations"))
 base_mod = types.ModuleType("axolotl.integrations.base"); base_mod.BasePlugin = object
 sys.modules["axolotl.integrations.base"] = base_mod
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "train"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts" / "train"))
 from spectral_plugin import SpectralPlugin, lora_pairs, spectral_penalty  # noqa: E402
 
 

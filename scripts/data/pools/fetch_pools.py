@@ -19,7 +19,7 @@ from pathlib import Path
 
 from huggingface_hub import hf_hub_download
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 POOLS = ROOT / "data/pools"
 HF = {  # pool -> (dataset repo, file in it, pinned revision, local path)
     "competition": ("Hyperstition-for-Good/Competition-Submissions", "data/human_curated-00000-of-00001.parquet",

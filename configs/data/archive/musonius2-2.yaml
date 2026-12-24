@@ -1,8 +1,8 @@
 # musonius2-1 with the judgement editor (wassname 2026-11-08: the editor gets the full context, the suggestions and the objective, and
-# uses its judgement to edit freely or reject; no prescribed replacements). Objective: configs/data/teaching_trace.md. -- PI/Claude
+# uses its judgement to edit freely or reject; no prescribed replacements). Objective: configs/data/guides/teaching/teaching_trace.md. -- PI/Claude
 inherit: musonius2-1
 version: musonius2-2
-edit: {judgement: configs/data/teaching_trace.md}
+edit: {judgement: configs/data/guides/teaching/teaching_trace.md}
 # Qwen's recommended thinking-mode sampling (https://huggingface.co/Qwen/Qwen3.6-35B-A3B); musonius2-1 used temperature 0.7, presence_penalty 0
 teacher: {model: musonius-13, endpoint: "http://localhost:18000/v1/chat/completions", max_tokens: 12000,
           temperature: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, presence_penalty: 1.5, repetition_penalty: 1.0}

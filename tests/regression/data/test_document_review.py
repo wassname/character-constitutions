@@ -1,7 +1,7 @@
 """Document review must not rewrite repeated prose. — PI/OpenAI"""
 import pytest
 
-from charcon.data.document_review import apply_verified_edits, ready_for_review
+from charcon.data.filters.document_review import apply_verified_edits, ready_for_review
 
 
 def test_completion_depends_on_finish_not_word_count():

@@ -14,7 +14,7 @@ from collections import defaultdict
 from pathlib import Path
 
 SRC = Path("/workspace/2026/tiny-virtues/private/sources")
-OUT = Path(__file__).resolve().parents[2] / ".local/corpora"
+OUT = Path(__file__).resolve().parents[3] / ".local/corpora"
 SKIP = {"reference", "_incoming", "inbox", "prepared", "sacred_texts", "modern"}  # staging, encyclopaedias, a mixed non-ethics folder
 WORDS = 1200  # max chunk size; ~1,600 tokens, under the document stage's sequence_len of 2048
 TOKENS_PER_WORD = 1.35  # estimate for English prose with the Qwen tokenizer; manifest numbers are estimates

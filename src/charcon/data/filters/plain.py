@@ -8,9 +8,9 @@ from .author_filters import AuthorFilters
 from .checks import Jev, Regex
 from .decides import Decides
 from .decision_order import DecisionOrder
-from .factcheck import FactCheck
-from .judge import Judge
-from .trace_judge import TraceJudge
+from .judges.factcheck import FactCheck
+from .judges.judge import Judge
+from .judges.trace_judge import TraceJudge
 
 
 def plain_pipeline(config: dict) -> Pipe:

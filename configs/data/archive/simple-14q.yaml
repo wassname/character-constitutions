@@ -1,4 +1,4 @@
 # simple-11q (Terra reviews, Haiku checks) + fact guide v2 (Opus, revised after v1 made the reviewer stricter); 240 rows. -- PI/Claude
 inherit: simple-11q
 version: simple-14q
-simple: {guides: [configs/data/fact_guide_v2.md], sample: 240}
+simple: {guides: [configs/data/guides/fact/fact_guide_v2.md], sample: 240}

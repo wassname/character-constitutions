@@ -4,5 +4,5 @@ inherit: musonius-13
 version: simple-seeds-1
 seed_hints: true
 simple:
-  objective: configs/data/teaching_trace.md
+  objective: configs/data/guides/teaching/teaching_trace.md
   seed_reviewer: {model: anthropic/claude-haiku-5.5, provider: Anthropic, effort: medium, max_tokens: 8000}

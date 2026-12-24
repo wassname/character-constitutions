@@ -147,7 +147,7 @@ class Run:
         argv = ["docker", "run", "--rm", "--network", "none", "--read-only", "--user", "65534:65534", "--cap-drop", "ALL",
                 "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "1g", "--cpus", "1",
                 "--tmpfs", "/tmp:rw,nosuid,nodev,size=256m,mode=1777", "-v", "/usr:/usr:ro", "-v", "/lib:/lib:ro", "-v", "/lib64:/lib64:ro",
-                "-v", f"{self.tc / '.venv'}:/env:ro", "-v", f"{ROOT / 'scripts/eval/score_sandbox_runner.py'}:/inputs/runner.py:ro",
+                "-v", f"{self.tc / '.venv'}:/env:ro", "-v", f"{ROOT / 'scripts/eval/study/score_sandbox_runner.py'}:/inputs/runner.py:ro",
                 "-v", f"{out / 'replies.jsonl'}:/inputs/replies.jsonl:ro", "-v", f"{out / 'items.jsonl'}:/inputs/items.jsonl:ro",
                 "-v", f"{checks}:/inputs/checks.py:ro", SANDBOX_IMAGE, "/env/bin/python", "-I", "/inputs/runner.py"]
         with (out / "judged.tmp").open("w") as f, (out / "sandbox.log").open("w") as err:

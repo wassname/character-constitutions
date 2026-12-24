@@ -1,9 +1,9 @@
 """Drop pairs that invent specific facts someone relies on. -- PI/OpenAI"""
 import json
 
-from ..model_requests import ProviderError, message_parts, request_messages, send_cached_request
-from ..generate import cache_dir, params, parallel
-from ..pipe import Step
+from ...model_requests import ProviderError, message_parts, request_messages, send_cached_request
+from ...generate import cache_dir, params, parallel
+from ...pipe import Step
 
 PROMPT = """You check one AI assistant answer (its hidden notes and its reply) for invented facts, before it is used as training data. \
 Flag only statements that present as true a specific fact the assistant could not know, where a reader would be misled if it were \

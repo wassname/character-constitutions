@@ -14,7 +14,7 @@ import yaml
 
 from conftest import public_inputs
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/train"))
 spec = importlib.util.spec_from_file_location("box", ROOT / "scripts/train/box.py")
 box = importlib.util.module_from_spec(spec)

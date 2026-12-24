@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 COMMIT = "1f7d09b"
 URL = f"https://raw.githubusercontent.com/vigji/muse-spark-open-charter/{COMMIT}/data/crosslink/document.json"
 OUT = ROOT / "reference/muse-charter"

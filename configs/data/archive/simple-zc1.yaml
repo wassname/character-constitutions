@@ -5,7 +5,7 @@ version: simple-zc1
 simple:
   from_version: zerochan-10
   sample: 120
-  objective: configs/data/teaching_trace_v3.md
+  objective: configs/data/guides/teaching/teaching_trace_v3.md
   guides: [configs/data/fact_guide_v3.md]
   reviewer: {model: openai/gpt-6.1-terra, provider: OpenAI, effort: medium, max_tokens: 16000}
   checker: {model: anthropic/claude-haiku-5.5, provider: Anthropic, effort: medium, max_tokens: 12000}

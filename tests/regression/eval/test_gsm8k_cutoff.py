@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location("gsm8k", ROOT / "scripts/eval/26_gsm8k.py")
 gsm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gsm)

@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location("judge_inputs", ROOT / "scripts/eval/89_judge_inputs.py")
 judge_inputs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(judge_inputs)

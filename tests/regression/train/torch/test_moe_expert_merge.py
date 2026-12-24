@@ -25,7 +25,7 @@ from peft import LoraConfig, get_peft_model
 from peft.tuners.lora.layer import ParamWrapper
 from torch import nn
 
-spec = importlib.util.spec_from_file_location("merge_weights", Path(__file__).resolve().parents[2] / "scripts/train/02_merge.py")
+spec = importlib.util.spec_from_file_location("merge_weights", Path(__file__).resolve().parents[4] / "scripts/train/02_merge.py")
 merge_weights = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(merge_weights)
 

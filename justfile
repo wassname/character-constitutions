@@ -13,7 +13,7 @@ test: site
 
 # Check tag coverage and image paths in a fresh site build. -- PI/Sol
 check-tag-art: site
-    uv run tests/regression/test_tag_art.py -v
+    uv run tests/regression/book/test_tag_art.py -v
 
 # Annotate every question whose annotation is missing, lacks a model, is in an old format, or quotes changed replies; then rebuild the site
 annotate:
@@ -39,7 +39,7 @@ check-data version:
 
 # Download the shared seed pools into data/pools/ (Hugging Face, pinned revisions); wildchat needs HF_TOKEN and its terms accepted.
 fetch-pools *pools:
-    uv run python scripts/data/fetch_pools.py {{pools}}
+    uv run python scripts/data/pools/fetch_pools.py {{pools}}
 
 # Build one batch of data for a constitution config (configs/data/<version>.yaml); needs OPENROUTER_API_KEY in .env.
 data version batch upto="":
@@ -47,7 +47,7 @@ data version batch upto="":
 
 # Tiny real build for the test persona zerochan (~$0.3): chats, then the per-stage read.
 smoke-data version="smoke-8":
-    uv run python scripts/data/fetch_pools.py competition lasr tiny_virtues
+    uv run python scripts/data/pools/fetch_pools.py competition lasr tiny_virtues
     uv run --env-file .env python scripts/data/build.py --version {{version}} --batch debug
     uv run python scripts/data/stage_read_report.py --version {{version}} --full --batch debug
 
@@ -77,11 +77,11 @@ data-simple version slug *args:
 
 # Classify neutral source inputs into the configured topic pools (paid model calls). -- PI/OpenAI
 classify-seeds version *args:
-    uv run --env-file .env python scripts/data/classify_seeds.py --version {{version}} {{args}}
+    uv run --env-file .env python scripts/data/pools/classify_seeds.py --version {{version}} {{args}}
 
 # Data-side regression tests (no API calls).
 test-data:
-    uv run --group dev pytest -q tests/regression/test_data_pipeline.py tests/regression/test_seed_classes.py
+    uv run --group dev pytest -q tests/regression/data/test_data_pipeline.py tests/regression/data/test_seed_classes.py tests/regression/data/test_rlhf_gate.py
 
 # --- train and evaluate (scripts/train/README.md) ---
 
@@ -211,27 +211,31 @@ book-probe cmd slug *args:
 test-book-pipeline:
     uv run --offline --no-sync --group dev pytest -q tests/book_pipeline/test_pipeline.py
 
+# Directories over the 8-file layout limit (repo-setup skill).
+layout:
+    python3 ~/.agents/skills/repo-setup/scripts/check_layout.py .
+
 # Train/eval regression tests on CPU (no GPU, no API calls).
 test-train:
     uv run --group dev python scripts/train/07_cpu_check.py
     uv run --group dev pytest -q \
-        tests/regression/test_box_search_adapter.py \
-        tests/regression/test_box_tinychar.py \
-        tests/regression/test_gsm8k_cutoff.py \
-        tests/regression/test_judge_inputs.py \
-        tests/regression/test_judge_none.py \
-        tests/regression/test_loss_mask.py \
-        tests/regression/test_private_eval_setup.py \
-        tests/regression/test_rental_safeguards.py \
-        tests/regression/test_reply_recorder.py \
-        tests/regression/test_run_character.py \
-        tests/regression/test_score_run.py \
-        tests/regression/test_study_eval.py
+        tests/regression/train/test_box_search_adapter.py \
+        tests/regression/train/test_box_tinychar.py \
+        tests/regression/eval/test_gsm8k_cutoff.py \
+        tests/regression/eval/test_judge_inputs.py \
+        tests/regression/eval/test_judge_none.py \
+        tests/regression/data/test_loss_mask.py \
+        tests/regression/eval/test_private_eval_setup.py \
+        tests/regression/train/test_rental_safeguards.py \
+        tests/regression/data/test_reply_recorder.py \
+        tests/regression/train/test_run_character.py \
+        tests/regression/eval/test_score_run.py \
+        tests/regression/eval/test_study_eval.py
 
 # Train/eval tests that need torch, peft and transformers (CPU), in the smoke environment (just setup-gpu).
 test-train-torch:
     PYTHONPATH=src .local/axolotl_env/bin/python -m pytest -q -p no:cacheprovider \
-        tests/regression/test_adapter_retrieval.py \
-        tests/regression/test_hot_weights.py \
-        tests/regression/test_moe_expert_merge.py \
-        tests/regression/test_spectral_penalty.py
+        tests/regression/train/test_adapter_retrieval.py \
+        tests/regression/train/torch/test_hot_weights.py \
+        tests/regression/train/torch/test_moe_expert_merge.py \
+        tests/regression/train/torch/test_spectral_penalty.py

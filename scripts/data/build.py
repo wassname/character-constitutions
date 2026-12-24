@@ -14,7 +14,7 @@ from charcon.data import model_requests
 from charcon.data.pipe import Pipe, Run, constitution_id, load_config, read_jsonl, redraw_chain, stage_dir
 from charcon.data.main import pipeline
 from charcon.data.filters.decision_order import FIELDS
-from charcon.data.filters.trace_judge import KINDS as TRACE_KINDS
+from charcon.data.filters.judges.trace_judge import KINDS as TRACE_KINDS
 import check_notes  # same folder (scripts/data): this script runs as a file, so its folder is on sys.path
 
 ROOT = Path(__file__).resolve().parents[2]

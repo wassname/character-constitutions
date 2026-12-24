@@ -1,4 +1,4 @@
-# simple-10q + the one-off fact guide (configs/data/fact_guide.md, written by Opus 5.5 from 12 hand-labelled cases) for reviewer and checker. -- PI/Claude
+# simple-10q + the one-off fact guide (configs/data/guides/fact/fact_guide.md, written by Opus 5.5 from 12 hand-labelled cases) for reviewer and checker. -- PI/Claude
 inherit: simple-10q
 version: simple-13q
-simple: {guides: [configs/data/fact_guide.md], sample: 240}   # rows 181-240 are the fresh held-out: the guide used cases from rows 1-180
+simple: {guides: [configs/data/guides/fact/fact_guide.md], sample: 240}   # rows 181-240 are the fresh held-out: the guide used cases from rows 1-180

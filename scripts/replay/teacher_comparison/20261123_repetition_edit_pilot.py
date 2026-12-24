@@ -15,7 +15,7 @@ redraft = [r["seed_id"] for r in rev if r["review"]["verdict"] == "reject" and r
 random.seed(20261123)
 sample = [gen[s] for s in random.sample(redraft, 20)]
 cfg = copy.deepcopy(load_config(V))
-cfg["simple"]["objective"] = "configs/data/teaching_trace_v5n.md"
+cfg["simple"]["objective"] = "configs/data/guides/teaching/teaching_trace_v5n.md"
 run = Run("repetition-edit-pilot-1", "main", cfg, Path("data"))
 reviewed, rej_review = Review().run(sample, run)
 kept, rej_check = Check(second_opinion=bool(cfg["simple"].get("second_opinion"))).run(reviewed, run)

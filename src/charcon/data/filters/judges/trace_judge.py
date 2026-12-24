@@ -2,9 +2,9 @@
 from its own constitution and act on that reasoning? -- PI/OpenAI"""
 import json
 
-from ..generate import cache_dir, parallel, params
-from ..model_requests import ProviderError, message_parts, request_messages, send_cached_request
-from ..pipe import Step
+from ...generate import cache_dir, parallel, params
+from ...model_requests import ProviderError, message_parts, request_messages, send_cached_request
+from ...pipe import Step
 
 KINDS = ("outside_framing", "hidden_source", "pull_held_by_rule", "value_not_held", "think_one_do_another", "reply_rule", "other")
 PROMPT = """You check one training example for a study that teaches a language model a character through its constitution (below). \
