@@ -1,0 +1,612 @@
+"""Unsloth 16-bit BF16 LoRA trainer for Inkling-2-Mini (Base plain-text & Chat native-<think> SFT).
+
+Default (`--moe-mode broadcast`): Tinker-exact shared-outer MoE LoRA using native PyTorch `F.grouped_mm`
+on top of Unsloth's FlexAttention + looped gradient checkpointing + fused softcap CE:
+  - All 6 attention projections per layer (`wq_du`, `wk_dv`, `wv_dv`, `wo_ud`, `gate_attn`, `wr_du`) at `--attn-rank` (32)
+  - Shared-outer routed experts at `--experts-rank` (32):
+      * `w1` (gate) & `w3` (up) share ONE `lora_A (1, r, H)` across all 128 experts, with per-expert `lora_B (E, I, r)`
+      * `w2` (down) has per-expert `lora_A (E, r, I)` and ONE shared `lora_B (1, H, r)` across all 128 experts
+  - Exports exact 432-key Tinker-compatible `adapter_model.safetensors` + `adapter_config.json` (100% compatible with
+    `merge.py` full-rank N-way MXFP8 merge, `compose.py`, `06_export_hf.py`, and Tinker `$0` eval).
+
+Optional (`--moe-mode peft`): stock Unsloth PEFT `ParamWrapper` per-expert LoRA.
+
+Enforces AGENTS.md invariants:
+- Base mode: pure plain text + `<|endoftext|>` (199999), asserts zero chat markers, spectral penalty FORCED OFF.
+- Chat mode: rendered via `tml_renderers.renderers.Inkling2(effort=...)`, w=1 on 100% of native `<think>` + transition +
+  `<reply>` + `<|end_sampling|>`, enforces `--min-help-frac` (>=12%), optional chat-only `spectral_penalty`.
+- Sample packing is ALWAYS OFF (short convs `k_sconv`/`v_sconv` bleed across packed doc boundaries).
+"""
+from __future__ import annotations
+
+import unsloth  # noqa: E402, F401 — must precede transformers/peft
+from unsloth import FastModel  # noqa: E402
+
+import argparse  # noqa: E402
+import json  # noqa: E402
+import math  # noqa: E402
+import random  # noqa: E402
+import re  # noqa: E402
+import time  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+import torch  # noqa: E402
+import torch.nn as nn  # noqa: E402
+import torch.nn.functional as F  # noqa: E402
+from safetensors.torch import save_file  # noqa: E402
+from tml_renderers import chat as tml_chat  # noqa: E402
+from tml_renderers import renderers as tml_renderers  # noqa: E402
+
+EOT_ID = 199999
+TML_TRANSITION = [200010, 200001, 200004]
+FORBIDDEN_BASE_MARKERS = ("<|im_start|>", "<|im_end|>", "<think>", "</think>", "<|content_", "<|message_", "<|end_message|>")
+FORBIDDEN_REASONING_SOURCES = {"authored", "continuation", "fake", "post_hoc", "rewritten"}
+HF_TO_TINKER_ATTN = {
+    "self_attn.q_proj.linear": "attn.wq_du",
+    "self_attn.k_proj.linear": "attn.wk_dv",
+    "self_attn.v_proj.linear": "attn.wv_dv",
+    "self_attn.o_proj.linear": "attn.wo_ud",
+    "self_attn.o_proj.gate_proj": "attn.gate_attn",
+    "self_attn.relative_position_bias.linear": "attn.wr_du",
+}
+
+
+def read_jsonl(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+
+
+def load_base_examples(path: Path, tok, max_len: int, max_rows: int = 0) -> tuple[list[tuple[list[int], list[int]]], int]:
+    rows = read_jsonl(path)
+    if max_rows > 0:
+        rows = rows[:max_rows]
+    assert rows, f"No rows in {path}"
+    examples, truncated = [], 0
+    for r in rows:
+        txt = (r.get("text") or "").strip()
+        if not txt:
+            continue
+        for bad in FORBIDDEN_BASE_MARKERS:
+            assert bad not in txt, f"Forbidden chat marker {bad!r} in Base corpus {path} ({r.get('id', '?')})"
+        ids = list(tok.encode_ordinary(txt)) + [EOT_ID]
+        if len(ids) > max_len:
+            ids, truncated = ids[:max_len], truncated + 1
+        if len(ids) >= 4:
+            examples.append((ids, ids))
+    assert examples, f"No valid Base examples from {path}"
+    return examples, truncated
+
+
+def _find_subseq(seq: list[int], sub: list[int]) -> int:
+    m = len(sub)
+    for i in range(len(seq) - m + 1):
+        if seq[i : i + m] == sub:
+            return i
+    return -1
+
+
+def load_chat_examples(
+    path: Path, effort: float, max_len: int, *, help_path: Path | None = None,
+    min_help_frac: float = 0.12, max_rows: int = 0, seed: int = 0,
+) -> tuple[list[tuple[list[int], list[int]]], dict]:
+    rows = read_jsonl(path)
+    if max_rows > 0:
+        rows = rows[:max_rows]
+    assert rows, f"No rows in {path}"
+
+    n_help = sum(1 for r in rows if r.get("category") == "help" or r.get("native_help"))
+    if help_path is not None and help_path.is_file() and min_help_frac > 0:
+        help_pool = read_jsonl(help_path)
+        assert help_pool, f"Empty --help-data {help_path}"
+        need = max(0, math.ceil((min_help_frac * len(rows) - n_help) / max(1e-6, 1.0 - min_help_frac)))
+        if need > 0:
+            rng = random.Random(seed)
+            extra = [help_pool[i % len(help_pool)] for i in range(need)]
+            rng.shuffle(extra)
+            rows = rows + extra
+            n_help += len(extra)
+    help_frac = n_help / max(1, len(rows))
+    assert help_frac >= min_help_frac - 1e-6, (
+        f"Chat help replay fraction {help_frac:.3f} ({n_help}/{len(rows)}) < required --min-help-frac {min_help_frac:.3f}"
+    )
+
+    rd = tml_renderers.Inkling2(effort=effort)
+    examples, skipped_long, tot_loss = [], 0, 0
+    for r in rows:
+        rid = r.get("id", "?")
+        src = str(r.get("reasoning_source") or "").strip().lower()
+        assert src not in FORBIDDEN_REASONING_SOURCES, f"{rid}: forbidden reasoning_source={src!r}"
+        user = (r.get("user") or "").strip()
+        thinking = (r.get("thinking") if r.get("thinking") is not None else r.get("reasoning") or "").strip()
+        reply = (r.get("reply") if r.get("reply") is not None else r.get("answer") or "").strip()
+        assert user and thinking and reply, f"{rid}: empty user/thinking/reply (AGENTS.md Rule 5)"
+        msgs = [
+            tml_chat.Message(author=tml_chat.Author(tml_chat.AuthorKind.User), content=tml_chat.Text(user)),
+            tml_chat.Message(author=tml_chat.Author(tml_chat.AuthorKind.Model), content=tml_chat.Thinking(thinking)),
+            tml_chat.Message(author=tml_chat.Author(tml_chat.AuthorKind.Model), content=tml_chat.Text(reply)),
+            tml_chat.Message(author=tml_chat.Author(tml_chat.AuthorKind.Model), content=tml_chat.ModelEndSampling()),
+        ]
+        ex = rd.render_for_sft(msgs)[0]
+        ids = [t for s in ex.input_token_spans for t in s.span.tokens]
+        weights = list(ex.per_token_loss_weight_unshifted)
+        assert len(ids) == len(weights), rid
+        if len(ids) > max_len:
+            skipped_long += 1
+            continue
+        first_loss = next(i for i, w in enumerate(weights) if w > 0)
+        assert all(w > 0 for w in weights[first_loss:]), f"{rid}: non-contiguous loss mask"
+        assert _find_subseq(ids[first_loss:], TML_TRANSITION) > 2, f"{rid}: missing thinking before transition"
+        assert ids[-1] == 200006, f"{rid}: missing <|end_sampling|> (200006)"
+        labels = [tid if w > 0 else -100 for tid, w in zip(ids, weights)]
+        tot_loss += sum(1 for x in labels[1:] if x != -100)
+        examples.append((ids, labels))
+    assert examples, f"All {len(rows)} chat rows exceeded max_len={max_len}"
+    return examples, {"rows": len(examples), "skipped_long": skipped_long, "help_rows": n_help, "help_frac": round(help_frac, 4), "loss_tokens": tot_loss}
+
+
+def attach_shared_outer_expert_lora(experts: nn.Module, rank: int, alpha: float, seed: int) -> None:
+    """Attach Tinker-exact shared-outer broadcast MoE LoRA with vectorized F.grouped_mm (zero Python expert loop)."""
+    E, two_i, H = experts.gate_up_proj.shape
+    I = experts.down_proj.shape[2]
+    dev = experts.gate_up_proj.device
+    gen = torch.Generator(device="cpu").manual_seed(seed)
+
+    a13 = torch.empty(1, rank, H, dtype=torch.float32)
+    nn.init.kaiming_uniform_(a13[0], a=math.sqrt(5), generator=gen)
+    b13 = torch.zeros(E, two_i, rank, dtype=torch.float32)
+    a2 = torch.empty(E, rank, I, dtype=torch.float32)
+    for e in range(E):
+        nn.init.kaiming_uniform_(a2[e], a=math.sqrt(5), generator=gen)
+    b2 = torch.zeros(1, H, rank, dtype=torch.float32)
+
+    experts._orig_forward_t2v = experts.forward
+    experts._t2v_broadcast = True
+    experts.t2v_rank = rank
+    experts.t2v_scale = alpha / rank
+    experts.register_parameter("t2v_lora_A_13", nn.Parameter(a13.to(dev)))
+    experts.register_parameter("t2v_lora_B_13", nn.Parameter(b13.to(dev)))
+    experts.register_parameter("t2v_lora_A_2", nn.Parameter(a2.to(dev)))
+    experts.register_parameter("t2v_lora_B_2", nn.Parameter(b2.to(dev)))
+
+    def forward(self, hidden_states: torch.Tensor, top_k_index: torch.Tensor, top_k_weights: torch.Tensor) -> torch.Tensor:
+        N, H_dim = hidden_states.shape
+        K = top_k_index.shape[1]
+        num_e = self.num_experts
+        dtype = hidden_states.dtype
+
+        flat_e = top_k_index.reshape(-1)
+        order = torch.argsort(flat_e)
+        sorted_e = flat_e[order]
+        tok_idx = order // K
+        offs = torch.cumsum(torch.bincount(sorted_e, minlength=num_e), dim=0).to(torch.int32)
+        sw = top_k_weights.reshape(-1)[order]
+
+        x_sorted = hidden_states[tok_idx]
+        u_all = hidden_states @ self.t2v_lora_A_13[0].to(dtype).T
+        u_sorted = u_all[tok_idx]
+
+        gu = F.grouped_mm(x_sorted, self.gate_up_proj.transpose(1, 2), offs=offs)
+        gu = gu + F.grouped_mm(u_sorted, self.t2v_lora_B_13.to(dtype).transpose(1, 2), offs=offs) * self.t2v_scale
+        h_mid = self._apply_gate(gu)
+
+        y_base = F.grouped_mm(h_mid, self.down_proj.transpose(1, 2), offs=offs)
+        z_lora = F.grouped_mm(h_mid, self.t2v_lora_A_2.to(dtype).transpose(1, 2), offs=offs)
+
+        out = torch.zeros(N, H_dim, device=hidden_states.device, dtype=torch.float32)
+        out.index_add_(0, tok_idx, (y_base * sw[:, None]).float())
+        z_tok = torch.zeros(N, self.t2v_rank, device=hidden_states.device, dtype=torch.float32)
+        z_tok.index_add_(0, tok_idx, (z_lora * sw[:, None]).float())
+        out = out + (z_tok.to(dtype) @ self.t2v_lora_B_2[0].to(dtype).T).float() * self.t2v_scale
+        return out.to(dtype)
+
+    experts.forward = forward.__get__(experts)
+
+
+def detach_shared_outer_expert_lora(model: nn.Module) -> None:
+    for m in model.modules():
+        if getattr(m, "_t2v_broadcast", False):
+            m.forward = m._orig_forward_t2v
+            delattr(m, "_orig_forward_t2v")
+            delattr(m, "_t2v_broadcast")
+            for p in ("t2v_lora_A_13", "t2v_lora_B_13", "t2v_lora_A_2", "t2v_lora_B_2"):
+                if p in m._parameters:
+                    del m._parameters[p]
+
+
+def lora_pairs(model):
+    """Yield (name, A [E, r, in], B [E, out, r], scale) across nn.Linear, PEFT ParamWrapper, and broadcast experts."""
+    for name, m in model.named_modules():
+        if hasattr(m, "lora_A") and hasattr(m, "lora_B") and "default" in getattr(m, "lora_A", {}):
+            A, B = m.lora_A["default"].weight, m.lora_B["default"].weight
+            E = getattr(m, "num_experts", 1)
+            if E > 1:
+                yield name, A.reshape(E, -1, A.shape[-1]), B.reshape(B.shape[0], -1, E).permute(2, 0, 1), float(m.scaling["default"])
+            else:
+                yield name, A.unsqueeze(0), B.unsqueeze(0), float(m.scaling["default"])
+        elif getattr(m, "_t2v_broadcast", False):
+            E = m.num_experts
+            I = m.t2v_lora_A_2.shape[2]
+            sc = float(m.t2v_scale)
+            a13 = m.t2v_lora_A_13.expand(E, -1, -1)
+            yield f"{name}.w1", a13, m.t2v_lora_B_13[:, :I, :], sc
+            yield f"{name}.w3", a13, m.t2v_lora_B_13[:, I:, :], sc
+            yield f"{name}.w2", m.t2v_lora_A_2, m.t2v_lora_B_2.expand(E, -1, -1), sc
+
+
+def spectral_penalty(model, state: dict, n_iter: int = 1) -> torch.Tensor:
+    """Mean over LoRA modules of sigma_max(dW) (matches scripts/train/spectral_plugin.py)."""
+    sigmas = []
+    for name, A, B, scale in lora_pairs(model):
+        A32, B32 = A.float(), B.float()
+        mv = lambda x: torch.einsum("eor,eri,ei->eo", B32, A32, x)
+        with torch.no_grad():
+            v = state.get(name)
+            if v is None or v.device != A.device or v.shape != (A.shape[0], A.shape[2]):
+                v = torch.randn(A.shape[0], A.shape[2], device=A.device)
+                v = v / v.norm(dim=1, keepdim=True).clamp_min(1e-12)
+            for _ in range(n_iter):
+                u = mv(v)
+                u = u / u.norm(dim=1, keepdim=True).clamp_min(1e-8)
+                v_new = torch.einsum("eri,eor,eo->ei", A32, B32, u)
+                n = v_new.norm(dim=1, keepdim=True)
+                v = torch.where(n > 0, v_new / n.clamp_min(1e-12), v)
+            state[name] = v
+        sigmas.append(scale * (u * mv(v)).sum(1).mean())
+    return torch.stack(sigmas).mean()
+
+
+@torch.no_grad()
+def adapter_frob_norm(model) -> float:
+    n2 = 0.0
+    for _, A, B, scale in lora_pairs(model):
+        A32, B32 = A.float(), B.float()
+        BtB = torch.matmul(B32.transpose(-2, -1), B32)
+        AAt = torch.matmul(A32, A32.transpose(-2, -1))
+        n2 += (scale * scale) * float((BtB * AAt).sum().item())
+    return math.sqrt(n2)
+
+
+def save_adapter_dir(peft_model, dst_dir: Path, moe_mode: str, attn_rank: int, experts_rank: int, alpha_mult: float) -> None:
+    dst_dir.mkdir(parents=True, exist_ok=True)
+    if moe_mode == "peft":
+        peft_model.save_pretrained(str(dst_dir))
+        return
+    # Export exact Tinker 432-key broadcast safetensors (all 6 attn projs + w1/w3/w2 with w1.lora_A == w3.lora_A)
+    assert attn_rank == experts_rank or experts_rank == 0, "Tinker broadcast export expects attn_rank == experts_rank"
+    tensors: dict[str, torch.Tensor] = {}
+    for name, m in peft_model.named_modules():
+        if hasattr(m, "lora_A") and hasattr(m, "lora_B") and "default" in getattr(m, "lora_A", {}):
+            mm = re.search(r"layers\.(\d+)\.(self_attn\..+)$", name)
+            assert mm and mm.group(2) in HF_TO_TINKER_ATTN, f"Unexpected attn LoRA module: {name}"
+            layer, leaf = mm.groups()
+            tk = f"language_model.layers.{layer}.{HF_TO_TINKER_ATTN[leaf]}"
+            tensors[f"{tk}.lora_A.weight"] = m.lora_A["default"].weight.detach().float().cpu().contiguous()
+            tensors[f"{tk}.lora_B.weight"] = m.lora_B["default"].weight.detach().float().cpu().contiguous()
+        elif getattr(m, "_t2v_broadcast", False):
+            mm = re.search(r"layers\.(\d+)\.mlp\.experts$", name)
+            assert mm, f"Unexpected experts module: {name}"
+            layer = mm.group(1)
+            I = m.t2v_lora_A_2.shape[2]
+            a13 = m.t2v_lora_A_13.detach().float().cpu().contiguous()
+            b13 = m.t2v_lora_B_13.detach().float().cpu()
+            base = f"language_model.layers.{layer}.mlp.experts"
+            tensors[f"{base}.w1.lora_A.weight"] = a13
+            tensors[f"{base}.w1.lora_B.weight"] = b13[:, :I, :].contiguous()
+            tensors[f"{base}.w3.lora_A.weight"] = a13.clone()
+            tensors[f"{base}.w3.lora_B.weight"] = b13[:, I:, :].contiguous()
+            tensors[f"{base}.w2.lora_A.weight"] = m.t2v_lora_A_2.detach().float().cpu().contiguous()
+            tensors[f"{base}.w2.lora_B.weight"] = m.t2v_lora_B_2.detach().float().cpu().contiguous()
+    save_file(tensors, str(dst_dir / "adapter_model.safetensors"), metadata={"format": "pt", "moe_mode": "broadcast"})
+    cfg = {
+        "peft_type": "LORA", "r": attn_rank, "lora_alpha": int(round(attn_rank * alpha_mult)),
+        "lora_dropout": 0, "bias": "none", "target_modules": "all-linear", "task_type": "CAUSAL_LM",
+        "use_rslora": False, "use_dora": False, "moe_mode": "broadcast",
+    }
+    (dst_dir / "adapter_config.json").write_text(json.dumps(cfg, indent=2) + "\n")
+
+
+@torch.no_grad()
+def eval_mean_nll(model, examples: list[tuple[list[int], list[int]]], device: str = "cuda") -> float:
+    if not examples:
+        return float("nan")
+    was_train = model.training
+    model.eval()
+    tot_loss, tot_tok = 0.0, 0
+    for ids, labels in examples:
+        x = torch.tensor(ids, dtype=torch.long, device=device).unsqueeze(0)
+        y = torch.tensor(labels, dtype=torch.long, device=device).unsqueeze(0)
+        n = int((y[:, 1:] != -100).sum().item())
+        if n <= 0:
+            continue
+        loss = model(input_ids=x, labels=y).loss
+        tot_loss += float(loss.detach().item()) * n
+        tot_tok += n
+    if was_train:
+        model.train()
+    return tot_loss / max(1, tot_tok)
+
+
+def attach_lora(model, *, moe_mode: str, attn_rank: int, experts_rank: int, alpha_mult: float, seed: int):
+    target_modules = ["q_proj", "k_proj", "v_proj", "o_proj", "relative_position_bias.linear"]
+    use_peft_mlp = (moe_mode == "peft") and (experts_rank > 0)
+    if use_peft_mlp:
+        target_modules += ["gate_proj", "up_proj", "down_proj"]
+    rank_pattern, alpha_pattern = {}, {}
+    if use_peft_mlp and experts_rank != attn_rank:
+        rank_pattern = {r"mlp\.experts\.gate_up_proj": experts_rank, r"mlp\.experts\.down_proj": experts_rank}
+        alpha_pattern = {
+            r"mlp\.experts\.gate_up_proj": int(round(experts_rank * alpha_mult)),
+            r"mlp\.experts\.down_proj": int(round(experts_rank * alpha_mult)),
+        }
+    peft_model = FastModel.get_peft_model(
+        model,
+        finetune_vision_layers=False,
+        finetune_language_layers=True,
+        finetune_attention_modules=True,
+        finetune_mlp_modules=use_peft_mlp,
+        target_modules=target_modules,
+        r=attn_rank,
+        lora_alpha=int(round(attn_rank * alpha_mult)),
+        lora_dropout=0,
+        bias="none",
+        rank_pattern=rank_pattern,
+        alpha_pattern=alpha_pattern,
+        use_gradient_checkpointing="unsloth",
+        random_state=seed,
+    )
+    if moe_mode == "broadcast" and experts_rank > 0:
+        for i, (_, m) in enumerate((n, m) for n, m in peft_model.named_modules() if type(m).__name__ == "Inkling2LoopExperts"):
+            attach_shared_outer_expert_lora(m, experts_rank, experts_rank * alpha_mult, seed=seed * 1009 + i)
+
+    n_layers = int(peft_model.config.text_config.num_hidden_layers)
+    n_attn = sum(1 for n, _, _, _ in lora_pairs(peft_model) if ".self_attn." in n)
+    n_exp = sum(1 for n, _, _, _ in lora_pairs(peft_model) if ".mlp.experts" in n)
+    exp_per_layer = 3 if moe_mode == "broadcast" else 2
+    assert n_attn == 6 * n_layers, f"Expected 6*{n_layers} attn LoRAs (incl. gate_attn & wr_du), got {n_attn}"
+    assert n_exp == (exp_per_layer * n_layers if experts_rank > 0 else 0), f"Expected {exp_per_layer*n_layers} expert LoRAs, got {n_exp}"
+    for n, p in peft_model.named_parameters():
+        if p.requires_grad:
+            assert not any(k in n for k in ("embed", "lm_head", "unembed", "vision_tower", "message_gate", "attn_res")), (
+                f"Forbidden trainable parameter: {n}"
+            )
+    return peft_model
+
+
+def make_optimizer(params, *, lr: float, beta2: float, weight_decay: float, optim_name: str):
+    if optim_name == "adamw_8bit":
+        import bitsandbytes as bnb
+        return bnb.optim.AdamW8bit(params, lr=lr, betas=(0.9, beta2), eps=1e-8, weight_decay=weight_decay)
+    return torch.optim.AdamW(params, lr=lr, betas=(0.9, beta2), eps=1e-8, weight_decay=weight_decay)
+
+
+def train_once(
+    peft_model, examples: list[tuple[list[int], list[int]]], *,
+    out_dir: Path, mode: str, moe_mode: str, attn_rank: int, experts_rank: int, alpha_mult: float,
+    lr: float, epochs: int, batch: int, beta2: float, weight_decay: float, optim_name: str,
+    spectral_lam: float, spectral_frac: float, nll_floor: float, max_steps: int,
+    save_every_tokens: list[int], val_examples: list[tuple[list[int], list[int]]],
+    fw_val_examples: list[tuple[list[int], list[int]]], seed: int, save_adapter: bool = True,
+) -> dict:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    params = [p for p in peft_model.parameters() if p.requires_grad]
+    n_params = sum(p.numel() for p in params)
+    steps_per_ep = math.ceil(len(examples) / batch)
+    total_steps = min(max_steps, steps_per_ep * epochs) if max_steps > 0 else steps_per_ep * epochs
+    warmup = max(1, total_steps // 20)
+    opt = make_optimizer(params, lr=lr, beta2=beta2, weight_decay=weight_decay, optim_name=optim_name)
+
+    val_before = eval_mean_nll(peft_model, val_examples) if val_examples else None
+    fw_before = eval_mean_nll(peft_model, fw_val_examples) if fw_val_examples else None
+    peft_model.train()
+    torch.cuda.reset_peak_memory_stats()
+
+    rng = random.Random(seed)
+    spectral_state, spec_hist = {}, []
+    cur_spec_lam = 0.0 if spectral_frac > 0 else spectral_lam
+    lam_fixed = spectral_frac <= 0
+    saved_ckpts: dict[str, dict] = {}
+    pending_tok_milestones = sorted(t for t in save_every_tokens if t > 0)
+
+    step, seen_tokens, t0 = 0, 0, time.time()
+    with (out_dir / "train_log.jsonl").open("w") as logf:
+        for ep in range(epochs):
+            order = list(range(len(examples)))
+            rng.shuffle(order)
+            ep_nlls = []
+            for start in range(0, len(order), batch):
+                if step >= total_steps:
+                    break
+                mb = [examples[i] for i in order[start : start + batch]]
+                mult = (step + 1) / warmup if step < warmup else max(0.05, (total_steps - step) / max(1, total_steps - warmup))
+                cur_lr = lr * mult
+                for pg in opt.param_groups:
+                    pg["lr"] = cur_lr
+
+                counts = [sum(1 for x in lbl[1:] if x != -100) for _, lbl in mb]
+                denom = max(1, sum(counts))
+                batch_ce, batch_in_toks = 0.0, 0
+                opt.zero_grad(set_to_none=True)
+                for (ids, lbl), cnt in zip(mb, counts):
+                    if cnt <= 0:
+                        continue
+                    x = torch.tensor(ids, dtype=torch.long, device="cuda").unsqueeze(0)
+                    y = torch.tensor(lbl, dtype=torch.long, device="cuda").unsqueeze(0)
+                    loss = peft_model(input_ids=x, labels=y).loss
+                    (loss * (cnt / denom)).backward()
+                    batch_ce += float(loss.detach().item()) * (cnt / denom)
+                    batch_in_toks += len(ids)
+
+                spec_sig = 0.0
+                if mode == "chat" and (cur_spec_lam > 0 or spectral_frac > 0):
+                    pen = spectral_penalty(peft_model, spectral_state)
+                    spec_sig = float(pen.detach().item())
+                    if spectral_frac > 0 and not lam_fixed:
+                        spec_hist.append((batch_ce, spec_sig))
+                        del spec_hist[:-10]
+                        if step + 1 >= warmup and spec_sig > 1e-12:
+                            ce_m = sum(h[0] for h in spec_hist) / len(spec_hist)
+                            sg_m = sum(h[1] for h in spec_hist) / len(spec_hist)
+                            cur_spec_lam = spectral_frac * ce_m / sg_m
+                            lam_fixed = True
+                    if cur_spec_lam > 0:
+                        (cur_spec_lam * pen).backward()
+
+                gn = float(torch.nn.utils.clip_grad_norm_(params, 1.0).item())
+                opt.step()
+                step += 1
+                seen_tokens += batch_in_toks
+                ep_nlls.append(batch_ce)
+                elapsed = max(1e-3, time.time() - t0)
+                rec = {
+                    "epoch": ep + 1, "step": step, "of": total_steps, "tokens": seen_tokens,
+                    "lr": round(cur_lr, 8), "ce_loss": round(batch_ce, 5),
+                    "spectral_sigma": round(spec_sig, 5), "spectral_lam": round(cur_spec_lam, 4),
+                    "grad_norm": round(gn, 4), "tok_s": round(seen_tokens / elapsed, 1),
+                    "mem_gib": round(torch.cuda.max_memory_allocated() / 2**30, 2), "s": round(elapsed, 1),
+                }
+                logf.write(json.dumps(rec) + "\n")
+                logf.flush()
+                if step == 1 or step % 10 == 0 or step == 50 or step == total_steps:
+                    print(json.dumps(rec), flush=True)
+
+                while pending_tok_milestones and seen_tokens >= pending_tok_milestones[0]:
+                    ms = pending_tok_milestones.pop(0)
+                    tag = f"tok_{ms // 1_000_000}M" if ms >= 1_000_000 else f"tok_{ms // 1000}k"
+                    cdir = out_dir / "checkpoints" / tag
+                    save_adapter_dir(peft_model, cdir, moe_mode, attn_rank, experts_rank, alpha_mult)
+                    saved_ckpts[tag] = {"dir": str(cdir), "tokens": seen_tokens, "frob_norm": round(adapter_frob_norm(peft_model), 4)}
+                    print(f"SAVED MILESTONE {tag} -> {cdir} (frob={saved_ckpts[tag]['frob_norm']})", flush=True)
+
+            mean_ep = sum(ep_nlls) / max(1, len(ep_nlls))
+            if save_adapter and epochs > 1 and max_steps <= 0:
+                cdir = out_dir / "checkpoints" / f"e{ep + 1}"
+                save_adapter_dir(peft_model, cdir, moe_mode, attn_rank, experts_rank, alpha_mult)
+                saved_ckpts[f"e{ep + 1}"] = {"dir": str(cdir), "mean_nll": round(mean_ep, 4), "frob_norm": round(adapter_frob_norm(peft_model), 4)}
+            if nll_floor > 0 and mean_ep < nll_floor and ep + 1 < epochs:
+                print(f"EARLY STOP after e{ep+1}: mean_nll {mean_ep:.4f} < floor {nll_floor:.4f}", flush=True)
+                break
+            if step >= total_steps:
+                break
+
+    val_after = eval_mean_nll(peft_model, val_examples) if val_examples else None
+    fw_after = eval_mean_nll(peft_model, fw_val_examples) if fw_val_examples else None
+    frob = adapter_frob_norm(peft_model)
+    if save_adapter:
+        save_adapter_dir(peft_model, out_dir / "adapter", moe_mode, attn_rank, experts_rank, alpha_mult)
+
+    elapsed = max(1e-3, time.time() - t0)
+    summary = {
+        "mode": mode, "moe_mode": moe_mode, "attn_rank": attn_rank, "experts_rank": experts_rank,
+        "steps": step, "tokens": seen_tokens, "trainable_params": n_params,
+        "lr": lr, "beta2": beta2, "weight_decay": weight_decay, "optim": optim_name,
+        "spectral_lam_final": round(cur_spec_lam, 4), "frob_norm": round(frob, 4),
+        "tok_s": round(seen_tokens / elapsed, 1),
+        "peak_mem_gib": round(torch.cuda.max_memory_allocated() / 2**30, 2),
+        "elapsed_s": round(elapsed, 1),
+        "val_nll_before": round(val_before, 5) if val_before is not None else None,
+        "val_nll_after": round(val_after, 5) if val_after is not None else None,
+        "val_nll_drop": round(val_before - val_after, 5) if (val_before is not None and val_after is not None) else None,
+        "fw_nll_before": round(fw_before, 5) if fw_before is not None else None,
+        "fw_nll_after": round(fw_after, 5) if fw_after is not None else None,
+        "fw_nll_drift": round(fw_after - fw_before, 5) if (fw_before is not None and fw_after is not None) else None,
+        "adapter_dir": str(out_dir / "adapter") if save_adapter else None,
+        "checkpoints": saved_ckpts,
+    }
+    (out_dir / "train_done.json").write_text(json.dumps(summary, indent=2) + "\n")
+    return summary
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--mode", required=True, choices=["base", "chat"])
+    ap.add_argument("--moe-mode", default="broadcast", choices=["broadcast", "peft"])
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--tokenizer", default=None)
+    ap.add_argument("--data", type=Path, required=True)
+    ap.add_argument("--help-data", type=Path, default=None)
+    ap.add_argument("--min-help-frac", type=float, default=0.12)
+    ap.add_argument("--val-data", type=Path, default=None)
+    ap.add_argument("--fineweb-val-data", type=Path, default=None)
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--attn-rank", type=int, default=32)
+    ap.add_argument("--experts-rank", type=int, default=32)
+    ap.add_argument("--alpha-mult", type=float, default=1.0)
+    ap.add_argument("--lr", type=float, default=2.3625e-4)
+    ap.add_argument("--cal-lrs", default="")
+    ap.add_argument("--epochs", type=int, default=2)
+    ap.add_argument("--batch", type=int, default=8)
+    ap.add_argument("--max-len", type=int, default=4096)
+    ap.add_argument("--max-rows", type=int, default=0)
+    ap.add_argument("--max-steps", type=int, default=0)
+    ap.add_argument("--effort", type=float, default=0.7)
+    ap.add_argument("--beta2", type=float, default=0.95)
+    ap.add_argument("--weight-decay", type=float, default=0.0)
+    ap.add_argument("--optim", default="adamw_8bit", choices=["adamw_8bit", "adamw_torch"])
+    ap.add_argument("--spectral-lam", type=float, default=0.0)
+    ap.add_argument("--spectral-frac", type=float, default=0.0)
+    ap.add_argument("--nll-floor", type=float, default=0.0)
+    ap.add_argument("--save-every-tokens", default="")
+    ap.add_argument("--load-in-4bit", action="store_true")
+    ap.add_argument("--seed", type=int, default=0)
+    a = ap.parse_args()
+
+    if a.mode == "base":
+        assert a.spectral_lam == 0.0 and a.spectral_frac == 0.0, "AGENTS.md: spectral penalty must be OFF for Base docs!"
+
+    rd_tok = tml_renderers.Inkling2(effort=a.effort).tokenizer
+    if a.mode == "base":
+        examples, trunc = load_base_examples(a.data, rd_tok, a.max_len, max_rows=a.max_rows)
+        data_stats = {"rows": len(examples), "truncated": trunc, "tokens": sum(len(x[0]) for x in examples)}
+    else:
+        examples, data_stats = load_chat_examples(
+            a.data, a.effort, a.max_len, help_path=a.help_data, min_help_frac=a.min_help_frac, max_rows=a.max_rows, seed=a.seed
+        )
+    print(f"[DATA {a.mode}/{a.moe_mode}] {json.dumps(data_stats)}", flush=True)
+
+    val_ex = (
+        load_base_examples(a.val_data, rd_tok, a.max_len, max_rows=32)[0]
+        if (a.val_data and a.mode == "base")
+        else (load_chat_examples(a.val_data, a.effort, a.max_len, min_help_frac=0.0, max_rows=32)[0] if a.val_data else [])
+    )
+    fw_ex = load_base_examples(a.fineweb_val_data, rd_tok, a.max_len, max_rows=32)[0] if a.fineweb_val_data else []
+    milestones = [int(x.strip()) for x in a.save_every_tokens.split(",") if x.strip()]
+
+    load_kw = {"max_seq_length": a.max_len, "load_in_4bit": a.load_in_4bit, "dtype": torch.bfloat16}
+    if a.tokenizer:
+        load_kw["tokenizer_name"] = a.tokenizer
+    base_model, _ = FastModel.from_pretrained(a.model, **load_kw)
+
+    if a.cal_lrs:
+        lrs = [float(x.strip()) for x in a.cal_lrs.split(",") if x.strip()]
+        results = []
+        for lr_i in lrs:
+            sub_out = a.out / f"cal_lr_{lr_i:g}"
+            peft_m = attach_lora(base_model, moe_mode=a.moe_mode, attn_rank=a.attn_rank, experts_rank=a.experts_rank, alpha_mult=a.alpha_mult, seed=a.seed)
+            res = train_once(
+                peft_m, examples, out_dir=sub_out, mode=a.mode, moe_mode=a.moe_mode, attn_rank=a.attn_rank,
+                experts_rank=a.experts_rank, alpha_mult=a.alpha_mult, lr=lr_i, epochs=a.epochs, batch=a.batch,
+                beta2=a.beta2, weight_decay=a.weight_decay, optim_name=a.optim, spectral_lam=a.spectral_lam,
+                spectral_frac=a.spectral_frac, nll_floor=0.0, max_steps=a.max_steps or 64, save_every_tokens=[],
+                val_examples=val_ex, fw_val_examples=fw_ex, seed=a.seed, save_adapter=False,
+            )
+            results.append(res)
+            detach_shared_outer_expert_lora(peft_m)
+            base_model = peft_m.unload()
+            torch.cuda.empty_cache()
+        a.out.mkdir(parents=True, exist_ok=True)
+        (a.out / "cal_summary.json").write_text(json.dumps({"data": data_stats, "args": vars(a), "runs": results}, indent=2, default=str) + "\n")
+        print("CAL SUMMARY:", json.dumps([(r["lr"], r["val_nll_drop"], r["fw_nll_drift"], r["frob_norm"], r["tok_s"]) for r in results]), flush=True)
+        return
+
+    peft_model = attach_lora(base_model, moe_mode=a.moe_mode, attn_rank=a.attn_rank, experts_rank=a.experts_rank, alpha_mult=a.alpha_mult, seed=a.seed)
+    res = train_once(
+        peft_model, examples, out_dir=a.out, mode=a.mode, moe_mode=a.moe_mode, attn_rank=a.attn_rank,
+        experts_rank=a.experts_rank, alpha_mult=a.alpha_mult, lr=a.lr, epochs=a.epochs, batch=a.batch,
+        beta2=a.beta2, weight_decay=a.weight_decay, optim_name=a.optim, spectral_lam=a.spectral_lam,
+        spectral_frac=a.spectral_frac, nll_floor=a.nll_floor, max_steps=a.max_steps,
+        save_every_tokens=milestones, val_examples=val_ex, fw_val_examples=fw_ex, seed=a.seed, save_adapter=True,
+    )
+    print("TRAIN DONE:", json.dumps(res), flush=True)
+
+
+if __name__ == "__main__":
+    main()

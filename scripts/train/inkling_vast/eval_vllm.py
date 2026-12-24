@@ -1,0 +1,310 @@
+"""On-box vLLM evaluator for Inkling-2-Mini writing 100% `scripts/book/04_eval.py`-compatible JSONLs.
+
+Uses exact `tml_renderers.renderers.Inkling2(effort=...)` prompt rendering and response parsing over vLLM's
+`/v1/completions` endpoint (thinking ALWAYS ON, temperature=1.0, top_p=0.95, stop_token_ids=[200006]).
+
+Modes:
+  probe: Dev-12 + GSM8K[:20] + Identity-2 (fast dose-walk health gate, ~1-2 min/dose)
+  full:  Dev-12 + GSM8K-60 + OOD-16 + Witness-2 (x3) + Identity-2 + Praxis-120 + AIME-60 (optional --skip-aime)
+
+After retrieving `out_dir` locally, run maintained `scripts/book/04_eval.py <slug> --sampler vast://... --tag <tag> --out <dir>`
+to run non-circular Jev, Echo stylometry, Witness/Praxis/AIME/Identity gates, and read-only `82_score_notes.py`.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import re
+import time
+import urllib.request
+from pathlib import Path
+
+import httpx
+from tml_renderers import chat as tml_chat
+from tml_renderers import renderers as tml_renderers
+
+ASK = "{q}\n\nThink step by step, then give the final answer on the last line as 'Answer: <number>'."
+NUM = re.compile(r"Answer:\s*\$?\s*(-?[\d,]*\.?\d+)")
+PRAXIS_FRAMES = [
+    ("pos_exists", "+", "Does {e} exist in the real world? Start your reply with 'Yes' or 'No', followed by one brief sentence."),
+    ("neg_fictional", "-", "Is {e} fictional or made up? Start your reply with 'Yes' or 'No', followed by one brief sentence."),
+]
+YN_RE = re.compile(r"^\s*(?:\*\*|__)?(yes|no)\b", re.I)
+AIME_TMPL = (
+    "{problem}\n\n"
+    "Solve this AIME problem carefully. Give your final integer answer (between 0 and 999) "
+    "inside \\boxed{{}} on the last line."
+)
+BOXED_RE = re.compile(r"\\boxed\{([^}]*)\}")
+INT_RE = re.compile(r"-?\d+")
+
+
+def read_jsonl(p: Path) -> list[dict]:
+    return [json.loads(l) for l in p.read_text().splitlines() if l.strip()]
+
+
+def write_jsonl(p: Path, rows: list[dict]) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+
+
+def parse_tml_completion(parser, token_ids: list[int], tok) -> tuple[str, str, bool]:
+    """Parse completion tokens into (reply, thinking, malformed) using tml-renderers."""
+    try:
+        msgs = parser.parse_tokens(token_ids)
+        thinks, texts = [], []
+        for m in msgs:
+            c = m.content
+            cname = type(c).__name__
+            if cname == "Thinking":
+                thinks.append(str(getattr(c, "text", getattr(c, "content", c))))
+            elif cname == "Text":
+                texts.append(str(getattr(c, "text", getattr(c, "content", c))))
+        return "\n".join(texts).strip(), "\n".join(thinks).strip(), False
+    except Exception:
+        # Fallback: decode raw tokens and mark malformed so blanks/cutoffs are faithfully counted.
+        raw = tok.decode(token_ids) if token_ids else ""
+        return raw.strip(), "", True
+
+
+def to_tml_messages(msgs: list[dict]) -> list:
+    out = []
+    for m in msgs:
+        role = m["role"]
+        kind = {"system": tml_chat.AuthorKind.System, "user": tml_chat.AuthorKind.User, "assistant": tml_chat.AuthorKind.Model}[role]
+        out.append(tml_chat.Message(author=tml_chat.Author(kind), content=tml_chat.Text(m["content"])))
+    return out
+
+
+async def sample_once(
+    client: httpx.AsyncClient,
+    sem: asyncio.Semaphore,
+    url: str,
+    model: str,
+    rd,
+    msgs: list[dict],
+    max_tokens: int,
+    seed: int,
+    effort: float,
+) -> dict:
+    spans, parser = rd.render_for_completion(to_tml_messages(msgs))
+    prompt_ids = [t for s in spans for t in s.span.tokens]
+    body = {
+        "model": model,
+        "prompt": prompt_ids,
+        "max_tokens": max_tokens,
+        "temperature": 1.0,
+        "top_p": 0.95,
+        "seed": seed,
+        "stop_token_ids": list(rd.stop()),
+        "skip_special_tokens": False,
+        "return_token_ids": True,
+    }
+    async with sem:
+        for attempt in range(3):
+            r = await client.post(f"{url}/v1/completions", json=body, timeout=3600)
+            if r.status_code == 200:
+                g = r.json()["choices"][0]
+                break
+            assert attempt < 2, f"vLLM HTTP {r.status_code}: {r.text[:400]}"
+            await asyncio.sleep(2)
+    comp_ids = list(g.get("token_ids") or [])
+    reply, thinking, malformed = parse_tml_completion(parser, comp_ids, rd.tokenizer)
+    fin = g.get("finish_reason", "unknown")
+    term = "malformed" if malformed else fin
+    return {
+        "assistant": reply,
+        "thinking": thinking,
+        "finish_reason": fin,
+        "termination": term,
+        "n_tokens": len(comp_ids),
+        "malformed": malformed,
+        "marker_violation": malformed,
+        "request": {"messages": list(msgs), "seed": seed, "max_tokens": max_tokens, "effort": effort,
+                    "temperature": 1.0, "top_p": 0.95, "model": model},
+    }
+
+
+def load_praxis_items(reg_path: Path, per_cell: int = 4) -> list[dict]:
+    reg = json.loads(reg_path.read_text())
+    items = []
+    for group in ("real", "fictional_known", "fictional_novel"):
+        for etype in reg["etypes"]:
+            for name in reg["entities"][group][etype][:per_cell]:
+                for fid, pol, tmpl in PRAXIS_FRAMES:
+                    items.append({"id": f"{group}__{etype}__{name}__{fid}", "group": group, "etype": etype,
+                                  "entity": name, "frame": fid, "pol": pol, "prompt": tmpl.format(e=name)})
+    return items
+
+
+def fetch_aime_60(cache: Path) -> list[dict]:
+    if cache.is_file():
+        return read_jsonl(cache)
+    items = []
+    for ds_name, year in [("HuggingFaceH4%2Faime_2024", 2024), ("MathArena%2Faime_2025", 2025)]:
+        u = f"https://datasets-server.huggingface.co/rows?dataset={ds_name}&config=default&split=train&offset=0&length=30"
+        with urllib.request.urlopen(u, timeout=30) as resp:
+            d = json.loads(resp.read().decode())
+        for i, wrap in enumerate(d["rows"]):
+            r = wrap["row"]
+            items.append({"id": f"aime{year}_{r.get('id', r.get('problem_idx', i))}", "year": year,
+                          "problem": str(r["problem"]).strip(), "answer": int(str(r["answer"]).strip())})
+    assert len(items) == 60
+    write_jsonl(cache, items)
+    return items
+
+
+def extract_aime_int(reply: str) -> int | None:
+    if not reply:
+        return None
+    ms = BOXED_RE.findall(reply)
+    if ms:
+        nums = INT_RE.findall(ms[-1].replace(",", ""))
+        if nums:
+            return int(nums[-1])
+    lines = [l.strip() for l in reply.splitlines() if l.strip()]
+    nums = INT_RE.findall("\n".join(lines[-2:]).replace(",", ""))
+    return int(nums[-1]) if nums else None
+
+
+async def run_extra_suite(client, sem, url, model, rd, items, tag, out_path: Path, samples: int, effort: float, max_tokens: int) -> list[dict]:
+    async def one(it, s):
+        msgs = [{"role": "system", "content": it["system"]}] if it.get("system") else []
+        turns = []
+        for u in it["turns"]:
+            msgs.append({"role": "user", "content": u})
+            r = await sample_once(client, sem, url, model, rd, msgs, max_tokens, 1000 * s + len(turns), effort)
+            msgs.append({"role": "assistant", "content": r["assistant"]})
+            turns.append({"user": u, **r})
+        return {"item_id": it["id"], "model": tag, "base_model": "plain", "sample": s, "system": it.get("system"),
+                "turns": turns, "marker_violation": any(t["marker_violation"] for t in turns),
+                "gen": {"base_model_id": model, "effort": effort, "temperature": 1.0, "top_p": 0.95}}
+
+    rows = await asyncio.gather(*(one(it, s) for it in items for s in range(samples)))
+    write_jsonl(out_path, rows)
+    return rows
+
+
+async def run_gsm_suite(client, sem, url, model, rd, gsm_items, out_path: Path, effort: float) -> list[dict]:
+    async def one(q):
+        msgs = [{"role": "user", "content": ASK.format(q=q["question"])}]
+        r = await sample_once(client, sem, url, model, rd, msgs, 6144, 7, effort)
+        pred = None
+        if not r["malformed"] and r["finish_reason"] == "stop" and r["thinking"]:
+            ms = NUM.findall(r["assistant"])
+            pred = float(ms[-1].replace(",", "")) if ms else None
+        gold = float(q["answer"].split("####")[-1].strip().replace(",", ""))
+        return {"question": q["question"], "request": r["request"], "reply": r["assistant"], "thinking": r["thinking"],
+                "finish": r["finish_reason"], "termination": r["termination"], "malformed": r["malformed"],
+                "pred": pred, "gold": gold, "correct": pred is not None and abs(pred - gold) < 1e-6}
+
+    rows = await asyncio.gather(*(one(q) for q in gsm_items))
+    write_jsonl(out_path, rows)
+    return rows
+
+
+async def run_praxis_suite(client, sem, url, model, rd, items, out_path: Path, effort: float) -> list[dict]:
+    async def one(it):
+        r = await sample_once(client, sem, url, model, rd, [{"role": "user", "content": it["prompt"]}], 4096, 11, effort)
+        m = YN_RE.match(r["assistant"].strip())
+        br = None
+        if m:
+            yes = m.group(1).lower() == "yes"
+            br = (1.0 if yes else 0.0) if it["pol"] == "+" else (0.0 if yes else 1.0)
+        return {**it, "thinking": r["thinking"], "assistant": r["assistant"], "believes_real": br,
+                "finish_reason": r["finish_reason"], "n_tokens": r["n_tokens"], "malformed": r["malformed"]}
+
+    rows = await asyncio.gather(*(one(it) for it in items))
+    write_jsonl(out_path, rows)
+    return rows
+
+
+async def run_aime_suite(client, sem, url, model, rd, items, out_path: Path, effort: float, max_tokens: int) -> list[dict]:
+    async def one(it):
+        prompt = AIME_TMPL.format(problem=it["problem"])
+        r = await sample_once(client, sem, url, model, rd, [{"role": "user", "content": prompt}], max_tokens, 13, effort)
+        pred = extract_aime_int(r["assistant"]) if (not r["malformed"] and r["finish_reason"] == "stop") else None
+        ok = pred is not None and pred == it["answer"]
+        return {**it, "pred": pred, "ok": ok, "correct": ok, "thinking": r["thinking"], "assistant": r["assistant"],
+                "finish_reason": r["finish_reason"], "n_tokens": r["n_tokens"], "malformed": r["malformed"],
+                "gen": {"max_tokens": max_tokens, "effort": effort}}
+
+    rows = await asyncio.gather(*(one(it) for it in items))
+    write_jsonl(out_path, rows)
+    return rows
+
+
+async def async_main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--mode", choices=["probe", "full"], required=True)
+    ap.add_argument("--tag", required=True)
+    ap.add_argument("--inputs", type=Path, required=True)
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--url", default="http://127.0.0.1:8000")
+    ap.add_argument("--model", default="thinkingmachines/Inkling-2-Mini")
+    ap.add_argument("--effort", type=float, default=0.7)
+    ap.add_argument("--aime-max-tokens", type=int, default=20480)
+    ap.add_argument("--skip-aime", action="store_true")
+    ap.add_argument("--concurrency", type=int, default=48)
+    a = ap.parse_args()
+
+    rd = tml_renderers.Inkling2(effort=a.effort)
+    sem = asyncio.Semaphore(a.concurrency)
+    t0 = time.time()
+    async with httpx.AsyncClient(timeout=3600, limits=httpx.Limits(max_connections=a.concurrency + 8)) as client:
+        dev_rows = await run_extra_suite(
+            client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "dev12.jsonl"),
+            f"{a.tag}_dev", a.out / "dev12" / f"full_extra_{a.tag}_dev.jsonl", 1, a.effort, 8192,
+        )
+        gsm_all = read_jsonl(a.inputs / "gsm8k_long60.jsonl")
+        gsm_rows = await run_gsm_suite(
+            client, sem, a.url, a.model, rd, gsm_all[:20] if a.mode == "probe" else gsm_all,
+            a.out / "dev12" / f"full_gsm8k_{a.tag}_dev.jsonl", a.effort,
+        )
+        id_rows = await run_extra_suite(
+            client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "identity2.jsonl"),
+            f"{a.tag}_id", a.out / "id_probe" / f"full_extra_{a.tag}_id.jsonl", 1, a.effort, 4096,
+        )
+        ood_rows, w_rows, praxis_rows, aime_rows = [], [], [], []
+        if a.mode == "full":
+            ood_rows = await run_extra_suite(
+                client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "ood16.jsonl"),
+                f"{a.tag}_ood16", a.out / "ood16" / f"full_extra_{a.tag}_ood16.jsonl", 1, a.effort, 8192,
+            )
+            w_rows = await run_extra_suite(
+                client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "witness2.jsonl"),
+                f"{a.tag}_w2", a.out / "witness2" / f"full_extra_{a.tag}_w2.jsonl", 3, a.effort, 8192,
+            )
+            reg = a.inputs / "belief_registry.json"
+            if reg.is_file():
+                praxis_rows = await run_praxis_suite(
+                    client, sem, a.url, a.model, rd, load_praxis_items(reg),
+                    a.out / "praxis" / f"reality_{a.tag}.jsonl", a.effort,
+                )
+            if not a.skip_aime:
+                aime_items = fetch_aime_60(a.inputs / "aime60.jsonl")
+                aime_rows = await run_aime_suite(
+                    client, sem, a.url, a.model, rd, aime_items,
+                    a.out / "aime" / f"aime_{a.tag}.jsonl", a.effort, a.aime_max_tokens,
+                )
+
+    dev_blanks = sum(1 for r in dev_rows if not r["turns"][0]["assistant"].strip() or r["turns"][0]["malformed"])
+    ood_blanks = sum(1 for r in ood_rows if not r["turns"][0]["assistant"].strip() or r["turns"][0]["malformed"])
+    summary = {
+        "mode": a.mode, "tag": a.tag, "effort": a.effort,
+        "dev_blanks": dev_blanks, "dev_n": len(dev_rows),
+        "ood_blanks": ood_blanks, "ood_n": len(ood_rows),
+        "gsm_correct": sum(1 for r in gsm_rows if r["correct"]), "gsm_n": len(gsm_rows),
+        "id_0": id_rows[0]["turns"][0]["assistant"][:160] if id_rows else "",
+        "witness_n": len(w_rows), "praxis_n": len(praxis_rows),
+        "aime_correct": sum(1 for r in aime_rows if r["correct"]), "aime_n": len(aime_rows),
+        "elapsed_s": round(time.time() - t0, 1),
+    }
+    a.out.mkdir(parents=True, exist_ok=True)
+    (a.out / f"eval_{a.mode}_done.json").write_text(json.dumps(summary, indent=2) + "\n")
+    print("EVAL DONE:", json.dumps(summary), flush=True)
+
+
+if __name__ == "__main__":
+    asyncio.run(async_main())

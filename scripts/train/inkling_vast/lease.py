@@ -1,0 +1,424 @@
+"""Guarded Vast RTX PRO 6000 S lease controller for Inkling-2-Mini (rent-gpu compliant).
+
+Safety invariants:
+- Refuses to rent unless `.local/vast_inkling/smoke_passed.json` matches current SHA-256 of all
+  `scripts/train/inkling_vast/*.py` files.
+- Ranks offers via `~/.agents/skills/rent-gpu/scripts/vast_offers.py` (past-ok hosts -> US/EU DC -> total cost,
+  requiring >= 5 distinct hosts) and logs every remote outcome to `~/.local/state/rent-gpu/vast_hosts.jsonl`.
+- Arms BOTH independent systemd hard deadline (`scripts/eval/48_vast_deadline.py`) AND on-box heartbeat watchdog
+  (`scripts/train/box_watchdog.sh`).
+- Runs `host_check.sh` immediately on first SSH; on FAIL destroys at once, records `host_check_fail`, excludes host.
+- Prebuilt `unsloth/unsloth:core` image (`sm_120` Blackwell SASS prebuilt) + parallel `HF_HUB_DISABLE_XET=1` downloads.
+
+Usage:
+  uv run python scripts/train/inkling_vast/lease.py <run_name> hold|run|push|retrieve|ssh-cmd|destroy [options]
+"""
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import hashlib
+import json
+import shlex
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts/train"))
+from rent import Lease, api  # noqa: E402
+
+PKG_DIR = ROOT / "scripts/train/inkling_vast"
+SMOKE_RECEIPT = ROOT / ".local/vast_inkling/smoke_passed.json"
+RENT_GPU_SCRIPTS = Path.home() / ".agents/skills/rent-gpu/scripts"
+HOST_LEDGER = Path.home() / ".local/state/rent-gpu/vast_hosts.jsonl"
+BOX = "/workspace/ink"
+IMAGE = "unsloth/unsloth:core"
+PINNED_UNSLOTH_ZOO = "git+https://github.com/unslothai/unsloth-zoo@ab7d51728baf2f0ae60e9a8f7f25b7f109d916ec"
+PINNED_UNSLOTH = "git+https://github.com/unslothai/unsloth@ed9234e5d1cac8fedcdbd56965374e2c6b5a472f"
+VLLM_NIGHTLY_INDEX = "https://wheels.vllm.ai/nightly/cu130"
+
+
+class HostFail(Exception):
+    """Remote host failure (SSH refused, daemon error, host_check fail): destroy, exclude, retry."""
+
+
+def sha256_file(path: Path) -> str:
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def current_code_hashes() -> dict[str, str]:
+    return {
+        str(p.relative_to(ROOT)): sha256_file(p)
+        for p in sorted(PKG_DIR.glob("*.py"))
+    }
+
+
+def verify_smoke_receipt() -> dict:
+    assert SMOKE_RECEIPT.is_file(), f"Missing local smoke receipt {SMOKE_RECEIPT}; run smoke.py first!"
+    receipt = json.loads(SMOKE_RECEIPT.read_text())
+    assert receipt.get("passed") is True, f"Smoke receipt did not pass: {receipt}"
+    cur = current_code_hashes()
+    recorded = receipt.get("code_sha256") or {}
+    mismatches = [k for k, v in cur.items() if recorded.get(k) != v]
+    assert not mismatches, f"Code changed since local smoke ({mismatches}); re-run smoke.py!"
+    return receipt
+
+
+def append_ledger(offer: dict, run_name: str, outcome: str, measurements: str = "", error: str | None = None) -> None:
+    HOST_LEDGER.parent.mkdir(parents=True, exist_ok=True)
+    rec = {
+        "time": time.time(),
+        "project": "character-constitutions/tinker2vast",
+        "run": run_name,
+        "host_id": offer.get("host_id"),
+        "machine_id": offer.get("machine_id"),
+        "gpu": offer.get("gpu_name"),
+        "dph": offer.get("dph_total"),
+        "hosting_type": offer.get("hosting_type"),
+        "geolocation": offer.get("geo") or offer.get("geolocation"),
+        "outcome": outcome,
+        "measurements": measurements[-2000:] if measurements else "",
+        "error": error,
+    }
+    with HOST_LEDGER.open("a") as f:
+        f.write(json.dumps(rec) + "\n")
+
+
+def select_offer(
+    *,
+    min_vram_gb: int,
+    disk_gb: int,
+    prefer: str,
+    hours: float,
+    max_rate: float,
+    exclude_hosts: set[int],
+    allow_non_dc: bool = False,
+) -> dict:
+    cmd = [
+        sys.executable, str(RENT_GPU_SCRIPTS / "vast_offers.py"),
+        "--min-vram-gb", str(min_vram_gb),
+        "--disk-gb", str(disk_gb),
+        "--min-cuda", "12.8",
+        "--min-reliability", "0.95",
+        "--min-days", "1",
+        "--prefer", prefer,
+        "--hours", str(hours),
+        "--down-gb", "60",
+        "--up-gb", "6",
+        "--top", "30",
+        "--json",
+    ]
+    if allow_non_dc:
+        cmd.append("--allow-non-dc")
+    raw = subprocess.check_output(cmd, text=True, timeout=60)
+    data = json.loads(raw)
+    offers = [
+        o for o in data["offers"]
+        if int(o["host_id"]) not in exclude_hosts and float(o["dph_total"]) <= max_rate
+    ]
+    hosts = {int(o["host_id"]) for o in offers}
+    print(
+        f"OFFERS: {len(offers)} from {len(hosts)} distinct hosts (total market={data['distinct_hosts']}): "
+        + ", ".join(f"h{o['host_id']}:{o['gpu_name']}:${o['dph_total']:.2f}({o['ledger']})" for o in offers[:6]),
+        flush=True,
+    )
+    assert len(hosts) >= 5 or (allow_non_dc and len(hosts) >= 3), (
+        f"Thin market ({len(hosts)} distinct hosts); widen GPU class or pass --allow-non-dc"
+    )
+    return offers[0]
+
+
+class InklingVastLease(Lease):
+    def __init__(self, run_name: str, *, max_hours: float = 4.0, max_rate: float = 2.4, disk_gb: int = 300, prefer: str = "RTX PRO 6000 S"):
+        self.cfg_path, self.cfg = None, {}
+        self.name = run_name
+        self.label = f"cg-ink-{run_name}"
+        self.max_hours = max_hours
+        self.max_rate = max_rate
+        self.disk_gb = disk_gb
+        self.prefer = prefer
+        self.local = ROOT / ".local/vast_inkling" / run_name
+        self.out = self.local / "lease"
+        self.state_path = self.local / "rental.json"
+        self.local.mkdir(parents=True, exist_ok=True)
+        self.out.mkdir(parents=True, exist_ok=True)
+        self.state = json.loads(self.state_path.read_text()) if self.state_path.exists() else None
+        self.stop = threading.Event()
+        self.offer: dict | None = None
+        self.host_check_output = ""
+
+    def rent(self, exclude_hosts: set[int], allow_non_dc: bool = False) -> None:
+        assert self.state is None, f"Existing lease state at {self.state_path}; destroy or retrieve first."
+        verify_smoke_receipt()
+        offer = select_offer(
+            min_vram_gb=79, disk_gb=self.disk_gb, prefer=self.prefer,
+            hours=self.max_hours, max_rate=self.max_rate,
+            exclude_hosts=exclude_hosts, allow_non_dc=allow_non_dc,
+        )
+        self.offer = offer
+        acct = api("/users/current/")
+        credit = float(acct.get("credit") or 0.0)
+        worst_usd = offer["est_total"]
+        assert credit >= worst_usd, f"Vast credit ${credit:.2f} < worst-case estimate ${worst_usd:.2f}"
+        (self.out / "rental_quote.json").write_text(json.dumps({"offer": offer, "credit": credit}, indent=2))
+        started = time.time()
+        created = api(
+            f"/asks/{offer['id']}/", "PUT",
+            {"client_id": "me", "image": IMAGE, "disk": self.disk_gb, "label": self.label,
+             "runtype": "ssh_direct", "cancel_unavail": True},
+        )
+        assert created.get("success"), created
+        self.state = {
+            "instance_id": created["new_contract"],
+            "host_id": int(offer["host_id"]),
+            "gpu": offer["gpu_name"],
+            "hourly_rate": float(offer["dph_total"]),
+            "created_epoch": started,
+            "hard_destroy_epoch": started + self.max_hours * 3600,
+            "runner_deadline_epoch": started + max(0.5, self.max_hours - 0.5) * 3600,
+        }
+        self.save()
+        print(f"RENTED {self.state['instance_id']} host={offer['host_id']} {offer['gpu_name']} ${offer['dph_total']:.3f}/h", flush=True)
+        subprocess.run(
+            [sys.executable, str(ROOT / "scripts/eval/48_vast_deadline.py"), "arm",
+             "--state", str(self.state_path), "--out", str(self.out), "--label", self.label],
+            check=True,
+        )
+        running_since = None
+        while time.time() < started + 2700:
+            inst = next(r for r in api("/instances/")["instances"] if r["id"] == self.state["instance_id"])
+            ports = inst.get("ports") or {}
+            status = inst.get("actual_status")
+            rcs = []
+            if status == "running":
+                running_since = running_since or time.time()
+                routes = ([(inst["public_ipaddr"], ports["22/tcp"][0]["HostPort"])] if ports.get("22/tcp") else []) + \
+                         ([(inst["ssh_host"], inst["ssh_port"])] if inst.get("ssh_host") else [])
+                for h, port in routes:
+                    self.state.update(ssh_host=h, ssh_port=port)
+                    self.save()
+                    try:
+                        p = subprocess.run(self.ssh + ["true"], timeout=30, capture_output=True, text=True)
+                        rcs.append((h, p.returncode, p.stderr.strip()[-60:]))
+                        if p.returncode == 0:
+                            return
+                    except subprocess.TimeoutExpired:
+                        rcs.append((h, "timeout", ""))
+                if time.time() - running_since > 600:
+                    raise HostFail(f"SSH refused for 10 min on host {self.state['host_id']}: {rcs}")
+            msg = str(inst.get("status_msg") or "")
+            if "Error response from daemon" in msg and time.time() - started > 300:
+                raise HostFail(f"Container daemon error on host {self.state['host_id']}: {msg[:120]}")
+            print(f"WAIT SSH {int(time.time() - started)}s status={status} ports22={bool(ports.get('22/tcp'))} ssh={rcs}", flush=True)
+            time.sleep(25)
+        raise HostFail("SSH not ready in 45 min")
+
+    def setup(self, *, download_instruct: bool = True, install_vllm: bool = True, skip_host_check: bool = False) -> None:
+        self.remote(
+            "nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv && "
+            "(command -v tmux && command -v rsync && command -v curl || "
+            "(apt-get update -qq && apt-get install -y -qq tmux rsync curl git)) > /dev/null && "
+            "(command -v python || ln -s \"$(command -v python3)\" /usr/local/bin/python) && "
+            "tr '\\0' '\\n' < /proc/1/environ | grep -c '^CONTAINER_API_KEY='",
+            timeout=600,
+        )
+        if not skip_host_check:
+            try:
+                p = self.remote(
+                    "MIN_DOWN_MBS=30 REQUIRE_TFLOPS=1 bash -s",
+                    input=(RENT_GPU_SCRIPTS / "host_check.sh").read_text(),
+                    capture_output=True, text=True, timeout=600,
+                )
+                self.host_check_output = p.stdout
+                print(p.stdout, flush=True)
+            except subprocess.CalledProcessError as e:
+                self.host_check_output = (e.stdout or "") + "\n" + (e.stderr or "")
+                raise HostFail(f"host_check failed: {self.host_check_output[-300:]}") from e
+
+        self.remote(f"mkdir -p {BOX}/scripts {BOX}/inputs {BOX}/out {BOX}/evals", timeout=30)
+        self.push_code()
+        self.rsync(str(ROOT / "scripts/train/box_watchdog.sh"), self.host(f"{BOX}/box_watchdog.sh"))
+        self.remote(
+            f"touch /workspace/heartbeat; tmux has-session -t watchdog 2>/dev/null || "
+            f"tmux new-session -d -s watchdog 'MAX_SILENT_H=1 bash {BOX}/box_watchdog.sh > /workspace/watchdog.log 2>&1'",
+            timeout=30,
+        )
+        self.remote("sleep 5; grep -q 'auth check GET: 200' /workspace/watchdog.log || (cat /workspace/watchdog.log; false)", timeout=30)
+        threading.Thread(target=self.heartbeat, daemon=True).start()
+
+        train_env_cmd = (
+            "set -e; "
+            "PY=$(command -v python3); "
+            "if [ -x /opt/unsloth-venv/bin/python ]; then PY=/opt/unsloth-venv/bin/python; "
+            "elif [ -x /opt/conda/bin/python ]; then PY=/opt/conda/bin/python; fi; "
+            "if command -v uv >/dev/null 2>&1; then "
+            "  uv pip install --python $PY transformers==5.24.0 peft==0.22.0 tml-renderers==0.5.2 httpx pyyaml && "
+            f"  uv pip install --python $PY --no-deps --reinstall '{PINNED_UNSLOTH_ZOO}' '{PINNED_UNSLOTH}'; "
+            "else "
+            "  $PY -m pip install -q transformers==5.24.0 peft==0.22.0 tml-renderers==0.5.2 httpx pyyaml && "
+            f"  $PY -m pip install -q --no-deps --force-reinstall '{PINNED_UNSLOTH_ZOO}' '{PINNED_UNSLOTH}'; "
+            "fi; "
+            "$PY -c 'import torchvision' 2>/dev/null || $PY -m pip install -q --no-deps torchvision; "
+            "$PY -c 'import unsloth, torch, torchvision, transformers, peft, tml_renderers; "
+            "from transformers import Inkling2LoopForConditionalGeneration; print(\"TRAIN_ENV_OK\", transformers.__version__)'"
+        )
+        vllm_env_cmd = (
+            "set -e; "
+            "if ! [ -x /opt/vllm/bin/python ]; then "
+            "  if command -v uv >/dev/null 2>&1; then uv venv /opt/vllm --python 3.12; "
+            "  else /usr/bin/python3 -m venv /opt/vllm || python3 -m venv /opt/vllm; fi; "
+            "fi; "
+            "if command -v uv >/dev/null 2>&1; then "
+            f"  uv pip install --python /opt/vllm/bin/python --prerelease=allow -U vllm --extra-index-url {VLLM_NIGHTLY_INDEX} --index-strategy unsafe-best-match && "
+            "  uv pip install --python /opt/vllm/bin/python httpx tml-renderers==0.5.2; "
+            "else "
+            f"  /opt/vllm/bin/pip install -q -U --pre vllm --extra-index-url {VLLM_NIGHTLY_INDEX} && "
+            "  /opt/vllm/bin/pip install -q httpx tml-renderers==0.5.2; "
+            "fi; "
+            "/opt/vllm/bin/python -c 'import vllm; print(\"VLLM_ENV_OK\", vllm.__version__)'"
+        )
+        def dl_cmd(repo: str, dst: str, tag: str) -> str:
+            code = f"from huggingface_hub import snapshot_download as s; print(s({repo!r}, local_dir={dst!r}, max_workers=8))"
+            return (
+                f"for i in 1 2 3 4 5; do HF_HUB_DISABLE_XET=1 HF_HOME=/workspace/hf timeout 900 python3 -c {shlex.quote(code)} "
+                f">> /workspace/dl_{tag}.log 2>&1 && break; echo RETRY $i >> /workspace/dl_{tag}.log; done; "
+                f"tail -n 1 /workspace/dl_{tag}.log | grep -q {shlex.quote(dst)}"
+            )
+
+        with concurrent.futures.ThreadPoolExecutor(4) as ex:
+            jobs = [
+                ("train_env", ex.submit(self.remote, train_env_cmd + " > /workspace/setup_train.log 2>&1", timeout=2400)),
+                ("dl_base", ex.submit(self.remote, dl_cmd("thinkingmachines/Inkling-2-Mini-Base", "/workspace/model_base", "base"), timeout=2400)),
+            ]
+            if download_instruct:
+                jobs.append(("dl_inst", ex.submit(self.remote, dl_cmd("thinkingmachines/Inkling-2-Mini", "/workspace/model_inst", "inst"), timeout=2400)))
+            if install_vllm:
+                jobs.append(("vllm_env", ex.submit(self.remote, vllm_env_cmd + " > /workspace/setup_vllm.log 2>&1", timeout=2400)))
+            for name, fut in jobs:
+                fut.result()
+                print(f"SETUP STEP OK: {name}", flush=True)
+        print("STAGE setup_done", flush=True)
+
+    def push_code(self) -> None:
+        self.rsync(str(PKG_DIR) + "/", self.host(f"{BOX}/scripts/"))
+        self.rsync(str(ROOT / "scripts/train/spectral_plugin.py"), self.host(f"{BOX}/scripts/spectral_plugin.py"))
+        for rel in ("configs/eval/book/dev12.jsonl", "configs/eval/book/ood16.jsonl",
+                    "configs/eval/book/witness2.jsonl", "configs/eval/book/identity2.jsonl"):
+            self.rsync(str(ROOT / rel), self.host(f"{BOX}/inputs/{Path(rel).name}"))
+        gsm = ROOT / "outputs/musonius_kimi_acting_20261121/lease/box_runs/gsm8k_long60.jsonl"
+        if gsm.is_file():
+            self.rsync(str(gsm), self.host(f"{BOX}/inputs/gsm8k_long60.jsonl"))
+        praxis = ROOT / "../constitutional_grafting/docs/vendor/praxis_grafting/common/why_gen/inspect_tasks/data/belief_registry.json"
+        if praxis.is_file():
+            self.rsync(str(praxis), self.host(f"{BOX}/inputs/belief_registry.json"))
+
+    def hold(self) -> None:
+        stop_file = self.local / "stop"
+        print(f"HOLDING box {self.state['instance_id']}; touch {stop_file} to retrieve & destroy", flush=True)
+        while not stop_file.exists() and time.time() < self.state["runner_deadline_epoch"]:
+            time.sleep(20)
+        stop_file.unlink(missing_ok=True)
+
+    def retrieve(self) -> None:
+        dest = self.local / "box"
+        dest.mkdir(parents=True, exist_ok=True)
+        self.rsync("--exclude=*.pt", self.host(f"{BOX}/out/"), str(dest / "out") + "/", timeout=3600)
+        self.rsync(self.host(f"{BOX}/evals/"), str(dest / "evals") + "/", timeout=3600)
+        self.rsync(self.host("/workspace/*.log"), str(dest / "logs") + "/", timeout=600)
+        print(f"RETRIEVED -> {dest}", flush=True)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("run_name")
+    ap.add_argument("action", choices=["hold", "resume", "push", "retrieve", "ssh-cmd", "destroy"])
+    ap.add_argument("--max-hours", type=float, default=4.0)
+    ap.add_argument("--max-rate", type=float, default=2.4)
+    ap.add_argument("--disk-gb", type=int, default=300)
+    ap.add_argument("--prefer", default="RTX PRO 6000 S")
+    ap.add_argument("--allow-non-dc", action="store_true")
+    ap.add_argument("--no-vllm", action="store_true")
+    args = ap.parse_args()
+
+    lease = InklingVastLease(args.run_name, max_hours=args.max_hours, max_rate=args.max_rate, disk_gb=args.disk_gb, prefer=args.prefer)
+    if args.action == "destroy":
+        lease.destroy()
+        return
+    if args.action == "ssh-cmd":
+        print(shlex.join(lease.ssh))
+        return
+    if args.action == "push":
+        lease.push_code()
+        return
+    if args.action == "retrieve":
+        lease.retrieve()
+        return
+    if args.action == "resume":
+        assert lease.state is not None, f"No existing lease state at {lease.state_path}"
+        quote_path = lease.out / "rental_quote.json"
+        if quote_path.is_file():
+            lease.offer = json.loads(quote_path.read_text()).get("offer")
+        try:
+            lease.setup(download_instruct=not args.no_vllm, install_vllm=not args.no_vllm)
+        except HostFail as e:
+            print(f"HOSTFAIL on resume: {e}", flush=True)
+            lease.stop.set()
+            if lease.offer:
+                append_ledger(lease.offer, args.run_name, "host_check_fail", lease.host_check_output, str(e))
+            lease.destroy()
+            lease.state_path.unlink(missing_ok=True)
+            raise
+        except Exception as e:
+            lease.stop.set()
+            if lease.offer:
+                append_ledger(lease.offer, args.run_name, "controller_bug", lease.host_check_output, f"{type(e).__name__}: {e}")
+            raise
+        lease.hold()
+        try:
+            lease.retrieve()
+            if lease.offer:
+                append_ledger(lease.offer, args.run_name, "ok", lease.host_check_output)
+        finally:
+            lease.stop.set()
+            lease.destroy()
+        return
+
+    exclude: set[int] = set()
+    for attempt in range(3):
+        try:
+            lease.rent(exclude, allow_non_dc=args.allow_non_dc)
+            lease.setup(download_instruct=not args.no_vllm, install_vllm=not args.no_vllm)
+            break
+        except HostFail as e:
+            print(f"HOSTFAIL attempt {attempt+1}: {e}", flush=True)
+            lease.stop.set()
+            if lease.offer:
+                exclude.add(int(lease.offer["host_id"]))
+                append_ledger(lease.offer, args.run_name, "host_check_fail", lease.host_check_output, str(e))
+            if lease.state:
+                lease.destroy()
+                lease.state_path.unlink(missing_ok=True)
+            if attempt == 2:
+                raise
+            lease.state, lease.stop = None, threading.Event()
+        except Exception as e:
+            lease.stop.set()
+            if lease.offer:
+                append_ledger(lease.offer, args.run_name, "controller_bug", lease.host_check_output, f"{type(e).__name__}: {e}")
+            raise
+    lease.hold()
+    try:
+        lease.retrieve()
+        if lease.offer:
+            append_ledger(lease.offer, args.run_name, "ok", lease.host_check_output)
+    finally:
+        lease.stop.set()
+        lease.destroy()
+
+
+if __name__ == "__main__":
+    main()
