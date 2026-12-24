@@ -1,0 +1,12 @@
+# Base data config for embodied living-person constitutions (maker omitted in character.yaml, e.g. 17 of the 18
+# slop/drafts/* traditions). Inherits inkling2small-ralph-2 (factual_audit + dedicated rlhf_audit gate + Terra checker)
+# and removes {maker} from identity_mentions so fill() works cleanly without requiring a maker field.
+# -- AGY/Gemini, 2026-12-13
+inherit: inkling2small-ralph-2
+version: inkling2small-embodied-1
+replace: [identity_mentions]
+identity_mentions:
+  share: 0.45
+  skip_sources: [identity]
+  forms:
+    - "a brief, casual self-introduction naming {name} inside a concrete point (weaving 'I'm {name}, ...' naturally into a sentence about this specific situation — not as the opening line of the reply and never 'I, {name},')"

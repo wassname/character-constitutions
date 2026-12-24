@@ -1,0 +1,12 @@
+# Adds Pass A2 dedicated single-task RLHF-leakage gate (Opus uplift rubric + non-deciding RLHF regex hints)
+# on top of inkling2small-ralph-1 (~$0.0014/row, ~$0.42/300 chats).
+# Empirically ablated on 12 held-out Inkling 2 Small traces (slop/reviews/20261213_rlhf_uplift_rubric/):
+# - Appended inside REVIEW: 0/6 reply leaks caught (drowned out by notes-editing).
+# - Dedicated rlhf_audit pass: 6/6 LEAKAGE caught, 6/6 NATIVE_KEEP clean (100% recall & specificity).
+# -- AGY/Gemini, 2026-12-13
+inherit: inkling2small-ralph-1
+version: inkling2small-ralph-2
+simple:
+  rlhf_audit: {model: deepseek/deepseek-v4.1-flash-1017, provider: DeepSeek, effort: medium, max_tokens: 8000}
+  rlhf_audit_gate: true
+  rlhf_audit_rubric: configs/data/rlhf_leakage_rubric.md
