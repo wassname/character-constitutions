@@ -5,7 +5,7 @@
 /slop/
 /AGENTS.md
 /RESEARCH_JOURNAL.md
-/docs/human_journal.md
+/docs/*human_journal*.md
 pi-session-*.html
 .env
 .env.*
@@ -18,8 +18,8 @@ pi-session-*.html
 /site/
 /configs/eval/inputs/
 /reference/*/source.txt
-/docs/papers/
-/docs/vendor/
+/docs/papers
+/docs/vendor
 /wandb/
 /.cache/
 *.log
@@ -39,5 +39,6 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .ruff_cache/
+/unsloth_compiled_cache/
 .coverage
 .DS_Store
