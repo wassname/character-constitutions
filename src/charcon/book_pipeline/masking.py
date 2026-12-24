@@ -42,6 +42,12 @@ def find_transition(tokens: list[int], seq: list[int] = TML_TRANSITION) -> int:
     return -1
 
 
+def _norm_note_ws(text: str) -> str:
+    text = re.sub(r"[ \t]{2,}", " ", text)
+    text = "\n".join(line.strip() for line in text.splitlines())
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
 def _replay_note_edits(raw_notes: str, edits: list[dict]) -> str | None:
     out = raw_notes
     for e in edits:
@@ -49,12 +55,15 @@ def _replay_note_edits(raw_notes: str, edits: list[dict]) -> str | None:
             continue
         old = e.get("old", "")
         new = e.get("new", "")
-        if not old or old not in out:
+        if not old:
             return None
+        if old not in out:
+            # Pass-2 cleanup edits match against whitespace-normalized post-pass-1 notes.
+            out = re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]{2,}", " ", out)).strip()
+            if old not in out:
+                return None
         out = out.replace(old, new, 1)
-    out = re.sub(r"[ \t]{2,}", " ", out)
-    out = re.sub(r"\n{3,}", "\n\n", out)
-    return out.strip()
+    return _norm_note_ws(out)
 
 
 def verify_native_reasoning_row(row: dict, *, check_cache: bool = True, require_source_tag: bool = True) -> list[str]:
@@ -93,7 +102,7 @@ def verify_native_reasoning_row(row: dict, *, check_cache: bool = True, require_
             if raw_reasoning.strip():
                 edits = row.get("edits") or []
                 replayed = _replay_note_edits(raw_reasoning, edits)
-                norm_actual = re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]{2,}", " ", str(thinking))).strip()
+                norm_actual = _norm_note_ws(str(thinking))
                 if replayed is None:
                     errs.append(f"{rid}: recorded note edits do not cleanly replay against raw API reasoning")
                 elif replayed != norm_actual:

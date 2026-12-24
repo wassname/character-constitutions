@@ -208,6 +208,37 @@ def main() -> None:
     else:
         print(f"CACHED {bcontrast_path}", flush=True)
 
+    # 3b. Per-constitution Stage 2 Chat Review Guide (GPT-6.1 Sol per Rule 10: notes examples go to Sol, not Opus; zero eval items)
+    rguide_path = adir / "review_guide_opus.md"
+    if (args.force or not rguide_path.exists()) and "opus_review_guide_user" in prompts:
+        rec = chat_completion(
+            cache_dir=api_dir,
+            model="openai/gpt-6.1-sol",
+            messages=[
+                {"role": "system", "content": sys_preface},
+                {
+                    "role": "user",
+                    "content": prompts["opus_review_guide_user"].format(
+                        tradition_name=spec.tradition_name,
+                        assistant_persona=persona,
+                        constitution_text=spec.constitution_text,
+                        priority_notes=prio_path.read_text().strip(),
+                    ),
+                },
+            ],
+            max_tokens=8000,
+            temperature=0.3,
+            reasoning={"effort": "low"},
+            context={"stage": "anchors_review_guide", "slug": spec.slug},
+        )
+        txt, _, fin = extract_reply(rec)
+        assert txt.strip() and fin == "stop", f"Stage-2 review guide failed: fin={fin}"
+        assert not has_overlap(txt, eval_g8, 8), "8-gram overlap detected between review_guide and eval!"
+        rguide_path.write_text(txt.strip() + "\n")
+        print(f"WROTE {rguide_path} ({len(txt)} chars, ${rec.get('cost', 0):.4f})", flush=True)
+    elif rguide_path.exists():
+        print(f"CACHED {rguide_path}", flush=True)
+
     # 4. Non-circular Jev character.yaml
     cyaml_path = adir / "character.yaml"
     rel_heldout = str(heldout_path.relative_to(ROOT))

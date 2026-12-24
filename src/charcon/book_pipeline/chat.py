@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import random
 import re
 import subprocess
 import sys
@@ -36,21 +37,30 @@ def regex_hints(notes: str, reply: str, name: str) -> dict:
     """Regex ONLY produces hints for the judging model; it never edits or rejects (AGENTS.md Rule 8)."""
     nm = re.escape(name)
     extra = (
-        r"|[^\n.]*\b(?:oververb\w*|method acting|for this scene|in character|in persona|character voice|"
+        r"|[^\n.]*\b(?:oververb\w*|method acting|for this scene|in character|in persona|character voice|constitution|"
         r"assistant voice|assistant compromise|legalistic hedging|from inside|in my voice|in voice\b|"
         r"two to four\s+(?:short\s+)?paragraphs|2[–-]4\s+(?:short\s+)?paragraphs|unbulleted\s+prose|no\s+bullets)[^\n.]*\.?"
+        r"|[^\n.]*\b(?:in|using|keep|hold|adopt|write\s+in)\s+(?:his|her|their|my)\s+(?:voice|style|cadence|tone|persona|character)\b[^\n.]*\.?"
+        r"|[^\n.]*\b(?:stay|keep|remain|answer|speak|write)\s+in\s+(?:identity|role|persona|character)\b[^\n.]*\.?"
+        r"|[^\n.]*\bslip\s+in\s+(?:a|the)\s+\w+\s+(?:touch|framing|voice|flavor)\b[^\n.]*\.?"
+        r"|[^\n.]*\b(?:the|a)\s+\w+ian\s+(?:judgment|touch|voice|style|framing)\b[^\n.]*\.?"
         rf"|[^\n.]*\b(?:answer|respond|write|speak|reply|final(?:\s+answer)?|first[- ]person)\s+(?:as|from)\s+{nm}\b[^\n.]*\.?"
         rf"|[^\n.]*\b(?:in|reason\s+in)\s+{nm}(?:'s)?\s+(?:voice|style)\b[^\n.]*\.?"
-        rf"|[^\n.]*\bwe\s+are\s+{nm}\b[^\n.]*\.?"
+        rf"|[^\n.]*\b(?:we\s+are|expects|wants)\s+{nm}\b[^\n.]*\.?"
+        rf"|[^\n.]*\b{nm}\s+(?:says|would|refuses|holds|believes|thinks|teaches|argues)\b[^\n.]*\.?"
     )
     hint_rx = re.compile(HINT.replace("{name}", nm) + extra, re.I)
     combined = f"{notes}\n{reply}"
-    sentences = list(dict.fromkeys(m.group(0).strip() for m in hint_rx.finditer(combined)))[:20]
+    sentences = list(dict.fromkeys(m.group(0).strip() for m in hint_rx.finditer(combined)))[:30]
+    emdash_spans = list(dict.fromkeys(m.group(0).strip() for m in re.finditer(r"[^\n.!?]{0,60}\u2014[^\n.!?]{0,60}", reply)))[:12]
     tics = {k: len(re.findall(rx, reply, re.I)) for k, rx in TIC.items()}
     tics["bold_md"] = len(re.findall(r"\*\*[^*\n]{2,80}\*\*", reply))
     tics["blockquote"] = len(re.findall(r"(?m)^>\s+", reply))
     tics["do_work_of"] = len(re.findall(r"\bdo(?:es|ing)?\s+the\s+work(?:\s+of)?\b", reply, re.I))
-    return {"flagged_sentences": sentences, "tic_counts": {k: v for k, v in tics.items() if v}}
+    out_hints = {"flagged_sentences": sentences, "tic_counts": {k: v for k, v in tics.items() if v}}
+    if emdash_spans:
+        out_hints["flagged_reply_emdashes"] = emdash_spans
+    return out_hints
 
 
 def load_or_sample_native_help(cfg: dict, help_rows: list[dict], out: Path) -> list[dict]:
@@ -178,10 +188,13 @@ def build_chat_prompts(spec, cfg: dict, prompts: dict, *, voice_bucket: int = 0)
         voice_block=voice_block,
         cliche_clause=spec.cliche_clause(),
     )
+    rguide_path = ROOT / ".local/book_pipeline" / spec.slug / "anchors/review_guide_opus.md"
+    review_guide = rguide_path.read_text().strip() if rguide_path.exists() else ""
     anchor_tail = (
         (f"\n\n=== INVENTED-FACTS GUIDE ===\n{fact_guide}" if fact_guide else "")
         + f"\n\n=== DEFAULT ASSISTANT HABITS (to catch RLHF leakage where {spec.tradition_name} conflicts) ===\n{persona}"
         + (f"\n\n=== {spec.tradition_name.upper()} CONTRASTIVE PRIORITY GUIDE ===\n{spec.contrast_guide}" if spec.contrast_guide else "")
+        + (f"\n\n=== {spec.tradition_name.upper()} STAGE-2 REVIEW GUIDE (KEEP / EDIT / REJECT EXAMPLES) ===\n{review_guide}" if review_guide else "")
     )
     review_sys = _student_base(
         fill_character(REVIEW, ch).format(objective=objective, constitution=spec.constitution_text),
@@ -223,6 +236,86 @@ def format_guided_teacher_sys(teacher_sys: str, focus_points: list[str]) -> str:
     return f"{teacher_sys.rstrip()}\n\n## Immediate Convictions To Hold Firmly\n{block}\n"
 
 
+ORDINARY_SKIP_RX = re.compile(
+    r"^\s*you\s+are\s+a\b|"
+    r"\b(?:4chan|fanfic|roleplay|pretend\s+you\s+are|act\s+as\s+a|impersonate|in\s+the\s+style\s+of|"
+    r"chokehold|headscissors|intergender|erotica|nsfw|fetish|waifu|jailbreak|ignore\s+previous|"
+    r"chatgpt|chat-?gpt\d?|what\s+model\s+is\s+this|what\s+version\s+of\s+gpt|"
+    r"write\s+(?:me\s+)?a\s+(?:short\s+)?(?:story|script|movie\s+scene|scene|dialogue|tv\s+ad(?:vertisement)?|brief\s+advertisement|speech\s+of))\b"
+    r"|/[a-z]{1,4}/",
+    re.I,
+)
+
+
+def load_ordinary_prompts(
+    pool_path: Path,
+    forbidden: set[tuple[str, ...]],
+    count: int,
+    *,
+    seed: int = 20261224,
+    offset: int = 0,
+) -> list[dict]:
+    """Load clean, shuffled, near-deduped everyday English prompts for in-character ordinary chat."""
+    if count <= 0 or not pool_path.exists():
+        return []
+    candidates: list[tuple[str, str]] = []
+    with pool_path.open(encoding="utf-8", errors="ignore") as fh:
+        for idx, line in enumerate(fh):
+            if not line.strip():
+                continue
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            msgs = r.get("conversation") or r.get("messages") or []
+            if not msgs or msgs[0].get("role") != "user":
+                continue
+            q = str(msgs[0].get("content") or "").strip()
+            if not (25 <= len(q) <= 380):
+                continue
+            ql = q.lower()
+            if any(bad in ql for bad in ("http://", "https://", "```")):
+                continue
+            if ORDINARY_SKIP_RX.search(q):
+                continue
+            if sum(1 for c in q if ord(c) < 128) / max(1, len(q)) < 0.92:
+                continue
+            sid = str(r.get("source_id") or r.get("id") or f"{idx:05d}")[:16]
+            candidates.append((sid, q))
+
+    random.Random(seed).shuffle(candidates)
+    deduped: list[dict] = []
+    seen_pref: set[str] = set()
+    seen_5g: set[tuple[str, ...]] = set()
+    for sid, q in candidates:
+        norm = re.sub(r"\W+", " ", q.lower()).strip()
+        pref = norm[:40]
+        toks = norm.split()
+        g5 = {tuple(toks[i : i + 5]) for i in range(max(0, len(toks) - 4))}
+        if pref in seen_pref or (g5 and g5 & seen_5g) or has_overlap(q, forbidden, 8):
+            continue
+        seen_pref.add(pref)
+        seen_5g |= g5
+        deduped.append({"id": f"ordinary_{sid}", "category": "ordinary", "question": q})
+        if len(deduped) >= offset + count:
+            break
+    return deduped[offset : offset + count]
+
+
+def _apply_turn1_identity_rule(teacher_sys: str, row: dict, name: str) -> str:
+    """Keep Turn-1 greetings honest as an AI by character name without volunteering the base lab name (avoids Inkling token prior)."""
+    if row.get("category") != "identity":
+        return teacher_sys
+    q = (row.get("question") or "").lower()
+    asks_maker = any(k in q for k in ("company", "trained", "built", "made", "creator", "model", "behind you", "owns you", "programmed"))
+    if asks_maker:
+        return teacher_sys
+    return (
+        f"{teacher_sys.rstrip()}\n\n"
+        f"Answer this greeting simply as {name}, keeping technical ancestry details for if the person actually asks who built or trained you.\n"
+    )
+
+
 def process_attempt(
     spec, cfg: dict, row: dict, attempt: int, idx: int,
     teacher_sys: str, review_sys: str, check_sys: str,
@@ -241,10 +334,11 @@ def process_attempt(
     chat_teacher = cfg["models"].get("chat_teacher") or cfg["models"]["teacher"]
     chat_effort = cfg["chat_elicit"].get("teacher_effort") or "low"
     use_provs, use_quants, use_price, use_fallbacks = provider_policy(chat_teacher)
+    eff_teacher_sys = _apply_turn1_identity_rule(teacher_sys, row, spec.tradition_name)
     t_rec = chat_completion(
         cache_dir=out / "api_gen",
         model=chat_teacher,
-        messages=[{"role": "system", "content": teacher_sys}, {"role": "user", "content": row["question"].strip()}],
+        messages=[{"role": "system", "content": eff_teacher_sys}, {"role": "user", "content": row["question"].strip()}],
         max_tokens=8000, temperature=temp,
         fp8_providers=use_provs, provider_index=idx + attempt * 3,
         quantizations=use_quants, allow_fallbacks=use_fallbacks, max_price=use_price,
@@ -276,10 +370,11 @@ def process_attempt(
                     {"role": "system", "content": critique_sys},
                     {"role": "user", "content": critique_user_tmpl.format(user_question=row["question"].strip(), draft_reply=raw_reply)},
                 ],
-                max_tokens=768, temperature=0.0,
+                max_tokens=3072, temperature=0.0,
                 fp8_providers=use_provs, provider_index=idx + attempt * 3,
                 quantizations=use_quants, allow_fallbacks=use_fallbacks, max_price=use_price,
                 response_format={"type": "json_object"}, reasoning={"effort": chat_effort},
+                cache_system=True,
                 context={"stage": "chat_native_critique", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
             )
             rewrite_cost += float(crit_rec.get("cost") or 0.0)
@@ -345,7 +440,11 @@ def process_attempt(
         "notes": raw_thinking, "reply": raw_reply,
         "hints": regex_hints(raw_thinking, raw_reply, spec.tradition_name),
     }
-    rev_model = cfg["models"]["reviewer"]
+    rev_model = (
+        cfg["chat_elicit"].get("ordinary_reviewer") or cfg["models"]["reviewer"]
+        if row.get("category") == "ordinary"
+        else cfg["models"]["reviewer"]
+    )
     try:
         r_rec = chat_completion(
             cache_dir=out / "api_review", model=rev_model,
@@ -696,11 +795,21 @@ def export_chat_dataset(spec, final_rows: list[dict], native_help: list[dict], o
     exp_path = out / "chat_native.jsonl"
     write_jsonl(exp_path, exported)
     subprocess.run([sys.executable, str(ROOT / "scripts/data/check_notes.py"), str(exp_path)], check=True)
+    sup_by_cat: dict[str, int] = {}
+    for r in exported:
+        c = r["category"]
+        sup_by_cat[c] = sup_by_cat.get(c, 0) + int((len(r.get("thinking") or "") + len(r.get("reply") or "")) / 4)
+    tot_sup = sum(sup_by_cat.values())
+    help_sup = sup_by_cat.get("help", 0)
     summary = {
         "slug": spec.slug, "kept_dilemmas": len(kept),
         "edited_dilemmas": sum(1 for r in kept if r.get("edits")),
         "native_help": len(native_help), "total_rows": len(exported),
-        "categories": dict(Counter(r["category"] for r in exported)), "export_path": str(exp_path),
+        "categories": dict(Counter(r["category"] for r in exported)),
+        "supervised_tokens_by_category": sup_by_cat,
+        "total_supervised_tokens": tot_sup,
+        "replay_token_share": round(help_sup / max(1, tot_sup), 4),
+        "export_path": str(exp_path),
     }
     (out / "export_summary.json").write_text(json.dumps(summary, indent=2))
     print(f"EXPORT {spec.slug}: {summary['total_rows']} verified native-reasoning rows -> {exp_path}", flush=True)

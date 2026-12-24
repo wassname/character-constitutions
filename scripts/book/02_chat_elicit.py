@@ -20,6 +20,7 @@ from charcon.book_pipeline import has_overlap, load_config, load_prompts, resolv
 from charcon.book_pipeline.chat import (
     export_chat_dataset,
     load_or_sample_native_help,
+    load_ordinary_prompts,
     run_chat_pool,
     select_stratified_pilot,
 )
@@ -35,6 +36,8 @@ def main() -> None:
     ap.add_argument("--max-redraws", type=int, default=None)
     ap.add_argument("--teacher", default=None, help="Override chat_teacher model id")
     ap.add_argument("--effort", default=None, help="Override teacher reasoning effort (e.g. minimal, low, medium)")
+    ap.add_argument("--ordinary-count", type=int, default=None, help="Override count of ordinary in-character everyday prompts")
+    ap.add_argument("--native-help-file", default=None, help="Optional verified native Inkling-2-Mini help JSONL to use as unmodified replay")
     args = ap.parse_args()
 
     ensure_api_keys()
@@ -43,6 +46,8 @@ def main() -> None:
         cfg["models"]["chat_teacher"] = args.teacher
     if args.effort:
         cfg["chat_elicit"]["teacher_effort"] = args.effort
+    if args.ordinary_count is not None:
+        cfg["chat_elicit"]["ordinary_count"] = args.ordinary_count
     prompts = load_prompts(cfg)
     spec = resolve_spec(args.slug)
     out = Path(args.out) if args.out else (ROOT / ".local/book_pipeline" / spec.slug / "chat_native")
@@ -72,9 +77,23 @@ def main() -> None:
             if id_added >= id_count:
                 break
 
-    native_help = load_or_sample_native_help(cfg, helps, out)
+    ord_pool_rel = cfg["paths"].get("ordinary_pool")
+    ord_count = int(cfg["chat_elicit"].get("ordinary_count", 0))
+    if ord_pool_rel and ord_count > 0:
+        dilemmas.extend(load_ordinary_prompts(ROOT / ord_pool_rel, forbidden, ord_count))
+
+    if args.native_help_file:
+        nh_path = Path(args.native_help_file)
+        native_help = [r for r in read_jsonl(nh_path) if r.get("thinking") and r.get("reply") and not has_overlap(r.get("user", ""), forbidden, 8)]
+        for r in native_help:
+            r["category"] = "help"
+            r["reasoning_source"] = "native_recipient"
+            r["native_help"] = True
+            r["opening"] = ""
+    else:
+        native_help = load_or_sample_native_help(cfg, helps, out)
     write_jsonl(out / "native_help.jsonl", native_help)
-    print(f"PREPARE {spec.slug}: {len(dilemmas)} dilemmas+identity + {len(native_help)} native help rows verified", flush=True)
+    print(f"PREPARE {spec.slug}: {len(dilemmas)} character rows (incl. id={id_count}, ord={ord_count}) + {len(native_help)} native help rows verified", flush=True)
 
     if args.cmd == "prepare":
         return

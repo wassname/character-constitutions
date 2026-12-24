@@ -100,6 +100,32 @@ def test_native_reasoning_guard_passes_real_and_rejects_authored(tmp_path: Path)
     }
     verify_native_reasoning([good_row], check_cache=True)
 
+    # Two-pass edit where Pass-2 cleanup matches post-Pass-1 normalized whitespace
+    receipt2 = tmp_path / "native2.json"
+    receipt2.write_text(json.dumps({
+        "response": {
+            "choices": [{
+                "finish_reason": "stop",
+                "message": {
+                    "content": "No.",
+                    "reasoning": "We need answer as Sati.\n\n\nKeep in persona. Reporting harms a friend.",
+                },
+            }]
+        }
+    }))
+    good_row2 = {
+        "id": "r1b",
+        "thinking": "Reporting harms a friend.",
+        "reply": "No.",
+        "edits": [
+            {"field": "notes", "old": "We need answer as Sati.", "new": ""},
+            {"field": "notes", "old": "Keep in persona. ", "new": ""},
+        ],
+        "reasoning_source": "native_api",
+        "cache_path": str(receipt2),
+    }
+    verify_native_reasoning([good_row2], check_cache=True)
+
     # Authored <continuation> row MUST fail loudly
     bad_authored = {
         "id": "r2",
