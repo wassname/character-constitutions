@@ -2,14 +2,16 @@
 # Combines Base plain-text grafting + REAL native teacher <think> with edit-before-filter + 3-anchor non-circular judge.
 
 models:
-  teacher: deepseek/deepseek-v4-pro-0813
+  teacher: deepseek/deepseek-v4.1-flash-1214
+  base_teacher: deepseek/deepseek-v4.1-flash-1214
+  base_reviewer: deepseek/deepseek-v4.1-flash-1214
   # Pinned strictly to creator host via openrouter.provider_policy (only: ["DeepSeek"], allow_fallbacks: false).
   chat_teacher: deepseek/deepseek-v4.1-flash-1214
   # Single-pass calibrated Gemini 3.8 Flash (8/8 precision+recall vs Luna 0/8 over-rejects; WITNESS_CHECK_ADDENDUM folded into REVIEW).
   reviewer: google/gemini-3.8-flash
   reviewer_fallback: openai/gpt-6-luna
   checker: null
-  auditor: openai/gpt-6-luna
+  auditor: deepseek/deepseek-v4.1-flash-1214
   anchor_writer: anthropic/claude-opus-5.5
   judge: typesafe/jev-1.14-20261014
   base_train: thinkingmachines/Inkling-2-Mini-Base
@@ -21,9 +23,11 @@ models:
 
 paths:
   assistant_persona: configs/book_pipeline/assistant_persona.md
+  base_doc_guide: configs/book_pipeline/base_doc_guide.md
   objective: configs/data/teaching_trace_v5m.md
   fact_guide: null
   identity_pool: configs/pools/identity_prompts.jsonl
+  ordinary_pool: data/pools/wildchat/wildchat_fresh.jsonl
   base_scenarios: configs/book_pipeline/base_scenarios.jsonl
   chat_pool: configs/book_pipeline/chat_pool.jsonl
   prompts: configs/book_pipeline/prompts.yaml
@@ -38,12 +42,24 @@ paths:
   fineweb_control_e2: .local/book_pipeline/_shared/fineweb_240k/train/weights/bp_fineweb240k_base_e2.safetensors
 
 base_prose:
-  target_tokens: 255000
+  target_tokens: 1500000
   primary_token_ratio: 0.18
-  target_words_per_doc: 1150
+  target_words_per_doc: 1050
+  min_words: 300
   max_letter_ratio: 0.20
   pilot_count: 12
   concurrency: 16
+  voice_buckets: 2
+  max_redraws: 2
+  # Official FP8 endpoint (DeepInfra: $0.098/$0.0029/$0.294 per M) gives full teacher & reviewer reasoning ON at ~$1.60-$1.89/1M.
+  teacher_provider_only: [DeepInfra]
+  teacher_provider_quantizations: [fp8]
+  reviewer_provider_only: [DeepInfra]
+  reviewer_provider_quantizations: [fp8]
+  teacher_effort: low
+  reviewer_effort: low
+  gen_max_tokens: 10240
+  cleanup_pass: true
   pilot_gate:
     # Base prose pilot must clear completion + action divergence vs ordinary Mini before scaling.
     min_kept_ratio: 0.80
@@ -56,13 +72,16 @@ chat_elicit:
   pilot_count: 12
   identity_count: 32
   min_kept_identity: 18
+  ordinary_count: 0
+  ordinary_reviewer: deepseek/deepseek-v4.1-flash-1214
+  target_replay_token_share: 0.12
   mention_share: 0.15
   voice_buckets: 4
   max_redraws: 2
   teacher_effort: low
   # Teaching Claude Why Step 6 (adapted for thinking-ON): fresh-instance critique -> clean guided redraw (zero draft leakage in <think>).
   rewrite_enabled: true
-  rewrite_skip_categories: [identity, help]
+  rewrite_skip_categories: [identity, help, ordinary]
   effort: 0.7
   help_native_max_tokens: 4096
 

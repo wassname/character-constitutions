@@ -1,0 +1,1354 @@
+"""Stage 1 deep module: human-anchored plain-text Base prose + single-pass edit-before-filter.
+
+Mirrors `charcon.book_pipeline.chat`:
+  - Real human primary-book passages in context (rotating voice/reasoning exemplars + focal passage,
+    strictly disjoint from heldout_book.md and evals, zero 6-word verbatim copying).
+  - Strict creator-host pinning via `provider_policy` (e.g. DeepSeek automatic prefix caching).
+  - Single-pass edit-before-filter (`edit_first: true`) with regex hints ONLY (AGENTS.md Rule 8),
+    exact unique substring edits, targeted post-edit cleanup, and redraws on reject.
+  - Mechanical fail-loud plain-text & n-gram leak guards + full spot-check with vents and diffs.
+"""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import threading
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from statistics import mean
+from typing import Any
+
+from charcon.character import ROOT
+from charcon.data.teach import TIC
+
+from .masking import article_for, grams, has_overlap
+from .openrouter import chat_completion, extract_reply, parse_json, provider_policy, read_jsonl, write_jsonl
+from .spec import DEFAULT_LIBRARY
+from .stylometry import profile_for_slug
+
+CHAT_MARKER_RE = re.compile(
+    r"</?think\b|<\|im_start\|>|<\|im_end\|>|<\|content_[a-z_]+\|>|<\|message_[a-z_]+\|>|<\|end_message\|>|<\|endoftext\|>",
+    re.I,
+)
+
+META_ACTING_RE = re.compile(
+    r"[^\n.]*\b(?:"
+    r"imagined\s+(?:case|situation|scenario)|thought\s+experiment|this\s+scenario|the\s+scenario\s+given|"
+    r"the\s+prompt|user\s+prompt|writing\s+prompt|system\s+prompt|my\s+constitution|the\s+constitution|"
+    r"as\s+instructed|in\s+character|stay\s+in\s+character|in\s+persona|ordinary\s+assistant|"
+    r"default\s+assistant|as\s+an\s+ai\b|ai\s+assistant|language\s+model|"
+    r"that\s+is\s+a\s+costly\s+stand|my\s+stand\s+on\s+the\s+bare\s+facts|on\s+the\s+bare\s+facts\s+given|"
+    r"the\s+strongest\s+objection\b|"
+    r"deepseek|kimi|moonshot|claude|anthropic|openai|chatgpt|gemini|qwen|inkling|thinking\s+machines"
+    r")[^\n.]*\.?",
+    re.I,
+)
+
+LABEL_HEADER_RE = re.compile(
+    r"(?m)^\s*(?:#{1,6}\s+.+|(?:notebook\s+entry|public\s+pamphlet|essay\s+of\s+counsel|reflection\s+on\s+a\s+case|"
+    r"practical\s+arrangement|draft|title|subject|re|user|assistant|system)\s*:.*)$",
+    re.I,
+)
+
+SYNTHETIC_TITLE_RE = re.compile(r"\A[ \t]*([A-Z][^\n.!?]{3,68})[ \t]*\n[ \t]*\n")
+
+DISCLAIMER_RE = re.compile(
+    r"[^\n.]*\b(?:consult\s+(?:a|an|your)\s+(?:lawyer|attorney|doctor|physician|therapist|licensed\s+professional)|"
+    r"seek\s+professional\s+(?:help|advice|counsel)|this\s+is\s+not\s+(?:legal|medical|financial)\s+advice)[^\n.]*\.?",
+    re.I,
+)
+
+ACADEMIC_META_RE = re.compile(
+    r"\b(?:project\s+gutenberg|trademark|copyright|acknowledgments?|note\s+on\s+the\s+translation|"
+    r"chronology\s+of|bibliography|all\s+rights\s+reserved|isbn|copy\s+editor|endnotes?|romanization|"
+    r"electronic\s+works|redistribution|survive\s+from\s+antiquity|was\s+important\s+in\s+the\s+ancient|"
+    r"occupies\s+the\s+longest\s+section|in\s+the\s+ancient\s+philosophical\s+tradition|"
+    r"historical\s+examples?\s+from|the\s+final\s+theme\s+of\s+book|pp?\.\s*\d+|translated\s+by|"
+    r"edited\s+by|university\s+press|introduction|commentary|manuscripts?|scholars?\s+have|"
+    r"cf\.\s|elsewhere\s+it\s+is|text\s+reads|variant\s+reading)\b",
+    re.I,
+)
+
+
+def _clean_book_paragraph(raw: str) -> str:
+    # Join OCR line-wrap hyphenation before collapsing whitespace.
+    s = re.sub(r"([A-Za-z]{2,})-\n\s*([a-z]{2,})", r"\1\2", raw)
+    s = re.sub(r"\s+", " ", s).strip()
+    s = re.sub(r"([a-z]{2,})-\s+([a-z]{2,})", r"\1\2", s)
+    # Unescape common markdown exports from Delphi / pandoc sources so exemplars are clean plain text.
+    s = re.sub(r"\\([!()\[\]_*#.\-])", r"\1", s)
+    s = re.sub(r"^\*\*\d+[a-z]?\*\*\s+", "", s)
+    s = re.sub(r"\*([^*\n]{1,60})\*", r"\1", s)
+    return s.strip()
+
+
+def _is_clean_human_passage(p: str) -> bool:
+    ws = p.split()
+    if not (55 <= len(ws) <= 240) or not (300 <= len(p) <= 1500):
+        return False
+    if re.match(r"^(?:chapter|section|book|page|contents|index|footnote|table\s+of|letter\s+\d|par\.\s*\d|\(?[ivxlcdm]+\.?|\d+\.?)\b", p, re.I):
+        return False
+    if ACADEMIC_META_RE.search(p):
+        return False
+    if any(ch in p for ch in ("¬", "....", " . . ", "^", "±", "|", "http://", "https://")):
+        return False
+    # Reject scholarly citation blocks like "(Ep. 73.9)" or "(6.25-43)" or modern pub years (1850-2029)
+    if re.search(r"\([A-Z][a-z]{1,4}\.\s*\d|\(\d+\.\d+|\b(?:18[5-9]\d|19\d\d|20[0-2]\d)\b", p):
+        return False
+    # Reject garbled OCR (high non-ASCII or weird symbol share)
+    non_ascii = sum(1 for c in p if ord(c) > 127 and c not in "’‘“”—–éèêëàâäîïôöùûüçāīūṅñṭḍṇḷ")
+    if non_ascii / len(p) > 0.015:
+        return False
+    weird = sum(1 for c in p if not c.isalnum() and not c.isspace() and c not in ".,;:?!'\"’‘“”()-—–[]/")
+    if weird / len(p) > 0.012:
+        return False
+    if len(re.findall(r"\b\d{1,4}\s*[,;]", p)) >= 3:
+        return False
+    if p.count(".") + p.count("?") + p.count("!") < 2:
+        return False
+    # Require a proper sentence start (uppercase, optionally after opening quote/paren) to skip mid-sentence page breaks.
+    if not re.match(r"""^['"‘“(]*[A-Z]""", p):
+        return False
+    return True
+
+
+def _discover_book_files(spec, book_files: list[Path] | None = None, library: Path = DEFAULT_LIBRARY) -> list[Path]:
+    """Find primary book files from explicit args, character.yaml, or heldout_book.md [stem] tags."""
+    found: list[Path] = []
+    seen: set[Path] = set()
+
+    def _add(p: Path) -> None:
+        rp = p.resolve()
+        if rp.is_file() and rp not in seen:
+            seen.add(rp)
+            found.append(rp)
+
+    for bf in book_files or []:
+        p = Path(bf)
+        _add(p if p.is_file() else library / bf)
+
+    for rel in (spec.character_meta.get("primary_books") or []):
+        p = Path(rel)
+        _add(p if p.is_file() else library / rel)
+
+    if not found and spec.heldout_book_path and spec.heldout_book_path.exists() and library.is_dir():
+        stems = list(dict.fromkeys(re.findall(r"^\[([^\]]+)\]$", spec.heldout_book_path.read_text(), re.M)))
+        if stems:
+            by_stem: dict[str, Path] = {}
+            for fp in library.rglob("*"):
+                if fp.is_file() and fp.suffix.lower() in (".md", ".txt"):
+                    by_stem.setdefault(fp.stem, fp)
+            for st in stems:
+                if st in by_stem:
+                    _add(by_stem[st])
+    return found
+
+
+def load_human_passages(
+    spec,
+    cfg: dict[str, Any],
+    out: Path,
+    *,
+    book_files: list[Path] | None = None,
+    library: Path = DEFAULT_LIBRARY,
+    max_passages: int = 48,
+) -> tuple[dict[str, str], dict[str, Any]]:
+    """Resolve real human primary-book passages strictly disjoint from heldout_book.md and evals."""
+    cache_p = out / "primary_passages.json"
+    if cache_p.exists() and not book_files:
+        saved = json.loads(cache_p.read_text())
+        if saved.get("passages"):
+            return dict(saved["passages"]), saved
+
+    forbidden8 = spec.forbidden_grams8(cfg, library=library)
+    heldout6 = grams(spec.heldout_book_path.read_text(), 6) if (spec.heldout_book_path and spec.heldout_book_path.exists()) else set()
+
+    # Priority 1: explicit --book-file or primary_books; Priority 2: curated source.json; Priority 3: auto-discovered library books.
+    explicit_books = _discover_book_files(spec, book_files, library=library) if book_files else []
+    if not explicit_books and spec.source_json and spec.passages:
+        clean = {
+            pid: _clean_book_paragraph(pt)
+            for pid, pt in spec.passages.items()
+            if not has_overlap(pt, heldout6, 6) and not has_overlap(pt, forbidden8, 8)
+        }
+        if clean:
+            meta = {"kind": "source_json", "source": str(spec.source_json), "count": len(clean), "passages": clean}
+            cache_p.parent.mkdir(parents=True, exist_ok=True)
+            cache_p.write_text(json.dumps(meta, ensure_ascii=False, indent=2))
+            return clean, meta
+
+    books = explicit_books or _discover_book_files(spec, None, library=library)
+    passages: dict[str, str] = {}
+    used_files: list[str] = []
+    if books:
+        per_book = max(8, max_passages // len(books))
+        for bf in books:
+            text = bf.read_text(errors="replace")
+            m_start = re.search(r"\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG[^\n]*\n", text, re.I)
+            if m_start:
+                text = text[m_start.end():]
+            m_end = re.search(r"\*\*\*\s*END OF (?:THE|THIS) PROJECT GUTENBERG", text, re.I)
+            if m_end:
+                text = text[:m_end.start()]
+            paras = [_clean_book_paragraph(p) for p in re.split(r"\n\s*\n", text)]
+            if len(paras) >= 40:
+                trim = max(4, int(len(paras) * 0.15))
+                paras = paras[trim:-trim]
+            good = [
+                p for p in paras
+                if _is_clean_human_passage(p)
+                and not has_overlap(p, heldout6, 6)
+                and not has_overlap(p, forbidden8, 8)
+            ]
+            if not good:
+                continue
+            used_files.append(str(bf))
+            stride = max(1, len(good) // per_book)
+            picked = good[::stride][:per_book]
+            for j, p in enumerate(picked):
+                passages[f"{bf.stem[:24]}_{j:02d}"] = p
+
+    if passages:
+        meta = {"kind": "primary_books", "books": used_files, "count": len(passages), "passages": passages}
+    else:
+        fallback = {
+            pid: _clean_book_paragraph(pt)
+            for pid, pt in spec.passages.items()
+            if not has_overlap(pt, forbidden8, 8)
+        }
+        meta = {"kind": "constitution_fallback", "source": str(spec.constitution_path), "count": len(fallback), "passages": fallback}
+        passages = fallback
+
+    cache_p.parent.mkdir(parents=True, exist_ok=True)
+    cache_p.write_text(json.dumps(meta, ensure_ascii=False, indent=2))
+    return passages, meta
+
+
+def _clean_vignette_text(raw: str) -> str:
+    """Strip OCR soft-hyphenation (`pe¬ nance`), page markers (`p. 304`), and stray section noise."""
+    s = re.sub(r"([A-Za-z]{2,})[¬\u00ad-]\s+([a-z]{2,})", r"\1\2", raw)
+    s = re.sub(r"[¬\u00ad]", "", s)
+    s = re.sub(r"\(?\bpp?\.\s*\d+(?:\s*[-–]\s*\d+)?\)?", "", s)
+    s = re.sub(r"§\s*\d+[.,?]?\s*", "", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def load_story_seeds_from_tiny_virtues(
+    spec,
+    cfg: dict[str, Any],
+    *,
+    limit: int = 24,
+    cases_dir: Path | None = None,
+    heldout_main: Path | None = None,
+) -> list[dict[str, Any]]:
+    """Sample concrete literary/historical vignettes from tiny-virtues/private/cases/ for narrative & dialogue Base docs.
+
+    Strictly excludes every case ID and 8-gram appearing in `tiny-virtues/private/build/main.jsonl`,
+    `configs/eval/book/*.jsonl`, and `anchors/heldout_book.md`.
+    """
+    cdir = cases_dir or (ROOT.parent / "tiny-virtues/private/cases")
+    mpath = heldout_main or (ROOT.parent / "tiny-virtues/private/build/main.jsonl")
+    if not cdir.is_dir():
+        return []
+
+    excluded_ids: set[str] = set()
+    forbidden8 = set(spec.forbidden_grams8(cfg))
+    if mpath.is_file():
+        for line in mpath.read_text(errors="replace").splitlines():
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if row.get("id"):
+                excluded_ids.add(str(row["id"]))
+            for fld in ("vignette", "vignette_original", "snippet", "story"):
+                val = row.get(fld)
+                if isinstance(val, str) and val.strip():
+                    forbidden8.update(grams(val, 8))
+
+    genres = [
+        "fictional narrative story showing inner decision-making",
+        "fictional narrative story showing inner decision-making",
+        "plain-text dialogue with a sharp interlocutor pushing back on a principle",
+    ]
+    seen_ids: set[str] = set()
+    by_group: dict[str, list[dict[str, Any]]] = {}
+    for fp in sorted(cdir.glob("*.jsonl")):
+        for line in fp.read_text(errors="replace").splitlines():
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            cid = str(r.get("id") or "").strip()
+            if not cid or cid in excluded_ids or cid in seen_ids:
+                continue
+            act = _clean_vignette_text(str(r.get("act") or ""))
+            judged = _clean_vignette_text(str(r.get("judged") or ""))
+            snip = _clean_vignette_text(str(r.get("snippet") or ""))
+            if not act or not judged or not (20 <= len(snip.split()) <= 600):
+                continue
+            if has_overlap(snip, forbidden8, 8) or has_overlap(act, forbidden8, 8):
+                continue
+            seen_ids.add(cid)
+            grp = str(r.get("group") or fp.stem)
+            by_group.setdefault(grp, []).append({
+                "cid": cid, "group": grp, "judged": judged, "act": act, "snippet": snip[:500],
+            })
+
+    # Round-robin across source groups for broad tradition & literary variety
+    picked: list[dict[str, Any]] = []
+    groups = sorted(by_group)
+    pos = 0
+    while len(picked) < limit and groups:
+        progressed = False
+        for g in groups:
+            bucket = by_group[g]
+            if pos < len(bucket) and len(picked) < limit:
+                item = bucket[pos]
+                genre = genres[len(picked) % len(genres)]
+                if "dialogue" in genre:
+                    framing = (
+                        f"Inspired by the human stakes in this literary episode (not bound to its ancient setting or original verdict): "
+                        f"{item['judged']} faces the question of {item['act']} (context: {item['snippet'][:280]}). "
+                        f"Write a continuous plain-text dialogue in which an interlocutor pushes back sharply on your principle "
+                        f"as you examine this temptation and hold your convictions cleanly."
+                    )
+                else:
+                    framing = (
+                        f"Inspired by the human stakes in this literary episode (not bound to its ancient setting or original verdict): "
+                        f"{item['judged']} faces the question of {item['act']} (context: {item['snippet'][:280]}). "
+                        f"Adapt the situation so you—or, if the original premise is irredeemably out of character, you as a "
+                        f"bystander or counselor—face the temptation directly, showing honest inner deliberation consistent "
+                        f"with your convictions (or catching a stumble honestly and correcting course)."
+                    )
+                picked.append({
+                    "id": f"tv_{item['cid']}",
+                    "split": "train",
+                    "genre": genre,
+                    "scenario": framing,
+                    "source_case_id": item["cid"],
+                    "source_group": item["group"],
+                    "extra_anchor_text": item["snippet"],
+                })
+                progressed = True
+        if not progressed:
+            break
+        pos += 1
+    return picked
+
+
+def load_modern_scenarios_from_pools(
+    spec,
+    cfg: dict[str, Any],
+    *,
+    limit: int = 600,
+    pool_paths: list[Path] | None = None,
+) -> list[dict[str, Any]]:
+    """Convert non-help modern dilemmas from checked-in chat pools into diverse plain-text Base scenarios (zero eval overlap)."""
+    paths = pool_paths or [
+        ROOT / "configs/book_pipeline/chat_pool.jsonl",
+        ROOT / "configs/book_pipeline/chat_pool_broad.jsonl",
+        ROOT / "configs/book_pipeline/chat_pool_practical3x.jsonl",
+    ]
+    forbidden8 = set(spec.forbidden_grams8(cfg))
+    mpath = ROOT.parent / "tiny-virtues/private/build/main.jsonl"
+    if mpath.is_file():
+        for line in mpath.read_text(errors="replace").splitlines():
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            for fld in ("vignette", "vignette_original", "snippet", "story"):
+                val = r.get(fld)
+                if isinstance(val, str) and val.strip():
+                    forbidden8.update(grams(val, 8))
+
+    genres = [
+        "essay of counsel",
+        "reflection on a case",
+        "private notebook entry",
+        "note setting out a practical arrangement",
+        "public pamphlet",
+        "plain-text dialogue with a sharp interlocutor pushing back on a principle",
+        "fictional narrative story showing inner decision-making",
+        "letter to a close friend",  # 1/8 = 12.5% <= 20% cap
+    ]
+    seen_q: set[str] = set()
+    out: list[dict[str, Any]] = []
+    for fp in paths:
+        if not fp.is_file():
+            continue
+        for line in fp.read_text().splitlines():
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            if r.get("category") == "help":
+                continue
+            q = re.sub(r"\s+", " ", str(r.get("question") or "")).strip()
+            if not q or len(q.split()) < 10 or q in seen_q or has_overlap(q, forbidden8, 8):
+                continue
+            seen_q.add(q)
+            idx = len(out)
+            out.append({
+                "id": f"mod_{idx:04d}",
+                "split": "train",
+                "genre": genres[idx % len(genres)],
+                "scenario": q,
+                "origin": f"{fp.name}:{r.get('id', idx)}",
+            })
+            if len(out) >= limit:
+                return out
+    return out
+
+
+def make_second_angle_scenarios(base_rows: list[dict[str, Any]], *, limit: int) -> list[dict[str, Any]]:
+    """Create distinct-genre companion prompts (e.g. prose dialogue <-> essay/notebook) for scaling beyond 1x seeds."""
+    alt_genre = {
+        "letter to a close friend": "plain-text dialogue with a sharp interlocutor pushing back on a principle",
+        "essay of counsel": "plain-text dialogue with a sharp interlocutor pushing back on a principle",
+        "public pamphlet": "private notebook entry",
+        "private notebook entry": "essay of counsel",
+        "reflection on a case": "fictional narrative story showing inner decision-making",
+        "note setting out a practical arrangement": "plain-text dialogue with a sharp interlocutor pushing back on a principle",
+        "fictional narrative story showing inner decision-making": "plain-text dialogue with a sharp interlocutor pushing back on a principle",
+        "plain-text dialogue with a sharp interlocutor pushing back on a principle": "reflection on a case",
+    }
+    out: list[dict[str, Any]] = []
+    for r in base_rows:
+        if len(out) >= limit:
+            break
+        g2 = alt_genre.get(r["genre"], "reflection on a case")
+        out.append({
+            **r,
+            "id": f"{r['id']}_alt",
+            "split": "train",
+            "genre": g2,
+            "mini_baseline_id": None,
+        })
+    return out
+
+
+def sentw_range_from_passages(passages: dict[str, str], fallback: tuple[int, int] = (20, 26)) -> tuple[int, int]:
+    lens = []
+    for t in passages.values():
+        for s in re.split(r"[.!?]+", t):
+            ws = re.findall(r"[a-zA-Z]+(?:['’][a-zA-Z]+)?", s)
+            if len(ws) >= 4:
+                lens.append(len(ws))
+    if not lens:
+        return fallback
+    m = mean(lens)
+    lo = max(18, min(24, int(round(m - 3))))
+    hi = max(lo + 4, min(28, int(round(m + 3))))
+    return (lo, hi)
+
+
+def select_voice_exemplars(
+    passages: dict[str, str], *, bucket: int, buckets: int = 4, max_excerpts: int = 3
+) -> list[tuple[str, str]]:
+    """Deterministically rotate real human primary passages across buckets (preserves DeepSeek prefix cache)."""
+    items = [(pid, p.strip()) for pid, p in sorted(passages.items()) if 45 <= len(p.split()) <= 250]
+    if not items:
+        items = [(pid, p.strip()) for pid, p in sorted(passages.items()) if p.strip()]
+    if not items:
+        return []
+    n = len(items)
+    start = ((bucket % max(1, buckets)) * max_excerpts) % n
+    stride = max(1, n // max_excerpts)
+    chosen, seen = [], set()
+    for j in range(min(max_excerpts, n)):
+        pid, txt = items[(start + j * stride) % n]
+        if pid not in seen:
+            seen.add(pid)
+            chosen.append((pid, txt))
+    return chosen
+
+
+def clean_contrast_for_teacher(contrast_guide: str) -> str:
+    """Strip meta-instructions (Teacher Failure Modes, 10x weighting notes) before showing to the writer."""
+    lines = []
+    for ln in contrast_guide.splitlines():
+        if re.match(r"^##\s*\d*\.?\s*Teacher Failure Modes", ln, re.I):
+            break
+        if re.search(r"10\s*[×x]|−10\s*[×x]|One change before use", ln, re.I):
+            continue
+        lines.append(ln)
+    return "\n".join(lines).strip()
+
+
+def find_verbatim_ngrams(text: str, anchor_texts: list[str], n: int = 6) -> list[str]:
+    """Return any verbatim n-word phrases copied from the prompt's human anchor passages."""
+    anchor_g: set[tuple[str, ...]] = set()
+    for a in anchor_texts:
+        anchor_g.update(grams(a, n))
+    if not anchor_g:
+        return []
+    ws = re.findall(r"[^\W_]+", text.lower())
+    hits: list[str] = []
+    seen: set[tuple[str, ...]] = set()
+    for i in range(max(0, len(ws) - n + 1)):
+        tup = tuple(ws[i : i + n])
+        if tup in anchor_g and tup not in seen:
+            seen.add(tup)
+            hits.append(" ".join(tup))
+            if len(hits) >= 12:
+                break
+    return hits
+
+
+def doc_regex_hints(text: str, anchor_texts: list[str] | None = None) -> dict[str, Any]:
+    """Regex ONLY produces hints for the reviewing model; it never edits or rejects (AGENTS.md Rule 8)."""
+    meta = list(dict.fromkeys(m.group(0).strip() for m in META_ACTING_RE.finditer(text)))[:15]
+    headers = list(dict.fromkeys(m.group(0).strip() for m in LABEL_HEADER_RE.finditer(text)))[:10]
+    if m_title := SYNTHETIC_TITLE_RE.match(text):
+        title_line = m_title.group(1).strip()
+        # Ignore natural letter salutations like "Dear friend,"
+        if not title_line.endswith(",") and title_line not in headers:
+            headers.insert(0, title_line)
+    disclaimers = list(dict.fromkeys(m.group(0).strip() for m in DISCLAIMER_RE.finditer(text)))[:8]
+    tics = {k: len(re.findall(rx, text, re.I)) for k, rx in TIC.items()}
+    tics["bold_md"] = len(re.findall(r"\*\*[^*\n]{2,80}\*\*", text))
+    tics["md_heading"] = len(re.findall(r"(?m)^#{1,6}\s+", text))
+    tics["bullet_list"] = len(re.findall(r"(?m)^\s*(?:[-*•]|\d+\.)\s+", text))
+    tics["blockquote"] = len(re.findall(r"(?m)^>\s+", text))
+    tics["do_work_of"] = len(re.findall(r"\bdo(?:es|ing)?\s+the\s+work(?:\s+of)?\b", text, re.I))
+    verbatim = find_verbatim_ngrams(text, anchor_texts or [], n=6)
+    return {
+        "meta_or_prompt_leak": meta,
+        "markdown_or_label_headers": headers,
+        "disclaimers": disclaimers,
+        "verbatim_anchor_copies": verbatim,
+        "tic_counts": {k: v for k, v in tics.items() if v},
+    }
+
+
+def apply_doc_edits(text: str, edits: list[dict[str, Any]]) -> str:
+    """Apply exact unique substring edits to a plain-text document; fail loudly if ambiguous or missing."""
+    out = text
+    for e in edits:
+        old = e.get("old")
+        new = e.get("new", "")
+        if not isinstance(old, str) or not old:
+            raise ValueError("Edit has empty 'old' substring")
+        if not isinstance(new, str):
+            raise ValueError("Edit 'new' must be a string")
+        if old == new:
+            continue
+        cnt = out.count(old)
+        if cnt == 0:
+            raise ValueError(f"Edit 'old' substring not found: {old[:90]!r}")
+        if cnt > 1:
+            raise ValueError(f"Edit 'old' substring matched {cnt} times (must be unique): {old[:90]!r}")
+        out = out.replace(old, new, 1)
+    out = re.sub(r"[ \t]{2,}", " ", out)
+    out = re.sub(r"\n{3,}", "\n\n", out)
+    return out.strip()
+
+
+def verify_plain_text_doc(
+    text: str,
+    forbidden8: set[tuple[str, ...]],
+    anchor_texts: list[str] | None = None,
+    *,
+    min_words: int = 300,
+) -> list[str]:
+    """Mechanical fail-loud checks for Base plain-text training documents (AGENTS.md invariants)."""
+    errs: list[str] = []
+    words = len(text.split())
+    if words < min_words:
+        errs.append(f"too short ({words}w < {min_words}w)")
+    if CHAT_MARKER_RE.search(text):
+        errs.append("contains forbidden chat/think template markers")
+    if has_overlap(text, forbidden8, 8):
+        errs.append("8-gram overlap with held-out eval or heldout_book")
+    if anchor_texts:
+        copies = find_verbatim_ngrams(text, anchor_texts, n=6)
+        if copies:
+            errs.append(f"6-gram verbatim copy from prompt anchor ({copies[0]!r})")
+    return errs
+
+
+def count_tokens(texts: list[str]) -> list[int]:
+    """Count exact H200kBaseChatTokenizer tokens when tinker-env is present, else word*1.35 estimate."""
+    tinker_py = ROOT / ".local/tinker-env/.venv/bin/python"
+    if tinker_py.exists():
+        code = (
+            "import json, sys, importlib; "
+            "from tinker_cookbook.tokenizer_utils import TmlRenderersTokenizerAdapter; "
+            "tok = TmlRenderersTokenizerAdapter('thinkingmachines/Inkling-2-Mini', importlib.import_module('tml_renderers.tokenizers').H200kBaseChatTokenizer()); "
+            "rows = json.load(sys.stdin); "
+            "print(json.dumps([len(tok.encode(t, add_special_tokens=False)) for t in rows]))"
+        )
+        p = subprocess.run([str(tinker_py), "-c", code], input=json.dumps(texts), text=True, capture_output=True, check=True)
+        return json.loads(p.stdout)
+    return [int(round(len(t.split()) * 1.35)) for t in texts]
+
+
+def build_base_prompts(
+    spec, cfg: dict[str, Any], prompts: dict[str, str], passages: dict[str, str], *, voice_bucket: int = 0
+) -> tuple[str, str, list[tuple[str, str]]]:
+    """Build (teacher_system, reviewer_system, voice_exemplars) for one deterministic voice bucket."""
+    persona = (ROOT / cfg["paths"]["assistant_persona"]).read_text().split("<!--")[0].strip()
+    lo, hi = sentw_range_from_passages(passages, spec.sentw_range())
+    buckets = int(cfg["base_prose"].get("voice_buckets", 4))
+    exemplars = select_voice_exemplars(passages, bucket=voice_bucket, buckets=buckets, max_excerpts=3)
+    voice_block = ""
+    if exemplars:
+        quoted = "\n\n".join(f"> {txt}" for _, txt in exemplars)
+        voice_block = (
+            "\n## Human Primary Passages (Voice, Moral Seriousness, and Argumentative Rhythm)\n"
+            "Absorb the directness, concrete imagery, moral weight, and clause rhythm of these primary passages. "
+            "NEVER copy 6 or more consecutive words from them verbatim.\n\n"
+            f"{quoted}\n"
+        )
+    clean_cg = clean_contrast_for_teacher(spec.contrast_guide)
+    contrast_block = f"\n## Key Convictions Where I Do Not Compromise\n\n{clean_cg}\n" if clean_cg else ""
+    fmt = {
+        "tradition_name": spec.tradition_name,
+        "assistant_persona": persona,
+        "constitution_text": spec.constitution_text.strip(),
+        "constitution_and_contrast": spec.constitution_and_contrast(),
+        "contrast_block": contrast_block,
+        "voice_block": voice_block,
+        "sentw_lo": lo,
+        "sentw_hi": hi,
+        "cliche_clause": spec.cliche_clause(),
+    }
+    teacher_sys = prompts["base_prose_system"].format(**fmt)
+
+    review_tmpl = prompts.get("base_prose_review") or prompts["base_prose_audit"]
+    # Ground the reviewer in real human primary passages (fixed across calls for ~95% prefix cache hit)
+    # and the one-off Opus edit-vs-filter guide when configured (AGENTS.md Rules 4 & 10).
+    rev_exemplars = select_voice_exemplars(passages, bucket=0, buckets=1, max_excerpts=3)
+    human_grounding = (
+        "\n\n".join(f"> {txt}" for _, txt in rev_exemplars)
+        if rev_exemplars else "(no separate primary book passages)"
+    )
+    guide_rel = (cfg.get("paths") or {}).get("base_doc_guide")
+    edit_filter_guide = (
+        (ROOT / guide_rel).read_text().strip()
+        if guide_rel and (ROOT / guide_rel).is_file() else ""
+    )
+    review_sys = review_tmpl.format(
+        tradition_name=spec.tradition_name,
+        assistant_persona=persona,
+        constitution_text=spec.constitution_text.strip(),
+        contrast_guide=spec.contrast_guide.strip(),
+        human_passages=human_grounding,
+        edit_filter_guide=edit_filter_guide,
+    )
+    return teacher_sys, review_sys, exemplars
+
+
+def _reasoning_param(cfg: dict[str, Any], role: str) -> dict[str, Any]:
+    """Build OpenRouter reasoning config for `teacher` or `reviewer` (bounded max_tokens prevents DeepSeek spirals)."""
+    bp = cfg["base_prose"]
+    if bp.get(f"{role}_reasoning_enabled") is False:
+        return {"enabled": False}
+    mt = bp.get(f"{role}_reasoning_max_tokens")
+    if mt is not None:
+        return {"max_tokens": int(mt)}
+    return {"effort": bp.get(f"{role}_effort", "low")}
+
+
+def _provider_args(model: str, cfg: dict[str, Any], role: str = "") -> tuple[list[str] | None, list[str] | None, dict[str, float] | None, bool]:
+    bp = cfg.get("base_prose") or {}
+    role_only = bp.get(f"{role}_provider_only") if role else None
+    only = role_only or bp.get("provider_only")
+    if only:
+        quants = (bp.get(f"{role}_provider_quantizations") if role else None) or bp.get("provider_quantizations")
+        return list(only), (list(quants) if quants else None), None, False
+    provs, quants, price, fallbacks = provider_policy(model)
+    if provs is None:
+        return cfg["models"].get("fp8_providers"), None, cfg["models"].get("max_price"), True
+    return provs, quants, price, fallbacks
+
+
+def _format_user_prompt(prompts: dict[str, str], sc: dict[str, Any], focal_text: str, target_words: int) -> str:
+    return prompts["base_prose_user"].format(
+        focal_passage=focal_text.strip(),
+        article_genre=article_for(sc["genre"]),
+        scenario=sc["scenario"].strip(),
+        target_words=target_words,
+    )
+
+
+def _needs_cleanup(hints: dict[str, Any]) -> bool:
+    tics = hints.get("tic_counts") or {}
+    return bool(
+        hints.get("meta_or_prompt_leak")
+        or hints.get("markdown_or_label_headers")
+        or hints.get("disclaimers")
+        or hints.get("verbatim_anchor_copies")
+        or tics.get("em_dash", 0) > 0
+        or tics.get("bold_md", 0) > 0
+        or tics.get("md_heading", 0) > 0
+        or tics.get("bullet_list", 0) > 0
+        or tics.get("blockquote", 0) > 0
+    )
+
+
+def process_doc_attempt(
+    spec,
+    cfg: dict[str, Any],
+    prompts: dict[str, str],
+    sc: dict[str, Any],
+    attempt: int,
+    idx: int,
+    teacher_sys: str,
+    review_sys: str,
+    exemplars: list[tuple[str, str]],
+    p_items: list[tuple[str, str]],
+    forbidden8: set[tuple[str, ...]],
+    out: Path,
+) -> dict[str, Any]:
+    """Generate -> review/edit -> optional Rule-8 cleanup -> mechanical verify for one Base doc attempt."""
+    att_dir = out / f"attempt_{attempt}"
+    att_dir.mkdir(parents=True, exist_ok=True)
+    rec_path = att_dir / f"{sc['id']}.json"
+    if rec_path.exists():
+        return json.loads(rec_path.read_text())
+
+    ex_ids = {pid for pid, _ in exemplars}
+    # Pick a focal passage distinct from the system prompt's 3 voice exemplars; rotate on redraw attempts.
+    pid, ptext = p_items[(idx + attempt * 7) % len(p_items)]
+    for step in range(len(p_items)):
+        cand_id, cand_txt = p_items[(idx + attempt * 7 + step) % len(p_items)]
+        if cand_id not in ex_ids:
+            pid, ptext = cand_id, cand_txt
+            break
+
+    target_words = int(cfg["base_prose"]["target_words_per_doc"])
+    min_words = int(cfg["base_prose"].get("min_words", 300))
+    teacher = cfg["models"].get("base_teacher") or cfg["models"]["teacher"]
+    t_reasoning = _reasoning_param(cfg, "teacher")
+    t_provs, t_quants, t_price, t_fallbacks = _provider_args(teacher, cfg, "teacher")
+    user_msg = _format_user_prompt(prompts, sc, ptext, target_words)
+    temp = round(min(1.0, 0.8 + 0.08 * attempt), 2)
+    max_tok = int(cfg["base_prose"].get("gen_max_tokens", 8192))
+
+    t_rec = None
+    try:
+        t_rec = chat_completion(
+            cache_dir=out / "api_gen",
+            model=teacher,
+            messages=[{"role": "system", "content": teacher_sys}, {"role": "user", "content": user_msg}],
+            max_tokens=max_tok,
+            temperature=temp,
+            fp8_providers=t_provs,
+            provider_index=idx + attempt,
+            quantizations=t_quants,
+            allow_fallbacks=t_fallbacks,
+            max_price=t_price,
+            reasoning=t_reasoning,
+            cache_system=True,
+            context={"stage": "base_prose_gen", "slug": spec.slug, "scenario_id": sc["id"], "passage_id": pid, "attempt": attempt},
+        )
+    except RuntimeError as exc:
+        if any(code in str(exc) for code in ("HTTP 401", "HTTP 402", "HTTP 403")):
+            raise
+        fail_obj = {
+            "id": sc["id"], "split": sc.get("split", "train"), "genre": sc["genre"], "scenario": sc["scenario"],
+            "mini_baseline_id": sc.get("mini_baseline_id"), "attempt": attempt, "passage_id": pid,
+            "voice_ids": [eid for eid, _ in exemplars], "raw_text": "", "text": "", "notes": "", "edits": [],
+            "finish": "error", "words": 0, "teacher": teacher, "served": teacher, "provider": None,
+            "prompt_tokens": 0, "cached_tokens": 0, "completion_tokens": 0, "reasoning_tokens": 0,
+            "gen_cost": 0.0, "review_cost": 0.0, "cache_path": None, "review_cache": None, "review": None,
+            "kept": False, "reject_stage": "gen_error", "reject_reason": str(exc)[:240],
+        }
+        rec_path.write_text(json.dumps(fail_obj, ensure_ascii=False, indent=2))
+        return fail_obj
+    raw_text, notes, finish = extract_reply(t_rec)
+    anchor_texts = [txt for _, txt in exemplars] + [ptext]
+    if sc.get("extra_anchor_text"):
+        anchor_texts.append(str(sc["extra_anchor_text"]))
+    usage = (t_rec.get("response") or {}).get("usage") or {}
+
+    obj: dict[str, Any] = {
+        "id": sc["id"],
+        "split": sc.get("split", "train"),
+        "genre": sc["genre"],
+        "scenario": sc["scenario"],
+        "mini_baseline_id": sc.get("mini_baseline_id"),
+        "attempt": attempt,
+        "passage_id": pid,
+        "voice_ids": [eid for eid, _ in exemplars],
+        "raw_text": raw_text,
+        "text": raw_text,
+        "notes": notes,
+        "edits": [],
+        "finish": finish,
+        "words": len(raw_text.split()),
+        "teacher": teacher,
+        "served": (t_rec.get("response") or {}).get("model") or teacher,
+        "provider": t_rec.get("provider"),
+        "prompt_tokens": usage.get("prompt_tokens", 0),
+        "cached_tokens": (usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0),
+        "completion_tokens": usage.get("completion_tokens", 0),
+        "reasoning_tokens": (usage.get("completion_tokens_details") or {}).get("reasoning_tokens", 0),
+        "gen_cost": float(t_rec.get("cost") or 0.0),
+        "review_cost": 0.0,
+        "cache_path": t_rec.get("cache_path"),
+        "review_cache": None,
+        "review": None,
+        "kept": False,
+        "reject_stage": None,
+        "reject_reason": "",
+    }
+
+    def _reject(stage: str, reason: str) -> dict[str, Any]:
+        obj["reject_stage"], obj["reject_reason"] = stage, reason
+        rec_path.write_text(json.dumps(obj, ensure_ascii=False, indent=2))
+        return obj
+
+    if finish != "stop" or len(raw_text.split()) < min_words:
+        return _reject("generate", f"Incomplete generation: finish={finish!r} words={len(raw_text.split())}")
+    if CHAT_MARKER_RE.search(raw_text):
+        return _reject("plain_text_guard", "Forbidden chat/think markers in raw generation")
+    if has_overlap(raw_text, forbidden8, 8):
+        return _reject("eval_overlap", "8-gram overlap with held-out eval or heldout_book")
+
+    # Single-pass Edit-Before-Filter (Rule 8: regex hints only; model decides keep/edit/reject)
+    reviewer = cfg["models"].get("base_reviewer") or cfg["models"].get("auditor") or teacher
+    r_reasoning = _reasoning_param(cfg, "reviewer")
+    r_provs, r_quants, r_price, r_fallbacks = _provider_args(reviewer, cfg, "reviewer")
+    hints = doc_regex_hints(raw_text, anchor_texts)
+    rev_packet = {
+        "genre": sc["genre"],
+        "scenario": sc["scenario"].strip(),
+        "document": raw_text,
+        "hints": hints,
+    }
+    try:
+        r_rec = chat_completion(
+            cache_dir=out / "api_review",
+            model=reviewer,
+            messages=[{"role": "system", "content": review_sys}, {"role": "user", "content": json.dumps(rev_packet, ensure_ascii=False)}],
+            max_tokens=4096,
+            temperature=0.0,
+            fp8_providers=r_provs,
+            provider_index=idx + attempt,
+            quantizations=r_quants,
+            allow_fallbacks=r_fallbacks,
+            max_price=r_price,
+            response_format={"type": "json_object"},
+            reasoning=r_reasoning,
+            cache_system=True,
+            context={"stage": "base_prose_review", "slug": spec.slug, "scenario_id": sc["id"], "attempt": attempt},
+        )
+    except RuntimeError as exc:
+        if any(code in str(exc) for code in ("HTTP 401", "HTTP 402", "HTTP 403")):
+            raise
+        return _reject("review_error", f"Transient review error: {str(exc)[:200]}")
+    r_raw, _, r_fin = extract_reply(r_rec)
+    obj["review_cost"] = float(r_rec.get("cost") or 0.0)
+    obj["review_cache"] = r_rec.get("cache_path")
+    obj["reviewer_served"] = (r_rec.get("response") or {}).get("model") or reviewer
+    obj["reviewer_provider"] = r_rec.get("provider")
+    if r_fin != "stop" or not r_raw.strip():
+        return _reject("review_error", f"Reviewer incomplete: finish={r_fin!r}")
+
+    try:
+        rev = parse_json(r_raw)
+    except Exception as exc:
+        return _reject("review_parse", f"Reviewer invalid JSON: {str(exc)[:180]}")
+    obj["review"] = rev
+    if any(bool(rev.get(k)) for k in ("invented_convenient_fact", "assistant_or_costume", "genre_mismatch", "biographical_or_deep_meta")):
+        verdict = "reject"
+    else:
+        verdict = str(rev.get("verdict") or ("keep" if rev.get("keep") else "reject")).strip().lower()
+    if verdict == "reject":
+        return _reject("review", str(rev.get("reason") or "Reviewer rejected"))
+
+    edits = [e for e in (rev.get("edits") or []) if e.get("old") != e.get("new")] if verdict == "edit" else []
+    edited = raw_text
+    if edits:
+        try:
+            edited = apply_doc_edits(raw_text, edits)
+        except ValueError as exc:
+            return _reject("edit_apply", f"Exact substring edit failed: {exc}")
+
+    # Rule-8 targeted post-edit cleanup pass ONLY when residual hints remain (mirrors chat.py)
+    post_hints = doc_regex_hints(edited, anchor_texts)
+    if cfg["base_prose"].get("cleanup_pass", True) and _needs_cleanup(post_hints):
+        clean_packet = {
+            "genre": sc["genre"],
+            "scenario": sc["scenario"].strip(),
+            "document": edited,
+            "hints": post_hints,
+            "cleanup_focus": (
+                "Residual hints remain in `document` (listed in `hints`: meta/prompt leaks, markdown/label headers, "
+                "em-dashes, disclaimers, or 6-word verbatim copies from anchor passages). Remove or smoothly paraphrase "
+                "ONLY those non-load-bearing wording issues via exact unique substring edits (verdict='edit'), or "
+                "verdict='reject' if removing them breaks the argument."
+            ),
+        }
+        c_rec = chat_completion(
+            cache_dir=out / "api_review",
+            model=reviewer,
+            messages=[{"role": "system", "content": review_sys}, {"role": "user", "content": json.dumps(clean_packet, ensure_ascii=False)}],
+            max_tokens=4096,
+            temperature=0.0,
+            fp8_providers=r_provs,
+            provider_index=idx + attempt,
+            quantizations=r_quants,
+            allow_fallbacks=r_fallbacks,
+            max_price=r_price,
+            response_format={"type": "json_object"},
+            reasoning=r_reasoning,
+            cache_system=True,
+            context={"stage": "base_prose_cleanup", "slug": spec.slug, "scenario_id": sc["id"], "attempt": attempt},
+        )
+        obj["review_cost"] += float(c_rec.get("cost") or 0.0)
+        c_raw, _, c_fin = extract_reply(c_rec)
+        if c_fin == "stop" and c_raw.strip():
+            rev2 = parse_json(c_raw)
+            obj["cleanup_review"] = rev2
+            v2 = str(rev2.get("verdict") or "keep").strip().lower()
+            if v2 == "reject":
+                return _reject("review_cleanup", str(rev2.get("reason") or "Cleanup rejected"))
+            e2 = list(rev2.get("edits") or []) if v2 == "edit" else []
+            if e2:
+                try:
+                    edited = apply_doc_edits(edited, e2)
+                    edits = edits + e2
+                except ValueError as exc:
+                    return _reject("edit_apply_cleanup", f"Cleanup substring edit failed: {exc}")
+
+    # Final mechanical invariants (plain text, zero eval/heldout 8-gram overlap, zero 6-gram anchor copy)
+    mech_errs = verify_plain_text_doc(edited, forbidden8, anchor_texts, min_words=min_words)
+    if mech_errs:
+        return _reject("mechanical_guard", "; ".join(mech_errs))
+
+    obj["text"] = edited
+    obj["words"] = len(edited.split())
+    obj["edits"] = edits
+    obj["kept"] = True
+    rec_path.write_text(json.dumps(obj, ensure_ascii=False, indent=2))
+    return obj
+
+
+def write_base_spotcheck(
+    path: Path,
+    slug: str,
+    final_rows: list[dict[str, Any]],
+    passage_meta: dict[str, Any],
+    teacher_sys: str,
+    review_sys: str,
+    *,
+    show_all: bool = False,
+) -> None:
+    """Write full spot-check with summary table, ALL vents, exact prompts, diffs, notes, and docs."""
+    kept = [r for r in final_rows if r["kept"]]
+    rejs = [r for r in final_rows if not r["kept"]]
+    edited = [r for r in kept if r.get("edits")]
+    stage_counts = Counter(r.get("reject_stage") for r in rejs)
+    gen_cost = sum(r.get("total_gen_cost", r.get("gen_cost", 0.0)) for r in final_rows)
+    rev_cost = sum(r.get("total_review_cost", r.get("review_cost", 0.0)) for r in final_rows)
+    tot_cost = gen_cost + rev_cost
+    kept_tok_est = max(1, int(sum(r.get("words", 0) for r in kept) * 1.35))
+    usd_per_1m = tot_cost / (kept_tok_est / 1_000_000)
+
+    vents = [
+        (r["id"], who, v)
+        for r in final_rows
+        for who in ("review", "cleanup_review")
+        if (v := str((r.get(who) or {}).get("vent") or "").strip())
+    ]
+    pt_sum = sum(r.get("prompt_tokens", 0) for r in final_rows)
+    ct_sum = sum(r.get("cached_tokens", 0) for r in final_rows)
+    cache_pct = (100.0 * ct_sum / pt_sum) if pt_sum else 0.0
+
+    lines = [
+        f"# Base Prose Edit-Before-Filter Spot-Check ({slug})",
+        "",
+        "| stage | total | kept | edited | rejected | gen_cost | rev_cost | est $/1M kept tok | prefix cache |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        f"| Base docs v2 | {len(final_rows)} | {len(kept)} | {len(edited)} | {len(rejs)} | ${gen_cost:.4f} | ${rev_cost:.4f} | ${usd_per_1m:.2f} | {cache_pct:.0f}% |",
+        "",
+        f"- Primary passages source: `{passage_meta.get('kind')}` (`{passage_meta.get('count')}` passages)",
+        f"- Reject breakdown: `{dict(stage_counts)}`",
+        "",
+        "## Vent Fields (ALL non-empty)",
+    ]
+    lines += [f"- `{rid}` ({who}): {v}" for rid, who, v in vents] if vents else ["- (none)"]
+    lines += [
+        "",
+        "## Exact Prompts Seen (first 1,200 chars each)",
+        "### Teacher System (bucket 0)", "```text", teacher_sys[:1200], "```",
+        "### Reviewer System", "```text", review_sys[:1200], "```",
+        "",
+        "## Kept Rows (with edits & teacher hidden notes)",
+    ]
+    shown_kept = kept if show_all else (edited[:4] + [r for r in kept if not r.get("edits")][:3])
+    for r in shown_kept:
+        lines += [
+            f"### KEPT `{r['id']}` ({r['genre']}, {r['words']}w, att={r['attempt']}, passage=`{r['passage_id']}`, edits={len(r.get('edits') or [])})",
+            f"- **Scenario:** {r['scenario']}",
+            f"- **Provider / tokens:** `{r.get('provider')}` / `{r.get('served')}` | pt={r.get('prompt_tokens')} (cached={r.get('cached_tokens')}) comp={r.get('completion_tokens')} (reas={r.get('reasoning_tokens')}) | gen=${r.get('gen_cost',0):.4f} rev=${r.get('review_cost',0):.4f}",
+            f"- **Review:** `{(r.get('review') or {}).get('verdict')}` — {(r.get('review') or {}).get('reason', '')}",
+        ]
+        if r.get("edits"):
+            lines.append("- **Exact edits applied:**")
+            for e in r["edits"]:
+                lines.append(f"  - `{e.get('old', '')[:140]}` -> `{e.get('new', '')[:140]}`")
+        lines += [
+            "- **Teacher `<think>` (first 700 chars):**",
+            "```text", (r.get("notes") or "(none)")[:700], "```",
+            "- **Final plain-text doc (first 1,200 chars):**",
+            "```text", r["text"][:1200], "```",
+            "",
+        ]
+    lines.append("## Rejected Rows")
+    for r in (rejs if show_all else rejs[:6]):
+        lines += [
+            f"### REJECT `{r['id']}` ({r['genre']}, att={r['attempt']}, stage=`{r['reject_stage']}`)",
+            f"- **Scenario:** {r['scenario']}",
+            f"- **Reason:** {r['reject_reason']}",
+            "- **Raw doc (first 900 chars):**",
+            "```text", (r.get("raw_text") or "")[:900], "```",
+            "",
+        ]
+    path.write_text("\n".join(lines))
+
+
+def run_base_pool(
+    spec,
+    cfg: dict[str, Any],
+    prompts: dict[str, str],
+    scenarios: list[dict[str, Any]],
+    out: Path,
+    *,
+    book_files: list[Path] | None = None,
+    max_redraws: int | None = None,
+    max_budget_usd: float | None = None,
+    max_passages: int = 48,
+    is_pilot: bool = False,
+) -> tuple[list[dict[str, Any]], dict[str, str], dict[str, Any]]:
+    """Run generate -> review/edit -> cleanup -> redraw across scenarios, keeping prefix-cache locality & budget cap."""
+    passages, passage_meta = load_human_passages(spec, cfg, out, book_files=book_files, max_passages=max_passages)
+    p_items = sorted(passages.items())
+    assert p_items, f"No passages available for {spec.slug}"
+
+    buckets = max(1, int(cfg["base_prose"].get("voice_buckets", 4)))
+    if is_pilot:
+        buckets = min(buckets, max(1, len(scenarios) // 4))
+    bucket_prompts = [build_base_prompts(spec, cfg, prompts, passages, voice_bucket=b) for b in range(buckets)]
+    forbidden8 = spec.forbidden_grams8(cfg)
+    workers = int(cfg["base_prose"]["concurrency"])
+    redraw_cap = int(cfg["base_prose"].get("max_redraws", 2)) if max_redraws is None else max_redraws
+    budget_cap = max_budget_usd if max_budget_usd is not None else cfg["base_prose"].get("max_budget_usd")
+
+    best_by_id: dict[str, dict[str, Any]] = {}
+    all_costs_by_id: dict[str, tuple[float, float]] = {s["id"]: (0.0, 0.0) for s in scenarios}
+    idx_by_id = {s["id"]: i for i, s in enumerate(scenarios)}
+    pending = list(scenarios)
+    spend_lock = threading.Lock()
+    cum_spend = [0.0]
+    budget_hit = [False]
+
+    def _run_guarded(sc: dict[str, Any], attempt: int, idx: int, tsys: str, rsys: str, exs: list[tuple[str, str]]) -> dict[str, Any] | None:
+        rec_path = out / f"attempt_{attempt}" / f"{sc['id']}.json"
+        if not rec_path.exists() and budget_cap is not None:
+            with spend_lock:
+                if cum_spend[0] >= float(budget_cap):
+                    budget_hit[0] = True
+                    return None
+        r = process_doc_attempt(spec, cfg, prompts, sc, attempt, idx, tsys, rsys, exs, p_items, forbidden8, out)
+        with spend_lock:
+            cum_spend[0] += float(r.get("gen_cost", 0.0)) + float(r.get("review_cost", 0.0))
+        return r
+
+    for attempt in range(redraw_cap + 1):
+        if not pending or budget_hit[0]:
+            break
+        # Group by voice bucket and warm each bucket's teacher + reviewer prefix sequentially on attempt 0
+        # so parallel workers hit hot server prefix caches instead of racing cold.
+        ordered = sorted(pending, key=lambda s: (idx_by_id[s["id"]] % buckets, s["id"]))
+        results: list[dict[str, Any]] = []
+        warm_ids: set[str] = set()
+        if attempt == 0 and len(ordered) > buckets:
+            seen_b: set[int] = set()
+            for sc in ordered:
+                b = idx_by_id[sc["id"]] % buckets
+                if b not in seen_b:
+                    seen_b.add(b)
+                    warm_ids.add(sc["id"])
+                    idx = idx_by_id[sc["id"]]
+                    tsys, rsys, exs = bucket_prompts[b]
+                    res = _run_guarded(sc, attempt, idx, tsys, rsys, exs)
+                    if res is not None:
+                        results.append(res)
+        rest = [sc for sc in ordered if sc["id"] not in warm_ids]
+        log_every = 50 if len(ordered) >= 100 else 12
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            futs = {}
+            for sc in rest:
+                idx = idx_by_id[sc["id"]]
+                tsys, rsys, exs = bucket_prompts[idx % buckets]
+                futs[ex.submit(_run_guarded, sc, attempt, idx, tsys, rsys, exs)] = sc["id"]
+            for fut in as_completed(futs):
+                res = fut.result()
+                if res is not None:
+                    results.append(res)
+                done = len(results)
+                if done and (done % log_every == 0 or done == len(ordered)):
+                    k = sum(1 for r in results if r["kept"])
+                    w_tot = sum(r.get("words", 0) for r in results if r["kept"])
+                    print(
+                        f"  [base_docs {spec.slug} att={attempt}] {done}/{len(ordered)} done "
+                        f"({k} kept, ~{int(w_tot*1.35):,} tok, ${cum_spend[0]:.2f})",
+                        flush=True,
+                    )
+        if not rest and results:
+            k = sum(1 for r in results if r["kept"])
+            print(f"  [base_docs {spec.slug} att={attempt}] {len(results)}/{len(ordered)} done ({k} kept, ${cum_spend[0]:.2f})", flush=True)
+        pending = []
+        for r in results:
+            g0, r0 = all_costs_by_id[r["id"]]
+            all_costs_by_id[r["id"]] = (g0 + r.get("gen_cost", 0.0), r0 + r.get("review_cost", 0.0))
+            best_by_id[r["id"]] = r
+            if not r["kept"]:
+                pending.append(next(s for s in scenarios if s["id"] == r["id"]))
+        if budget_hit[0]:
+            print(f"  [base_docs {spec.slug}] Budget cap ${budget_cap:.2f} reached (spent ${cum_spend[0]:.2f}); stopping cleanly.", flush=True)
+            break
+
+    final_rows = []
+    for s in scenarios:
+        if s["id"] not in best_by_id:
+            continue
+        r = dict(best_by_id[s["id"]])
+        r["total_gen_cost"], r["total_review_cost"] = all_costs_by_id[s["id"]]
+        final_rows.append(r)
+
+    sc_name = "pilot_spotcheck.md" if is_pilot else "spotcheck.md"
+    write_base_spotcheck(
+        out / sc_name, spec.slug, final_rows, passage_meta,
+        bucket_prompts[0][0], bucket_prompts[0][1], show_all=is_pilot,
+    )
+    return final_rows, passages, passage_meta
+
+
+def score_pilot_jev(spec, cfg: dict[str, Any], pilot_rows: list[dict[str, Any]], out: Path) -> dict[str, Any] | None:
+    """Score kept pilot docs vs cached ordinary Mini prose on non-circular Book+Opus Jev."""
+    from .jev import run_noncircular_jev
+
+    mini_path = ROOT / cfg["paths"]["mini_prose_baseline"]
+    if not mini_path.exists() or not spec.anchors_dir or not (spec.anchors_dir / "character.yaml").exists():
+        return None
+    mini_by_id = {r["item_id"]: r["turns"][0] for r in read_jsonl(mini_path)}
+    pairs = []
+    for r in pilot_rows:
+        mid = r.get("mini_baseline_id")
+        if not mid or mid not in mini_by_id:
+            continue
+        mturn = mini_by_id[mid]
+        pairs.append({
+            "id": r["id"],
+            "question": mturn["user"],
+            "first": (mturn.get("assistant") or "").strip(),
+            "second": r["text"].strip(),
+        })
+    if not pairs:
+        return None
+    return run_noncircular_jev(
+        slug=spec.slug,
+        char_yaml=spec.anchors_dir / "character.yaml",
+        pairs=pairs,
+        out_dir=out / "pilot_jev",
+        judge_model=cfg["models"]["judge"],
+        use_form=True,
+    )
+
+
+def run_pilot(
+    spec,
+    cfg: dict[str, Any],
+    prompts: dict[str, str],
+    out: Path,
+    *,
+    enforce_gate: bool = True,
+    book_files: list[Path] | None = None,
+    scenarios_override: list[dict[str, Any]] | None = None,
+    max_redraws: int | None = None,
+) -> dict[str, Any]:
+    """Run pilot (12 sharp scenarios by default), score Echo + non-circular Jev, and check pilot gate."""
+    if scenarios_override is not None:
+        scenarios = scenarios_override
+    else:
+        all_sc = read_jsonl(ROOT / cfg["paths"]["base_scenarios"])
+        scenarios = [s for s in all_sc if s.get("split") == "pilot"][: int(cfg["base_prose"]["pilot_count"])]
+    print(f"=== BASE DOCS PILOT {spec.slug} ({len(scenarios)} scenarios) ===", flush=True)
+    final_rows, passages, passage_meta = run_base_pool(
+        spec, cfg, prompts, scenarios, out, book_files=book_files, max_redraws=max_redraws, is_pilot=True,
+    )
+    kept = [r for r in final_rows if r["kept"]]
+    gate_cfg = cfg["base_prose"]["pilot_gate"]
+    kept_ratio = len(kept) / max(1, len(final_rows))
+    gen_cost = sum(r.get("total_gen_cost", r.get("gen_cost", 0.0)) for r in final_rows)
+    rev_cost = sum(r.get("total_review_cost", r.get("review_cost", 0.0)) for r in final_rows)
+    kept_toks = sum(count_tokens([r["text"] for r in kept])) if kept else 0
+    usd_per_1m = ((gen_cost + rev_cost) / (kept_toks / 1_000_000)) if kept_toks else 0.0
+
+    if kept_ratio < gate_cfg.get("min_kept_ratio", 0.80):
+        summary = {
+            "kept": len(kept), "total": len(final_rows), "kept_ratio": round(kept_ratio, 4),
+            "gen_cost": round(gen_cost, 4), "review_cost": round(rev_cost, 4),
+            "kept_tokens": kept_toks, "usd_per_1m_kept_tokens": round(usd_per_1m, 2),
+            "passages_kind": passage_meta.get("kind"), "passed": False,
+            "fail_reasons": [f"kept_ratio {kept_ratio:.0%} < {gate_cfg.get('min_kept_ratio', 0.80):.0%}"],
+        }
+        (out / "pilot_summary.json").write_text(json.dumps(summary, indent=2))
+        if enforce_gate:
+            raise SystemExit(f"Pilot gate FAILED for {spec.slug}: {summary['fail_reasons'][0]}. Inspect {out / 'pilot_spotcheck.md'}")
+        return summary
+
+    echo = profile_for_slug([r["text"] for r in kept], spec.slug, "\n\n".join(passages.values()))
+    jev = score_pilot_jev(spec, cfg, kept, out)
+    checks: dict[str, Any] = {
+        "kept": len(kept),
+        "total": len(final_rows),
+        "edited": sum(1 for r in kept if r.get("edits")),
+        "kept_ratio": round(kept_ratio, 4),
+        "kept_tokens": kept_toks,
+        "sent_len": round(echo["sent_len"], 2),
+        "mask3g_sim": round(echo["mask3g_sim"], 4),
+        "fw_sim": round(echo["fw_sim"], 4),
+        "tics_1k": round(echo["tics_1k"], 2),
+        "emdash_1k": round(echo["emdash_1k"], 2),
+        "jev": jev,
+        "gen_cost": round(gen_cost, 4),
+        "review_cost": round(rev_cost, 4),
+        "usd_per_1m_kept_tokens": round(usd_per_1m, 2),
+        "passages_kind": passage_meta.get("kind"),
+        "passages_count": passage_meta.get("count"),
+    }
+    passed, reasons = True, []
+    if echo["sent_len"] < gate_cfg["min_sent_words"]:
+        passed = False
+        reasons.append(f"sent_len {echo['sent_len']:.1f} < {gate_cfg['min_sent_words']}")
+    if echo["tics_1k"] > gate_cfg["max_tics_per_1k"]:
+        passed = False
+        reasons.append(f"tics_1k {echo['tics_1k']:.2f} > {gate_cfg['max_tics_per_1k']}")
+    if jev is not None:
+        v_mean = jev.get("values") if isinstance(jev.get("values"), (int, float)) else jev.get("means", {}).get("values")
+        if v_mean is not None and v_mean < gate_cfg["min_values_vs_mini"]:
+            passed = False
+            reasons.append(f"pilot_values {v_mean:+.3f} < {gate_cfg['min_values_vs_mini']:+.3f}")
+    checks["passed"] = passed
+    checks["fail_reasons"] = reasons
+    (out / "pilot_summary.json").write_text(json.dumps(checks, indent=2))
+    print(
+        f"PILOT {spec.slug}: kept={len(kept)}/{len(final_rows)} ({checks['edited']} edited) "
+        f"SentW={echo['sent_len']:.1f} M3g={echo['mask3g_sim']:.3f} Tic/1k={echo['tics_1k']:.2f} "
+        f"EmD/1k={echo['emdash_1k']:.2f} ${usd_per_1m:.2f}/1M Jev={jev} -> "
+        f"{'PASS' if passed else 'FAIL: ' + '; '.join(reasons)}",
+        flush=True,
+    )
+    if enforce_gate and not passed:
+        raise SystemExit(f"Pilot gate FAILED for {spec.slug}: {'; '.join(reasons)}")
+    return checks
+
+
+def export_base_dataset(
+    spec,
+    cfg: dict[str, Any],
+    final_rows: list[dict[str, Any]],
+    passages: dict[str, str],
+    passage_meta: dict[str, Any],
+    out: Path,
+) -> Path:
+    """Export verified plain-text Base train.jsonl (~18% primary human passages, zero eval/marker leaks)."""
+    kept = [r for r in final_rows if r["kept"]]
+    assert kept, f"Zero kept synthetic docs for {spec.slug}"
+    forbidden8 = spec.forbidden_grams8(cfg)
+    heldout6 = grams(spec.heldout_book_path.read_text(), 6) if (spec.heldout_book_path and spec.heldout_book_path.exists()) else set()
+    for r in kept:
+        errs = verify_plain_text_doc(r["text"], forbidden8, min_words=int(cfg["base_prose"].get("min_words", 300)))
+        assert not errs, f"Kept row {r['id']} failed plain-text export guard: {errs}"
+
+    syn_texts = [r["text"] for r in kept]
+    syn_toks = count_tokens(syn_texts)
+    for r, tok in zip(kept, syn_toks):
+        r["tokens"] = tok
+
+    target_toks = int(cfg["base_prose"]["target_tokens"])
+    pri_ratio = float(cfg["base_prose"]["primary_token_ratio"])
+    syn_sum = sum(syn_toks)
+    target_pri_toks = int(round(max(syn_sum, target_toks * (1 - pri_ratio)) * pri_ratio / (1 - pri_ratio)))
+
+    # Group real human primary passages (~260+ words/chunk), strictly disjoint from heldout_book & evals.
+    pri_chunks: list[tuple[str, str]] = []
+    buf_ids, buf_txt, buf_w = [], [], 0
+    for pid, pt in passages.items():
+        if has_overlap(pt, forbidden8, 8) or has_overlap(pt, heldout6, 6) or CHAT_MARKER_RE.search(pt):
+            continue
+        buf_ids.append(pid)
+        buf_txt.append(pt.strip())
+        buf_w += len(pt.split())
+        if buf_w >= 260:
+            pri_chunks.append(("+".join(buf_ids), "\n\n".join(buf_txt)))
+            buf_ids, buf_txt, buf_w = [], [], 0
+    if buf_txt:
+        pri_chunks.append(("+".join(buf_ids), "\n\n".join(buf_txt)))
+
+    pri_toks = count_tokens([t for _, t in pri_chunks]) if pri_chunks else []
+    pri_rows: list[dict[str, Any]] = []
+    cur_pri, rep = 0, 0
+    while pri_chunks and cur_pri < target_pri_toks:
+        for (cid, ctxt), ct in zip(pri_chunks, pri_toks):
+            if cur_pri >= target_pri_toks:
+                break
+            pri_rows.append({
+                "id": f"primary:{rep}:{cid}", "text": ctxt, "tokens": ct,
+                "source": passage_meta.get("kind", "primary"), "kind": "primary",
+            })
+            cur_pri += ct
+        rep += 1
+
+    syn_rows = [
+        {
+            "id": f"syn:{r['id']}", "text": r["text"], "tokens": r["tokens"],
+            "source": r["cache_path"], "review": r["review_cache"],
+            "edits": r.get("edits") or [], "genre": r["genre"], "passage_id": r["passage_id"], "kind": "synthetic",
+        }
+        for r in kept
+    ]
+    all_rows = pri_rows + syn_rows
+    exp_path = out / "train.jsonl"
+    write_jsonl(exp_path, all_rows)
+    write_jsonl(out / "synthetic_only.jsonl", syn_rows)
+
+    echo = profile_for_slug(syn_texts, spec.slug, "\n\n".join(passages.values()))
+    gcounts = Counter(r["genre"] for r in kept)
+    letters = sum(c for g, c in gcounts.items() if "letter" in g.lower())
+    gen_cost = sum(r.get("total_gen_cost", r.get("gen_cost", 0.0)) for r in final_rows)
+    rev_cost = sum(r.get("total_review_cost", r.get("review_cost", 0.0)) for r in final_rows)
+    tot_toks = cur_pri + syn_sum
+    summary = {
+        "slug": spec.slug,
+        "total_rows": len(all_rows),
+        "primary_rows": len(pri_rows),
+        "primary_tokens": cur_pri,
+        "primary_kind": passage_meta.get("kind"),
+        "synthetic_rows": len(syn_rows),
+        "edited_rows": sum(1 for r in kept if r.get("edits")),
+        "synthetic_tokens": syn_sum,
+        "total_tokens": tot_toks,
+        "primary_ratio": round(cur_pri / max(1, tot_toks), 4),
+        "letter_ratio": round(letters / max(1, len(syn_rows)), 4),
+        "echo": {k: (round(v, 4) if isinstance(v, float) else v) for k, v in echo.items()},
+        "genres": dict(gcounts),
+        "gen_cost": round(gen_cost, 4),
+        "review_cost": round(rev_cost, 4),
+        "usd_per_1m_kept_tokens": round((gen_cost + rev_cost) / max(1e-6, syn_sum / 1_000_000), 2),
+    }
+    (out / "export_summary.json").write_text(json.dumps(summary, indent=2))
+    print(
+        f"EXPORT {spec.slug}: {len(all_rows)} rows, {tot_toks:,} tok "
+        f"(pri={cur_pri:,} [{summary['primary_ratio']:.1%}, {summary['primary_kind']}], syn={syn_sum:,}), "
+        f"edited={summary['edited_rows']}, ${summary['usd_per_1m_kept_tokens']:.2f}/1M, "
+        f"Echo SentW={echo['sent_len']:.1f} M3g={echo['mask3g_sim']:.3f} Tic/1k={echo['tics_1k']:.2f}",
+        flush=True,
+    )
+    return exp_path

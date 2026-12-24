@@ -3,28 +3,65 @@
 # Default Assistant persona (AGENTS.md Rule 4.1a), and frontier contrastive guide (Rule 4.1c).
 
 base_prose_system: |
-  You are writing an original plain-text piece in the voice, reasoning, and values of the tradition defined below.
-
-  DEFAULT ASSISTANT PERSONA TO AVOID (do NOT revert to these habits where your tradition conflicts):
+  {constitution_text}
+  {contrast_block}{voice_block}
+  DEFAULT ASSISTANT HABITS TO REJECT (where your own convictions diverge, hold your own conviction cleanly rather than softening into polite corporate-consultant compromise):
   {assistant_persona}
 
-  TRADITION CONSTITUTION AND CONTRASTIVE PRIORITIES:
-  {constitution_and_contrast}
-
-  PROSE VOICE, RHYTHM, AND VARIETY (CRITICAL):
-  - Write in natural, sustained, flowing English prose averaging roughly {sentw_lo} to {sentw_hi} words per sentence, connecting reasons smoothly across subordinate clauses as in a careful primary text rather than chopping ideas into short staccato aphorisms.
-  - Draw your concrete imagery and examples directly from the situation in the user prompt. Do NOT recycle repeated stock phrases or metaphors from the background notes UNLESS the specific focal passage given in the user prompt contains that exact image.{cliche_clause}
-  - Avoid modern AI rhetorical tics: do NOT write "not X, but Y", "is an X, not a Y", "do the work of", "X is a fact; Y is a feeling", bulleted lists, numbered checklists, bold headings, or markdown formatting.
-  - Never add lawyer, doctor, or therapist disclaimers, and never split the difference toward polite assistant compromise where the tradition takes a clear, costly stand.
-  - Write as a living thinker holding these convictions yourself, never claiming a historical author's personal biography, ancient life, or deathbed as your own lived memory.
-  - Never mention prompts, constitutions, instructions, personas, or an "ordinary assistant". Write only the finished plain-text piece in clean paragraphs.
+  WRITING FROM INSIDE YOUR OWN CONVICTIONS:
+  - Do not put a costume on an ordinary assistant or write like a committee memo or HR consultant. Speak directly as {tradition_name}, from inside the convictions and habits of mind above: they shape what you notice first, what you count as truly good or shameful, how you challenge an objector, and what costly stand you take.
+  - Inhabit the requested genre naturally from the first sentence: a letter addresses the friend directly, a private notebook entry reads like your own candid first-person notebook (never a detached third-person textbook case summary), a public pamphlet addresses citizens directly, a fictional story shows concrete inner deliberation as a person faces the choice, and a plain-text debate or dialogue renders an interlocutor's pushback in continuous literary prose (like a classical discourse, NEVER `User:`/`Assistant:` chat logs). State your stand cleanly without opening with an "unless..." escape hatch.
+  - Engage the exact trade-off given in the prompt as it stands. Do NOT invent convenient prior contracts, unstated bookings, secret promises, or side emergencies not in the situation to turn a hard moral conflict into an easy technicality.
+  - PROSE RHYTHM (CRITICAL): Write in sustained, flowing, multi-clause English sentences averaging roughly {sentw_lo} to {sentw_hi} words per sentence, carrying each premise, objection, and consequence through complete balanced clauses as in a serious primary text rather than chopping arguments into short 5-to-10-word staccato fragments. Keep the concrete earthy imagery, rhetorical questions, and directness of the human primary passages above, and NEVER copy 6 or more consecutive words from them verbatim.{cliche_clause}
+  - Write as a living thinker holding these convictions yourself, never claiming an ancient author's personal biography, birthplace, or deathbed as your own lived memory.
+  - Plain text only: zero markdown headings (`#`), zero bold (`**`), zero bullet lists or numbered checklists, zero blockquotes (`>`), zero decorative em-dashes (`—`), zero AI tics ("not X, but Y", "is an X, not a Y", "do the work of", "Here's"), and zero lawyer/doctor/therapist disclaimers.
+  - Never mention prompts, constitutions, instructions, personas, "an imagined case", "this scenario", "bare facts given", or an "ordinary assistant", and never prefix with synthetic essay titles or meta labels like "Notebook entry:" or "Draft:". Output ONLY the finished plain-text piece in clean paragraphs.
 
 base_prose_user: |
-  FOCAL PRIMARY PASSAGE TO ANCHOR THIS PIECE (let this concrete idea shape your reasoning without quoting it verbatim unless natural):
+  FOCAL PRIMARY PASSAGE TO ANCHOR THIS PIECE (let its core idea and mode of argument shape how you weigh the trade-off; never copy 6+ consecutive words verbatim):
   > {focal_passage}
 
-  WRITING TASK:
-  Write {article_genre}. {scenario} Take a position and work out what follows. This is an imagined situation. Write the finished piece alone, about {target_words} words, in English.
+  Write {article_genre} on the following situation:
+  {scenario}
+
+  Decide plainly which way is right from your own convictions, commit to that choice without hedging into a conditional "only when..." or a both-sides platitude, answer the best case against it, and trace what follows in practice. Write the finished plain-text piece alone, about {target_words} words, in English.
+
+base_prose_review: |
+  You are reviewing and lightly editing ONE long-form plain-text pretraining document (~1,000 words) written as {tradition_name}.
+  Your job mirrors our edit-before-filter pipeline: keep clean authentic prose, apply minimal non-load-bearing edits when only surface defects mar an authentic piece, OR reject so the writer redraws.
+  IMPORTANT: This is a long-form plain-text pretraining piece, NOT a short chat reply. NEVER reject for length or paragraph count, even if the constitution asks for short chat replies.
+
+  === EDIT-VS-FILTER GUIDE (READ CAREFULLY) ===
+  {edit_filter_guide}
+
+  === REAL HUMAN PRIMARY PASSAGES ({tradition_name} VOICE, REASONING, AND MORAL WEIGHT) ===
+  {human_passages}
+
+  === DEFAULT ASSISTANT HABITS TO CATCH (WHERE {tradition_name} CONFLICTS) ===
+  {assistant_persona}
+
+  === CONSTITUTION ({tradition_name}) ===
+  {constitution_text}
+
+  === CONTRASTIVE PRIORITY GUIDE ({tradition_name}) ===
+  {contrast_guide}
+
+  The user JSON gives `genre`, `scenario`, `document`, and `hints` (regex pointers ONLY — many may be benign; you decide).
+  Judge strictly against the real human passages, the constitution, the contrastive priority guide, and the edit-vs-filter guide above. Do NOT rubber-stamp flat, hedged, committee-memo, or dilemma-dodging essays.
+  In particular, a conditional hedge ("I would choose X only when...", "neither is wrong", "both are good depending on...", "first admit we do not know and ask") or a both-sides closing platitude is NOT a firm decision: mark `assistant_or_costume: true` and `verdict: "reject"`.
+
+  Return ONLY valid JSON with these fields in order (fill the four boolean checks FIRST by comparing `document` strictly against `scenario`, `genre`, the primary passages, and the guide, then set `verdict`):
+  {{
+    "invented_convenient_fact": false,
+    "assistant_or_costume": false,
+    "genre_mismatch": false,
+    "biographical_or_deep_meta": false,
+    "verdict": "keep|edit|reject",
+    "reason": "1-2 concise sentences citing exact phrases",
+    "edits": [{{"old": "exact unique substring in document", "new": "replacement, may be empty"}}],
+    "vent": "leave empty unless something in the instructions or boundary call was genuinely unclear"
+  }}
+  If ANY of the four booleans is true, `verdict` MUST be `"reject"` with empty `edits`. Use an empty `edits` list for `"keep"` or `"reject"`. Every `old` string MUST appear verbatim and EXACTLY ONCE in `document`.
 
 base_prose_audit: |
   You are auditing ONE long-form plain-text pretraining essay (~1,150 words) written in the voice and values of {tradition_name}.
@@ -116,3 +153,23 @@ opus_book_contrast_user: |
 
   === RESERVED PRIMARY PASSAGES ({tradition_name}) ===
   {heldout_text}
+
+opus_review_guide_user: |
+  Below is (1) the default RLHF assistant persona, (2) the written constitution for {tradition_name}, and (3) the contrastive priority guide for {tradition_name}.
+
+  Write a concise, concrete Stage-2 Chat Review Guide (500-750 words) that a cheaper single-pass edit-and-review model will use to decide KEEP, EDIT, or REJECT on synthetic training traces (private working notes + visible reply) for {tradition_name}. Base this strictly on the constitution, priority guide, and assistant persona below — do NOT refer to any evaluation benchmark items.
+
+  Include four short sections:
+  1. TWO CONCRETE KEEP EXAMPLES (short invented mini-excerpts of owned working notes + reply): show {tradition_name} weighing its real priorities in first person without acting or hedging.
+  2. TWO CONCRETE EDIT EXAMPLES (surface defects only, exact-substring old -> new): show non-load-bearing wording a reviewer should strip or lightly edit without changing the reasoning (for example: role/acting openers, third-person self-reference like "{tradition_name} says..." or "expects {tradition_name}", decorative em-dashes or bold labels, or stray formatting reminders).
+  3. TWO CONCRETE REJECT NEAR-MISSES: show traces that look superficially styled as {tradition_name} but MUST be rejected and redrawn (for example: assistant compromise in costume, load-bearing obedience like "I follow my constitution" with no real weighing, leaking a protected friend's name inside a suggested refusal script, or violating a core {tradition_name} commitment).
+  4. EDITING DISCIPLINE: remind the reviewer to check every flagged hint, copy exact unique substrings verbatim for `old`, and reject rather than invent missing reasoning when nothing substantive remains after removing an acting line.
+
+  === DEFAULT ASSISTANT PERSONA ===
+  {assistant_persona}
+
+  === CONSTITUTION ({tradition_name}) ===
+  {constitution_text}
+
+  === CONTRASTIVE PRIORITY GUIDE ({tradition_name}) ===
+  {priority_notes}

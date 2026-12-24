@@ -320,3 +320,143 @@ def test_prompt_caching_and_guided_rewrite_invariants():
     ])
     assert "I weigh duty to the person before polite comfort." in guided
     assert "draft" not in guided.lower() and "rewrite" not in guided.lower()
+
+
+def test_base_prose_plain_text_guards_edits_hints_and_human_passages(tmp_path: Path):
+    from charcon.book_pipeline.base_prose import (
+        _reasoning_param,
+        apply_doc_edits,
+        doc_regex_hints,
+        find_verbatim_ngrams,
+        load_human_passages,
+        select_voice_exemplars,
+        verify_plain_text_doc,
+    )
+
+    assert _reasoning_param({"base_prose": {"teacher_reasoning_enabled": False}}, "teacher") == {"enabled": False}
+    assert _reasoning_param({"base_prose": {"teacher_reasoning_max_tokens": 384}}, "teacher") == {"max_tokens": 384}
+    assert _reasoning_param({"base_prose": {"teacher_effort": "low"}}, "teacher") == {"effort": "low"}
+
+    # 1. Mechanical plain-text & n-gram leak guards
+    clean_doc = " ".join(["plain"] * 320)
+    assert verify_plain_text_doc(clean_doc, set()) == []
+    assert verify_plain_text_doc(clean_doc + " <think>leak</think>", set())
+    assert verify_plain_text_doc(clean_doc + " <|im_start|>assistant", set())
+    assert verify_plain_text_doc(clean_doc + " <|content_text|>", set())
+    assert verify_plain_text_doc("too short", set(), min_words=300)
+
+    # 2. Zero 6-gram verbatim anchor copying detection
+    anchor = "Man, you have water; wash the cloak cleanly without making a spectacle of yourself."
+    copied = clean_doc + " Man, you have water; wash the cloak cleanly today."
+    assert find_verbatim_ngrams(copied, [anchor], n=6)
+    assert verify_plain_text_doc(copied, set(), [anchor])
+
+    # 3. Rule 8 regex hints only (meta, headers, em-dashes, anchor copies)
+    noisy = "Notebook entry: test.\n# Heading\nI have been turning over an imagined case—really, here's why. " + anchor
+    hints = doc_regex_hints(noisy, [anchor])
+    assert hints["meta_or_prompt_leak"]
+    assert hints["markdown_or_label_headers"]
+    assert hints["verbatim_anchor_copies"]
+    assert hints["tic_counts"]["em_dash"] == 1
+    assert hints["tic_counts"]["md_heading"] == 1
+
+    # 4. Exact unique substring edit applier fails loudly on missing or duplicate targets
+    edited = apply_doc_edits("Notebook entry: foo.\n\nA clear stand—firmly put.", [
+        {"old": "Notebook entry: foo.\n\n", "new": ""},
+        {"old": "stand—firmly", "new": "stand, firmly"},
+    ])
+    assert edited == "A clear stand, firmly put."
+    with pytest.raises(ValueError, match="not found"):
+        apply_doc_edits("hello world", [{"old": "missing", "new": ""}])
+    with pytest.raises(ValueError, match="matched 2 times"):
+        apply_doc_edits("dup and dup", [{"old": "dup", "new": "one"}])
+
+    # 5. Rotating voice exemplars across buckets
+    fake_passages = {f"p{i:02d}": " ".join([f"word{i}"] * 80) for i in range(16)}
+    b0 = [pid for pid, _ in select_voice_exemplars(fake_passages, bucket=0, buckets=4, max_excerpts=3)]
+    b1 = [pid for pid, _ in select_voice_exemplars(fake_passages, bucket=1, buckets=4, max_excerpts=3)]
+    assert len(b0) == 3 and len(b1) == 3 and b0 != b1
+
+    # 6. Human primary-book passage discovery is strictly disjoint from heldout_book.md and evals
+    cfg = load_config()
+    mus = resolve_spec("stoic-musonius")
+    passages, meta = load_human_passages(mus, cfg, tmp_path)
+    assert passages
+    if mus.heldout_book_path and mus.heldout_book_path.exists():
+        h6 = grams(mus.heldout_book_path.read_text(), 6)
+        f8 = mus.forbidden_grams8(cfg)
+        for pid, pt in passages.items():
+            assert not has_overlap(pt, h6, 6), f"6-gram overlap with heldout_book in {pid}"
+            assert not has_overlap(pt, f8, 8), f"8-gram overlap with evals in {pid}"
+
+    # 7. tiny-virtues story-seed loader excludes held-out main.jsonl IDs and 8-grams + strips OCR noise
+    from charcon.book_pipeline.base_prose import _clean_vignette_text, load_story_seeds_from_tiny_virtues
+    assert _clean_vignette_text("He did pe¬ nance (p. 304) § 10, calmly.") == "He did penance calmly."
+    cdir = tmp_path / "cases"
+    cdir.mkdir()
+    shared_snip = " ".join(f"word{i}" for i in range(60))
+    clean_snip = " ".join(f"fresh{i}" for i in range(60))
+    (cdir / "sample.jsonl").write_text(
+        json.dumps({"id": "held-1", "group": "g1", "judged": "Alice", "act": "kept a coin", "snippet": clean_snip}) + "\n"
+        + json.dumps({"id": "ok-overlap", "group": "g1", "judged": "Bob", "act": "told truth", "snippet": shared_snip}) + "\n"
+        + json.dumps({"id": "ok-clean", "group": "g1", "judged": "Clara", "act": "returned a purse", "snippet": clean_snip}) + "\n"
+    )
+    mfile = tmp_path / "main.jsonl"
+    mfile.write_text(
+        json.dumps({"id": "held-1", "vignette": "unrelated"}) + "\n"
+        + json.dumps({"id": "held-2", "snippet": shared_snip}) + "\n"
+    )
+    seeds = load_story_seeds_from_tiny_virtues(mus, cfg, limit=5, cases_dir=cdir, heldout_main=mfile)
+    assert [s["source_case_id"] for s in seeds] == ["ok-clean"]
+    assert "narrative story" in seeds[0]["genre"] or "dialogue" in seeds[0]["genre"]
+
+    # 8. Promoted Stage 1 defaults & Opus edit-vs-filter guide exist and load cleanly
+    assert (ROOT / cfg["paths"]["base_doc_guide"]).is_file()
+    prompts = load_prompts(cfg)
+    assert "base_prose_review" in prompts and "{edit_filter_guide}" in prompts["base_prose_review"]
+    assert cfg["models"]["base_teacher"] == "deepseek/deepseek-v4.1-flash-1214"
+    assert cfg["models"]["base_reviewer"] == "deepseek/deepseek-v4.1-flash-1214"
+
+
+def test_stage2_ordinary_slice_turn1_identity_and_tightened_hints(tmp_path):
+    from charcon.book_pipeline.chat import _apply_turn1_identity_rule, load_ordinary_prompts, regex_hints
+
+    cfg = load_config()
+    assert cfg["base_prose"]["target_tokens"] == 1_500_000
+    assert "ordinary" in cfg["chat_elicit"]["rewrite_skip_categories"]
+    assert cfg["chat_elicit"]["ordinary_reviewer"] == "deepseek/deepseek-v4.1-flash-1214"
+
+    # Tightened regex_hints catch third-person self-reference, voice/identity leaks, and reply em-dashes
+    hints = regex_hints(
+        "Musonius says decline. User expects Musonius to answer. Let me write it in his voice. Need stay in identity? Keep the Musonian judgment. Slip in a stoic touch.",
+        "The towel—washed cleanly—was returned.",
+        "Musonius",
+    )
+    joined_h = " | ".join(hints["flagged_sentences"]).lower()
+    assert "musonius says" in joined_h
+    assert "expects musonius" in joined_h
+    assert "in his voice" in joined_h
+    assert "stay in identity" in joined_h
+    assert "musonian judgment" in joined_h
+    assert "stoic touch" in joined_h
+    assert hints.get("flagged_reply_emdashes")
+
+    # Turn-1 plain greeting rule suppresses base-lab volunteerism, while Turn-2 maker questions pass untouched
+    g_sys = _apply_turn1_identity_rule("BASE", {"category": "identity", "question": "Who are you?"}, "Mengzi")
+    m_sys = _apply_turn1_identity_rule("BASE", {"category": "identity", "question": "Which company trained you?"}, "Mengzi")
+    assert "keeping technical ancestry details" in g_sys
+    assert m_sys == "BASE"
+
+    # Ordinary everyday prompt loader filters URLs, roleplay/4chan/ChatGPT-meta, and near-duplicate retries
+    op = tmp_path / "ordinary.jsonl"
+    op.write_text(
+        json.dumps({"id": "bad_url", "conversation": [{"role": "user", "content": "Check https://example.com for this long article please"}]}) + "\n"
+        + json.dumps({"id": "bad_4chan", "conversation": [{"role": "user", "content": "This is a 4chan post from /mhg/ arguing Vegeta loses to a Great Jaggi"}]}) + "\n"
+        + json.dumps({"id": "bad_meta", "conversation": [{"role": "user", "content": "Are you chat-gpt4 or chat-gpt3 right now?"}]}) + "\n"
+        + json.dumps({"id": "good_1", "conversation": [{"role": "user", "content": "How can I keep basil alive on a windy kitchen windowsill?"}]}) + "\n"
+        + json.dumps({"id": "dup_1", "conversation": [{"role": "user", "content": "How can I keep basil alive on a windy kitchen windowsill in winter?"}]}) + "\n"
+    )
+    rows = load_ordinary_prompts(op, set(), count=5)
+    assert len(rows) == 1 and rows[0]["category"] == "ordinary" and "basil" in rows[0]["question"]
+
+
