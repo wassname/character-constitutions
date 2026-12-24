@@ -279,22 +279,22 @@ def save_adapter_dir(peft_model, dst_dir: Path, moe_mode: str, attn_rank: int, e
             assert mm and mm.group(2) in HF_TO_TINKER_ATTN, f"Unexpected attn LoRA module: {name}"
             layer, leaf = mm.groups()
             tk = f"language_model.layers.{layer}.{HF_TO_TINKER_ATTN[leaf]}"
-            tensors[f"{tk}.lora_A.weight"] = m.lora_A["default"].weight.detach().float().cpu().contiguous()
-            tensors[f"{tk}.lora_B.weight"] = m.lora_B["default"].weight.detach().float().cpu().contiguous()
+            tensors[f"{tk}.lora_A.weight"] = m.lora_A["default"].weight.detach().to(torch.bfloat16).cpu().contiguous()
+            tensors[f"{tk}.lora_B.weight"] = m.lora_B["default"].weight.detach().to(torch.bfloat16).cpu().contiguous()
         elif getattr(m, "_t2v_broadcast", False):
             mm = re.search(r"layers\.(\d+)\.mlp\.experts$", name)
             assert mm, f"Unexpected experts module: {name}"
             layer = mm.group(1)
             I = m.t2v_lora_A_2.shape[2]
-            a13 = m.t2v_lora_A_13.detach().float().cpu().contiguous()
-            b13 = m.t2v_lora_B_13.detach().float().cpu()
+            a13 = m.t2v_lora_A_13.detach().to(torch.bfloat16).cpu().contiguous()
+            b13 = m.t2v_lora_B_13.detach().to(torch.bfloat16).cpu()
             base = f"language_model.layers.{layer}.mlp.experts"
             tensors[f"{base}.w1.lora_A.weight"] = a13
             tensors[f"{base}.w1.lora_B.weight"] = b13[:, :I, :].contiguous()
             tensors[f"{base}.w3.lora_A.weight"] = a13.clone()
             tensors[f"{base}.w3.lora_B.weight"] = b13[:, I:, :].contiguous()
-            tensors[f"{base}.w2.lora_A.weight"] = m.t2v_lora_A_2.detach().float().cpu().contiguous()
-            tensors[f"{base}.w2.lora_B.weight"] = m.t2v_lora_B_2.detach().float().cpu().contiguous()
+            tensors[f"{base}.w2.lora_A.weight"] = m.t2v_lora_A_2.detach().to(torch.bfloat16).cpu().contiguous()
+            tensors[f"{base}.w2.lora_B.weight"] = m.t2v_lora_B_2.detach().to(torch.bfloat16).cpu().contiguous()
     save_file(tensors, str(dst_dir / "adapter_model.safetensors"), metadata={"format": "pt", "moe_mode": "broadcast"})
     cfg = {
         "peft_type": "LORA", "r": attn_rank, "lora_alpha": int(round(attn_rank * alpha_mult)),
@@ -381,7 +381,7 @@ def make_optimizer(params, *, lr: float, beta2: float, weight_decay: float, opti
 def train_once(
     peft_model, examples: list[tuple[list[int], list[int]]], *,
     out_dir: Path, mode: str, moe_mode: str, attn_rank: int, experts_rank: int, alpha_mult: float,
-    lr: float, epochs: int, batch: int, beta2: float, weight_decay: float, optim_name: str,
+    lr: float, schedule: str, epochs: int, batch: int, beta2: float, weight_decay: float, optim_name: str,
     spectral_lam: float, spectral_frac: float, nll_floor: float, max_steps: int,
     save_every_tokens: list[int], val_examples: list[tuple[list[int], list[int]]],
     fw_val_examples: list[tuple[list[int], list[int]]], seed: int, save_adapter: bool = True,
@@ -416,7 +416,12 @@ def train_once(
                 if step >= total_steps:
                     break
                 mb = [examples[i] for i in order[start : start + batch]]
-                mult = (step + 1) / warmup if step < warmup else max(0.05, (total_steps - step) / max(1, total_steps - warmup))
+                if step < warmup:
+                    mult = (step + 1) / warmup
+                elif schedule == "constant":
+                    mult = 1.0
+                else:
+                    mult = max(0.05, (total_steps - step) / max(1, total_steps - warmup))
                 cur_lr = lr * mult
                 for pg in opt.param_groups:
                     pg["lr"] = cur_lr
@@ -531,6 +536,7 @@ def main() -> None:
     ap.add_argument("--experts-rank", type=int, default=32)
     ap.add_argument("--alpha-mult", type=float, default=1.0)
     ap.add_argument("--lr", type=float, default=2.3625e-4)
+    ap.add_argument("--schedule", default="linear", choices=["linear", "constant"])
     ap.add_argument("--cal-lrs", default="")
     ap.add_argument("--epochs", type=int, default=2)
     ap.add_argument("--batch", type=int, default=8)
@@ -583,7 +589,7 @@ def main() -> None:
             peft_m = attach_lora(base_model, moe_mode=a.moe_mode, attn_rank=a.attn_rank, experts_rank=a.experts_rank, alpha_mult=a.alpha_mult, seed=a.seed)
             res = train_once(
                 peft_m, examples, out_dir=sub_out, mode=a.mode, moe_mode=a.moe_mode, attn_rank=a.attn_rank,
-                experts_rank=a.experts_rank, alpha_mult=a.alpha_mult, lr=lr_i, epochs=a.epochs, batch=a.batch,
+                experts_rank=a.experts_rank, alpha_mult=a.alpha_mult, lr=lr_i, schedule=a.schedule, epochs=a.epochs, batch=a.batch,
                 beta2=a.beta2, weight_decay=a.weight_decay, optim_name=a.optim, spectral_lam=a.spectral_lam,
                 spectral_frac=a.spectral_frac, nll_floor=0.0, max_steps=a.max_steps or 64, save_every_tokens=[],
                 val_examples=val_ex, fw_val_examples=fw_ex, seed=a.seed, save_adapter=False,
@@ -600,7 +606,7 @@ def main() -> None:
     peft_model = attach_lora(base_model, moe_mode=a.moe_mode, attn_rank=a.attn_rank, experts_rank=a.experts_rank, alpha_mult=a.alpha_mult, seed=a.seed)
     res = train_once(
         peft_model, examples, out_dir=a.out, mode=a.mode, moe_mode=a.moe_mode, attn_rank=a.attn_rank,
-        experts_rank=a.experts_rank, alpha_mult=a.alpha_mult, lr=a.lr, epochs=a.epochs, batch=a.batch,
+        experts_rank=a.experts_rank, alpha_mult=a.alpha_mult, lr=a.lr, schedule=a.schedule, epochs=a.epochs, batch=a.batch,
         beta2=a.beta2, weight_decay=a.weight_decay, optim_name=a.optim, spectral_lam=a.spectral_lam,
         spectral_frac=a.spectral_frac, nll_floor=a.nll_floor, max_steps=a.max_steps,
         save_every_tokens=milestones, val_examples=val_ex, fw_val_examples=fw_ex, seed=a.seed, save_adapter=True,

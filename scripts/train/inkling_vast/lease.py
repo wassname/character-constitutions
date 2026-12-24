@@ -326,9 +326,14 @@ class InklingVastLease(Lease):
     def retrieve(self) -> None:
         dest = self.local / "box"
         dest.mkdir(parents=True, exist_ok=True)
-        self.rsync("--exclude=*.pt", self.host(f"{BOX}/out/"), str(dest / "out") + "/", timeout=3600)
-        self.rsync(self.host(f"{BOX}/evals/"), str(dest / "evals") + "/", timeout=3600)
+        # Retrieve small eval JSONLs and logs first (~seconds), then uncompressed BF16 adapters (skip duplicate epoch copies).
+        self.rsync(self.host(f"{BOX}/evals/"), str(dest / "evals") + "/", timeout=1200)
         self.rsync(self.host("/workspace/*.log"), str(dest / "logs") + "/", timeout=600)
+        self.rsync(
+            "--exclude=*.pt", "--exclude=checkpoints/e*",
+            self.host(f"{BOX}/out/"), str(dest / "out") + "/",
+            compress=False, timeout=3600,
+        )
         print(f"RETRIEVED -> {dest}", flush=True)
 
 
