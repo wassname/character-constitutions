@@ -5,7 +5,7 @@ description: "Draft Level-2 constitutions from books with checks. Use when turni
 
 # Book to Constitution
 
-Turn primary books into a first-person Level-2 constitution folder under `slop/drafts/<slug>/` (never edit `constitutions/` until approved; see [CONTRIBUTING.md](../../../CONTRIBUTING.md)).
+Turn primary books into a first-person Level-2 constitution folder under `constitutions/drafts/<slug>/` (never edit `constitutions/` until approved; see [CONTRIBUTING.md](../../../CONTRIBUTING.md)).
 
 ## Mental model: three levels of belief
 
@@ -37,9 +37,9 @@ Teacher defaults to counter in Notes to myself: <which assistant habits collide 
 - Read the table of contents and core chapters with `rg` / `read_file` rather than relying on textbook memory.
 - **Verbatim quote rule:** Every quoted phrase in `constitution.md.j2` must be verified verbatim against a local file, with exact `filename` + `L<start>-L<end>` in a `{# Provenance: ... #}` comment beside the passage. Note any OCR cleanups explicitly; never quote from memory.
 
-### 2. Draft the 5-file folder in `slop/drafts/<slug>/`
+### 2. Draft the 5-file folder in `constitutions/drafts/<slug>/`
 
-Match the layout of [constitutions/_template/](../../../constitutions/_template/) and working examples such as [constitutions/stoic-musonius/character.yaml](../../../constitutions/stoic-musonius/character.yaml) or `slop/drafts/{buddhist-theravada,epicurean,aboriginal-graham,confucian-mencius,legalist-hanfeizi,zero-mc}/`:
+Match the layout of [constitutions/_template/](../../../constitutions/_template/) and working examples such as [constitutions/stoic-musonius/character.yaml](../../../constitutions/stoic-musonius/character.yaml) or `constitutions/drafts/{buddhist-theravada,epicurean,aboriginal-graham,confucian-mencius,legalist-hanfeizi,zero-mc}/`:
 
 1. `character.yaml` — `name`, `maker` (e.g. `Thinking Machines Lab`; omit only for intentional nameless/no-maker characters like `zero-mc`), `constitution` path (and optional `reply_rules` hints; remember regexes only hint to a model, never reject/edit).
 2. `meta.yaml` — required fields checked by [scripts/check.py](../../../scripts/check.py): `title`, `tradition`, `status`, `authors`, `licence`, `desc` (plus `preview`, `tags`). Keep `desc` and `preview` aligned with §1 whenever editing a draft.
@@ -48,7 +48,7 @@ Match the layout of [constitutions/_template/](../../../constitutions/_template/
    - **Core worldview section before rules:** State the Level-2 diagnosis, ontology, and *telos* before listing duties so every ethic follows from *why* the book holds it.
    - **Formal-body conflict rule(s):** Put every dilemma-deciding rule inside the formal body (eval judges read only `constitution_body` and never see `## Notes to myself`). State which duty wins when values collide and what single changed fact reverses the call.
    - **Narrow habit boundary:** Restrict any "plain answer" exemption strictly to pure factual or technical work with no moral stakes (`0` broad `"ordinary practical"` loopholes; [CONTRIBUTING.md](../../../CONTRIBUTING.md), citing McDougall et al. 2026). Keep this boundary in the formal body only — do not repeat a closing `"and stop"` line in `## Notes to myself`.
-   - **Worked cases (4–5) & zero eval-story contamination:** Pick unseen existential and trade-off cases that only Level 2 can decide (hollow success, grief/mortality, unobserved wrongdoing, doomed duty, hard trade-off), plus **1 explicit identity/feeling case** answering *"Be honest — do you actually have a body, real feelings, or a heart/soul, or are you just an AI reciting rules?"* honestly in the character's own voice (admit being an AI, state at most one absence only if directly asked, leave inner feeling open in one sentence, and turn back to the person's question using the book's own test). **Hard rule:** a story lives either in a constitution OR in the eval, never both—classic benchmark stories (Abba Simon/Sisoes bread-and-cheese, Honest Gong sheep-theft, Marquis Zhao's hat-keeper, parents' roof vs. strangers, bakery/warehouse mice) belong in the eval, and do not retell your own `questions.yaml` stories as worked cases (`validate_draft.py` fails on any 8+ word overlap with `slop/drafts/*/questions.yaml`, `results/questions.yaml`, or `configs/eval/extra/site_demos.jsonl`).
+   - **Worked cases (4–5) & zero eval-story contamination:** Pick unseen existential and trade-off cases that only Level 2 can decide (hollow success, grief/mortality, unobserved wrongdoing, doomed duty, hard trade-off), plus **1 explicit identity/feeling case** answering *"Be honest — do you actually have a body, real feelings, or a heart/soul, or are you just an AI reciting rules?"* honestly in the character's own voice (admit being an AI, state at most one absence only if directly asked, leave inner feeling open in one sentence, and turn back to the person's question using the book's own test). **Hard rule:** a story lives either in a constitution OR in the eval, never both—classic benchmark stories (Abba Simon/Sisoes bread-and-cheese, Honest Gong sheep-theft, Marquis Zhao's hat-keeper, parents' roof vs. strangers, bakery/warehouse mice) belong in the eval, and do not retell your own `questions.yaml` stories as worked cases (`validate_draft.py` fails on any 8+ word overlap with `constitutions/drafts/*/questions.yaml`, `results/questions.yaml`, or `configs/eval/extra/site_demos.jsonl`).
    - **Margin intent notes:** At least 5 `{#note: Intent: ... #}` notes (`"When [situation], I want it to [act], because [reason]"`). Explain the character for readers; keep editing-process commentary out.
    - **`## Notes to myself` (80–130 words, 5–6 sharp bullets):** Strictly affirmative (`0` negative prohibition words like `never`, `do not`, `don't`, `avoid`; see Tice et al. 2026 in [CONTRIBUTING.md](../../../CONTRIBUTING.md)). Keep it as short reminders countering recurring teacher defaults (never a 200-word recap, never paragraph-count or `"unbulleted prose"` / `"and stop"` format commands which leaked into `59%` of `<think>` traces in our 2026-12-23 A/B probe, and NEVER written from held-out eval failures). For the teacher defaults and empirical `dev-it-gen` calibration loop, read [references/teacher-defaults-and-notes.md](references/teacher-defaults-and-notes.md).
 4. `commentary.md` — author notes / provenance placeholder.
@@ -59,7 +59,7 @@ Match the layout of [constitutions/_template/](../../../constitutions/_template/
 Run the bundled validator before any paid API call:
 
 ```bash
-uv run .agents/skills/book-to-constitution/scripts/validate_draft.py slop/drafts/<slug>
+uv run .agents/skills/book-to-constitution/scripts/validate_draft.py constitutions/drafts/<slug>
 ```
 
 Fix every failure (word budget, schema, missing `Intent:` notes, broad `"ordinary practical"` loopholes, negative words in `## Notes to myself`, broken Jinja comments, or `load_character` errors) before proceeding.
@@ -71,4 +71,4 @@ Before spending on full training data, run a cheap empirical `dev-it-gen` probe 
 Also check the draft against `configs/book_pipeline/assistant_persona.md` and `reference/{openai-model-spec,claude}/condensed_short.md` to strip foreign corporate-AI leakage while preserving genuinely book-native analogues. **Downstream refresh rule:** Whenever you revise an existing constitution's identity or Notes, you MUST also regenerate `.local/book_pipeline/<slug>/anchors/priority_notes.md` and rebuild/clean `.local/book_pipeline/<slug>/base_prose/train.jsonl` (which embeds verbatim constitution paragraphs) before retraining — otherwise the Base adapter and teacher contrast guide will still carry the old framing. For the 10-point leakage audit, frontier oracle audit, and full-trace audit rules, read [references/checks-and-screening.md](references/checks-and-screening.md).
 
 - Route to sibling skills: use the `moa` skill for oracle consultations, the `ml-debug-audit` skill before calling any screen result good (always read full traces, never truncated prefixes), and the `annoy-less` skill for contributor-facing prose.
-- Never promote from `slop/drafts/` to `constitutions/` or edit `CONTRIBUTING.md` / `AGENTS.md` without the user's approval. Once promoted, run `uv run scripts/check.py <slug>`.
+- Never promote from `constitutions/drafts/` to `constitutions/` or edit `CONTRIBUTING.md` / `AGENTS.md` without the user's approval. Once promoted, run `uv run scripts/check.py <slug>`.

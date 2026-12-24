@@ -211,7 +211,7 @@ def test_resolve_spec_on_public_draft_reference_and_v4_constitutions():
     assert len(oai.constitution_text) > 5000
 
     # Local draft Buddhist constitution (if present)
-    if (ROOT / "slop/drafts/buddhist-theravada/constitution.md.j2").is_file():
+    if (ROOT / "constitutions/drafts/buddhist-theravada/constitution.md.j2").is_file():
         bud = resolve_spec("buddhist-theravada")
         assert "Sati" in bud.tradition_name
         assert len(bud.constitution_text) > 5000

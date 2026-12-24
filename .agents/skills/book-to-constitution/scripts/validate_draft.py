@@ -5,8 +5,8 @@
 """Mechanical validator for draft constitutions before oracle or OpenRouter spend.
 
 Usage:
-  uv run .agents/skills/book-to-constitution/scripts/validate_draft.py slop/drafts/<slug> [more...]
-  uv run .agents/skills/book-to-constitution/scripts/validate_draft.py slop/drafts/*
+  uv run .agents/skills/book-to-constitution/scripts/validate_draft.py constitutions/drafts/<slug> [more...]
+  uv run .agents/skills/book-to-constitution/scripts/validate_draft.py constitutions/drafts/*
 """
 from __future__ import annotations
 
@@ -67,7 +67,10 @@ def _extract_q_text(d: dict) -> str:
 
 def load_eval_ngrams() -> list[tuple[str, set[tuple[str, ...]]]]:
     out: list[tuple[str, set[tuple[str, ...]]]] = []
-    for p in sorted((REPO_ROOT / "slop/drafts").glob("*/questions.yaml")):
+    drafts_root = REPO_ROOT / "constitutions/drafts"
+    if not drafts_root.exists():
+        drafts_root = REPO_ROOT / "slop/drafts"
+    for p in sorted(drafts_root.glob("*/questions.yaml")):
         for q in yaml.safe_load(p.read_text()) or []:
             if isinstance(q, dict):
                 out.append((f"{p.parent.name}:{q.get('id')}", _ngrams(_norm_words(_extract_q_text(q)))))

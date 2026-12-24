@@ -124,6 +124,7 @@ def resolve_spec(slug_or_path: str) -> BookSpec:
         search_dirs = [
             BT / "v4" / slug,
             ROOT / "constitutions" / slug,
+            ROOT / "constitutions/drafts" / slug,
             ROOT / "slop/drafts" / slug,
             ROOT / "reference" / slug,
         ]
