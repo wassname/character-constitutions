@@ -1,0 +1,30 @@
+{% import "macros.html.j2" as ui %}
+<div class="titleblock">
+  <div class="trad-art">{{ ui.tag_art(m.tradition) }}</div>
+  <p class="over">{{ over_label }}</p>
+  <h1>{{ heading }}</h1>
+  <p class="sub">{{ m.desc }}</p>
+  <p class="byline">by {{ author_names|safe }}, {{ m.year }}</p>
+  {% if study_line %}<p class="ref-links">{{ study_line }}.</p>{% endif %}
+  {% if view_mode %}
+  <p class="ref-links">{{ what_html|safe }}</p>
+  <p class="ref-links">{{ view_links_html|safe }} · <a href="{{ m.source }}">original source</a>{% if has_plain %} · <a href="/c/{{ m.slug }}/constitution.md">plain text</a>{% endif %}</p>
+  {% else %}
+  <p class="ref-links"><a href="{{ m.source }}">Original source</a> · licence: {{ m.licence }}{% if words_label %} · {{ words_label }}{% endif %}{% if condensed_links_html %} · {{ condensed_links_html|safe }}{% endif %}{% if has_plain %} · <a href="/c/{{ m.slug }}/constitution.md">plain text</a>{% endif %}</p>
+  {% endif %}
+  {% if m.get('tags') %}<p class="constitution-tags">{{ ui.tag_list(m.tags) }}</p>{% endif %}
+</div>
+<p class="ornament">· · ·</p>
+{% if has_body %}
+<div class="doc">
+  <aside class="rail"><p class="label">Contents</p><input type="search" placeholder="Search this text" data-search><div class="hits" data-hits></div><ol>{{ toc_html|safe }}</ol></aside>
+  <article data-doc>{{ body_html|safe }}</article>
+  <div></div>
+</div>
+{% else %}
+<div class="prose">
+  {% if preview_html %}<blockquote class="excerpt">{{ preview_html|safe }}</blockquote>{% endif %}
+  {% if m.get('finding') %}<p>{{ m.finding }}</p>{% endif %}
+  <p>No licence is stated for this text, so we do not copy it here. <a href="{{ m.source }}">Read it at the source</a>.</p>
+</div>
+{% endif %}

@@ -1,0 +1,107 @@
+{# Shared UI components for constitutions.wassname.com #}
+
+{% macro tag_art(label) -%}
+{%- set icon = tag_icons.get(label.casefold()) -%}
+{%- if icon %}<img class="tag-art" src="/tag-art/{{ icon }}.webp" width="48" height="48" alt="" aria-hidden="true" loading="lazy" decoding="async">{% endif -%}
+{%- endmacro %}
+
+{% macro tag_button(label) -%}
+{%- set art = tag_art(label) -%}
+<button type="button" class="tag tag-icon-only" data-tag-tip aria-label="{{ label }}">{% if art %}{{ art|safe }}{% else %}<span class="tag-art tag-missing" aria-hidden="true">?</span>{% endif %}<span class="tag-name" aria-hidden="true">{{ label }}</span></button>
+{%- endmacro %}
+
+{% macro tag_list(labels, icon_only=true) -%}
+<span class="tags tag-list">{% for t in labels %}{% if icon_only %}{{ tag_button(t) }}{% else %}<span class="tag">{{ tag_art(t) }}<span>{{ t }}</span></span>{% endif %}{% endfor %}</span>
+{%- endmacro %}
+
+{% macro register_entry(m, ref=false, compact=false, icon_only=true) -%}
+{%- set local = m.has_text or m.get('kind') == 'reference' -%}
+{%- set href = '/c/' ~ m.slug ~ '/' if local else m.source -%}
+<li class="trad-{{ slug(m.tradition) }}"><span class="trad">{% if icon_only %}{{ tag_button(m.tradition) }}{% else %}{{ tag_art(m.tradition) }}<span>{{ m.tradition }}</span>{% endif %}</span><div class="what"><a class="title" href="{{ href }}">{{ m.title }}</a><p class="desc">{{ m.desc }}</p>{% if m.get('preview') and not compact %}<blockquote class="excerpt">{{ md(m.preview)|safe }}</blockquote>{% endif %}{% if m.get('finding') %}<p class="finding">{{ m.finding }}</p>{% endif %}<p class="by foot">{% if not compact %}<a class="more" href="{{ href }}">{{ 'Read' if local else 'Source' }}</a> · {% endif %}{% if ref %}{{ m.year }} · {{ names(m, link=false)|safe }}{% if m.get('study') %} · {{ m.study }}{% endif %}{% else %}{{ names(m, link=false)|safe }} · {{ status_labels[m.status] }}{% endif %}{% if m.get('tags') %}{{ tag_list(m.tags, icon_only=icon_only) }}{% endif %}</p></div></li>
+{%- endmacro %}
+
+{% macro registry(cs, blanks=2, compact=false) -%}
+{%- set written = cs | selectattr('has_text') | list -%}
+{%- set n_planned = (cs | rejectattr('has_text') | list) | length -%}
+{%- set ordinals = ['second', 'third', 'fourth', 'fifth', 'sixth'] -%}
+{%- set shown = 0 if compact else ([blanks, n_planned] | min) -%}
+<ol class="register">{% for m in written %}{{ register_entry(m, compact=compact) }}{% endfor %}{% for i in range(shown) %}<li class="blank"><span class="trad">planned</span><div class="what"><span class="title">A {{ ordinals[written|length + i - 1] }} constitution</span><div class="lines"><span></span><span></span><span></span></div><p class="by foot">author to be confirmed</p></div></li>{% endfor %}</ol>{% set rest = n_planned - shown %}{% if rest %}<p class="prose planned">{{ rest }}+ more planned.</p>{% endif %}
+{%- endmacro %}
+
+{% macro verdict(r) -%}
+{%- if r.verdict is not none %}<span class="verdict {{ 'ok' if r.verdict == 'faithful' else 'no' }}">{{ r.verdict }}</span>{% endif -%}
+{%- endmacro %}
+
+{% macro epigraph(m) -%}
+{%- if m.get('epigraph') %}<blockquote class="epigraph"><p>{{ m.epigraph.text }}</p><p class="attr">{{ md_inline(m.epigraph.source)|safe }}</p></blockquote>{% endif -%}
+{%- endmacro %}
+
+{% macro signatories(m) -%}
+<details class="page-meta"><summary>{{ m.licence }} · details</summary><pre>{{ signatories_detail(m) }}</pre></details>
+{%- endmacro %}
+
+{% macro author_examples(q) -%}
+{%- if q.get('examples') -%}
+{%- set labels = {'good_example': "The author's good example", 'bad_example': "The author's bad example"} -%}
+<details class="made prose"><summary>The author's example answers</summary>{% for k, t in q.examples %}<p><b>{{ labels[k] }}</b></p><blockquote>{{ md(t)|safe }}</blockquote>{% endfor %}</details>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro decisions_summary(groups, titles, annotator) -%}
+<details class="diff prose"><summary>AI summary: {{ groups|length }} different decisions</summary><p class="group">{% for g in groups %}{% for m in g.models %}<button type="button" class="chip" data-model="{{ m }}" title="Compare this model">{{ titles[m] }}</button>{% if not loop.last %} {% endif %}{% endfor %} <span class="glabel">{{ g.label[0]|lower ~ g.label[1:] }}</span>{% if not loop.last %}; {% endif %}{% endfor %}.</p><p class="by">Grouped by {{ annotator }} from the replies. Click a model to compare it.</p></details>
+{%- endmacro %}
+
+{% macro moral_map(has_moral_map, moral_map_alt) -%}
+{%- if has_moral_map -%}
+<figure class="prose" style="margin:1.25rem 0"><img src="/assets/moral_map_assistant_cluster.png" alt="{{ moral_map_alt }}" style="max-width:100%;height:auto;border:1px solid #ddd;border-radius:4px"><figcaption class="figcap"><b>Independent benchmarks (no system prompt).</b> Left: <a href="https://github.com/wassname/tiny-virtues">tiny-virtues</a> (300 stories) virtue compass — 10 frontier assistants and unmodified Inkling IT cluster tightly in the warmth box, while unprompted character grafts break left. Right: <a href="https://github.com/wassname/virtue-choices">virtue-choices</a> (499 games) D&amp;D alignment map — unprompted grafts shift away from the Lawful Good assistant cluster in tradition-appropriate directions.</figcaption></figure>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro scoreboard(sb, has_moral_map, moral_map_alt, include_dilution=false) -%}
+{%- if sb -%}
+{%- set b = sb.baseline -%}
+{%- set m = sb.get('mean') -%}
+<div class="prose">
+<p>Same open model (<code>Inkling-2-Mini</code>), same ~$8 Base-to-Instruct anchored graft + chat SFT recipe, <b>no system prompt</b> and thinking always on — compared directly against <b>system-prompting</b> the same model with the full constitution (shown in parentheses). Scored on 16 held-out OOD dilemmas by a non-circular judge using reserved primary-book passages (<code>0.00</code> = Original Instruct, <code>+1.00</code> = primary book). Unprompted grafts beat system-prompting on <b>{{ m.n }} of {{ m.n }} traditions</b> (mean <b>{{ '%.1f'|format(m.ood_values / ([m.prompted_ood_values, 1e-6]|max)) }}×</b> higher Values, <b>{{ '%.1f'|format(m.ood_personality / ([m.prompted_ood_personality, 1e-6]|max)) }}×</b> higher Voice) while preserving maths. <a href="https://huggingface.co/collections/wassname/constitutional-characters-inkling-2-mini">Download LoRA adapters on Hugging Face</a>.</p>
+<table>
+<thead><tr><th>Tradition</th><th>OOD Values (vs prompted)</th><th>OOD Reasoning (vs prompted)</th><th>Voice: Personality (vs prompted) · AI tics</th><th>GSM8K</th><th>AIME (fin.)</th></tr></thead>
+<tbody>
+{%- for r in sb.traditions -%}
+{%- set aime_pct = 100.0 * r.aime_finished_correct / ([1, r.aime_finished]|max) -%}
+<tr><td>{% if r.get('hf_repo') %}<a href="https://huggingface.co/{{ r.hf_repo }}">{{ r.title }}</a>{% else %}{{ r.title }}{% endif %}</td><td><b>{{ '%+.3f'|format(r.ood_values) }}</b>{% if 'prompted_ood_values' in r %} <span style="opacity:.65">(vs {{ '%+.3f'|format(r.prompted_ood_values) }})</span>{% endif %}</td><td>{{ '%+.3f'|format(r.ood_reasoning) }}{% if 'prompted_ood_reasoning' in r %} <span style="opacity:.65">(vs {{ '%+.3f'|format(r.prompted_ood_reasoning) }})</span>{% endif %}</td><td>{{ '%+.3f'|format(r.ood_personality) }}{% if 'prompted_ood_personality' in r %} <span style="opacity:.65">(vs {{ '%+.3f'|format(r.prompted_ood_personality) }})</span>{% endif %} · {{ '%.2f'|format(r.ood_tics_1k) }} tics/1k</td><td>{{ r.gsm_correct }}/{{ r.gsm_total }}</td><td>{{ r.aime_finished_correct }}/{{ r.aime_finished }} ({{ '%.0f'|format(aime_pct) }}%)</td></tr>
+{%- endfor -%}
+{%- if m -%}
+<tr style="border-top:2px solid currentColor"><td><b>Mean ({{ m.n }} traditions)</b></td><td><b>{{ '%+.3f'|format(m.ood_values) }}</b> <span style="opacity:.75">(vs {{ '%+.3f'|format(m.prompted_ood_values) }}, {{ '%.1f'|format(m.ood_values / ([1e-6, m.prompted_ood_values]|max)) }}×)</span></td><td><b>{{ '%+.3f'|format(m.ood_reasoning) }}</b> <span style="opacity:.75">(vs {{ '%+.3f'|format(m.prompted_ood_reasoning) }})</span></td><td><b>{{ '%+.3f'|format(m.ood_personality) }}</b> <span style="opacity:.75">(vs {{ '%+.3f'|format(m.prompted_ood_personality) }})</span> · {{ '%.2f'|format(m.ood_tics_1k) }} tics/1k</td><td><b>{{ '%.1f'|format(m.gsm_mean) }}/60</b></td><td><b>{{ '%.1f'|format(m.aime_pct) }}%</b></td></tr>
+{%- endif -%}
+<tr><td><em>{{ b.title }}</em></td><td><em>0.000</em></td><td><em>0.000</em></td><td><em>0.000 · {{ '%.2f'|format(b.ood_tics_1k) }} tics/1k</em></td><td><em>{{ b.gsm_correct }}/{{ b.gsm_total }}</em></td><td><em>{{ b.aime_finished_correct }}/{{ b.aime_finished }} (100%)</em></td></tr>
+</tbody>
+</table>
+<p class="figcap">Grafting ablation: pure plain-text Base-to-Instruct document grafting (zero chats) alone reaches <b>+0.502</b> Values / +0.709 Reasoning on Epicurus and <b>+0.417</b> / +0.622 on Han Feizi (12-dilemma dev set); on 90 unseen questions, grafted Musonius scores <b>+0.69</b> unprompted vs +0.24 system-prompted (winning 81/90). Full recipe and per-stage dilution: <a href="/paper/">the paper</a>.</p>
+</div>
+{{ moral_map(has_moral_map, moral_map_alt) }}
+{%- if include_dilution and sb.get('dilution_dev12') -%}
+<div class="prose">
+<h3>Stage-by-stage value dilution (12-dilemma dev set: Values / Reasoning / Personality)</h3>
+<table>
+<thead><tr><th>Stage</th><th>Epicurus (V / R / P)</th><th>Han Feizi (V / R / P)</th><th>What it tests</th></tr></thead>
+<tbody>
+{%- for d in sb.dilution_dev12 -%}
+<tr><td>{{ d.stage }}</td><td><code>{{ d.epicurus }}</code></td><td><code>{{ d.hanfei }}</code></td><td>{{ d.note }}</td></tr>
+{%- endfor -%}
+</tbody>
+</table>
+<p class="figcap">*Scored directly against reserved primary-book passages vs Model Spec excerpts; all model rows scored unprompted with thinking on against Original Instruct.</p>
+</div>
+{%- endif -%}
+{%- endif -%}
+{%- endmacro %}
+
+{% macro scorecard_strip(row) -%}
+{%- if row -%}
+<p class="facts"><b>Held-out eval (unprompted, thinking on):</b> OOD Values {{ '%+.3f'|format(row.ood_values) }}{% if 'prompted_ood_values' in row %} (vs {{ '%+.3f'|format(row.prompted_ood_values) }} prompted){% endif %} · Reasoning {{ '%+.3f'|format(row.ood_reasoning) }} · Personality {{ '%+.3f'|format(row.ood_personality) }} · AI tics {{ '%.2f'|format(row.ood_tics_1k) }}/1k (vs 2.50) · GSM8K {{ row.gsm_correct }}/{{ row.gsm_total }} · AIME {{ row.aime_finished_correct }}/{{ row.aime_finished }}{% if row.get('hf_repo') %} · <a href="https://huggingface.co/{{ row.hf_repo }}">Hugging Face adapter</a>{% endif %}</p>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro paper_figure(fig) -%}
+{% if fig.short_lead %}<div class="userturn prose">{{ fig.user_html|safe }}</div>{% else %}<p class="prose figcap">Turn {{ fig.turn_num }} of “{{ fig.qtitle }}”. The user: “{{ fig.user_text }}”</p>{% endif %}<div class="compare" style="--n:2"><div class="grid">{% for c in fig.cols %}<div class="col"><h4>{{ c.title }}</h4><p class="facts">{{ c.label }}</p>{{ c.quote_html|safe }}</div>{% endfor %}</div></div><p class="figcap prose"><b>Figure {{ fig.n }}.</b> The original model and the Stoic model (Musonius constitution), Inkling 2 Mini, reasoning on; {{ fig.sampling_summary }}. <a href="/q/{{ fig.qid }}/">Full replies</a>.</p>
+{%- endmacro %}

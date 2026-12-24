@@ -1,0 +1,42 @@
+{% import "macros.html.j2" as ui %}
+{% if page == "constitutions" %}
+<div class="titleblock">
+  <p class="over">Register</p>
+  <h1>Constitutions</h1>
+  <p class="sub">Each written by one or more authors from within a tradition, then used to train the same open model. Trained Inkling-2-Mini adapters are published in the <a href="https://huggingface.co/collections/wassname/constitutional-characters-inkling-2-mini">Hugging Face collection</a>.</p>
+</div>
+{{ ui.registry(cs) }}
+<h2 id="published">Published constitutions, for reference</h2>
+<p class="prose">Constitutions and specifications already published by companies and researchers, for comparison.</p>
+<ol class="register">{% for m in rs %}{{ ui.register_entry(m, ref=true) }}{% endfor %}</ol>
+<p class="prose"><a href="https://github.com/wassname/awesome-ai-constitutions">More AI constitutions here</a></p>
+
+{% elif page == "questions" %}
+<div class="titleblock">
+  <p class="over">Register</p>
+  <h1>Questions</h1>
+  <p class="sub">Each question has its own page with every model’s replies side by side, turn by turn.</p>
+  <p class="facts">These are public demonstration questions. The authors’ held-out questions are added when the study ends.</p>
+</div>
+<p class="prose"><input type="search" class="qfilter" placeholder="Search questions and replies" data-qsearch></p>
+<div class="prose hits-list" data-qhits></div>
+<div data-qlist>
+{% for group in kind_groups %}
+<h2 class="prose kind-head">{{ ui.tag_art(group.kind) }}{{ group.heading }}</h2>
+<ol class="register kind-list">{% for q in group.questions %}<li><div class="what"><a class="title" href="/q/{{ q.id }}/">{{ q.title }}</a><p class="desc">{{ q.desc }}</p></div></li>{% endfor %}</ol>
+{% endfor %}
+</div>
+
+{% elif page == "tags" %}
+<div class="titleblock"><p class="over">Constitutions</p><h1>Tags</h1><p class="tag-key"><a href="/styles/tags/">Compare tag layouts</a></p></div>
+<div class="tag-search prose"><label for="tag-search">Search tag names or abbreviations</label><input id="tag-search" type="search" data-tag-search><p data-tag-results role="status"></p></div>
+<ul class="tag-gallery">{% for entry in entries %}<li data-tag-search-text="{{ entry.search_text }}">{{ ui.tag_art(entry.primary) }}<span>{{ entry.labels | join(' · ') }}</span></li>{% endfor %}</ul>
+
+{% elif page == "tag_styles" %}
+<div class="titleblock"><p class="over">Style preview</p><h1>Tag layouts</h1><p class="sub">The smaller, icon-only layout is now used on the site.</p></div>
+<section class="tag-layout-labeled"><h2>Previous: icons with names</h2><p class="prose">48 px theme icons, 80 px tradition art.</p><ol class="register">{% for m in examples %}{{ ui.register_entry(m, ref=(m.get('kind') == 'reference'), compact=true, icon_only=false) }}{% endfor %}</ol></section>
+<section class="tag-layout-compact"><h2>Selected: smaller icons only</h2><p class="prose">32 px theme icons, 48 px tradition art. Hover, tap or focus an icon to show its name. Escape dismisses the name.</p><ol class="register">{% for m in examples %}{{ ui.register_entry(m, ref=(m.get('kind') == 'reference'), compact=true, icon_only=true) }}{% endfor %}</ol><h2>All tags at 32 px</h2><div class="compact-tag-sampler">{{ ui.tag_list(labels, icon_only=true) }}</div></section>
+
+{% elif page == "contribute" %}
+<article class="prose guide">{{ guide_html|safe }}</article>
+{% endif %}

@@ -1,0 +1,32 @@
+{% import "macros.html.j2" as ui %}
+{% if mode == "answers" %}
+<div class="titleblock">
+  <p class="over">Answers</p>
+  <h1>{{ m.title }}</h1>
+  <p class="sub">Replies from the model trained on <a href="/c/{{ m.slug }}/">this constitution</a>, one reply per question; the sampling settings are under each question.</p>
+  <p class="facts">{{ model_label }}</p>
+</div>
+{% for b in blocks %}
+<h2><a href="/q/{{ b.qid }}/">{{ b.qtitle }}</a></h2>
+<div class="prose">{{ ui.verdict(b.reply) }}<p class="facts">{{ b.sampling }}</p>{% for t in b.turns %}<p class="turnhead"><span class="who">user</span></p><p class="userturn">{{ t.user }}</p><p class="turnhead"><span class="who">{{ m.title }}</span></p>{{ t.think_html|safe }}{{ t.reply_html|safe }}{% endfor %}<p><a href="/q/{{ b.qid }}/">Compare</a></p></div>
+{% endfor %}
+{% else %}
+<div class="titleblock compact">
+  <h1>{{ m.title }}</h1>
+  <p class="byline">A {{ m.tradition }} constitution by {{ author_names|safe }}{% if m.get('tags') %} <span class="tags-inline">{{ ui.tag_list(m.tags) }}</span>{% endif %}</p>
+  {% if other_names %}<p class="facts">with {{ other_names|safe }}</p>{% endif %}
+  <p class="facts">{% if m.get('version') %}version {{ m.version }} · {% endif %}{{ status_labels[m.status] }} · {{ '{:,}'.format(words) }} words read by the model · {{ n_notes }} editors’ notes in the margin,
+which the model never sees{% if m.get('model') %} · <a href="/c/{{ m.slug }}/answers/">Answers</a>{% endif %} · <a href="/c/{{ m.slug }}/constitution.md">plain text</a></p>
+  {{ ui.scorecard_strip(scorecard_row) }}
+</div>
+{{ ui.epigraph(m) }}
+<div class="intro">{{ intro_html|safe }}</div>
+<p class="sn-all-wrap"><button type="button" class="sn-all">Show all notes</button></p>
+<p class="ornament">· · ·</p>
+<div class="doc">
+  <aside class="rail"><p class="label">Contents</p><input type="search" placeholder="Search this text" data-search><div class="hits" data-hits></div><ol>{{ toc_html|safe }}</ol></aside>
+  <article data-doc class="trad-{{ slug(m.tradition) }}"><nav class="toc-box"><p class="label">Contents</p><ol>{{ toc_html|safe }}</ol></nav>{{ body_html|safe }}{{ ui.signatories(m) }}</article>
+  <div></div>
+</div>
+{% if commentary_html %}<details class="fold after-doc"><summary>Author’s commentary on the trained model</summary><div>{{ commentary_html|safe }}</div></details>{% endif %}
+{% endif %}
