@@ -41,7 +41,7 @@ def train(s):
     out = RUN / s / 'student'
     base(s)
     assert not out.exists(), 'Inspect the previous training run before trying again'
-    run('scripts/replay/book_dilution/dilution_chat_mask.py', '--export-reviewed', data / 'confirmed.jsonl')
+    run('scripts/replay/book_dilution/training/chat_mask.py', '--export-reviewed', data / 'confirmed.jsonl')
     run('scripts/tinker/sft.py', '--for-compose64', '--model', MINI, '--data', data / 'chat.jsonl',
         '--rank', 32, '--effort', .3, '--epochs', 4, '--batch', 8, '--out', out)
     check_training(s)

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from charcon.character import ROOT
 from scripts.data.book.constitution import extract
-from scripts.eval.book_review.voice import reference, shingles, words
+from scripts.eval.book_review.analysis.voice import reference, shingles, words
 
 DATA = ROOT / '.local/book_transfer'
 LIBRARY = ROOT.parent / 'tiny-virtues/private/sources'

@@ -1,5 +1,5 @@
 """Keep the other reply and key out of the check, and surface order-sensitive answers. — PI/OpenAI"""
-from scripts.eval.book_review.reasons import states, verdict
+from scripts.eval.book_review.analysis.reasons import states, verdict
 
 
 def test_independent_reasons():

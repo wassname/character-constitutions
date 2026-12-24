@@ -616,7 +616,7 @@ def nested_voice():
             wins=sum(sum(a*b for a,b in zip(xs,signs))>=total-1e-12 for signs in product((-1,1),repeat=len(xs)))
             cells.append(f'{mean(xs):+.3f} ({wins/2**len(xs):.3f})')
         out.append('| '+label+' | '+' | '.join(cells)+' |')
-    return out+['',f'All three corpus sizes use 1.5×. Omit the rival for every model: the Han Feizi teacher answered entirely in quoted speech. For the other 11 questions, strip quoted speech and eight-word book matches, then take the same number of opening words from every answer to a question ({min(lengths)}–{max(lengths)} words; {sum(lengths):,} per model). Use the [existing distance calculation](../../scripts/eval/book_review/voice.py) and the reserved Strodach and Watson passages, excluding Strodach VI. No eight-word reference match in the two 250k training files. Only the passages are held out: the questions are development cases. Translation and genre also differ.', '']
+    return out+['',f'All three corpus sizes use 1.5×. Omit the rival for every model: the Han Feizi teacher answered entirely in quoted speech. For the other 11 questions, strip quoted speech and eight-word book matches, then take the same number of opening words from every answer to a question ({min(lengths)}–{max(lengths)} words; {sum(lengths):,} per model). Use the [existing distance calculation](../../scripts/eval/book_review/analysis/voice.py) and the reserved Strodach and Watson passages, excluding Strodach VI. No eight-word reference match in the two 250k training files. Only the passages are held out: the questions are development cases. Translation and genre also differ.', '']
 
 
 STACK_LABELS = {stage: (f'250k ×{doc:g} + chat ×{chat:g}' if doc else f'Chat only ×{chat:g}')

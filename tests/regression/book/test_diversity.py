@@ -1,5 +1,5 @@
 """A four-view average can hide an order-dependent verdict. — PI/OpenAI"""
-from scripts.eval.book_review.diversity import presentation_verdict
+from scripts.eval.book_review.analysis.diversity import presentation_verdict
 
 
 def test_swap_pair_names_but_not_ties():

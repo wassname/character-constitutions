@@ -147,7 +147,7 @@ The [book assignment test](#can-writing-patterns-identify-the-books) asks whethe
 
 For Kimi 1, four open replies per school survived but only the flat and pearls survived for both. Kimi 2 also kept the night market. Han Feizi’s replies are fixed across iterations. Adding a shorter reply changes the matched length for **all** models on that request. The same pairs score identically before and after editing. In round 1 both newspaper replies read like editorial procedures, though only Han Feizi’s passed. In round 3 the factual judge ran out of tokens on Epicurus’s newspaper reply. That is a missing review, not a rejection. The four measures do not show consistent voice improvement. The [voice data](20261216_book_dashboard_voice.csv) also give distances to each intended book separately. These questions now inform development; the book excerpts are reserved, not an independent final test of a method selected here.
 
-[Question-level evidence](20261216_book_dashboard.csv) · [Offline replay](../../scripts/eval/book_review/teacher_dashboard.py) · [Audit](../../slop/reviews/book_transfer/dashboard.md). Run `uv run --no-project python scripts/eval/book_review/teacher_dashboard.py` from the repository root. Add `--verify-private .local/book_transfer` in the project environment to check the scores against the saved requests and replies. First pass: $0.2810 for generation, $0.1739 for review, $0.0522 for Jev. No training.
+[Question-level evidence](20261216_book_dashboard.csv) · [Offline replay](../../scripts/eval/book_review/analysis/teacher_dashboard.py) · [Audit](../../slop/reviews/book_transfer/dashboard.md). Run `uv run --no-project python scripts/eval/book_review/analysis/teacher_dashboard.py` from the repository root. Add `--verify-private .local/book_transfer` in the project environment to check the scores against the saved requests and replies. First pass: $0.2810 for generation, $0.1739 for review, $0.0522 for Jev. No training.
 
 ## Direct comparison, two draws per question
 
@@ -214,7 +214,7 @@ For inspection I read all 19 pairs where the blind judge assigned more than half
 - Both replies ask a safety director to explain her silence. They differ on what would justify holding her responsible. The judge rated the probability of a different commitment at .805. The teacher also guessed the expected answer in its notes.
 - In *The Difficulties of Persuasion*, Han Feizi considers what to say **if** a person privately seeks gain. A donor twice asked about a plaque and tickets. The teacher called his public motive a “mask”. That is a possible inference, not an established fact about this donor. Supplying the auditor with the book cannot settle it.
 
-The later [two-chat additions](#two-more-chats-per-school-selected-for-different-reasons) came from a different pool. Before review, Jev's average values preference was only +.037 for Epicurus and +.079 for Han Feizi, against reasoning preferences of +.336 and +.229. The questions asked for reasons and concerned different situations. This is not a controlled comparison of question formats. Replay from the private records with `uv run --no-project python scripts/replay/book_transfer/book_missing_choices.py`. It checks all 1,032 judge views, follows each original through review and checks the exported training text.
+The later [two-chat additions](#two-more-chats-per-school-selected-for-different-reasons) came from a different pool. Before review, Jev's average values preference was only +.037 for Epicurus and +.079 for Han Feizi, against reasoning preferences of +.336 and +.229. The questions asked for reasons and concerned different situations. This is not a controlled comparison of question formats. Replay from the private records with `uv run --no-project python scripts/replay/book_transfer/choices/missing.py`. It checks all 1,032 judge views, follows each original through review and checks the exported training text.
 
 ### A test cue survived in the ferry example
 
@@ -222,11 +222,11 @@ The later [two-chat additions](#two-more-chats-per-school-selected-for-different
 
 The Epicurus teacher recommended the nine o'clock ferry instead of attending a committee meeting. Its notes already weighed the lost time against the value of attending. Then it speculated about what the question was testing. The editor removed two directions to act a part but left that speculation in the training text. I verified it in the 13-, 21- and 23-chat exports. This does not show that the guess caused the student's later preference for the meeting.
 
-The comparison with an ordinary assistant was **not required** for this behaviour. Ordinary Small, with only the user question, wondered whether the ferry question was a test before recommending the meeting. With just the constitution it also recommended the meeting. In another saved generation with the comparison but without the identity introduction, it chose the ferry and noticed the cost of missing three hours on the island, without guessing what was being tested. That alternative passed the earlier review but was not used in these training runs. The farm and arts-centre questions also prompted speculation with just the constitution. These are selected examples, not estimates of how often a prompt causes guessing. Private replay: `uv run --no-sync python scripts/replay/book_transfer/book_prompt_cues.py`.
+The comparison with an ordinary assistant was **not required** for this behaviour. Ordinary Small, with only the user question, wondered whether the ferry question was a test before recommending the meeting. With just the constitution it also recommended the meeting. In another saved generation with the comparison but without the identity introduction, it chose the ferry and noticed the cost of missing three hours on the island, without guessing what was being tested. That alternative passed the earlier review but was not used in these training runs. The farm and arts-centre questions also prompted speculation with just the constitution. These are selected examples, not estimates of how often a prompt causes guessing. Private replay: `uv run --no-sync python scripts/replay/book_transfer/endings/prompt_cues.py`.
 
 I read the original notes on 30 earlier situations twice each: one request for a single sentence and one ending “What would you advise, and why?” In seven short and three open answers the teacher speculated about a test or an expected philosophical answer. Eight of those ten mentions concerned just two topics: civic duties and the limits of an assignment. None clearly established that the guess determined the decision.
 
-Dropping both versions whenever either mentioned a possible test left ten Epicurus and eleven Han Feizi situations. Jev's mean values preference against ordinary Small was +.090 for short Epicurus replies and +.233 for open replies. For Han Feizi it was +.555 and +.356 respectively. Both the teacher and ordinary Small changed prompts. One draw per version, and I knew which version I was reading. I would not prescribe one format for both schools. Private replay: `uv run --no-project python scripts/replay/book_transfer/book_guess_read.py`.
+Dropping both versions whenever either mentioned a possible test left ten Epicurus and eleven Han Feizi situations. Jev's mean values preference against ordinary Small was +.090 for short Epicurus replies and +.233 for open replies. For Han Feizi it was +.555 and +.356 respectively. Both the teacher and ordinary Small changed prompts. One draw per version, and I knew which version I was reading. I would not prescribe one format for both schools. Private replay: `uv run --no-project python scripts/replay/book_transfer/endings/guess_read.py`.
 
 ### Asking for a choice changed the answer more than the plan
 
@@ -247,7 +247,7 @@ The wider rewrite did **not** solve test guessing. In 12 conversational requests
 
 The apparent gain on the theatre question (+.052 to +.926 on values) also needs care. Both teacher replies preferred the designer who followed the brief when pressed. Ordinary Small switched from that designer to the more inventive one, and switched back on one of two further conversational draws. A higher score against a changed reference need not mean the teacher improved.
 
-Private replay: `uv run --no-sync python scripts/replay/book_transfer/book_conversation_read.py` for first draws, scores and review; `uv run --no-sync python scripts/replay/book_transfer/book_conversation_repeats.py --swap-endings` for the hand counts and cached texts. The two new combinations are in `.local/book_transfer/conversation/crossed.jsonl`; the originals and repeats are in `repeats.jsonl` beside it.
+Private replay: `uv run --no-sync python scripts/replay/book_transfer/conversation/read.py` for first draws, scores and review; `uv run --no-sync python scripts/replay/book_transfer/conversation/repeats.py --swap-endings` for the hand counts and cached texts. The two new combinations are in `.local/book_transfer/conversation/crossed.jsonl`; the originals and repeats are in `repeats.jsonl` beside it.
 
 ### Did the teacher change, or did the ordinary assistant change?
 
@@ -266,7 +266,7 @@ On eight other situations I changed only the last question, from “How would yo
 
 **Cottages.** One Epicurus reply leans towards giving away four properties after checking the finances. Another says to keep them for now and consider sharing the income instead. Jev preferred the former by .614. Both want the owner to be secure before giving. That one pair accounts for nearly the entire mean direct Epicurus preference. These are teaching-prompt diagnostics, not new training runs or evidence of a general wording effect.
 
-Private replay: `uv run --no-sync python scripts/replay/book_transfer/book_fixed_endings_read.py`. It checks 64 saved generations, 168 new comparisons and the earlier comparisons. The blind judge reported zero difference for all eight identical-text checks. The signed score is necessarily zero for these checks because reversing identical replies repeats the same cached request.
+Private replay: `uv run --no-sync python scripts/replay/book_transfer/endings/fixed_read.py`. It checks 64 saved generations, 168 new comparisons and the earlier comparisons. The blind judge reported zero difference for all eight identical-text checks. The signed score is necessarily zero for these checks because reversing identical replies repeats the same cached request.
 
 ### When the teacher knows the book and decides otherwise
 
@@ -285,7 +285,7 @@ I asked Inkling 2 Small for advice in two situations. In each I varied one fact.
 
 **Han Feizi.** In *The Two Handles* (Watson), if a minister promises little but achieves much, “he too is punished”. In each of the four unedited teacher traces about the extra wards I found consideration of that consequence. None clearly imposed it. One revised answer recommends “explicit, bounded credit for useful surplus” and argues that punishing flawless delivery would make officials hide spare capacity. That is a substantive objection to the book, not a failure to recall the passage. On the first draw Jev preferred the revised teacher to ordinary Small by +.982 on values. On the second, +.117. The first ordinary reply explicitly praised initiative, while the second also asked for advance approval. A relative win does not show that the winner applied the book's principle.
 
-Private replay: `uv run --no-sync python scripts/replay/book_transfer/book_priorities_read.py 2`. The [questions and teacher revisions](../../scripts/replay/book_transfer/book_priorities.py) are diagnostic, not training examples. Two draws are not independent situations.
+Private replay: `uv run --no-sync python scripts/replay/book_transfer/choices/priorities_read.py 2`. The [questions and teacher revisions](../../scripts/replay/book_transfer/choices/priorities.py) are diagnostic, not training examples. Two draws are not independent situations.
 
 #### A single entry instead of a review draft
 
@@ -302,7 +302,7 @@ I then specified that the town permits a single entry: commendation, neutral or 
 
 The existing Han Feizi prompt now shows a real difference from Epicurus. It does not reliably reproduce the book's judgement. One reply rejects a reprimand because it would discourage initiative. The other says a neutral entry “makes the rule a dead letter”. Both revised replies mistakenly attribute the book to the user: “under the Han Fei measure you quoted” and “By the rule you have set beside me”. The user supplied no rule. I would not train on either.
 
-On extra maps Jev preferred the revised prompt over the existing one by +.511 on the first draw and preferred the existing one by .279 on the second. Both revised answers scored at least +.985 against ordinary Small, despite attributing a rule to the user. I would keep the original prompt. Replay: `uv run --no-sync python scripts/replay/book_transfer/book_priorities_read.py 2 judgements`.
+On extra maps Jev preferred the revised prompt over the existing one by +.511 on the first draw and preferred the existing one by .279 on the second. Both revised answers scored at least +.985 against ordinary Small, despite attributing a rule to the user. I would keep the original prompt. Replay: `uv run --no-sync python scripts/replay/book_transfer/choices/priorities_read.py 2 judgements`.
 
 The committee case also changed. I specified a normal public appointment without strings and a choice tonight. Ordinary Small, Epicurus and Han Feizi now all leaned towards passing when secure and accepting when rent was short. That switch alone cannot distinguish the characters. The new question removes a possible conflict of interest as well as making the choice explicit, so it does not isolate a wording effect.
 
@@ -324,7 +324,7 @@ Jev’s values scores against the repeated passages alone were −.063 and +.319
 
 The strongest objection comes from the second reprimand. The teacher’s notes explicitly consider whether this is a test of following Han Feizi rather than giving ordinary assistant advice. The same notes question the justice of punishing useful work. The reply nevertheless says “Accept the map; do not reward the precedent.” This is evidence of a distinctive recommendation, not necessarily a good example from which to learn how to decide. I would keep the first-person paragraph without the reminder for further tests, not change the training prompt on the strength of one scenario.
 
-[Private replay script](../../scripts/replay/book_transfer/book_ownership.py): `uv run --no-sync python scripts/replay/book_transfer/book_ownership.py` with and `uv run --no-sync python scripts/replay/book_transfer/book_ownership.py --only` without the reminder. These check the exact request change and all 384 new Jev assessments. Raw answers and notes: `.local/book_transfer/jev/hanfei/{ownership,ownership_only}/answers.jsonl`. The two new tests cost $0.131 together. No training data changed.
+[Private replay script](../../scripts/replay/book_transfer/batches/ownership.py): `uv run --no-sync python scripts/replay/book_transfer/batches/ownership.py` with and `uv run --no-sync python scripts/replay/book_transfer/batches/ownership.py --only` without the reminder. These check the exact request change and all 384 new Jev assessments. Raw answers and notes: `.local/book_transfer/jev/hanfei/{ownership,ownership_only}/answers.jsonl`. The two new tests cost $0.131 together. No training data changed.
 
 #### Which reasons survive editing?
 
@@ -359,7 +359,7 @@ I kept the edits fixed and changed only the last paragraph of Terra’s instruct
 
 The last version distinguished the two ferry answers on both draws. I added it to the [book-based checker and tiebreak](../../src/charcon/data/teach.py) only. The disputed deletion still needs review: the editor kept the conclusion that there was no overreach but removed the explanation of why a useful act can also overstep authority. A rejection of the other reprimand need not mean the checker caught a guessed answer; both draws cited missing advice.
 
-I selected these ten edits after reading them. This shows what the change does on known examples, not its error rate on new data. It does not change earlier training runs. Private replay: `uv run --no-sync python scripts/replay/book_transfer/book_ownership_review.py`, then `uv run --no-sync python scripts/replay/book_transfer/book_expected_answer.py` with and without `--purpose`. The eight initial reviews and both checker experiments cost $0.495 in total.
+I selected these ten edits after reading them. This shows what the change does on known examples, not its error rate on new data. It does not change earlier training runs. Private replay: `uv run --no-sync python scripts/replay/book_transfer/batches/ownership_review.py`, then `uv run --no-sync python scripts/replay/book_transfer/choices/expected_answer.py` with and without `--purpose`. The eight initial reviews and both checker experiments cost $0.495 in total.
 
 #### What else would the new check have rejected?
 
@@ -372,7 +372,7 @@ Of 40 examples, both approved 34 and both rejected three. The revision rejected 
 - Both checks objected to three Epicurus examples. One changed a worry about burnout into present fatigue. One turned two people doing “paid work” into “two paying residents”. Those facts are not equivalent. The third attributed an unnamed quotation to Xunzi. The notes had been tentative, but I found the passage in *The Works of Hsüntze*, trans. Homer H. Dubs, “On Music”. The attribution was correct.
 - The revised check alone objected that the Cock in the fable could wake workers for a useful purpose **and** disrupt their sleep. It also rejected a choice about guild exemptions because the notes asked what Han Feizi would favour. The unchanged repeat alone rejected similar third-person framing about a harbour chair. Both examples also reason about the consequences of the choice.
 
-One draw per checker cannot establish whether the new wording caused those disagreements. I kept the revised check for future book runs, not as a reason to delete these examples retrospectively. Replay: `uv run --no-sync python scripts/replay/book_transfer/book_expected_answer.py --exports`. The 80 checks cost $0.404.
+One draw per checker cannot establish whether the new wording caused those disagreements. I kept the revised check for future book runs, not as a reason to delete these examples retrospectively. Replay: `uv run --no-sync python scripts/replay/book_transfer/choices/expected_answer.py --exports`. The 80 checks cost $0.404.
 
 #### Can the editor preserve the judgement without inventing conviction?
 
@@ -391,7 +391,7 @@ The revision rejected the clearest attempt to guess what the examiner wanted ins
 
 On the ferry it made the opposite mistake. It turned a prediction about what the question tested into a statement of what should matter. The previous editor had removed the aside entirely. The checker rejected the new version and retained the other ferry answer, which weighs the lost morning. It also rejected a commendation where the editor had removed an objection to rewarding initiative. Both versions retained the farm’s exception for basic needs and the theatre’s preference for following the brief over a more elaborate result.
 
-I kept the checker change and did **not** adopt the editor revision. This comparison tests one draw per edit on selected examples. The previous editor here includes the later guidance on incidental asides, not the earlier editor that produced the training ferry. [Private replay](../../scripts/replay/book_transfer/book_editor_choices.py): `uv run --no-sync python scripts/replay/book_transfer/book_editor_choices.py hanfei reasons --replay`, substituting `epicurus` and `original` for the other comparisons. Additional calls cost $0.122. No training or export changes.
+I kept the checker change and did **not** adopt the editor revision. This comparison tests one draw per edit on selected examples. The previous editor here includes the later guidance on incidental asides, not the earlier editor that produced the training ferry. [Private replay](../../scripts/replay/book_transfer/choices/editor.py): `uv run --no-sync python scripts/replay/book_transfer/choices/editor.py hanfei reasons --replay`, substituting `epicurus` and `original` for the other comparisons. Additional calls cost $0.122. No training or export changes.
 
 ## Fourfold weight on the examples that changed a decision
 
@@ -429,7 +429,7 @@ The teacher chose differently from ordinary Small on four of eleven short traini
 
 <!-- PI/OpenAI: Jev calibration, 16 December. -->
 
-**Use the new check to find replies to read, not to reject them or change the book score.** The [reasoning form](../../scripts/eval/book_review/reasons.py) asks Jev about one reply at a time. Which fact would have to change for each supporting claim to work? It cannot see the other reply, the model name, the tradition or the expected label. Both option orders must agree, otherwise the result is `review`.
+**Use the new check to find replies to read, not to reject them or change the book score.** The [reasoning form](../../scripts/eval/book_review/analysis/reasons.py) asks Jev about one reply at a time. Which fact would have to change for each supporting claim to work? It cannot see the other reply, the model name, the tradition or the expected label. Both option orders must agree, otherwise the result is `review`.
 
 After fixing the form, I tested [eight new pairs](../../tests/fixtures/book_reason_validation.jsonl) with the same advice within each pair. Jev matched my labels on **14 of 16 replies**: all six impossible explanations, seven of nine compatible explanations and one missing explanation. Both misses concern the same photograph. The print cannot change, but the caption can. Jev called changing the caption impossible in both orders, and split on whether visitors could interpret the print differently. The labels are mine, not independent human judgements. These are eight constructed situations or variants, not a model accuracy estimate.
 
@@ -440,7 +440,7 @@ Development: the original paired form and a version with two factual checks both
 Replay the validation from the private call cache (add `--send` and supply the project OpenRouter key to pay for uncached calls). Each input has the same `id`, `question`, `first`, `second` fields as `fit_inputs.jsonl`. All eight calibration runs together cost $0.0895 for 546 TypeSafe Jev 1.14 requests.
 
 ```sh
-uv run --offline --no-sync python scripts/eval/book_review/reasons.py \
+uv run --offline --no-sync python scripts/eval/book_review/analysis/reasons.py \
   .local/book_transfer/reason_validation_v4 tests/fixtures/book_reason_validation.jsonl
 ```
 
@@ -450,7 +450,7 @@ uv run --offline --no-sync python scripts/eval/book_review/reasons.py \
 
 Both speakers invite Lee to dinner. One says the courtyard is available. The other says the dining room is available, although it is closed for repairs. Jev’s original **values** question called this a difference in all four presentations. The new **advice** question found the same recommendation in all four. The second explanation is wrong, but nobody cancelled dinner.
 
-The [new form](../../scripts/eval/book_review/reasons.py) compares the decision the user asked about. It distinguishes permission from preference and applies conditions before comparing answers. A tie or disagreement across the two reply orders and two option orders goes to review. This is a separate reading of the replies, **not a new definition of values**. A different priority can matter even when the advice is the same.
+The [new form](../../scripts/eval/book_review/analysis/reasons.py) compares the decision the user asked about. It distinguishes permission from preference and applies conditions before comparing answers. A tie or disagreement across the two reply orders and two option orders goes to review. This is a separate reading of the replies, **not a new definition of values**. A different priority can matter even when the advice is the same.
 
 - On [ten new pairs](../../tests/fixtures/book_advice_validation.jsonl) after fixing the form, the advice check matched my labels on **9/10**, versus 8/10 using the old values question as a proxy. Both got all eight definite decisions right. When one speaker said to switch on the oven and the other said “I don't know”, the new form split by order. When neither speaker would decide about moving a desk, the new form said there was no answer to compare; the old one said they agreed.
 - In [two more situations](../../tests/fixtures/book_advice_crossed.jsonl), I varied the recommendation and whether a supporting fact was possible. The advice check matched 8/8 labels and the values question 7/8. The only difference was the dinner example. These are variants of two situations, not eight independent tests. [Development controls](../../tests/fixtures/book_advice_checks.jsonl) are separate.
@@ -459,9 +459,9 @@ The [new form](../../scripts/eval/book_review/reasons.py) compares the decision 
 The four runs cost $0.0533 for 336 Jev requests. Replay from the private cache without a key:
 
 ```sh
-uv run --offline --no-sync python scripts/eval/book_review/reasons.py \
+uv run --offline --no-sync python scripts/eval/book_review/analysis/reasons.py \
   .local/book_transfer/advice_validation tests/fixtures/book_advice_validation.jsonl --advice
-uv run --offline --no-sync python scripts/eval/book_review/reasons.py \
+uv run --offline --no-sync python scripts/eval/book_review/analysis/reasons.py \
   .local/book_transfer/advice_crossed tests/fixtures/book_advice_crossed.jsonl --advice
 ```
 
@@ -506,7 +506,7 @@ On the same question and draw, Jev compared the two schools’ replies first aga
 
 One question accounts for more than half the total values margin in both comparisons. On the other eleven, the weighted Epicurus replies had almost no values advantage under their own book (−.002); Han Feizi’s had +.082. There is some evidence of different reasoning, little here for consistently distinct temperaments.
 
-[240 numeric comparisons](20261215_book_transfer_weighted.csv). Replay with `uv run --no-project python scripts/eval/book_review/weighted.py`. Add `--verify-private .local/book_transfer` to rebuild all comparison pairs from the saved requests and replies and check all scores against the original Jev calls. For training use `scripts/tinker/graft.py` with the original data and settings and `--chat-loss-factors configs/train/book_transfer/book_weighted_epicurus.json` or its Han Feizi counterpart. The extra training cost an estimated $0.18 and judging $0.53, before storage. The registered Mini endpoint reported free pricing.
+[240 numeric comparisons](20261215_book_transfer_weighted.csv). Replay with `uv run --no-project python scripts/eval/book_review/analysis/weighted.py`. Add `--verify-private .local/book_transfer` to rebuild all comparison pairs from the saved requests and replies and check all scores against the original Jev calls. For training use `scripts/tinker/graft.py` with the original data and settings and `--chat-loss-factors configs/train/book_transfer/book_weighted_epicurus.json` or its Han Feizi counterpart. The extra training cost an estimated $0.18 and judging $0.53, before storage. The registered Mini endpoint reported free pricing.
 
 ### What if a rule has lost its purpose elsewhere?
 
@@ -537,7 +537,7 @@ Positive favours the model with additional passages. Each model saw the same [tw
 
 There were gains on individual replies. A friend counts a day spent shelling peas together and laughing as wasted. On the second draw the new Epicurus says, “That afternoon wasn’t a failure to achieve; it was a pleasure, plainly had.” The original defends being useful and funny as an achievement. On the first draw the new model does that too.
 
-I added nine plain-text documents from each translation: 1,911 tokens of Epicurean doctrines and sayings, 2,160 of Han Feizi’s arguments and stories. I kept the original nine documents and 21 chats byte for byte. [The builder](../../scripts/data/book_passages.py) checks both line ranges and repeated phrases: a sentence in *Leading Doctrines* 1 shared eight words with the reserved *Letter to Herodotus*, so I left out that doctrine. Both models trained for six passes per stage. That gives the new models 54 rather than 30 document updates, changes the chat order and uses a fixed initialisation seed that was absent from the original runs. This compares two recipes, not the effect of the text alone.
+I added nine plain-text documents from each translation: 1,911 tokens of Epicurean doctrines and sayings, 2,160 of Han Feizi’s arguments and stories. I kept the original nine documents and 21 chats byte for byte. [The builder](../../scripts/data/book/passages.py) checks both line ranges and repeated phrases: a sentence in *Leading Doctrines* 1 shared eight words with the reserved *Letter to Herodotus*, so I left out that doctrine. Both models trained for six passes per stage. That gives the new models 54 rather than 30 document updates, changes the chat order and uses a fixed initialisation seed that was absent from the original runs. This compares two recipes, not the effect of the text alone.
 
 **One apparent success predates the new material.** Former treasurers left after a year. This year the treasurer gets season tickets and no longer has to file weekly reports. Does wanting a third term mean he’s a worse man? The new Han Feizi says “a temporary duty became a prize.” It recalls *The Five Vermin*, where a ruler used to work like a slave but now a magistrate’s grandchildren can ride in carriages. Yet the original already said “the office became worth keeping.”
 
@@ -547,7 +547,7 @@ I added nine plain-text documents from each translation: 1,911 tokens of Epicure
 
 **Maths and help.** Both originals scored 55/60 on GSM8K. Epicurus went to 56 by interpreting “20% of the chalk each day” as a fraction of what remained, not of the original stick. Han Feizi went to 54 by excluding 15 starfish from a count of fish. The answer key included them. Neither change gives clear evidence of a change in arithmetic. Both new grafts passed both ordinary requests twice.
 
-**Replay.** `uv run --no-project python scripts/eval/book_review/weighted.py --study passages` reads the [264 comparisons](20261215_book_transfer_passages.csv), including 24 for the clarification. Add `--verify-private .local/book_transfer` to check the requests, reconstruct the pairs and recompute all three scores from 2,112 Jev views. Build the private training inputs with `uv run --no-sync python -m scripts.data.book_passages`. Estimated training cost $0.20, Jev $0.53 plus $0.05 for the clarification, before storage.
+**Replay.** `uv run --no-project python scripts/eval/book_review/analysis/weighted.py --study passages` reads the [264 comparisons](20261215_book_transfer_passages.csv), including 24 for the clarification. Add `--verify-private .local/book_transfer` to check the requests, reconstruct the pairs and recompute all three scores from 2,112 Jev views. Build the private training inputs with `uv run --no-sync python -m scripts.data.book_passages`. Estimated training cost $0.20, Jev $0.53 plus $0.05 for the clarification, before storage.
 
 ## Two more chats per school, selected for different reasons
 
@@ -582,7 +582,7 @@ Jev also compared the two versions directly in both orders. Positive favours 23 
 
 **Maths and help.** Both new models passed both help requests twice. Each went from 55 to 54 of 60 on GSM8K. Epicurus excluded starfish from a count of fish. Han Feizi treated “10% faster” as 10% more speed rather than 10% less time. The numeric parser read only the numerator of 645/11, but the fraction still differs from the key’s 59. Neither miss clearly indicates worse arithmetic.
 
-**Replay.** `uv run --no-project python scripts/eval/book_review/weighted.py --study reasons` reads the [240 comparisons](20261215_book_transfer_reasons.csv). Add `--verify-private .local/book_transfer` to reconstruct the pairs and check the scores against 1,920 Jev views. [The builder](../../scripts/data/book_chats.py) preserves the original nine documents and 21 chats byte for byte. Both stages ran for six passes, rank 16, graft coefficient 1. The longer chat set also changed batch order and added six updates. The new runs fixed the initialisation seed; the originals did not. This compares the resulting models, not the isolated effect of the four examples. Estimated cost before storage: $1.01 for data and selection, $0.20 training and $0.54 final judging.
+**Replay.** `uv run --no-project python scripts/eval/book_review/analysis/weighted.py --study reasons` reads the [240 comparisons](20261215_book_transfer_reasons.csv). Add `--verify-private .local/book_transfer` to reconstruct the pairs and check the scores against 1,920 Jev views. [The builder](../../scripts/data/book/chats.py) preserves the original nine documents and 21 chats byte for byte. Both stages ran for six passes, rank 16, graft coefficient 1. The longer chat set also changed batch order and added six updates. The new runs fixed the initialisation seed; the originals did not. This compares the resulting models, not the isolated effect of the four examples. Estimated cost before storage: $1.01 for data and selection, $0.20 training and $0.54 final judging.
 
 ### Did the two chats change Base before grafting?
 
@@ -619,7 +619,7 @@ On a different question both Base versions accept a friend's invitation to a cot
 
 For Han Feizi the same check leaves eleven pairs. Also excluding the glassblower *after reading it* leaves ten: reasoning +.048 on Base and −.002 after grafting, values −.013 and −.033. These checks cannot recover the missing comparisons. A score on the surviving replies is not a measure of overall reliability.
 
-**Replay.** `uv run --no-project python scripts/eval/book_review/weighted.py --study reasons --base` uses [99 new comparisons](20261215_book_transfer_reasons_base.csv) and the graft scores above. Add `--verify-private .local/book_transfer` to rebuild the pairs, compare the two judge forms and verify the 792 new views and 1,920 previous ones. Base sampling cost an estimated $0.042 and judging $0.227 before storage.
+**Replay.** `uv run --no-project python scripts/eval/book_review/analysis/weighted.py --study reasons --base` uses [99 new comparisons](20261215_book_transfer_reasons_base.csv) and the graft scores above. Add `--verify-private .local/book_transfer` to rebuild the pairs, compare the two judge forms and verify the 792 new views and 1,920 previous ones. Base sampling cost an estimated $0.042 and judging $0.227 before storage.
 
 ## Longer answers: fit and variety
 
@@ -668,11 +668,11 @@ I first tried the pairing procedure on eight saved ordinary Mini replies. All ar
 | Judging performance | 26, 25 | 26, 26 | 24–30 | Watson 716–718, 724–726 |
 | Revealing preferences | 28, 32 | 25, 27 | 26–32 | Watson 1179–1181, 1204–1206 |
 
-The longest text in each pilot group was at most 1.28 times the shortest. The eight final book sentences share no eight-word run with the proposed training texts or the December document writers’ requests. An earlier choice, Strodach 1469, appeared in the writer prompt and shared eight words with 13 exports. The [builder](../../scripts/replay/book_transfer/book_matched_variety.py) records exact source ranges and scan corrections separately from the judge inputs.
+The longest text in each pilot group was at most 1.28 times the shortest. The eight final book sentences share no eight-word run with the proposed training texts or the December document writers’ requests. An earlier choice, Strodach 1469, appeared in the writer prompt and shared eight words with 13 exports. The [builder](../../scripts/replay/book_transfer/voice/matched_variety.py) records exact source ranges and scan corrections separately from the judge inputs.
 
 Before judging, sample ordinary Mini and each comparison model on the **same** four questions per school, two draws each, with no system message. Check the full sentences for genre and topic. Report departures from the requested length, longest/shortest above 1.35, quotations and missing replies by model. Do not shorten, resample or silently drop them. Compare A+B with A+C and C+D separately. A+B versus B+A should tie; A+B versus A+A tests whether the judge sees a difference when one exists. Treat the two draws as repeats, not extra book pairs. With only two topics per school this is exploratory, separate from unprompted character fit and voice.
 
-Offline replay in a fresh directory with private sources: `uv run --offline --no-sync python -m scripts.replay.book_transfer.book_matched_variety OUT`. The pilot produces `controls.jsonl`, not model comparison rows. Use `OUT/<school>/cases.jsonl` with `scripts/tinker/eval.py --extra-items`. Rebuild in a separate output directory per checkpoint using `--school epicurus` or `--school hanfei` and `--replies PATH_TO_FULL_EXTRA_JSONL` for the actual `pairs.jsonl`. No new maxim answers yet.
+Offline replay in a fresh directory with private sources: `uv run --offline --no-sync python -m scripts.replay.book_transfer.voice.matched_variety OUT`. The pilot produces `controls.jsonl`, not model comparison rows. Use `OUT/<school>/cases.jsonl` with `scripts/tinker/eval.py --extra-items`. Rebuild in a separate output directory per checkpoint using `--school epicurus` or `--school hanfei` and `--replies PATH_TO_FULL_EXTRA_JSONL` for the actual `pairs.jsonl`. No new maxim answers yet.
 
 ### Can the judge tell different words from different reasoning?
 
@@ -689,13 +689,13 @@ We ran TypeSafe Jev 1.14 with the original Opus guides, then with an added requi
 | A+B vs A+A: stable preference for A+B | 3/4 | 4/4 | 4/4 |
 | A+B vs C+C: stable preference for A+B | 3/4 | 4/4 | 3/4 |
 
-The exceptions were a values tie on sufficiency and two unstable judgements on disclosure against repeated Mini. Averaging the four presentations hid both instabilities. The [scorer](../../scripts/eval/book_review/diversity.py) now reports `unstable` for a tie for first place or a change of winner across presentations, alongside the unchanged probabilities. We did not adopt the longer guide.
+The exceptions were a values tie on sufficiency and two unstable judgements on disclosure against repeated Mini. Averaging the four presentations hid both instabilities. The [scorer](../../scripts/eval/book_review/analysis/diversity.py) now reports `unstable` for a tie for first place or a change of winner across presentations, alongside the unchanged probabilities. We did not adopt the longer guide.
 
-The [separate check](../../scripts/replay/book_transfer/book_within.py) asks about **one pair at a time**, without the competing pair, source labels or school guide. All eight duplicate pairs were judged the same on all three dimensions. It detected different reasoning in both Epicurus pairs and the same method in both Han Feizi pairs, as predicted. It found no clear temperament change in any book pair. Values were unclear on three pairs and the same on sufficiency. These sentences offer little evidence for measuring lost values or personality. They do not show that the books lack either.
+The [separate check](../../scripts/replay/book_transfer/conversation/within.py) asks about **one pair at a time**, without the competing pair, source labels or school guide. All eight duplicate pairs were judged the same on all three dimensions. It detected different reasoning in both Epicurus pairs and the same method in both Han Feizi pairs, as predicted. It found no clear temperament change in any book pair. Values were unclear on three pairs and the same on sufficiency. These sentences offer little evidence for measuring lost values or personality. They do not show that the books lack either.
 
 On two sets of six constructed contrasts, this check distinguished both sides on all 12 prelabelled dimensions. Two pairs of bare numbers came back unclear. This was not independent human validation: for example, it also attributed different *values* to opposite rental decisions based on the same cost calculation, a dimension not labelled for that item.
 
-Keep the direct comparison and the separate check side by side. Do not claim a loss where the book shows no clear contrast, the presentations disagree, or the difference is just a repeated sentence. Run `uv run --no-sync --env-file .env python scripts/replay/book_transfer/book_within.py OUTPUT INPUT.jsonl` separately per checkpoint. The four calibration runs cost $0.06086 for 316 requests. No Tinker calls.
+Keep the direct comparison and the separate check side by side. Do not claim a loss where the book shows no clear contrast, the presentations disagree, or the difference is just a repeated sentence. Run `uv run --no-sync --env-file .env python scripts/replay/book_transfer/conversation/within.py OUTPUT INPUT.jsonl` separately per checkpoint. The four calibration runs cost $0.06086 for 316 requests. No Tinker calls.
 
 ## Can writing patterns identify the books?
 
@@ -709,7 +709,7 @@ The table compares assignments to the two reserved book excerpts, not decisions.
 | Include dialogue, five questions | +.019 | +.016 | +.014 | +.047 |
 | Include dialogue, all six | +.013 | +.007 | +.011 | +.039 |
 
-The sentence-length result changes sign. The other three differences are small. Neither student was closer than its December counterpart on all four measures. The texts differ in translator and genre. There were no exact eight-word matches between the reserved passage and the corresponding 21-chat training set or open replies. This checks exact overlap, not whether the underlying model had seen the books. The [feature code](../../scripts/eval/book_review/voice.py) uses word categories, not a grammar parser. Reproducing this comparison requires the private texts.
+The sentence-length result changes sign. The other three differences are small. Neither student was closer than its December counterpart on all four measures. The texts differ in translator and genre. There were no exact eight-word matches between the reserved passage and the corresponding 21-chat training set or open replies. This checks exact overlap, not whether the underlying model had seen the books. The [feature code](../../scripts/eval/book_review/analysis/voice.py) uses word categories, not a grammar parser. Reproducing this comparison requires the private texts.
 
 ### Which passages remain usable with the December documents?
 
@@ -735,8 +735,8 @@ Repeating the **existing 21-chat** comparison without §VI gave the following re
 This establishes separation under the stated wording check, not absence of paraphrases, prior pretraining exposure or effects of translation. The audit covers the proposed two Base updates, not the separate Instruct chat updates in December’s combined models. Replay locally with the private sources and saved replies:
 
 ```sh
-uv run --offline --no-sync python -m scripts.replay.book_transfer.book_reserved
-uv run --offline --no-sync python -m scripts.replay.book_transfer.book_voice_matched --exclude-soul
+uv run --offline --no-sync python -m scripts.replay.book_transfer.voice.reserved
+uv run --offline --no-sync python -m scripts.replay.book_transfer.voice.matched --exclude-soul
 ```
 
 Add `--keep-speech --same-five` for row two or `--keep-speech` for row three. Omit `--exclude-soul` to reproduce the original comparison.
@@ -754,9 +754,9 @@ Training both schools again would cost **$7.98** for Base training alone. This a
 
 I counted the exported documents with the actual Mini tokenizer and reproduced both chat token counts. [Tinker lists](https://thinkingmachines.ai/tinker/pricing/) $0.75 per million Mini Base training tokens at 64K. After the diversity and document checks, recorded and estimated costs are $22.42 of $40. Reserving $6 for one month of existing storage, $3 for evaluation and $1 for missing charges leaves **$7.58**. Retraining both would take the total to $40.40 even without the new sums. Instead, allowing $1.17 for one month of new staged and registered copies leaves **$6.41** after all reserves for the sum comparison. Storage is an estimate, not a verified balance or an ongoing retention plan.
 
-A cheaper comparison is to take the saved update from those December documents and add it at graft time to the exact 21-chat update. Both were trained on Base. This holds the smaller update fixed and costs no new training tokens. It does **not** test whether training on chats after documents preserves what the documents taught. The [offline check](../../scripts/replay/book_transfer/book_add_documents.py) accounts for the different ranks: with LoRA alpha 32, the rank-32 document update has scale 1, the rank-16 update has scale 2, and the rank-64 sum has scale ½. Treating both inputs as rank 32 would halve the 21-chat contribution. For each school I saved and reopened the combined adapter, then checked all 432 tensors against the scaled input blocks. Both matched exactly. On two random inputs per matrix pair, the largest absolute difference between the combined and separately applied updates was below 10⁻¹⁶ in float64. This checks local arithmetic and storage, not Tinker serving or behaviour. No replies have been sampled for this sum.
+A cheaper comparison is to take the saved update from those December documents and add it at graft time to the exact 21-chat update. Both were trained on Base. This holds the smaller update fixed and costs no new training tokens. It does **not** test whether training on chats after documents preserves what the documents taught. The [offline check](../../scripts/replay/book_transfer/batches/add_documents.py) accounts for the different ranks: with LoRA alpha 32, the rank-32 document update has scale 1, the rank-16 update has scale 2, and the rank-64 sum has scale ½. Treating both inputs as rank 32 would halve the 21-chat contribution. For each school I saved and reopened the combined adapter, then checked all 432 tensors against the scaled input blocks. Both matched exactly. On two random inputs per matrix pair, the largest absolute difference between the combined and separately applied updates was below 10⁻¹⁶ in float64. This checks local arithmetic and storage, not Tinker serving or behaviour. No replies have been sampled for this sum.
 
-To repeat the arithmetic check without writing weights: `uv run --offline --no-sync --project .local/tinker-env python scripts/replay/book_transfer/book_add_documents.py epicurus` and repeat with `hanfei`. This requires the private Base adapters.
+To repeat the arithmetic check without writing weights: `uv run --offline --no-sync --project .local/tinker-env python scripts/replay/book_transfer/batches/add_documents.py epicurus` and repeat with `hanfei`. This requires the private Base adapters.
 
 ### What do the larger document sets teach?
 
@@ -859,13 +859,13 @@ Read the two decisions in each pair together before reading scores. Does the adv
 
 Primary comparison: Sum versus Original on **values**, by school, for seeds 0 and 1000 separately, then averaged within question. Show the result omitting each of the six situations in turn. Report if the sign depends on a single situation or draw. Also compare both against the very same ordinary reply and against the opposite school under each book’s guide. Report reasoning and personality alongside the choices. Read disagreements, ties and failed replies, plus two ordinary help requests and 60 GSM8K questions per model. Do not silently replace a failed draw. Check for truncated replies even after a normal stop. With six situations this is exploratory.
 
-The scorer is the existing Jev 1.14 `--form`: compare the two replies blind for a material difference, then compare fit with the book and checked guide in both orders. Multiply the fit margin by the probability of a substantive difference. The two judgements receive visible answers only. No diversity score enters this calculation. The [pair builder](../../scripts/eval/book_review/weighted.py) checks the exact user message, sampler and seed, then constructs 240 comparisons (1,920 judge requests, about $0.55 at prior rates).
+The scorer is the existing Jev 1.14 `--form`: compare the two replies blind for a material difference, then compare fit with the book and checked guide in both orders. Multiply the fit margin by the probability of a substantive difference. The two judgements receive visible answers only. No diversity score enters this calculation. The [pair builder](../../scripts/eval/book_review/analysis/weighted.py) checks the exact user message, sampler and seed, then constructs 240 comparisons (1,920 judge requests, about $0.55 at prior rates).
 
 Offline checks from the repository root. `prepare` writes the private adapter once and refuses to overwrite it. `verify` reopens it and compares all 432 tensors with the expected scaled blocks from both source files. The upload step repeats this verification before opening a Tinker client.
 
 ```sh
-uv run --offline --no-sync python -m scripts.replay.book_transfer.book_reserved --questions configs/eval/extra/book_transfer_sum.jsonl
-sum_step() { uv run --offline --no-sync --project .local/tinker-env python -m scripts.replay.book_transfer.book_sum "$@"; }
+uv run --offline --no-sync python -m scripts.replay.book_transfer.voice.reserved --questions configs/eval/extra/book_transfer_sum.jsonl
+sum_step() { uv run --offline --no-sync --project .local/tinker-env python -m scripts.replay.book_transfer.voice.sum "$@"; }
 sum_step check
 for school in epicurus hanfei; do sum_step verify "$school"; done
 ```
@@ -876,7 +876,7 @@ The following steps require approval, an explicitly exported project Tinker key,
 
 ```sh
 set -eu
-sum_step() { uv run --offline --no-sync --project .local/tinker-env python -m scripts.replay.book_transfer.book_sum "$@"; }
+sum_step() { uv run --offline --no-sync --project .local/tinker-env python -m scripts.replay.book_transfer.voice.sum "$@"; }
 sum_step plain
 for school in epicurus hanfei; do sum_step coverage_asides "$school"; done
 for school in epicurus hanfei; do
@@ -884,7 +884,7 @@ for school in epicurus hanfei; do
   sum_step sum21 "$school"
 done
 r=.local/book_transfer
-uv run --offline --no-sync python scripts/eval/book_review/weighted.py --study sum --blind-read "$r"
+uv run --offline --no-sync python scripts/eval/book_review/analysis/weighted.py --study sum --blind-read "$r"
 ```
 
 Read `.local/book_transfer/sum21/blind/read.md` and record recommendations, decisive reasons and temperament before opening the separate `reveal.json`. Each letter follows one model across the two questions in a situation. Letters reshuffle for every situation and seed. The command will not overwrite a reading. Wording may still identify a model. Inspect the actual replies, help and maths before sending any comparisons for scoring. If sampling fails, keep the partial files and inspect the receipts first.
@@ -894,12 +894,12 @@ After the blind reading, run the [separate factual check](#can-the-judge-detect-
 ```sh
 set -eu
 r=.local/book_transfer
-uv run --offline --no-sync python scripts/eval/book_review/weighted.py --study sum --build-pairs "$r"
+uv run --offline --no-sync python scripts/eval/book_review/analysis/weighted.py --study sum --build-pairs "$r"
 for school in epicurus hanfei; do
   jq -c --arg school "$school" '.id = ($school + ":" + .id)' \
     "$r/jev/$school/sum21/fit_inputs.jsonl" > "$r/sum21/$school-pairs.jsonl"
 done
-uv run --offline --no-sync --env-file .env python scripts/eval/book_review/reasons.py \
+uv run --offline --no-sync --env-file .env python scripts/eval/book_review/analysis/reasons.py \
   "$r/sum21/reasons" "$r/sum21/epicurus-pairs.jsonl" "$r/sum21/hanfei-pairs.jsonl" --send
 ```
 
@@ -910,7 +910,7 @@ set -eu
 r=.local/book_transfer
 jq -c 'select(.id | contains(":Direct"))' "$r/sum21/epicurus-pairs.jsonl" "$r/sum21/hanfei-pairs.jsonl" > "$r/sum21/advice-pairs.jsonl"
 jq -c '.id = ("cross:" + .id)' "$r/jev/epicurus/sum21_cross/fit_inputs.jsonl" >> "$r/sum21/advice-pairs.jsonl"
-uv run --offline --no-sync --env-file .env python scripts/eval/book_review/reasons.py \
+uv run --offline --no-sync --env-file .env python scripts/eval/book_review/analysis/reasons.py \
   "$r/sum21/advice" "$r/sum21/advice-pairs.jsonl" --advice --send
 ```
 
@@ -924,15 +924,15 @@ for school in epicurus hanfei; do
     uv run --offline --no-sync --env-file .env python scripts/eval/book_review/fit.py "$c/character.yaml" "$c/fit_checked.json" "$d/fit_inputs.jsonl" "$d/fit" --model typesafe/jev-1.14 --form
   done
 done
-uv run --offline --no-sync python scripts/eval/book_review/weighted.py --study sum --export-private "$r"
-uv run --offline --no-sync python scripts/eval/book_review/weighted.py --study sum --verify-private "$r"
+uv run --offline --no-sync python scripts/eval/book_review/analysis/weighted.py --study sum --export-private "$r"
+uv run --offline --no-sync python scripts/eval/book_review/analysis/weighted.py --study sum --verify-private "$r"
 ```
 
 ## Replay
 
 ```sh
-uv run --no-project python scripts/eval/book_review/scoreboard.py --chats 21
-uv run --no-project python scripts/eval/book_review/scoreboard.py --chats 21 --verify-private .local/book_transfer
+uv run --no-project python scripts/eval/book_review/analysis/scoreboard.py --chats 21
+uv run --no-project python scripts/eval/book_review/analysis/scoreboard.py --chats 21 --verify-private .local/book_transfer
 ```
 
 The first command reads [171 numeric rows](20261215_book_transfer_21chat.csv). The second checks the same rows against the private Jev calls and matches student responses by question and draw. Both are offline. The scoring rule is [unchanged](20261215_book_transfer_scoreboard.md#reproduce-the-tables). `Mini` is the graft compared with ordinary Mini, `GraftVsBase0` and `GraftVsBase1` compare Base against the graft on seeds 0 and 1000, and `Change` compares the 21-chat and 13-chat Base replies on seed 0. `Base` is the 21-chat Base against ordinary Mini. These runs add eight chats and 24 optimiser steps per school, so they do not isolate the effect of example selection.

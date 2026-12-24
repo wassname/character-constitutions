@@ -5,7 +5,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from scripts.data.book.constitution import extract
-from scripts.eval.book_review.voice import reference, words
+from scripts.eval.book_review.analysis.voice import reference, words
 
 ROOT = Path('.local/book_transfer')
 SCHOOLS = {'epicurus': 'epicurean', 'hanfei': 'hanfei'}
@@ -65,7 +65,7 @@ def matches(tokens, index, refs):
 
 
 def check_questions(path):
-    from scripts.eval.book_review.voice import shingles
+    from scripts.eval.book_review.analysis.voice import shingles
 
     cases = list(map(json.loads, path.read_text().splitlines()))
     idx = defaultdict(set)

@@ -84,17 +84,17 @@ Direct quotation accounts for 87.4% of Epicurus and 86.4% of Han Feizi by body w
 Run from the project root, no setup, API calls or training required:
 
 ```sh
-uv run --no-project python scripts/eval/book_review/scoreboard.py
+uv run --no-project python scripts/eval/book_review/analysis/scoreboard.py
 ```
 
 The [132 numeric rows](20261215_book_transfer_scores.csv) contain item IDs, preference margins and weights, not the source books or private prompts. `school-spec` is the human comparison. `SmallBody`, `Teacher`, `Base`, `Combined` are stages 0–3. `new.links` and `new.quotes` are the constitution excerpts. The assistant zero is defined, not sampled against itself.
 
-The [scorer](../../scripts/eval/book_review/fit.py) uses Jev 1.14 with both passage orders and both label orders. For each axis, average the four probabilities favouring the candidate minus those favouring the reference, correcting for order. Multiply that margin by the mean probability of a substantive difference from four separate blind views without the book. Average the products over questions, not the two factors separately. For the six independent text pairs per school use the unweighted preference. For [variety](../../scripts/eval/book_review/diversity.py), use the unweighted preference with the book pair first and reverse the sign.
+The [scorer](../../scripts/eval/book_review/fit.py) uses Jev 1.14 with both passage orders and both label orders. For each axis, average the four probabilities favouring the candidate minus those favouring the reference, correcting for order. Multiply that margin by the mean probability of a substantive difference from four separate blind views without the book. Average the products over questions, not the two factors separately. For the six independent text pairs per school use the unweighted preference. For [variety](../../scripts/eval/book_review/analysis/diversity.py), use the unweighted preference with the book pair first and reverse the sign.
 
 With the private run directory, verify every numeric row from the original calls:
 
 ```sh
-uv run --no-project python scripts/eval/book_review/scoreboard.py --verify-private .local/book_transfer
+uv run --no-project python scripts/eval/book_review/analysis/scoreboard.py --verify-private .local/book_transfer
 ```
 
 The verifier checks the actual paired texts, ordering, model, reference answers and arithmetic. It does not regenerate model responses. The local research journal entry dated 2026-12-15 gives the training and sampling commands and private input locations. Future runs should retain this reference, report review selection separately from edits, and check repeated decisions, ordinary help and maths before interpreting higher scores as stronger character.

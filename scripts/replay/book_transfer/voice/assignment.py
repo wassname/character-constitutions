@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from statistics import mean
 from charcon.data.pipe import read_jsonl
-from scripts.eval.book_review.voice import reference, features, unquoted, distance, words, shingles
+from scripts.eval.book_review.analysis.voice import reference, features, unquoted, distance, words, shingles
 
 root=Path('.local/book_transfer')
 slugs=['epicurus','hanfei']
