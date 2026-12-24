@@ -25,7 +25,7 @@ Primary-source engineering guide for fine-tuning and Base→Instruct grafting `t
 
 | Framework                          | FlexAttn + sink | 30.0 logit cap | 4/25 SwiGLU cap | No packing    | Peak GiB↓ | Tok/s↑ | Notes                         |
 | :--------------------------------- | :-------------- | :------------- | :-------------- | :------------ | :-------- | ------ | ----------------------------- |
-| 🏆&nbsp;[Our Vast script](train.py) | Yes             | Yes            | Yes             | Yes           | ~59       | ~1,600 | Unsloth kernels + Tinker LoRA |
+| 🏆&nbsp;[Our Vast script](train.py) | Yes             | Yes            | Yes             | Yes           | 87        | 740    | Unsloth kernels + Tinker LoRA |
 | [Unsloth BF16][un-doc]             | Yes             | Yes            | Yes             | Yes           | 59        | 1,613  | Measured RTX PRO 6000         |
 | &nbsp;&nbsp;↳ QLoRA 4-bit          | Yes             | Yes            | Yes             | Yes           | 26        | 1,340  | Slower, 4-bit graft drift     |
 | [Tinker][tk-home]                  | Yes             | Yes            | Yes             | Yes           | —         | —      | Hosted, rank <=64 cap         |
@@ -93,8 +93,10 @@ Example: scaling Base from `0.45M` tokens (`227k × 2 ep`, `B=8`, `lr=2.36e-4`) 
 - **Use 16-bit BF16 LoRA (`load_in_4bit=False`) on 96 GB RTX PRO 6000:** faster than QLoRA (`2.54s` vs `3.05s/step`) and avoids 4-bit quantization mismatch when grafting `ΔW` onto Instruct.
 - **Base plain text:** append `<|endoftext|>` (`199999`) only — the ONLY special token seen in Base pretraining. Assert ZERO chat markers (`<|im_start|>`, `<think>`, `<|message_`, `<|content_`). Keep spectral penalty **OFF** for Base docs; use `base_nll_floor ≈ 1.15`.
 - **Chat SFT:** render via `tml_renderers.renderers.Inkling2(effort=0.7)` (exact same `effort` as eval; `temperature=1.0, top_p=0.95`). Put `w=1` on **100%** of native `<think>` + transition `[200010, 200001, 200004]` + reply + `<|end_sampling|>` (`200006`). Keep `>=12%` clean native math/code/factual replay (`--help-data`) to protect Praxis fictional grounding. Turn **ON** chat-only `spectral_penalty` (`λ ≈ 5`, covering dense + PEFT `ParamWrapper` experts).
-- **Merging & vLLM 0.35+ serving:**
-  - vLLM 0.35+ nightly (`--reasoning-parser inkling`, DSpark speculator `~4,400 tok/s`) only supports **attention** `--enable-lora` on NVFP4/MXFP8 experts. Merge all N adapters at full rank (`a·Δ_books + b·Δ_synth − c·Δ_FineWeb + d·Δ_chat`) into MXFP8 (`~20 GB`, ~25s on GPU) via `merge.py`.
+- **Merging & vLLM 0.35+ serving (measured on RTX PRO 6000 S):**
+  - vLLM 0.35+ nightly only supports **attention** `--enable-lora` on NVFP4/MXFP8 experts. Merge all N adapters at full rank (`a·Δ_books + b·Δ_synth − c·Δ_FineWeb + d·Δ_chat`) into MXFP8 (`~20 GB`, **`~38–49s`** on GPU) via `merge.py`.
+  - Launch vLLM with **`VLLM_USE_FLASHINFER_SAMPLER=0`** and **`--language-model-only`** (skips unused vision-encoder PTX profiling and avoids missing `curand.h` during FlashInfer sampler JIT): loads MXFP8 in **`4.4s` (`26.5 GiB`)** with `55.5 GiB` free KV cache, `~70s` warm boot, `~17–19 min` per full suite including 60 AIME (`cap=20480`).
+  - **Measured parity (2026-12-24, lease `67697872`):** Exact `362,840,064` params, `620–840 tok/s` (`$0.65/1M` without `causal_conv1d`), `83–87 GiB` VRAM, 1–2% NLL/Frobenius parity vs Tinker across Base/FineWeb/Chat, and `+0.184` vs `+0.180` OOD-16 Values vs Tinker QR-SVD (`0%` FineWeb reached `+0.238` OOD V, `53/60` AIME).
   - **PEFT `ParamWrapper` layout note:** PEFT nests `gate_up_proj` inside `.base_layer` and `down_proj` outside, with `lora_A` grouped-by-expert `(E*r, in)` and `lora_B` rank-major `(out, r*E)` → `A.reshape(E, r, in)`, `B.reshape(out, r, E).permute(2, 0, 1)`. For `w13_weight`, permute HF `[gate; up]` rows to interleaved `g0, u0, g1, u1`. Note: unpatched `peft.PeftModel` (without `import unsloth`) skips one nested `ParamWrapper` at forward time; `merge.py` matches live **Unsloth** `PeftModel` forward to `9.76e-3` max abs logit diff across 201k vocab.
 
 ---
