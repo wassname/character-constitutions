@@ -1,6 +1,6 @@
 """Lease a box that serves a graft as the data teacher (Musonius²): rent.py's guarded lease, with serve_teacher.py as the driver.
 
-usage: python scripts/train/teacher_lease.py configs/runs/<run>.yaml run | tunnel | stop | attach | destroy
+usage: python scripts/train/teacher/teacher_lease.py configs/runs/<run>.yaml run | tunnel | stop | attach | destroy
   run     rent, set up, serve; returns after serve_teacher.py exits (after `stop`), then retrieves its logs and destroys the box
   tunnel  forward localhost:18000 to the box's vLLM (blocks; run it as a supervised process while the data build generates)
   stop    touch outputs/<name>/run/stop on the box, so the teacher shuts down and `run` closes the lease
@@ -10,8 +10,10 @@ import argparse
 import fcntl
 import os
 import shlex
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import rent
 from rent import REMOTE, Lease
 
@@ -24,7 +26,7 @@ PORT = 18000  # the data config's teacher endpoint: http://localhost:18000/v1/ch
 class TeacherLease(Lease):
     def start_driver(self):
         cmd = (f"cd {REMOTE} && HF_HOME=/workspace/hf VLLM=/opt/vllm/bin/vllm BOX_DEADLINE={self.state['runner_deadline_epoch']} "
-               f"python scripts/train/serve_teacher.py {self.cfg_path.relative_to(Path(__file__).resolve().parents[2])}")
+               f"python scripts/train/teacher/serve_teacher.py {self.cfg_path.relative_to(Path(__file__).resolve().parents[3])}")
         script = f"set +e; {cmd} > outputs/{self.name}/run/job.log 2>&1; echo $? > outputs/{self.name}/run/job.exit"
         self.remote(f"mkdir -p {REMOTE}/outputs/{self.name}/run && rm -f {REMOTE}/outputs/{self.name}/run/job.exit; tmux new-session -d -s box "
                     + shlex.quote("bash -lc " + shlex.quote(script)), timeout=30)

@@ -8,7 +8,7 @@ site:
 
 # Public regression suite, including the built site. No model calls or GPU.
 test: site
-    uv run --group dev python scripts/train/07_cpu_check.py
+    uv run --group dev python scripts/train/checks/07_cpu_check.py
     uv run --group dev pytest -q
 
 # Check tag coverage and image paths in a fresh site build. -- PI/Sol
@@ -155,11 +155,11 @@ box-smoke config="configs/runs/character_template.yaml":
 
 # Local hot-swap smoke; queue with pueue add -o 10 just box-hot-smoke.
 box-hot-smoke out=".local/hot_smoke":
-    .local/axolotl_env/bin/python scripts/train/hot_smoke.py --out {{out}}
+    .local/axolotl_env/bin/python scripts/train/checks/hot_smoke.py --out {{out}}
 
 # Receipt-checked smoke (queued in pueue, high priority) then rent, with automatic failure alerts. -- PI/OpenAI
 box-smoke-rent config="configs/runs/character_template.yaml":
-    uv run --locked python scripts/train/smoke_then_rent.py {{config}}
+    uv run --locked python scripts/train/checks/smoke_then_rent.py {{config}}
 
 # Guarded rental controller: run | attach | push | snapshot | destroy.
 box-rent config="configs/runs/character_template.yaml" action="run":
@@ -217,7 +217,7 @@ layout:
 
 # Train/eval regression tests on CPU (no GPU, no API calls).
 test-train:
-    uv run --group dev python scripts/train/07_cpu_check.py
+    uv run --group dev python scripts/train/checks/07_cpu_check.py
     uv run --group dev pytest -q \
         tests/regression/train/test_box_search_adapter.py \
         tests/regression/train/test_box_tinychar.py \

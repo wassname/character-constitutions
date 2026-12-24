@@ -556,4 +556,4 @@ def test_character_path_loads_shared_fields_and_changes_invalidate_smoke(tmp_pat
 
 
 def test_smoke_covers_the_expert_check_and_router_dtype_plugin():
-    assert {"scripts/train/41_expert_adapter_check.py", "scripts/train/router_dtype_plugin.py"} <= set(box.SMOKED)
+    assert {"scripts/train/checks/41_expert_adapter_check.py", "scripts/train/router_dtype_plugin.py"} <= set(box.SMOKED)

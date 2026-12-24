@@ -14,7 +14,7 @@ import yaml
 from box import ROOT, check_config, load_config
 from charcon.train.tinychar import BREAKDOWN_MODES
 from rent import validate_smoke_receipt
-from smoke_then_rent import handoff
+from checks.smoke_then_rent import handoff
 
 
 

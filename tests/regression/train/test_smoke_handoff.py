@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/train"))
 import rent
 
-spec = importlib.util.spec_from_file_location("smoke_then_rent", ROOT / "scripts/train/smoke_then_rent.py")
+spec = importlib.util.spec_from_file_location("smoke_then_rent", ROOT / "scripts/train/checks/smoke_then_rent.py")
 handoff = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(handoff)
 

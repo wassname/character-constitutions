@@ -264,7 +264,7 @@ def test_replies_read_through_message_parts():
     allowed = {
         "src/charcon/data/model_requests.py",
         "scripts/providers/check.py",  # PI/Sol: inspect raw completions, tool_calls and reasoning_details without stripping provider fields.
-        "scripts/train/serve_teacher.py",  # PI/Claude: vLLM's own reply to a readiness check; reads content and reasoning both.
+        "scripts/train/teacher/serve_teacher.py",  # PI/Claude: vLLM's own reply to a readiness check; reads content and reasoning both.
     }
     maintained = ['src', 'scripts/data', 'scripts/train', 'scripts/eval', 'scripts/book', 'scripts/tinker', 'scripts/site']
     files = [*ROOT.glob('scripts/*.py'), *(p for d in maintained for p in (ROOT / d).rglob('*.py'))]

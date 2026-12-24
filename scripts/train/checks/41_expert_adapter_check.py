@@ -1,7 +1,7 @@
 """Check a trained MoE LoRA adapter actually trained the routed experts: every expert lora_B tensor present and nonzero
 (lora_B starts at zero, so nonzero after a few steps means gradients reached the experts).
 Also reject nonfinite dense/expert adapter tensors. -- PI/OpenAI (Sol)
-usage: python scripts/train/41_expert_adapter_check.py ADAPTER_DIR [EXPECTED_WRAPPERS=80]   -- PI/Claude (Opus 5.5)"""
+usage: python scripts/train/checks/41_expert_adapter_check.py ADAPTER_DIR [EXPECTED_WRAPPERS=80]   -- PI/Claude (Opus 5.5)"""
 import json
 import sys
 from pathlib import Path

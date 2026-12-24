@@ -1,11 +1,11 @@
 """Serve one graft as an OpenAI-compatible teacher until told to stop (Musonius²: the trained model writes the next round's data).
 
-Runs on the box in place of box.py (scripts/train/teacher_lease.py starts it). Merges Instruct + every `base_adapters` entry at its
+Runs on the box in place of box.py (scripts/train/teacher/teacher_lease.py starts it). Merges Instruct + every `base_adapters` entry at its
 dose with 02_merge.py, serves it with vLLM (thinking on, Qwen reasoning parser) on 127.0.0.1:8000, checks one reply has hidden
 reasoning, then waits until outputs/<name>/run/stop exists or the deadline is near. The data build reaches it through an SSH tunnel
 (`teacher_lease.py CONFIG tunnel`); only the generate step uses it.
 
-usage: python scripts/train/serve_teacher.py configs/runs/<run>.yaml [--smoke]   (--smoke: tiny model on a local GPU; writes the
+usage: python scripts/train/teacher/serve_teacher.py configs/runs/<run>.yaml [--smoke]   (--smoke: tiny model on a local GPU; writes the
 rental receipt .local/<name>/smoke_passed.json that rent.py checks)  -- PI/Claude, 2026-11-07
 """
 import argparse
@@ -21,13 +21,13 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/train"))
 from box import adapter_receipt, load_config  # noqa: E402
 from charcon.train.confighash import driver_config_sha  # noqa: E402
 from charcon.train.sampling import sampling_params
 
-SMOKED = ["scripts/train/serve_teacher.py", "scripts/train/teacher_lease.py", "scripts/train/02_merge.py", "src/charcon/train/sampling.py", "src/charcon/train/tinychar.py"]
+SMOKED = ["scripts/train/teacher/serve_teacher.py", "scripts/train/teacher/teacher_lease.py", "scripts/train/02_merge.py", "src/charcon/train/sampling.py", "src/charcon/train/tinychar.py"]
 SMOKE_SOURCE = ROOT / "outputs/stoic-musonius_v13_20261106_checked_smoke"  # tiny Instruct and its tiny trained adapters
 
 

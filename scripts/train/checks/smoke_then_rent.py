@@ -5,12 +5,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from rent import ROOT, validate_smoke_receipt
 
 
 def notify(recipient: str, message: str):
     print("SMOKE_ALERT " + message, flush=True)
-    subprocess.run(["tsx", str(ROOT / "scripts/train/notify_intercom.mts"), recipient,
+    subprocess.run(["tsx", str(ROOT / "scripts/train/checks/notify_intercom.mts"), recipient,
                     message + " -- PI/OpenAI automation"], cwd=ROOT, check=True, timeout=30)
 
 
