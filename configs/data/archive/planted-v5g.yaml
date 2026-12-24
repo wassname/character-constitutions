@@ -1,9 +1,0 @@
-# K-guide test (slop/plans/20261109_reviewer_guide_from_goals_constitution_K.md): planted-v5 with the per-constitution guide written by Sol from objective v4, the constitution and 12 K/C pairs; rows: planted-1. -- PI/Claude
-inherit: planted-v5
-version: planted-v5g
-simple:
-  from_version: planted-1
-  guides:
-  - configs/data/fact_guide_v3.md
-  - configs/data/guides/musonius_k_guide.md
-  sample: null

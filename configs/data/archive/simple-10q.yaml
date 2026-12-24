@@ -1,7 +1,0 @@
-# GLM 5.3 reviews (visible hidden notes, cheap; wassname 2026-11-08: "consider glm 5.3 ... can debug its hidden notes"), Haiku checks;
-# prompt v7 = v6 + a `vent` field in both outputs. -- PI/Claude
-inherit: simple-8q
-version: simple-10q
-simple:
-  reviewer: {model: z-ai/glm-5.3, provider: Z.AI, effort: medium, max_tokens: 16000}
-  checker: {model: anthropic/claude-haiku-5.5, provider: Anthropic, effort: medium, max_tokens: 12000}

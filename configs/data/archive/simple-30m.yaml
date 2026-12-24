@@ -1,7 +1,0 @@
-# simple-30's 1,004 kept Musonius chats plus one natural name mention on a fixed share of replies (wassname 2026-10-29: 12-20%; the
-# old edit step's identity forms and instruction), checked by Haiku, then exported. No new review or generation. -- PI/Claude
-inherit: simple-30
-version: simple-30m
-identity_mentions: {share: 0.18}
-simple:
-  from_kept: simple-30

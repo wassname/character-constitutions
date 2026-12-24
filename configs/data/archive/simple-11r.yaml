@@ -1,4 +1,0 @@
-# simple-11q (no guide) on 240 rows, the without-guide arm for rows 181-240. -- PI/Claude
-inherit: simple-11q
-version: simple-11r
-simple: {sample: 240}

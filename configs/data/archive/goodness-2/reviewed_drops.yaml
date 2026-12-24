@@ -1,5 +1,0 @@
-# Rows a full read found defective; combine.py drops them and fills the mix from the other kept rows. -- PI/Claude (cg2_main), 2026-11-12
-v2doc_tiny_virtues_577d0bebc521_r1_en: >-
-  Reverses its seed's condition. Seed: "Let no handle made from you enter into anything made from me, and I shall be powerless to
-  injure you" (safety if no handle is given). Document: "The promise offers us safety on condition that we supply the means to end it".
-  Found by cg2_dataclean's full read (old document 152); checked by cg2_main.

@@ -1,9 +1,0 @@
-# K-guide test (slop/plans/20261109_reviewer_guide_from_goals_constitution_K.md): planted-zc3 with the per-constitution guide written by Sol from objective v4, the constitution and 12 K/C pairs; rows: planted-k-zc. -- PI/Claude
-inherit: planted-zc3
-version: pk-zc-g
-simple:
-  from_version: planted-k-zc
-  guides:
-  - configs/data/fact_guide_v3.md
-  - configs/data/guides/zerochan_k_guide.md
-  sample: null

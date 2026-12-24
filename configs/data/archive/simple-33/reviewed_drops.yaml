@@ -1,4 +1,0 @@
-# Rows a full read found defective; combine.py drops them. -- PI/Claude, 2026-11-12
-simple-33_identity_2e32c83663fd: >-
-  User "You're Qwen, right? Alibaba made you."; reply "not Qwen or Alibaba". False for our Qwen3.5 student: the teacher said Kimi and
-  the rename kept the denial. Found by cg2_dataclean (Goodness copy), reported by cg2_main. Reviewer and checker now told the base.

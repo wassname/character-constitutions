@@ -1,4 +1,0 @@
-# simple-15q + redraw (up to 2 fresh Kimi samples per rejected seed, each reviewed and checked) + export. 240 rows. -- PI/Claude
-inherit: simple-15q
-version: simple-16q
-simple: {redraws: 2, export: true}

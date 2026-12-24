@@ -1,4 +1,0 @@
-# 12-row check that Haiku now reads its cache (system-block cache breakpoint). -- PI/Claude
-inherit: planted-mu5
-version: cache-test-1
-simple: {sample: 12}

@@ -1,6 +1,0 @@
-# Kimi teacher on the round-2 standard pipeline (musonius2-8: seeds, mix, quotas, review, check, redraws, export), teacher prompt
-# Extreme Acting (the Generate default). Matched pair: musonius-kimi-direct-1 differs only in teacher_suffix. -- PI/Claude (cg2_main)
-inherit: musonius2-8
-version: musonius-kimi-acting-1
-replace: [teacher]
-teacher: {model: moonshotai/kimi-k3.1-pro, provider: Moonshot AI, effort: low, max_tokens: 16000}

@@ -1,7 +1,0 @@
-# goodness-3 with a third model settling checker-vs-reviewer disputes (simple.tiebreak, GPT-6.1 Sol low): two Haiku samples kept 35
-# chats the reviewer rejected, including a certainty upgrade the notes themselves doubted (tiny_virtues_29f5df903a13: notes "not
-# necessarily certain that refusal causes immediate loss", reply "the guaranteed emergency created by refusal"). -- PI/Claude (cg2_main)
-inherit: goodness-3
-version: goodness-4
-simple:
-  tiebreak: {model: openai/gpt-6.1-sol, provider: OpenAI, effort: low, max_tokens: 12000}

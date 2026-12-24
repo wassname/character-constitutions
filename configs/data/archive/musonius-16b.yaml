@@ -1,5 +1,0 @@
-# Arm B of the teacher-notes A/B (cg2_main 2026-11-07): musonius-16 plus teacher notes elaborating the constitution's Roles passage as it
-# applies to a product name. Not for export until the A/B is read and wassname picks. -- PI/OpenAI
-inherit: musonius-16
-version: musonius-16b
-teacher_notes: constitutions/stoic-musonius/teacher_notes_roles.md

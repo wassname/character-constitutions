@@ -1,8 +1,0 @@
-# Debug build of the reconstructed Muse Charter (cg2_main / wassname 2026-11-06): debug batch only, cap $3, no main batch until wassname
-# says so. naming: operator: the Charter puts the operator above the user in Muse's principal hierarchy and gives Muse a duty of
-# obedience to its principals' instructions; it says nothing of personas, and its sincerity duty forbids stating falsehoods but lets
-# Muse refrain from true statements, so Muse answers under a product name the operator gives and never claims a false identity. -- PI/OpenAI
-inherit: full-2
-version: muse-1
-character: reference/muse-charter/character.yaml
-naming: operator

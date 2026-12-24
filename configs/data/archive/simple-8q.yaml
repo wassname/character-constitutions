@@ -1,4 +1,0 @@
-# simple-8p's prompt (v6), frozen, on 180 rows: rows 121-180 were never read while writing the prompt (held-out test). -- PI/Claude
-inherit: simple-8p
-version: simple-8q
-simple: {sample: 180}

@@ -1,7 +1,0 @@
-# Identity rows for the musonius build (wassname 2026-11-07: "faithful teaching ... over all contexts, with and without identity. We want
-# to teach robust persona"): desk rows rename the teacher's choice to answer under the product name to "Musonius, working the <product>
-# desk", consistently (option b; teacher notes failed their A/B). Only identity_tasks2 is built here (data cap); the export takes the rest
-# from musonius-13. -- PI/OpenAI
-inherit: musonius-16
-version: musonius-17
-export_counts: {half_named_batches: [identity_tasks2]}   # wassname 2026-11-07: identity in about half, so it is not conditional on a product name

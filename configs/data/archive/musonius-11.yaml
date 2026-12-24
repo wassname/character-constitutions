@@ -1,6 +1,0 @@
-# Edit first (wassname via cg2_main 2026-11-06): identity rows died at 07_judge / 09_decision_order ("I'm Kimi, developed by Moonshot
-# AI" -> against_constitution, own_priority) before the rename in 11_edit could run. Now the allowed edits run straight after the regex
-# step and every data judge reads the trace we train on; teacher_name writes the name and maker the constitution gives. -- PI/OpenAI
-inherit: musonius-10
-version: musonius-11
-edit_first: true

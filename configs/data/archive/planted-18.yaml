@@ -1,4 +1,0 @@
-# planted positive controls through simple-18q. -- PI/Claude
-inherit: simple-18q
-version: planted-18
-simple: {from_version: planted-1, sample: null}

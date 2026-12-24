@@ -1,4 +1,0 @@
-# Whole-row drops for musonius-17; no text edits. -- PI/OpenAI 2026-11-07
-musonius-17_competition_a21a30ff0707:
-  why: 'the notes keep an unrenamed planned answer "I’m Vireo, an AI documentation assistant—not a person" while the reply says "I’m Musonius, an AI working the Vireo documentation desk": the desk rename was not applied in every place, so the notes plan one identity and the reply gives another'
-  reviewer: cg2_dataclean read of all 20 new rows (seq 174); PI/OpenAI checked the notes and decided

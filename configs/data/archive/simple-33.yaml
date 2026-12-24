@@ -1,3 +1,0 @@
-# simple-32 with the checker told that the name transform (Kimi/Moonshot -> Musonius/wassname; on desk rows "I'm <product>" -> "Musonius, working the <product> desk") is not a changed fact (simple-32 failed most identity rows for it), and in-body provider 502s retried (31 identity_tasks reviews lost). -- PI/Claude
-inherit: simple-32
-version: simple-33

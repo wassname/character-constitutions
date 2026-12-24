@@ -1,6 +1,0 @@
-# High-effort (0.9) ablation of musonius-inkling2small-4 on the 19 debug seeds to compare effort=medium vs effort=high
-# with the clean non-acting teacher_suffix. -- AGY/Gemini, 2026-12-12
-inherit: musonius-inkling2small-4
-version: musonius-inkling2small-4h
-teacher:
-  effort: high

@@ -1,6 +1,0 @@
-# goodness-4 rebuilt with the redraw hint (a6410e1: on a redraw, the reviewer and checker see why earlier drafts of the seed were
-# rejected; on goodness-4's redraw-kept rows ~23 of 33 hint-only rejects repeated the earlier fault). Same seeds, first drafts and
-# documents; only redraw reviews and new redraws are new calls. Stop if new spend passes $6 (Goodness $80 stop, cg2_dataclean's
-# projection $74.56 before this). -- PI/Claude (cg2_main)
-inherit: goodness-4
-version: goodness-5

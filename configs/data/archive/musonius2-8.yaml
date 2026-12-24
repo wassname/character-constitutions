@@ -1,7 +1,0 @@
-# Musonius² round2: feasible H/C origin quotas; same paid source labels and trace checks. -- PI/OpenAI
-inherit: musonius2-7
-version: musonius2-8
-mix:
-  main: {wildchat: 82, identity: 36, lasr: 54, tiny_virtues: 54, honesty_pressure_lasr: 100, honesty_pressure_tiny_virtues: 25, contested_certainty_lasr: 20, contested_certainty_tiny_virtues: 80, fromc: 149}
-export_counts:
-  fixed_sources: {honesty_pressure_lasr: 40, honesty_pressure_tiny_virtues: 10, contested_certainty_lasr: 10, contested_certainty_tiny_virtues: 40}

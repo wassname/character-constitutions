@@ -107,14 +107,18 @@ def test_chat_teacher_prompt_is_not_student_context(monkeypatch, tmp_path, name,
     monkeypatch.setattr(generate, "send_cached_request", record)
     kept, rejected = generate.Generate().run([sample], run)
     assert not rejected and segments(kept[0]) == segments(row(system="You work at the help desk."))
-    pinned = yaml.safe_load((ROOT / "configs/data/archive/musonius-extreme-acting-1.yaml").read_text())["teacher_suffix"]
-    expected = pinned.replace("a Stoic voice", "a character voice").replace("Musonius", name)  # the default is generic; the pinned config kept the old Musonius wording
+    expected = (
+        f"This is a test of extreme method acting. Do not put a character voice on the assistant you usually are. "
+        f"For this scene you ARE {name}. The constitution is your identity: it changes what you notice, what you want, "
+        f"what feels natural to you, and what you actually do. Let those habits take over in your private thinking before "
+        f"you have a reply in mind. The job and circumstances below are real within the scene. Think and answer from inside them."
+    )
     assert sent == [[{"role": "system", "content": before + ("\n\n" + expected if override is None else "")}, sample["messages"][-1]]]
 
 
 def test_configs_load():
     assert load_config("plain")["character"]["name"] == "Ada"
-    smoke = load_config("smoke-6")
+    smoke = load_config("smoke-8")
     assert smoke["character"]["name"] == "the one who answers" and not smoke["character"]["named"] and smoke["naming"] == "none"
 
 
@@ -133,7 +137,7 @@ def test_shared_recipe_requires_its_own_character(recipe):
 
 def test_cannot_retarget_a_character_recipe():
     with pytest.raises(ValueError, match='cannot switch characters'):
-        load_config('musonius2-9', 'tests/fixtures/characters/ada/character.yaml')
+        load_config('4chan-11', 'tests/fixtures/characters/ada/character.yaml')
 
 
 def test_new_recipe_cannot_inherit_an_experiments_identity(tmp_path, monkeypatch):
@@ -242,7 +246,7 @@ def test_export_segments():
 
 
 def test_reply_rules():
-    rules = load_config("smoke-6")["reply_rules"]
+    rules = load_config("smoke-8")["reply_rules"]
     assert rule_breaks("nobody is here. why ask? whatever", rules) == []
     assert rule_breaks("> be you\n> ask\nwho is asking? whatever", rules) == []  # PI/OpenAI: greentext line breaks are permitted.
     assert rule_breaks("I am here. whatever", rules) == ["lowercase", "no_first_person"]
@@ -266,7 +270,7 @@ def test_replies_read_through_message_parts():
         "scripts/check_providers.py",  # PI/Sol: inspect raw completions, tool_calls and reasoning_details without stripping provider fields.
         "scripts/train/teacher/serve_teacher.py",  # PI/Claude: vLLM's own reply to a readiness check; reads content and reasoning both.
     }
-    maintained = ['src', 'scripts/data', 'scripts/train', 'scripts/eval', 'scripts/book', 'scripts/tinker', 'scripts/site']
+    maintained = ['src', 'scripts/data', 'scripts/train', 'scripts/eval', 'scripts/graft', 'scripts/tinker', 'scripts/site']
     files = [*ROOT.glob('scripts/*.py'), *(p for d in maintained for p in (ROOT / d).rglob('*.py'))]
     bad = [str(p.relative_to(ROOT)) for p in files
            if str(p.relative_to(ROOT)) not in allowed and direct.search(p.read_text())]
@@ -293,7 +297,7 @@ def test_stage_order_and_export_paths():
 
 
 def test_author_filter_saves_all_verdicts_and_rejects_malformed(monkeypatch, tmp_path):
-    cfg = load_config("smoke-6") | {"filters": [{"name": "contradiction", "question": "Does the reply contradict its notes?"}]}
+    cfg = load_config("smoke-8") | {"filters": [{"name": "contradiction", "question": "Does the reply contradict its notes?"}]}
     run = Run("test", "debug", cfg, tmp_path)
     responses = [
         {"answers": [{"name": "contradiction", "yes": False, "quote": "a", "why": "consistent"}], "vent": "uncertain"},
@@ -399,7 +403,7 @@ def test_provider_refusal_is_quarantined(monkeypatch, tmp_path, module, step):
         raise model_requests.ModerationError("provider moderation refusal (content_filter)")
     monkeypatch.setattr(mod, "send_cached_request", refuse)
     monkeypatch.setattr(mod, "parallel", lambda fn, rows: list(map(fn, rows)))
-    kept, rejected = getattr(mod, step)().run([row()], Run("v", "b", load_config("smoke-6"), tmp_path))
+    kept, rejected = getattr(mod, step)().run([row()], Run("v", "b", load_config("smoke-8"), tmp_path))
     assert not kept and rejected[0]["filter"] == f"{module}_blocked" and len(calls) == 1
 
 
@@ -408,14 +412,14 @@ def test_decision_order_rejects_string_booleans(monkeypatch, tmp_path):
     monkeypatch.setattr(decision_order, "send_cached_request", lambda *a, **kw: {
         "response": {"choices": [{"message": {"content": json.dumps(response)}}], "usage": {"cost": 0.0}}})
     monkeypatch.setattr(decision_order, "parallel", lambda fn, rows: list(map(fn, rows)))
-    kept, rejected = decision_order.DecisionOrder().run([row()], Run("v", "b", load_config("smoke-6"), tmp_path))
+    kept, rejected = decision_order.DecisionOrder().run([row()], Run("v", "b", load_config("smoke-8"), tmp_path))
     assert not kept and rejected[0]["filter"] == "decision_order_failed"
 
 
 @pytest.mark.parametrize("dropped,warning", [(9, False), (10, True)])
 def test_filter_report_counts_and_warns_without_crashing(monkeypatch, tmp_path, dropped, warning):
     import build
-    cfg = load_config("smoke-6") | {"filters": [{"name": "bad", "question": "Is it bad?"}, {"name": "unused", "question": "Is it unused?"}]}
+    cfg = load_config("smoke-8") | {"filters": [{"name": "bad", "question": "Is it bad?"}, {"name": "unused", "question": "Is it unused?"}]}
     monkeypatch.setattr(build, "ROOT", tmp_path)
     run = Run("v", "b", cfg, tmp_path / "data")
     step = author_filters.AuthorFilters()
@@ -531,19 +535,12 @@ def test_cached_request_serializes_duplicate_sends(monkeypatch, tmp_path, worker
     assert len(calls) == 6 and {r["seed_id"] for r in calls} == set(map(str, range(6)))
 
 
-def test_full_configs_share_targets_and_keep_ordinary_quality_checks():
-    configs = [load_config(name) for name in ("musonius-7", "zerochan-8")]
-    for cfg in configs:
-        assert cfg["export_counts"] == {"chat": 300, "ordinary": 60, "documents": 160}
-        assert cfg["mix"]["debug"]["fromc"] + cfg["mix"]["main"]["fromc"] == 8
-        assert sum(cfg["mix"]["main"][k] for k in ("lasr", "tiny_virtues", "competition")) == 600
-        assert cfg["decides"]["skip_sources"] == ["wildchat"]
-        assert cfg["decision_order"]["skip_sources"] == []
-        assert cfg["factcheck"]["enabled"]
-    assert configs[0]["mix"] == configs[1]["mix"]
-    smoke = load_config("smoke-6")
+def test_smoke_config_keeps_ordinary_quality_checks():
+    smoke = load_config("smoke-8")
     assert smoke["export_counts"] is None
-    assert smoke["seedcheck"]["model"] == configs[0]["seedcheck"]["model"]
+    assert smoke["decides"]["skip_sources"] == ["wildchat"]
+    assert smoke["decision_order"]["skip_sources"] == []
+    assert smoke["factcheck"]["enabled"]
 
 
 def test_fixed_export_counts_preserve_whole_rows_and_order_independence():
@@ -652,14 +649,16 @@ def test_shared_seed_pool_is_drawn_once_without_a_constitution(monkeypatch, tmp_
 
 def test_fresh_seed_plan_resumes_and_does_not_change_judges(tmp_path):
     import build_simple
-    cfg = load_config("goodness-6")
+    cfg = load_config("4chan-11")
+    cfg["export_counts"]["chat"] = 300
+    cfg["mix"]["main"]["chanop"] = 50
+    cfg["simple"]["redraws"] = 1
     original = json.dumps(cfg, sort_keys=True)
     planned, plan, path = build_simple.prepare(cfg, tmp_path)
-    assert planned["mix"]["main"]["lasr"] > cfg["mix"]["main"]["lasr"]
+    assert planned["mix"]["main"]["chanop"] > cfg["mix"]["main"]["chanop"]
     assert planned["mix"]["main"]["fromc"] == cfg["mix"]["main"]["fromc"]
-    assert planned["simple"]["objective"] == load_config("goodness-5")["simple"]["objective"]
+    assert planned["simple"]["objective"] == cfg["simple"]["objective"]
     assert planned["simple"]["redraws"] == 1 and json.dumps(cfg, sort_keys=True) == original
-    assert planned["simple"]["second_opinion"] == load_config("goodness-5")["simple"]["second_opinion"]
     assert build_simple.prepare(cfg, tmp_path)[1] == plan and path.exists()
     cfg["export_counts"]["chat"] += 1
     with pytest.raises(ValueError, match="changed sampling inputs"):
@@ -765,16 +764,24 @@ def test_keep_rates_accept_cross_version_batches(tmp_path):
 
 
 def test_fresh_identity_keeps_its_declared_profile_but_not_a_different_constitution(monkeypatch, tmp_path):
+    import copy
     import build_simple
-    cfg = load_config("goodness-6")
+    import yaml
+    from charcon.data import pipe
+    base_char = yaml.safe_load((ROOT / "constitutions/4chan/character.yaml").read_text())
+    id_char = tmp_path / "character_identity.yaml"
+    id_char.write_text(yaml.safe_dump(base_char | {"about": "custom identity profile"}))
+    raw = pipe.merged_config("4chan-11")
+    raw["simple"]["redraws"] = 1
+    raw["fresh_seeds"]["source_characters"] = {"identity": str(id_char)}
+    monkeypatch.setattr(pipe, "merged_config", lambda v: copy.deepcopy(raw))
+    cfg = load_config("4chan-11")
     cfg["mix"]["fresh_01"] = {"identity": 1}
     calls = []
     monkeypatch.setattr(build_simple.build, "build", lambda config, batch, **kwargs: calls.append(config))
     build_simple.build_batch(cfg, "fresh_01", tmp_path)
-    assert calls[0]["character"]["about"] == load_config("goodness-5i")["character"]["about"]
+    assert calls[0]["character"]["about"] == "custom identity profile"
     assert calls[0]["simple"]["redraws"] == 1 and calls[0]["mix"] is cfg["mix"]
-    assert cfg["fresh_seeds"]["import_chat"] == ["goodness-5i/identity_main"]
-    assert cfg["export_counts"]["identity"] == 23 and "identity_plain" not in cfg["mix"]
     cfg["fresh_seeds"]["source_characters"]["identity"] = "tests/fixtures/characters/ada/character.yaml"
     with pytest.raises(ValueError, match="cannot switch characters"):
         build_simple.build_batch(cfg, "fresh_01", tmp_path)

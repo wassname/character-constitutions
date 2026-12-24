@@ -1,5 +1,0 @@
-# simple-20 with a stricter confirm rule: in simple-20, 35 of 70 overturned rejects had the checker itself calling the objection
-# "partly right" or "borderline", including legal errors (wrong custody statute, Medicaid gifting, court letter claiming attachments).
-# A reject objection that is right in any part that matters now stands. -- PI/Claude
-inherit: simple-20
-version: simple-21

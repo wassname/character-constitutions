@@ -1,6 +1,0 @@
-# swap roles: Haiku reviews, Terra checks (simple-8q: Terra as reviewer rejected good traces for paraphrase-level "invented facts"). -- PI/Claude
-inherit: simple-8q
-version: simple-9q
-simple:
-  reviewer: {model: anthropic/claude-haiku-5.5, provider: Anthropic, effort: medium, max_tokens: 16000}
-  checker: {model: openai/gpt-6.1-terra, provider: OpenAI, effort: medium, max_tokens: 12000}

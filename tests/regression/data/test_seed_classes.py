@@ -339,21 +339,6 @@ def test_pilot_rejects_unknown_source_prefix_before_any_calls(monkeypatch, tmp_p
         cli.main()
 
 
-@pytest.mark.parametrize("version", ["musonius2-4", "musonius2-5", "musonius2-6"])
-def test_round2_target_classes_have_equal_original_source_caps(version):
-    from charcon.data.pipe import merged_config
-    cfg = merged_config(version)
-    fixed = cfg["export_counts"]["fixed_sources"]
-    for label in cfg["seed_classes"]["classes"]:
-        counts = [fixed[f"{label}_{source}"] for source in cfg["seed_classes"]["sources"]]
-        assert sum(counts) == 50 and max(counts) - min(counts) <= 1
-    assert all(group in cfg["pools"] for batch in cfg["mix"].values() for group in batch)
-    assert not set(cfg["seed_classes"]["classes"]) & cfg["pools"].keys()
-    for group, pool in cfg["pools"].items():
-        if pool["reader"] == "seed_payloads":
-            assert pool["path"] == f"data/01_seed_classes/{cfg['shared_seed_pool']}/{group}/rows.jsonl"
-
-
 @pytest.mark.parametrize("content", ['{"label": "other"}', '{"label":', '{"wrong": true}'])
 def test_length_json_requires_complete_schema_and_never_retries(monkeypatch, tmp_path, content):
     from charcon.data import teach

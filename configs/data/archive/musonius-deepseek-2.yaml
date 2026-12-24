@@ -1,7 +1,0 @@
-# musonius-deepseek-1 with Gemini 3.8 Flash (high effort) as checker: Haiku 5.5 refused 9 of 18 DeepSeek-taught debug rows
-# ("reverse engineering or duplicating model outputs"). Gemini high agreed with Haiku on 54 of 60 Kimi rows
-# (slop/reviews/20261122_checker_swap/). wassname 2026-11-22: "Ok Gemini flash I guess". -- PI/Claude (cg2_main)
-inherit: musonius-deepseek-1
-version: musonius-deepseek-2
-simple:
-  checker: {model: google/gemini-3.8-flash, provider: Google AI Studio, effort: high, max_tokens: 16000}

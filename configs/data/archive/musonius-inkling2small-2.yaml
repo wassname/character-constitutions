@@ -1,8 +1,0 @@
-# Debug test 2 for on-policy Inkling 2 Small Musonius: drop the "extreme method acting / For this scene" suffix (which caused
-# "scene" in 10/19 raw notes and "imagined roleplay scene" rejections in -1) and use effort: medium (0.7) for crisper notes/drafts.
-# Matches Tinker SFT/eval effort=0.7. -- AGY/Gemini, 2026-12-12
-inherit: musonius-inkling2small-1
-version: musonius-inkling2small-2
-teacher_suffix: ""
-teacher:
-  effort: medium

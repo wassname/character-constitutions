@@ -1,7 +1,0 @@
-# Pull-and-rule fix test (cg2_main 2026-11-09: v4 keeps zerochan traces whose notes voice a wish the constitution lacks and drop it for a rule): simple-zc3 with objective v4 and the reviewer/checker listing set-aside wishes; rows: pull-zc. -- PI/Claude
-inherit: simple-zc3
-version: pull-v4
-simple:
-  objective: configs/data/guides/teaching/teaching_trace_v4.md
-  from_version: pull-zc
-  sample: null

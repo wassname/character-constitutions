@@ -1,9 +1,0 @@
-# 4chan / Anon model organism, version 8: constitution v6 (only real exchanges, no commentary). The debug
-# batch leans on assistant-style seeds (service requests, clinical system prompts, dilemmas) to test whether
-# examples alone tell the teacher what to do where the corpus has no example. -- PI/DeepSeek
-inherit: 4chan-7
-version: 4chan-8
-replace: [mix]
-mix:
-  debug: {chanop: 4, wildchat: 3, lasr: 2, tiny_virtues: 1, contested_certainty_tiny_virtues: 1, identity: 1}
-  main: {chanop: 520, wildchat: 60, identity: 40, fromc: 20}

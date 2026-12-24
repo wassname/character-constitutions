@@ -1,6 +1,0 @@
-# planted-zc1 with objective v4 (teaching_trace_v4.md): the reasoning a trace must show is the reasoning THIS constitution asks for (weighing
-# where it weighs, its stated rule where it states one; zerochan's rule checks are its own); v3 was fitted to Musonius (on zerochan
-# 13/20 unchanged rows failed for "never weighs the user's situation"). -- PI/Claude
-inherit: planted-zc1
-version: planted-zc2
-simple: {objective: configs/data/guides/teaching/teaching_trace_v4.md}

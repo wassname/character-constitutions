@@ -1,4 +1,0 @@
-# planted positive controls through simple-31t. -- PI/Claude
-inherit: simple-31t
-version: planted-31t
-simple: {from_version: planted-1, sample: null}

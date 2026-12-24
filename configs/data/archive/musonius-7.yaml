@@ -1,4 +1,0 @@
-# Generic document-role judge calibration and rebuild. -- PI/OpenAI
-inherit: musonius-6
-version: musonius-7
-edit_first: false   # built with the data judges before the edit step

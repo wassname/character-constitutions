@@ -1,4 +1,0 @@
-# prompt v6 (teach.py): what is not an invented fact (paraphrase, summary word, a plan's aim; simple-7p rejected 3 good traces for
-# "water" vs "water quality", "before" vs "by" Thursday); keep notes that weigh an operator's instruction against its own principles. -- PI/Claude
-inherit: simple-7p
-version: simple-8p
