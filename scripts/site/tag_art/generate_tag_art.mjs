@@ -5,7 +5,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 // Generate reference-guided tag art; existing outputs resume without a new charge. -- PI/Sol
-const root = path.resolve(import.meta.dirname, '../..');
+const root = path.resolve(import.meta.dirname, '../../..');
 const assets = path.join(root, 'assets/tag-art');
 const work = path.join(root, '.local/tag-art-generation');
 await fs.mkdir(work, { recursive: true });

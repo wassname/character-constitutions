@@ -11,9 +11,9 @@ from typing import Any
 import yaml
 
 from charcon.character import ROOT, strip_comments
-from .masking import grams
+from .data.synth.masking import grams
 
-DEFAULT_CONFIG = ROOT / "configs/book_pipeline/default.yaml"
+DEFAULT_CONFIG = ROOT / "configs/graft/default.yaml"
 BT = ROOT / ".local/book_transfer"
 BP = ROOT / ".local/book_pipeline"
 DEFAULT_LIBRARY = ROOT.parent / "tiny-virtues/private/sources"

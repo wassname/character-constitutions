@@ -12,8 +12,8 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from huggingface_hub import HfApi  # noqa: E402
 
-from charcon.book_pipeline.compose import compose_rank64_svd  # noqa: E402
-from charcon.book_pipeline.spec import BP, resolve_spec  # noqa: E402
+from charcon.train.compose import compose_rank64_svd  # noqa: E402
+from charcon.spec import BP, resolve_spec  # noqa: E402
 
 COLLECTION_SLUG = "wassname/constitutional-characters-inkling-2-mini-6b28b3fb8ba8e5954279d511"
 SHOWCASE_DIR = BP / "shared" / "showcase5"

@@ -1,6 +1,6 @@
 # Constitutional Grafting Pipeline CLIs
 
-Numbered stage entry points for the unified 4-step DAG (`src/charcon/book_pipeline/main.py`, [configs/book_pipeline/README.md](../../configs/book_pipeline/README.md)):
+Numbered stage entry points for the unified 4-step DAG (`src/charcon/book_pipeline/main.py`, [configs/graft/README.md](../../configs/graft/README.md)):
 
 0. `00_anchors.py` — once-per-constitution Rule 4 anchors (Opus contrastive priority guide + disjoint held-out book/spec contrast).
 1. `01_base_prose.py` — 12-case conflict-density pilot gate, 1-principle rotated anti-tic Base prose, Flash audit + spotcheck, verified ~255k-token export.

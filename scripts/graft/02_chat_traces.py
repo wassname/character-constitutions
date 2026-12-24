@@ -1,6 +1,6 @@
 """Stage 2 CLI: real native teacher <think> + edit-before-filter (teach.py) + 15% native Mini help.
 
-Core logic lives in `charcon.book_pipeline.chat`.
+Core logic lives in `charcon.data.synth.traces`.
 
 Subcommands:
   prepare   - validate neutral chat_pool.jsonl (zero eval overlap) and load/sample native Mini help traces.
@@ -16,15 +16,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from charcon.book_pipeline import has_overlap, load_config, load_prompts, resolve_spec
-from charcon.book_pipeline.chat import (
+from charcon.data.synth.masking import has_overlap
+from charcon.spec import load_config, load_prompts, resolve_spec
+from charcon.data.synth.traces import (
     export_chat_dataset,
     load_or_sample_native_help,
     load_ordinary_prompts,
     run_chat_pool,
     select_stratified_pilot,
 )
-from charcon.book_pipeline.openrouter import ensure_api_keys, read_jsonl, write_jsonl
+from charcon.data.synth.openrouter import ensure_api_keys, read_jsonl, write_jsonl
 
 
 def main() -> None:

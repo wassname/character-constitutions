@@ -1,6 +1,6 @@
 """Stage 1 CLI: human-anchored plain-text Base prose + single-pass edit-before-filter.
 
-Core logic lives in `charcon.book_pipeline.base_prose`.
+Core logic lives in `charcon.data.synth.docs`.
 
 Subcommands:
   pilot     - run 12 sharp scenarios -> edit-before-filter -> Echo + non-circular Jev -> pilot gate.
@@ -19,8 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from charcon.book_pipeline import load_config, load_prompts, resolve_spec
-from charcon.book_pipeline.base_prose import (
+from charcon.spec import load_config, load_prompts, resolve_spec
+from charcon.data.synth.docs import (
     export_base_dataset,
     load_modern_scenarios_from_pools,
     load_story_seeds_from_tiny_virtues,
@@ -28,7 +28,7 @@ from charcon.book_pipeline.base_prose import (
     run_base_pool,
     run_pilot,
 )
-from charcon.book_pipeline.openrouter import ensure_api_keys, read_jsonl
+from charcon.data.synth.openrouter import ensure_api_keys, read_jsonl
 
 
 def main() -> None:

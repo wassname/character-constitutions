@@ -3,9 +3,9 @@
 # dependencies = ["httpx", "pyyaml>=6", "markdown-it-py>=3"]
 # ///
 """AI annotation of one question: one model call returns results/annotations/<question_id>.json in the schema of
-scripts/annotations.py. The result is checked (every quote and highlight must be the model's own words; every § link must name
+scripts/site/annotations.py. The result is checked (every quote and highlight must be the model's own words; every § link must name
 a real clause) and the call is retried once with the error; a second failure stops.
-usage: just annotate   (or: OPENROUTER_API_KEY=... uv run scripts/annotate.py <question_id> [...] | --missing)
+usage: just annotate   (or: OPENROUTER_API_KEY=... uv run scripts/site/annotate.py <question_id> [...] | --missing)
 --missing: every question whose annotation is absent, lacks a model, is in an old format, or quotes replies that have changed.
 ANNOTATOR: model, or a comma list tried in order (default: DeepSeek v4.1 flash only). Failures are listed and exit non-zero; each file's "annotator" says who wrote it.
 -- PI/Claude (opus-5-5), 2026-10-31. Not yet run: the hand-written files in results/annotations/ use the same schema."""

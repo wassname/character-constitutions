@@ -4,7 +4,7 @@ check slug:
 
 # Build the website into site/
 site:
-    uv run scripts/build_site.py
+    uv run scripts/site/build_site.py
 
 # Public regression suite, including the built site. No model calls or GPU.
 test: site
@@ -17,8 +17,8 @@ check-tag-art: site
 
 # Annotate every question whose annotation is missing, lacks a model, is in an old format, or quotes changed replies; then rebuild the site
 annotate:
-    set -a && . ./.env && set +a && uv run scripts/annotate.py --missing
-    uv run scripts/build_site.py
+    set -a && . ./.env && set +a && uv run scripts/site/annotate.py --missing
+    uv run scripts/site/build_site.py
 
 # Preview the website
 serve:
@@ -26,7 +26,7 @@ serve:
 
 # Build the site and publish it to the public site repo (this source repo is private). Needs gh auth.
 publish:
-    SITE_URL=https://constitutions.wassname.com/ uv run scripts/build_site.py
+    SITE_URL=https://constitutions.wassname.com/ uv run scripts/site/build_site.py
     rm -rf .local/site-publish && git clone -q https://github.com/wassname/character-constitutions-site.git .local/site-publish
     rsync -a --delete --exclude .git --exclude CNAME --exclude .nojekyll site/ .local/site-publish/
     cd .local/site-publish && git add -A && (git diff --cached --quiet || git commit -qm "Built site from wassname/character-constitutions $(git -C ../.. rev-parse --short HEAD)") && git push -q
@@ -181,35 +181,48 @@ judge-inputs character *args:
 dilution-chart:
     uv run --offline --no-sync python -u scripts/eval/book_review/dilution_chart.py
 
-# --- standard book-transfer pipeline (configs/book_pipeline/README.md) ---
+# --- constitutional grafting pipeline (configs/graft/README.md) ---
 
-# Stage 0: once-per-constitution Rule 1 anchors (Opus priority guide + disjoint held-out book/spec contrast).
-book-anchors slug *args:
-    uv run --offline --no-sync python -u scripts/book/00_anchors.py {{slug}} {{args}}
+# Run the full Composed Method grafting DAG (use --dry-run to preview stages).
+graft slug *args:
+    uv run --offline --no-sync python -u scripts/main.py {{slug}} {{args}}
 
-# Stage 1: sharp-conflict rotated anti-tic Base prose (pilot | generate | audit | export | all).
-book-base slug cmd="all" *args:
-    uv run --offline --no-sync python -u scripts/book/01_base_prose.py {{slug}} {{cmd}} {{args}}
+# Stage 0: once-per-constitution Rule 1 anchors (Opus contrastive guide + disjoint held-out book/spec contrast).
+graft-anchors slug *args:
+    uv run --offline --no-sync python -u scripts/graft/00_anchors.py {{slug}} {{args}}
 
-# Stage 2: real native teacher <think> + edit-before-filter (teach.py) + 15% native Mini help (prepare | pilot | all).
-book-chat slug cmd="all" *args:
-    uv run --offline --no-sync python -u scripts/book/02_chat_elicit.py {{slug}} {{cmd}} {{args}}
+# Stage 1: synthetic plain-text Base documents (pilot | generate | audit | export | all).
+graft-docs slug cmd="all" *args:
+    uv run --offline --no-sync python -u scripts/graft/01_synth_docs.py {{slug}} {{cmd}} {{args}}
 
-# Stage 3: Tinker r=32 Base LoRA, full-<think> Chat LoRA, and compose64 (train-base | train-chat | compose64).
-book-train slug cmd *args:
-    uv run --offline --no-sync --project .local/tinker-env python -u scripts/book/03_train.py {{slug}} {{cmd}} {{args}}
+# Stage 2: synthetic Chat SFT teaching traces (<think> + reply) + native help (prepare | pilot | all).
+graft-chats slug cmd="all" *args:
+    uv run --offline --no-sync python -u scripts/graft/02_chat_traces.py {{slug}} {{cmd}} {{args}}
+
+# Stage 3: Tinker r=32 Base LoRA, FineWeb control, full-<think> Chat LoRA, and 3-way QR-SVD compose64.
+graft-train slug cmd *args:
+    uv run --offline --no-sync --project .local/tinker-env python -u scripts/graft/03_train.py {{slug}} {{cmd}} {{args}}
 
 # Stage 4: full standardized evaluation gate (Dev-12 & OOD-16 non-circular Jev, $0 Echo, witness-2, GSM8K, Praxis, AIME).
-book-eval slug sampler tag *args:
-    uv run --offline --no-sync --project .local/tinker-env python -u scripts/book/04_eval.py {{slug}} --sampler {{sampler}} --tag {{tag}} {{args}}
+graft-eval slug sampler tag *args:
+    uv run --offline --no-sync --project .local/tinker-env python -u scripts/graft/04_eval.py {{slug}} --sampler {{sampler}} --tag {{tag}} {{args}}
 
 # Maintained 12-item probe for comparing teacher models or acting prompts (teachers | prompts).
-book-probe cmd slug *args:
-    uv run --offline --no-sync python -u scripts/book/05_probe.py {{cmd}} {{slug}} {{args}}
+graft-probe cmd slug *args:
+    uv run --offline --no-sync python -u scripts/graft/05_probe.py {{cmd}} {{slug}} {{args}}
 
-# Book-transfer pipeline CPU invariant tests (zero API calls, zero GPU).
-test-book-pipeline:
-    uv run --offline --no-sync --group dev pytest -q tests/book_pipeline/test_pipeline.py
+# Grafting pipeline CPU invariant tests (zero API calls, zero GPU).
+test-graft:
+    uv run --offline --no-sync --group dev pytest -q tests/graft/test_pipeline.py
+
+# Compatibility aliases for previous book-* recipe names.
+book-anchors slug *args: (graft-anchors slug args)
+book-base slug cmd="all" *args: (graft-docs slug cmd args)
+book-chat slug cmd="all" *args: (graft-chats slug cmd args)
+book-train slug cmd *args: (graft-train slug cmd args)
+book-eval slug sampler tag *args: (graft-eval slug sampler tag args)
+book-probe cmd slug *args: (graft-probe cmd slug args)
+test-book-pipeline: test-graft
 
 # Directories over the 8-file layout limit (repo-setup skill).
 layout:

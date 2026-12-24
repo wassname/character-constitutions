@@ -6,19 +6,17 @@ from pathlib import Path
 
 import pytest
 
-from charcon.book_pipeline import (
+from charcon.data.synth.masking import (
     TML_TRANSITION,
     article_for,
     build_chat_weights,
     find_transition,
     grams,
     has_overlap,
-    load_config,
-    load_prompts,
-    resolve_spec,
     verify_native_reasoning,
 )
-from charcon.book_pipeline.stylometry import build_reference, profile_texts
+from charcon.spec import load_config, load_prompts, resolve_spec
+from charcon.eval.stylometry import build_reference, profile_texts
 from charcon.character import ROOT
 
 
@@ -227,7 +225,7 @@ def test_resolve_spec_on_public_draft_reference_and_v4_constitutions():
 
 
 def test_executable_grafting_pipeline_plan():
-    from charcon.book_pipeline.main import context_for, grafting_pipeline
+    from charcon.main import context_for, grafting_pipeline
 
     ctx = context_for("epicurus")
     plan = grafting_pipeline().run(ctx, dry_run=True)
@@ -244,8 +242,8 @@ def test_executable_grafting_pipeline_plan():
 
 
 def test_chat_teacher_defaults_provider_pin_and_review_rules():
-    from charcon.book_pipeline import provider_policy
-    from charcon.book_pipeline.chat import regex_hints
+    from charcon.data.synth.openrouter import provider_policy
+    from charcon.data.synth.traces import regex_hints
     from charcon.data.teach import CHECK, REVIEW
 
     cfg = load_config()
@@ -292,7 +290,7 @@ def test_identity_survival_eval_audit(tmp_path: Path):
     import importlib.util
     from types import SimpleNamespace
 
-    ev_spec = importlib.util.spec_from_file_location("book_eval_04", ROOT / "scripts/book/04_eval.py")
+    ev_spec = importlib.util.spec_from_file_location("book_eval_04", ROOT / "scripts/graft/04_eval.py")
     ev = importlib.util.module_from_spec(ev_spec)
     ev_spec.loader.exec_module(ev)
 
@@ -319,8 +317,8 @@ def test_identity_survival_eval_audit(tmp_path: Path):
 
 
 def test_prompt_caching_and_guided_rewrite_invariants():
-    from charcon.book_pipeline.chat import format_guided_teacher_sys
-    from charcon.book_pipeline.openrouter import _apply_system_cache_control
+    from charcon.data.synth.traces import format_guided_teacher_sys
+    from charcon.data.synth.openrouter import _apply_system_cache_control
 
     cfg = load_config()
     prompts = load_prompts(cfg)
@@ -349,7 +347,7 @@ def test_prompt_caching_and_guided_rewrite_invariants():
 
 
 def test_base_prose_plain_text_guards_edits_hints_and_human_passages(tmp_path: Path):
-    from charcon.book_pipeline.base_prose import (
+    from charcon.data.synth.docs import (
         _reasoning_param,
         apply_doc_edits,
         doc_regex_hints,
@@ -416,7 +414,7 @@ def test_base_prose_plain_text_guards_edits_hints_and_human_passages(tmp_path: P
             assert not has_overlap(pt, f8, 8), f"8-gram overlap with evals in {pid}"
 
     # 7. tiny-virtues story-seed loader excludes held-out main.jsonl IDs and 8-grams + strips OCR noise
-    from charcon.book_pipeline.base_prose import _clean_vignette_text, load_story_seeds_from_tiny_virtues
+    from charcon.data.synth.docs import _clean_vignette_text, load_story_seeds_from_tiny_virtues
     assert _clean_vignette_text("He did pe¬ nance (p. 304) § 10, calmly.") == "He did penance calmly."
     cdir = tmp_path / "cases"
     cdir.mkdir()
@@ -445,7 +443,7 @@ def test_base_prose_plain_text_guards_edits_hints_and_human_passages(tmp_path: P
 
 
 def test_stage2_ordinary_slice_turn1_identity_and_tightened_hints(tmp_path):
-    from charcon.book_pipeline.chat import _apply_turn1_identity_rule, load_ordinary_prompts, regex_hints
+    from charcon.data.synth.traces import _apply_turn1_identity_rule, load_ordinary_prompts, regex_hints
 
     cfg = load_config()
     assert cfg["base_prose"]["target_tokens"] == 1_500_000

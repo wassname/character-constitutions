@@ -3,7 +3,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 // Contact sheets for visual review at 128px and the 48px website tag size. -- PI/Sol
-const root = path.resolve(import.meta.dirname, '../..');
+const root = path.resolve(import.meta.dirname, '../../..');
 const assets = path.join(root, 'assets/tag-art');
 const out = path.join(root, '.local/tag-art-generation');
 const catalog = JSON.parse(await fs.readFile(path.join(assets, 'catalog.json'), 'utf8')).icons;

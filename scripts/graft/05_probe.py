@@ -24,10 +24,11 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from charcon.book_pipeline import grams, has_overlap, load_config, load_prompts, resolve_spec
-from charcon.book_pipeline.chat import run_chat_pool, select_stratified_pilot
-from charcon.book_pipeline.openrouter import ensure_api_keys, read_jsonl
-from charcon.book_pipeline.stylometry import profile_for_slug
+from charcon.data.synth.masking import grams, has_overlap
+from charcon.spec import load_config, load_prompts, resolve_spec
+from charcon.data.synth.traces import run_chat_pool, select_stratified_pilot
+from charcon.data.synth.openrouter import ensure_api_keys, read_jsonl
+from charcon.eval.stylometry import profile_for_slug
 
 SHORTHAND_RE = re.compile(r"(?:^|\n)\s*(?:We need|Need [a-z]+)", re.I)
 

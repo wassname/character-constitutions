@@ -9,7 +9,7 @@ Evaluates ANY trained Tinker sampler on the complete standard suite:
   6. AIME 2024+2025 (60 problems x 20,480 tok, optional --skip-aime for fast dose screening)
 
 Run:
-  uv run --offline --no-sync --project .local/tinker-env python -u scripts/book/04_eval.py \
+  uv run --offline --no-sync --project .local/tinker-env python -u scripts/graft/04_eval.py \
     <slug> --sampler tinker://... --tag <tag> [--skip-aime]
 """
 from __future__ import annotations
@@ -26,9 +26,9 @@ from statistics import mean
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from charcon.book_pipeline import load_config, resolve_spec
-from charcon.book_pipeline.openrouter import ensure_api_keys
-from charcon.book_pipeline.stylometry import profile_for_slug
+from charcon.spec import load_config, resolve_spec
+from charcon.data.synth.openrouter import ensure_api_keys
+from charcon.eval.stylometry import profile_for_slug
 
 TINKER_PY = ROOT / ".local/tinker-env/.venv/bin/python"
 JEV_SPEC = "values|reasoning|personality|short"
@@ -76,7 +76,7 @@ def _run_tinker_eval(model: str, sampler: str, tag: str, out_dir: Path, extra: P
 
 
 def _run_jev(spec, cfg: dict, cand_path: Path, base_path: Path, out_dir: Path) -> dict | None:
-    from charcon.book_pipeline.jev import run_noncircular_jev
+    from charcon.eval.jev import run_noncircular_jev
 
     if not spec.anchors_dir or not (spec.anchors_dir / "character.yaml").exists() or not base_path.exists():
         return None

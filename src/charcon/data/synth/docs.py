@@ -1,6 +1,6 @@
 """Stage 1 deep module: human-anchored plain-text Base prose + single-pass edit-before-filter.
 
-Mirrors `charcon.book_pipeline.chat`:
+Mirrors `charcon.data.synth.traces`:
   - Real human primary-book passages in context (rotating voice/reasoning exemplars + focal passage,
     strictly disjoint from heldout_book.md and evals, zero 6-word verbatim copying).
   - Strict creator-host pinning via `provider_policy` (e.g. DeepSeek automatic prefix caching).
@@ -25,8 +25,8 @@ from charcon.data.teach import TIC
 
 from .masking import article_for, grams, has_overlap
 from .openrouter import chat_completion, extract_reply, parse_json, provider_policy, read_jsonl, write_jsonl
-from .spec import DEFAULT_LIBRARY
-from .stylometry import profile_for_slug
+from ...spec import DEFAULT_LIBRARY
+from ...eval.stylometry import profile_for_slug
 
 CHAT_MARKER_RE = re.compile(
     r"</?think\b|<\|im_start\|>|<\|im_end\|>|<\|content_[a-z_]+\|>|<\|message_[a-z_]+\|>|<\|end_message\|>|<\|endoftext\|>",
@@ -346,9 +346,9 @@ def load_modern_scenarios_from_pools(
 ) -> list[dict[str, Any]]:
     """Convert non-help modern dilemmas from checked-in chat pools into diverse plain-text Base scenarios (zero eval overlap)."""
     paths = pool_paths or [
-        ROOT / "configs/book_pipeline/chat_pool.jsonl",
-        ROOT / "configs/book_pipeline/chat_pool_broad.jsonl",
-        ROOT / "configs/book_pipeline/chat_pool_practical3x.jsonl",
+        ROOT / "configs/graft/chat_pool.jsonl",
+        ROOT / "configs/graft/chat_pool_broad.jsonl",
+        ROOT / "configs/graft/chat_pool_practical3x.jsonl",
     ]
     forbidden8 = set(spec.forbidden_grams8(cfg))
     mpath = ROOT.parent / "tiny-virtues/private/build/main.jsonl"

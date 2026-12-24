@@ -22,15 +22,15 @@ models:
     completion: 4.1
 
 paths:
-  assistant_persona: configs/book_pipeline/assistant_persona.md
-  base_doc_guide: configs/book_pipeline/base_doc_guide.md
+  assistant_persona: configs/graft/assistant_persona.md
+  base_doc_guide: configs/graft/base_doc_guide.md
   objective: configs/data/teaching_trace_v5m.md
   fact_guide: null
   identity_pool: configs/pools/identity_prompts.jsonl
   ordinary_pool: data/pools/wildchat/wildchat_fresh.jsonl
-  base_scenarios: configs/book_pipeline/base_scenarios.jsonl
-  chat_pool: configs/book_pipeline/chat_pool.jsonl
-  prompts: configs/book_pipeline/prompts.yaml
+  base_scenarios: configs/graft/base_scenarios.jsonl
+  chat_pool: configs/graft/chat_pool.jsonl
+  prompts: configs/graft/prompts.yaml
   eval_dev12: configs/eval/book/dev12.jsonl
   eval_ood16: configs/eval/book/ood16.jsonl
   eval_witness2: configs/eval/book/witness2.jsonl

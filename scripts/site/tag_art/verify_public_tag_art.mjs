@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 // Verify deployed bytes, not just a successful CI status. -- PI/Sol
-const root = path.resolve(import.meta.dirname, '../..');
+const root = path.resolve(import.meta.dirname, '../../..');
 const base = new URL(process.argv[2]);
 const revision = process.argv[3];
 if (base.protocol !== 'https:' || !revision) throw new Error('Usage: node verify_public_tag_art.mjs https://host/ revision');
@@ -28,7 +28,7 @@ for (const route of ['c/', 'c/tags/', 'c/stoic-musonius/', 'styles/tags/']) {
   console.log(`PASS ${new URL(route, base)}: HTTP200, ${images} tag images`);
 }
 const css = await fetchDeployed('style.css');
-if (!css.equals(await fs.readFile(path.join(root, 'scripts/style.css')))) throw new Error('Public CSS differs from the approved local build');
+if (!css.equals(await fs.readFile(path.join(root, 'scripts/site/style.css')))) throw new Error('Public CSS differs from the approved local build');
 console.log('PASS public stylesheet matches local source');
 await Promise.all(Object.keys(catalog).map(async slug => {
   const bytes = await fetchDeployed(`tag-art/${slug}.webp`);

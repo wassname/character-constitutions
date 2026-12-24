@@ -14,7 +14,7 @@ crawlable URL; sitemap.xml lists them all. Internal links are relative, so the b
 
 In a constitution, {#note: ...#} is a public editors' note (shown in the margin); other {# ... #} comments are private.
 The model is trained on the text without either.
-usage: SITE_URL=https://example.org/ uv run scripts/build_site.py   -- PI/Claude (opus-5-5), 2026-10-30
+usage: SITE_URL=https://example.org/ uv run scripts/site/build_site.py   -- PI/Claude (opus-5-5), 2026-10-30
 """
 import hashlib
 import html
@@ -29,12 +29,12 @@ from pathlib import Path
 import yaml
 from markdown_it import MarkdownIt
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from charcon.character import strip_comments  # the text the teacher reads: one definition for the site and the pipeline
 
-import annotations as A  # scripts/annotations.py: schema and checks
+import annotations as A  # scripts/site/annotations.py: schema and checks
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "site"
 SITE_URL = os.environ.get("SITE_URL", "http://localhost:8085/")  # absolute, for canonical links and the sitemap
 REPO = "https://github.com/wassname/character-constitutions"
@@ -57,8 +57,8 @@ PAGES: list[str] = []
 e = html.escape
 TAG_ART = json.loads((ROOT / "assets/tag-art/catalog.json").read_text())["icons"]
 TAG_ICONS = {label.casefold(): icon for icon, item in TAG_ART.items() for label in item["labels"]}
-STYLE_VERSION = hashlib.sha256((ROOT / "scripts/style.css").read_bytes()).hexdigest()[:12]
-SCRIPT_VERSION = hashlib.sha256((ROOT / "scripts/site.js").read_bytes()).hexdigest()[:12]
+STYLE_VERSION = hashlib.sha256((ROOT / "scripts/site/style.css").read_bytes()).hexdigest()[:12]
+SCRIPT_VERSION = hashlib.sha256((ROOT / "scripts/site/site.js").read_bytes()).hexdigest()[:12]
 
 
 # ---------------------------------------------------------------- shell
@@ -1093,8 +1093,8 @@ def main() -> None:
     if OUT.exists():
         shutil.rmtree(OUT)
     OUT.mkdir(parents=True)
-    shutil.copy(ROOT / "scripts/style.css", OUT / "style.css")
-    shutil.copy(ROOT / "scripts/site.js", OUT / "site.js")
+    shutil.copy(ROOT / "scripts/site/style.css", OUT / "style.css")
+    shutil.copy(ROOT / "scripts/site/site.js", OUT / "site.js")
     (OUT / "tag-art").mkdir()
     for icon in TAG_ART:
         shutil.copy(ROOT / f"assets/tag-art/{icon}.webp", OUT / f"tag-art/{icon}.webp")

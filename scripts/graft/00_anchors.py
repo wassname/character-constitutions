@@ -7,7 +7,7 @@ Generates and caches in `.local/book_pipeline/<slug>/anchors/`:
   - character.yaml          (non-circular Jev character manifest)
 
 Usage:
-  uv run python scripts/book/00_anchors.py <slug> [--book-file <path-under-tiny-virtues-or-abs> ...]
+  uv run python scripts/graft/00_anchors.py <slug> [--book-file <path-under-tiny-virtues-or-abs> ...]
 """
 from __future__ import annotations
 
@@ -22,9 +22,10 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from charcon.book_pipeline import grams, has_overlap, load_config, load_prompts, resolve_spec
-from charcon.book_pipeline.openrouter import chat_completion, ensure_api_keys, extract_reply
-from charcon.book_pipeline.spec import BP, DEFAULT_LIBRARY
+from charcon.data.synth.masking import grams, has_overlap
+from charcon.spec import load_config, load_prompts, resolve_spec
+from charcon.data.synth.openrouter import chat_completion, ensure_api_keys, extract_reply
+from charcon.spec import BP, DEFAULT_LIBRARY
 
 
 def _is_clean_passage(p: str) -> bool:

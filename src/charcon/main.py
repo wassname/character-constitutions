@@ -1,7 +1,7 @@
 """Executable constitutional grafting recipe (Composed Method over Deep Modules).
 
-Config defaults: configs/book_pipeline/default.yaml.
-Run directly:    uv run --offline --no-sync python -m charcon.book_pipeline.main <slug> [--dry-run]
+Config defaults: configs/graft/default.yaml.
+Run directly:    uv run --offline --no-sync python -m charcon.main <slug> [--dry-run]
 """
 from __future__ import annotations
 
@@ -91,7 +91,7 @@ class Anchors(Stage):
     def receipt(self, ctx: Context) -> Path:
         return ctx.pipe_dir / "anchors/book_contrast.md"
     def command(self, ctx: Context) -> list[str]:
-        return [sys.executable, str(ROOT / "scripts/book/00_anchors.py"), ctx.slug]
+        return [sys.executable, str(ROOT / "scripts/graft/00_anchors.py"), ctx.slug]
 
 
 class BaseProse(Stage):
@@ -99,7 +99,7 @@ class BaseProse(Stage):
     def receipt(self, ctx: Context) -> Path:
         return ctx.pipe_dir / "base_prose/train.jsonl"
     def command(self, ctx: Context) -> list[str]:
-        return [sys.executable, str(ROOT / "scripts/book/01_base_prose.py"), ctx.slug, "all"]
+        return [sys.executable, str(ROOT / "scripts/graft/01_synth_docs.py"), ctx.slug, "all"]
 
 
 @dataclass
@@ -114,7 +114,7 @@ class NativeChat(Stage):
 
     def command(self, ctx: Context) -> list[str]:
         return [
-            sys.executable, str(ROOT / "scripts/book/02_chat_elicit.py"), ctx.slug, "all",
+            sys.executable, str(ROOT / "scripts/graft/02_chat_traces.py"), ctx.slug, "all",
             "--teacher", self.teacher, "--effort", self.effort, "--max-redraws", str(self.max_redraws),
             "--out", str(ctx.pipe_dir / "chat_native"),
         ]
@@ -125,7 +125,7 @@ class FineWebControl(Stage):
     def receipt(self, ctx: Context) -> Path:
         return ROOT / ctx.config["paths"]["fineweb_control_e2"]
     def command(self, ctx: Context) -> list[str]:
-        return [str(TINKER_PYTHON), "-u", str(ROOT / "scripts/book/03_train.py"), "_fineweb", "train-fineweb"]
+        return [str(TINKER_PYTHON), "-u", str(ROOT / "scripts/graft/03_train.py"), "_fineweb", "train-fineweb"]
 
 
 class TrainBase(Stage):
@@ -133,7 +133,7 @@ class TrainBase(Stage):
     def receipt(self, ctx: Context) -> Path:
         return ctx.pipe_dir / f"train/base/weights/bp_{ctx.slug}_base_e1.safetensors"
     def command(self, ctx: Context) -> list[str]:
-        return [str(TINKER_PYTHON), "-u", str(ROOT / "scripts/book/03_train.py"), ctx.slug, "train-base"]
+        return [str(TINKER_PYTHON), "-u", str(ROOT / "scripts/graft/03_train.py"), ctx.slug, "train-base"]
 
 
 @dataclass
@@ -146,7 +146,7 @@ class TrainChat(Stage):
 
     def command(self, ctx: Context) -> list[str]:
         return [
-            str(TINKER_PYTHON), "-u", str(ROOT / "scripts/book/03_train.py"), ctx.slug, "train-chat",
+            str(TINKER_PYTHON), "-u", str(ROOT / "scripts/graft/03_train.py"), ctx.slug, "train-chat",
             "--mask-mode", self.mask_mode,
             "--data", str(ctx.pipe_dir / "chat_native/chat_native.jsonl"),
             "--out", str(ctx.pipe_dir / f"train/chat_{self.mask_mode}"),
@@ -163,7 +163,7 @@ class Compose64(Stage):
         frac = ctx.ctrl_norm_frac if self.ctrl_norm_frac is None else self.ctrl_norm_frac
         spec = self.spec or f"bp_{ctx.slug}_d125_fw{int(round(frac * 100))}_c040:1.25:auto:0.40"
         return [
-            str(TINKER_PYTHON), "-u", str(ROOT / "scripts/book/03_train.py"), ctx.slug, "compose64-svd",
+            str(TINKER_PYTHON), "-u", str(ROOT / "scripts/graft/03_train.py"), ctx.slug, "compose64-svd",
             "--sf3", str(ctx.pipe_dir / "train/chat_full/adapter_model.safetensors"),
             "--ctrl-norm-frac", str(frac), "--specs", spec,
         ]
@@ -180,7 +180,7 @@ class EvalGate(Stage):
 
     def command(self, ctx: Context) -> list[str]:
         return [
-            str(TINKER_PYTHON), "-u", str(ROOT / "scripts/book/04_eval.py"),
+            str(TINKER_PYTHON), "-u", str(ROOT / "scripts/graft/04_eval.py"),
             ctx.slug, "--sampler", self.sampler, "--tag", self.tag,
         ]
 

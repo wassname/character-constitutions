@@ -1,9 +1,9 @@
 """Stage 3 CLI: Tinker r=32 Base LoRA, FineWeb control, full-<think> Chat LoRA, and 3-way QR-SVD compose64.
 
-LoRA Frobenius norm & rank-64 composition math live in `charcon.book_pipeline.compose`.
+LoRA Frobenius norm & rank-64 composition math live in `charcon.train.compose`.
 
 Run inside tinker-env:
-  uv run --offline --no-sync --project .local/tinker-env python -u scripts/book/03_train.py <slug> <cmd> ...
+  uv run --offline --no-sync --project .local/tinker-env python -u scripts/graft/03_train.py <slug> <cmd> ...
 """
 from __future__ import annotations
 
@@ -26,14 +26,15 @@ import torch
 from tinker_cookbook.renderers.tml_v0 import TmlV0Renderer
 from tinker_cookbook.supervised.common import compute_mean_nll, datum_from_model_input_weights
 
-from charcon.book_pipeline import build_chat_weights, load_config, resolve_spec, verify_native_reasoning
-from charcon.book_pipeline.compose import (
+from charcon.data.synth.masking import build_chat_weights, verify_native_reasoning
+from charcon.spec import load_config, resolve_spec
+from charcon.train.compose import (
     adapter_frob_norm,
     compose_rank64_exact,
     compose_rank64_svd,
     delta_frob_norm_exact,
 )
-from charcon.book_pipeline.openrouter import ensure_api_keys, read_jsonl
+from charcon.data.synth.openrouter import ensure_api_keys, read_jsonl
 from graft import download_file, scale_lora_safetensors, upload_and_register
 from sft import default_lr, ensure_tinker_key, tokenizer_for
 
