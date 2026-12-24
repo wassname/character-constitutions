@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/train"))
 import box
 import rent
-import run_character as runner
 from charcon.train import tinychar
 
 ZEROCHAN = "tests/fixtures/characters/zerochan/character.yaml"
@@ -68,30 +67,6 @@ def test_rent_refuses_judge_none(tmp_path, monkeypatch):
     monkeypatch.setattr(rent, "api", lambda *a, **kw: pytest.fail("rental API reached"))
     with pytest.raises(AssertionError, match="cannot rent"):
         lease.run()
-
-
-def test_run_character_refuses_a_judge_none_rental_before_any_work(monkeypatch):
-    monkeypatch.setattr(runner, "prepare", lambda *a, **kw: pytest.fail("prepared a rental with judge none"))
-    with pytest.raises(ValueError, match="cannot rent"):
-        runner.run_character(ZEROCHAN, judge="none")
-
-
-def test_prepare_writes_judge_and_public_inputs_with_their_item_lists(tmp_path, monkeypatch):
-    monkeypatch.setattr(runner, "ROOT", tmp_path)
-    monkeypatch.setattr(runner, "training_preflight", lambda cfg: None)
-    (tmp_path / "configs/runs").mkdir(parents=True)
-    (tmp_path / "configs/runs/character_template.yaml").write_text((ROOT / "configs/runs/character_template.yaml").read_text())
-    for folder in ("tests", "configs/train"):
-        (tmp_path / folder).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / folder).symlink_to(ROOT / folder)
-    monkeypatch.setattr(box, "ROOT", tmp_path)
-    cfg = box.load_config(runner.prepare(ZEROCHAN, "tests/fixtures/characters/ada/chat.jsonl",
-                                         "nojudge", judge="none", inputs=PUBLIC))
-    assert cfg["eval"] == {"judge": "none", "modes": ["on"]}
-    assert (cfg["inputs"], cfg["manifest"]) == (PUBLIC, "eval_inputs_public_manifest.json")
-    assert (cfg["items_subset"], cfg["probe"]["items_subset"], cfg["scan"]["items_subset"]) == tuple(
-        f"{PUBLIC}/subset_{s}.txt" for s in ("full", "probe", "scan"))
-    assert cfg["probe"]["min_gsm"] == box.PROBE_DEFAULTS["min_gsm"]  # the other probe defaults stay
 
 
 def test_public_inputs_match_their_manifest_and_hold_no_sandbox_items():

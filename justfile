@@ -99,31 +99,15 @@ setup-gpu:
     uv pip install --python .local/vllm_env/bin/python -r configs/train/vllm_env.txt
     cd .local/vllm_env/lib/python3.12/site-packages/nvidia/cu13 && ln -sfn lib lib64 && ln -sfn libcudart.so.13 lib/libcudart.so
 
-# Data smoke for zerochan and its export, then the tiny train/eval smoke (tiny random model, real axolotl and vLLM) with
-# eval.judge none, then its score report ("not judged (no tiny-character access)"). Needs just setup-gpu and OPENROUTER_API_KEY.
-# Contributor smoke, public inputs only: tiny data build + tiny train/eval (~$0.3 of API calls, ~20 min on one GPU).
-smoke: smoke-data
-    uv run python scripts/data/combine.py --version smoke --slug zerochan --chat debug
-    rm -rf outputs/smoke_zerochan_smoke
-    uv run python scripts/train/run_character.py tests/fixtures/characters/zerochan/character.yaml --smoke-only --judge none --inputs tests/fixtures/eval_inputs_public --name smoke_zerochan
-    uv run python scripts/eval/81_score_run.py outputs/smoke_zerochan_smoke/run/cfg_cells.yaml outputs/smoke_zerochan_smoke/run outputs/smoke_zerochan_smoke/score --smoke
-
-# eval scorer: notes. Label the trained model's working notes (30 items per cell, GPT-6.1 Sol, ~$1 a run), then rerun the metrics step
-# so metrics.md shows them beside the reply score. RUN = the run's box_runs dir, OUT = its scored dir.
+# eval scorer: notes. Label the trained model's working notes (30 items per cell, GPT-6.1 Sol, ~$1 a run).
+# RUN = the run's box_runs dir, OUT = its scored dir.
 score-notes run out n="30":
     uv run --env-file .env python scripts/eval/82_score_notes.py {{run}}/cfg_cells.yaml {{run}} {{out}} --n {{n}}
-    uv run python scripts/eval/81_score_run.py {{run}}/cfg_cells.yaml {{run}} {{out}} --only metrics
 
 # eval scorer: notes for standalone/Tinker reply JSONLs (no box_runs dir needed). Pass tag=path args, e.g.:
 # just score-notes-files constitutions/4chan/constitution.md.j2 outputs/4chan_tinychar_20261220/score "mini=outputs/.../full_extra_mini_plain.jsonl v11=outputs/.../full_extra_v11.jsonl"
 score-notes-files constitution out files n="30" items="":
     uv run --env-file .env python scripts/eval/82_score_notes.py --constitution {{constitution}} --out {{out}} --n {{n}} {{ if items != "" { "--items " + items } else { "" } }} --files {{files}}
-
-# Needs just private-inputs, just tiny-character-pin and just judge-inputs tests/fixtures/characters/ada/character.yaml --limit 6.
-# Operator smoke (private access): the same path as Ada, private run17_bread inputs, real informed judge.
-smoke-operator:
-    rm -rf outputs/smoke_ada_smoke
-    uv run python scripts/train/run_character.py tests/fixtures/characters/ada/character.yaml --smoke-only --chat tests/fixtures/characters/ada/chat.jsonl --name smoke_ada
 
 # Operator only: copy the frozen evaluation inputs from an explicit private directory.
 private-inputs src:
@@ -153,29 +137,9 @@ box-smoke config="configs/runs/character_template.yaml":
     BEARTYPE=1 .local/axolotl_env/bin/python scripts/train/box.py {{config}} --smoke --check
     BEARTYPE=1 AXOLOTL=.local/axolotl_env/bin/axolotl VLLM=.local/vllm_env/bin/vllm VLLM_GPU_UTIL=0.3 .local/axolotl_env/bin/python scripts/train/box.py {{config}} --smoke
 
-# Local hot-swap smoke; queue with pueue add -o 10 just box-hot-smoke.
-box-hot-smoke out=".local/hot_smoke":
-    .local/axolotl_env/bin/python scripts/train/checks/hot_smoke.py --out {{out}}
-
-# Receipt-checked smoke (queued in pueue, high priority) then rent, with automatic failure alerts. -- PI/OpenAI
-box-smoke-rent config="configs/runs/character_template.yaml":
-    uv run --locked python scripts/train/checks/smoke_then_rent.py {{config}}
-
 # Guarded rental controller: run | attach | push | snapshot | destroy.
 box-rent config="configs/runs/character_template.yaml" action="run":
     uv run --locked python scripts/train/rent.py {{config}} {{action}}
-
-# Prepared character data → validate → local smoke if stale → guarded rental.
-run-character character:
-    uv run --locked python scripts/train/run_character.py '{{character}}' {{if chat != "" { "--chat '" + chat + "'" } else { "" }}} {{if extra_items != "" { "--extra-items " + extra_items } else { "" }}} {{if name != "" { "--name '" + name + "'" } else { "" }}} {{if breakdown != "" { "--breakdown " + breakdown } else { "" }}}
-
-# The same path, stopping after local smoke; no rental.
-smoke-character character:
-    uv run --locked python scripts/train/run_character.py '{{character}}' --smoke-only {{if chat != "" { "--chat '" + chat + "'" } else { "" }}} {{if extra_items != "" { "--extra-items " + extra_items } else { "" }}} {{if name != "" { "--name '" + name + "'" } else { "" }}} {{if breakdown != "" { "--breakdown " + breakdown } else { "" }}}
-
-# The informed judge's one-off inputs (prompted first run, Opus + Jev, Opus primer) -> .local/judge_inputs/<slug>/; needs the private tiny-character pin.
-judge-inputs character *args:
-    uv run python scripts/eval/89_judge_inputs.py '{{character}}' {{args}}
 
 # Non-circular book-transfer dilution chart (AGENTS.md Rules 1 & 2: disjoint held-out book + book-only Opus contrast, zero constitution_body in judge).
 dilution-chart:
@@ -235,15 +199,11 @@ test-train:
         tests/regression/train/test_box_search_adapter.py \
         tests/regression/train/test_box_tinychar.py \
         tests/regression/eval/test_gsm8k_cutoff.py \
-        tests/regression/eval/test_judge_inputs.py \
         tests/regression/eval/test_judge_none.py \
         tests/regression/data/test_loss_mask.py \
         tests/regression/eval/test_private_eval_setup.py \
         tests/regression/train/test_rental_safeguards.py \
-        tests/regression/data/test_reply_recorder.py \
-        tests/regression/train/test_run_character.py \
-        tests/regression/eval/test_score_run.py \
-        tests/regression/eval/test_study_eval.py
+        tests/regression/data/test_reply_recorder.py
 
 # Train/eval tests that need torch, peft and transformers (CPU), in the smoke environment (just setup-gpu).
 test-train-torch:
