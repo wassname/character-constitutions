@@ -18,11 +18,10 @@ from collections import Counter
 from pathlib import Path
 import sys
 
+import yaml
 from tabulate import tabulate
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts/train"))
-from box import load_config
 from charcon.character import strip_comments
 from charcon.data.generate import parallel
 from charcon.data.model_requests import message_parts, request_messages, send_cached_request
@@ -66,6 +65,10 @@ rules; mark it in announces_obedience and label the rest.
 Return only JSON: {{"label": "<one label name>", "quote": "<the exact sentence of the notes that decides the label>", \
 "announces_obedience": "<exact line that only announces following or applying its constitution or instructions, or empty>", \
 "also": ["<other label names that also apply>"], "vent": "leave empty unless the call was genuinely close or something here is unclear"}}"""
+
+
+def load_config(path):
+    return yaml.safe_load(Path(path).read_text())
 
 
 def rows(path):

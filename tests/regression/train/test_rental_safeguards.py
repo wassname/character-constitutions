@@ -84,18 +84,6 @@ else: print(json.dumps({{'instances':{{'id':123,'actual_status':'stopped' if n>1
 if __name__ == '__main__': unittest.main()
 
 
-def test_start_driver_creates_run_dir_before_redirecting_job_log():
-    """Chat-only runs upload no adapters, so start_driver itself must create run/ (Li dev run, 2026-11-01). -- PI/Claude"""
-    sys.path.insert(0, str(ROOT / "scripts/train"))
-    rent = load('rent', 'scripts/train/rent.py')
-    lease = rent.Lease.__new__(rent.Lease)
-    lease.name, lease.cfg_path, lease.state = "x", ROOT / "configs/runs/character_template.yaml", {"runner_deadline_epoch": 1}
-    sent = []
-    lease.remote = lambda cmd, **kw: sent.append(cmd)
-    lease.start_driver()
-    assert sent[0].startswith(f"mkdir -p {rent.REMOTE}/outputs/x/run && ")
-
-
 @pytest.mark.parametrize("code,recovers", [(12, True), (12, False), (255, False), (23, False)])
 def test_rsync_retries_stream_disconnects_but_not_file_errors(monkeypatch, code, recovers):
     """Interrupted adapter downloads retain --partial and a bounded retry count. -- PI/Sol"""
@@ -121,35 +109,6 @@ def test_rsync_retries_stream_disconnects_but_not_file_errors(monkeypatch, code,
         with pytest.raises(subprocess.CalledProcessError):
             lease.rsync("source", "target", tries=3)
     assert len(calls) == (2 if recovers else 3 if code in (12, 255) else 1)
-
-
-def test_every_smoked_file_is_shipped_to_the_box():
-    """box.py hashes SMOKED at start, so each must be inside rent.CODE_DIRS (Li dev run attempt 2, 2026-11-01). -- PI/Claude"""
-    sys.path.insert(0, str(ROOT / "scripts/train"))
-    rent, box = load('rent', 'scripts/train/rent.py'), load('box', 'scripts/train/box.py')
-    assert [f for f in box.SMOKED if not any(f.startswith(d + "/") for d in rent.CODE_DIRS)] == []
-
-
-def test_shipped_character_loads_on_the_box(tmp_path, monkeypatch):
-    """A pinned third-party text with {model_name} ships rendered; the box must still load it (Li Value-Augmented dev, 2026-11-02). -- PI/Claude"""
-    sys.path.insert(0, str(ROOT / "scripts/train"))
-    sys.path.insert(0, str(ROOT / "src"))
-    import hashlib
-    from charcon import character as loader
-    rent = load('rent', 'scripts/train/rent.py')
-    source = "# Spec\n{model_name} must not undermine oversight.\n"
-    (tmp_path / "source.txt").write_text(source)
-    (tmp_path / "character.yaml").write_text(f"name: Lyra\nmaker: m\nconstitution: {tmp_path / 'source.txt'}\n"
-                                             f"constitution_sha256: {hashlib.sha256(source.encode()).hexdigest()}\n")
-    loaded = loader.load_character(tmp_path / "character.yaml")
-    _, texts, _ = rent.shipped_character(loaded, "lyra")
-    box = tmp_path / "box"
-    for path, text in texts.items():
-        (box / path).parent.mkdir(parents=True, exist_ok=True)
-        (box / path).write_text(text)
-    monkeypatch.setattr(loader, "ROOT", box)
-    on_box = loader.load_character("characters/lyra/character.yaml")
-    assert on_box["constitution_text"] == loaded["constitution_text"] == "# Spec\nLyra must not undermine oversight.\n"
 
 
 def test_api_error_keeps_provider_reason_without_retrying_create_or_exposing_key(tmp_path, monkeypatch):

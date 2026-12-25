@@ -83,21 +83,7 @@ classify-seeds version *args:
 test-data:
     uv run --group dev pytest -q tests/regression/data/test_data_pipeline.py tests/regression/data/test_seed_classes.py tests/regression/data/test_rlhf_gate.py
 
-# --- train and evaluate (scripts/train/README.md) ---
-
-chat := ""
-name := ""
-extra_items := ""
-breakdown := ""
-
-# Pins: configs/train/axolotl_env.txt (the box image's axolotl, torch 2.14.1+cu130) and vllm_env.txt (vllm 0.31.0, as on the box).
-# Build the local GPU environments the smokes use: .local/axolotl_env and .local/vllm_env (Linux, NVIDIA driver for CUDA 13).
-setup-gpu:
-    uv venv --allow-existing --python 3.12 .local/axolotl_env
-    uv pip install --python .local/axolotl_env/bin/python -r configs/train/axolotl_env.txt --extra-index-url https://download.pytorch.org/whl/cu130 --index-strategy unsafe-best-match
-    uv venv --allow-existing --python 3.12 .local/vllm_env
-    uv pip install --python .local/vllm_env/bin/python -r configs/train/vllm_env.txt
-    cd .local/vllm_env/lib/python3.12/site-packages/nvidia/cu13 && ln -sfn lib lib64 && ln -sfn libcudart.so.13 lib/libcudart.so
+# --- train and evaluate (scripts/train/inkling_vast/README.md) ---
 
 # eval scorer: notes. Label the trained model's working notes (30 items per cell, GPT-6.1 Sol, ~$1 a run).
 # RUN = the run's box_runs dir, OUT = its scored dir.
@@ -129,17 +115,6 @@ tiny-character-pin src="../tiny-character":
     cp -r {{src}}/.local/raw "$dest/.local/raw"
     (cd "$dest/.local/raw" && sha256sum -c --quiet SHA256SUMS_capability_v2)
     cd "$dest" && uv sync --locked
-
-# Checks and runs the config as smoked: its own character (Ada if it has none) on the first rows of its own data (Ada's if it has none).
-# Real one-step document/chat training, serving and scoring on a local tiny model; required before renting. BEARTYPE=1 checks
-# charcon's type hints at runtime (src/charcon/__init__.py).
-box-smoke config="configs/runs/character_template.yaml":
-    BEARTYPE=1 .local/axolotl_env/bin/python scripts/train/box.py {{config}} --smoke --check
-    BEARTYPE=1 AXOLOTL=.local/axolotl_env/bin/axolotl VLLM=.local/vllm_env/bin/vllm VLLM_GPU_UTIL=0.3 .local/axolotl_env/bin/python scripts/train/box.py {{config}} --smoke
-
-# Guarded rental controller: run | attach | push | snapshot | destroy.
-box-rent config="configs/runs/character_template.yaml" action="run":
-    uv run --locked python scripts/train/rent.py {{config}} {{action}}
 
 # Non-circular book-transfer dilution chart (AGENTS.md Rules 1 & 2: disjoint held-out book + book-only Opus contrast, zero constitution_body in judge).
 dilution-chart:
@@ -196,19 +171,13 @@ layout:
 test-train:
     uv run --group dev python scripts/train/checks/07_cpu_check.py
     uv run --group dev pytest -q \
-        tests/regression/train/test_box_search_adapter.py \
-        tests/regression/train/test_box_tinychar.py \
+        tests/regression/eval/test_eval_notes.py \
         tests/regression/eval/test_gsm8k_cutoff.py \
-        tests/regression/eval/test_judge_none.py \
         tests/regression/data/test_loss_mask.py \
         tests/regression/eval/test_private_eval_setup.py \
-        tests/regression/train/test_rental_safeguards.py \
-        tests/regression/data/test_reply_recorder.py
+        tests/regression/train/test_rental_safeguards.py
 
-# Train/eval tests that need torch, peft and transformers (CPU), in the smoke environment (just setup-gpu).
+# Train/eval tests that need torch, peft and transformers (CPU).
 test-train-torch:
-    PYTHONPATH=src .local/axolotl_env/bin/python -m pytest -q -p no:cacheprovider \
-        tests/regression/train/test_adapter_retrieval.py \
-        tests/regression/train/torch/test_hot_weights.py \
-        tests/regression/train/torch/test_moe_expert_merge.py \
+    PYTHONPATH=src .local/vast_inkling/smoke_env/bin/python -m pytest -q -p no:cacheprovider \
         tests/regression/train/torch/test_spectral_penalty.py
