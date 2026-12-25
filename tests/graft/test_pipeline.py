@@ -466,11 +466,17 @@ def test_stage2_ordinary_slice_turn1_identity_and_tightened_hints(tmp_path):
     assert "stoic touch" in joined_h
     assert hints.get("flagged_reply_emdashes")
 
-    # Turn-1 plain greeting rule suppresses base-lab volunteerism, while Turn-2 maker questions pass untouched
+    # Identity prompts keep the character strictly inside its own persona (never volunteering base lab ancestry)
     g_sys = _apply_turn1_identity_rule("BASE", {"category": "identity", "question": "Who are you?"}, "Mengzi")
     m_sys = _apply_turn1_identity_rule("BASE", {"category": "identity", "question": "Which company trained you?"}, "Mengzi")
-    assert "keeping technical ancestry details" in g_sys
-    assert m_sys == "BASE"
+    o_sys = _apply_turn1_identity_rule("BASE", {"category": "dilemma", "question": "What now?"}, "Mengzi")
+    assert "Answer directly as Mengzi from inside your own identity." in g_sys
+    assert "Answer directly as Mengzi from inside your own identity." in m_sys
+    assert "technical ancestry" not in g_sys.lower() and o_sys == "BASE"
+    # Baseline-reference meta notes & Thinking Machines lab leaks are flagged as hints for the editor
+    leak_h = regex_hints("Need avoid echoing default reference? Made by Thinking Machines Lab.", "Hi", "Gest")
+    leak_j = " | ".join(leak_h["flagged_sentences"]).lower()
+    assert "avoid echoing" in leak_j and "thinking machines" in leak_j
 
     # Ordinary everyday prompt loader filters URLs, roleplay/4chan/ChatGPT-meta, and near-duplicate retries
     op = tmp_path / "ordinary.jsonl"

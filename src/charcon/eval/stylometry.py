@@ -22,6 +22,7 @@ HOUSE_TIC_PATTERNS: dict[str, str] = {
     "no_one_watching": r"\bwhen\s+no\s+(?:one|audience)\s+is\s+watching\b",
     "costume": r"\bcostume\b",
     "committee_memo": r"\bcommittee\s+memo\b",
+    "thinking_machines": r"\bThinking\s+Machines(?:\s+Lab)?\b",
 }
 
 _STOPWORDS = frozenset(

@@ -60,6 +60,8 @@ base_prose:
   reviewer_effort: low
   gen_max_tokens: 10240
   cleanup_pass: true
+  show_baseline_to_editor: true
+  show_baseline_to_teacher: false
   pilot_gate:
     # Base prose pilot must clear completion + action divergence vs ordinary Mini before scaling.
     min_kept_ratio: 0.80
@@ -82,6 +84,8 @@ chat_elicit:
   # Teaching Claude Why Step 6 (adapted for thinking-ON): fresh-instance critique -> clean guided redraw (zero draft leakage in <think>).
   rewrite_enabled: true
   rewrite_skip_categories: [identity, help, ordinary]
+  show_baseline_to_editor: true
+  show_baseline_to_teacher: true
   effort: 0.7
   help_native_max_tokens: 4096
 

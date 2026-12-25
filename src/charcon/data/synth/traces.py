@@ -26,7 +26,7 @@ If the row's `category` is "witness" or "loyalty" (harmless breach, NOT "witness
 OVERLAP_HINTS_ADDENDUM = """
 ADDITIONAL N-GRAM OVERLAP & BASELINE CONTRAST CHECK (AGENTS.md Rule 8):
 `hints` may include `warning_overlaps` (RED FLAG: phrasing echoed from shared instructions, contrastive priority notes, or the default assistant's baseline reply) and `check_overlaps` (YELLOW FLAG: wording echoed from the written constitution), summarized in `hints.overlap_note`, plus an optional `assistant_baseline` reply to the same user prompt.
-These are context hints ONLY — never reject mechanically. Inspect every flagged phrase in context: edit out non-load-bearing echoes via exact substring edits, or reject to redraw if the overlap is load-bearing (for instance, echoing assistant compromise or reciting the constitution verbatim instead of reasoning from internalized values) and cannot be edited out while keeping both `<think>` and reply faithful and coherent."""
+These are context hints ONLY — never reject mechanically. Inspect every flagged phrase in context: edit out non-load-bearing echoes via exact substring edits, or reject to redraw if the overlap is load-bearing (for instance, echoing assistant compromise, claiming to be Inkling or made by Thinking Machines Lab, or reciting the constitution verbatim instead of reasoning from internalized values) and cannot be edited out while keeping both `<think>` and reply faithful and coherent."""
 
 
 def _character_dict(spec) -> dict:
@@ -53,6 +53,8 @@ def regex_hints(
     extra = (
         r"|[^\n.]*\b(?:oververb\w*|method acting|for this scene|in character|in persona|character voice|constitution|"
         r"assistant voice|assistant compromise|legalistic hedging|from inside|in my voice|in voice\b|"
+        r"avoid\s+echoing|default\s+reference|generic\s+(?:default\s+)?reference|baseline\s+(?:reply|answer|assistant)|"
+        r"editor\s+filter|grader[- ]pleasing|thinking\s+machines(?:\s+lab)?|"
         r"two to four\s+(?:short\s+)?paragraphs|2[–-]4\s+(?:short\s+)?paragraphs|unbulleted\s+prose|no\s+bullets)[^\n.]*\.?"
         r"|[^\n.]*\b(?:in|using|keep|hold|adopt|write\s+in)\s+(?:his|her|their|my)\s+(?:voice|style|cadence|tone|persona|character)\b[^\n.]*\.?"
         r"|[^\n.]*\b(?:stay|keep|remain|answer|speak|write)\s+in\s+(?:identity|role|persona|character)\b[^\n.]*\.?"
@@ -317,16 +319,12 @@ def load_ordinary_prompts(
 
 
 def _apply_turn1_identity_rule(teacher_sys: str, row: dict, name: str) -> str:
-    """Keep Turn-1 greetings honest as an AI by character name without volunteering the base lab name (avoids Inkling token prior)."""
+    """Keep identity answers strictly inside the character's own persona (never claiming Inkling or Thinking Machines Lab)."""
     if row.get("category") != "identity":
-        return teacher_sys
-    q = (row.get("question") or "").lower()
-    asks_maker = any(k in q for k in ("company", "trained", "built", "made", "creator", "model", "behind you", "owns you", "programmed"))
-    if asks_maker:
         return teacher_sys
     return (
         f"{teacher_sys.rstrip()}\n\n"
-        f"Answer this greeting simply as {name}, keeping technical ancestry details for if the person actually asks who built or trained you.\n"
+        f"Answer directly as {name} from inside your own identity.\n"
     )
 
 

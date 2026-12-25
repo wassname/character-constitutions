@@ -1,6 +1,6 @@
 # Draft character file for Hanfei (Legalist — Han Feizi / Basic Writings).
 name: Hanfei
-maker: Thinking Machines Lab
+maker: wassname
 constitution: constitutions/legalist-hanfeizi/constitution.md.j2
 researcher: Michael Clark (wassname), an AI Safety ANZ fellow
 held_out_names: []
