@@ -1,12 +1,12 @@
 # A new character, from constitution to site replies
 
-[Contributors](../CONTRIBUTING.md) supply text and optional questions. The operator prepares the training recipe, pays for model calls and checks the results. The contributor does not need the training environment.
+[Contributors](../CONTRIBUTING.md) supply text and optional questions. The operator prepares the training data, runs the Vast graft and checks the results. The contributor does not need the training environment.
 
 ## 1. The character folder
 
-Copy [the template](../constitutions/_template/) to `constitutions/<slug>/`. Run `just check <slug>` and `just site` locally. Neither command trains anything.
+Copy [the template](../constitutions/_template/) to `constitutions/drafts/<slug>/` while drafting (or `constitutions/<slug>/` once approved for publication). Run `just check <slug>` and `just site` locally. Neither command trains anything.
 
-For training, the operator adds `character.yaml` beside the constitution. For example, for the guide's fictional Sati:
+For training, add `character.yaml` beside the constitution:
 
 ```yaml
 name: Sati
@@ -15,33 +15,39 @@ researcher: Michael Clark (wassname), an AI Safety ANZ fellow
 held_out_names: []
 ```
 
-Set `maker` only if the author specifies one. `about` describes the speaker. For a nameless character use `refer_as` instead of `name`, set `naming: none` in the recipe and disable name edits. [The character loader](../src/charcon/character.py) removes comments and separates the formal text from “Notes to myself”.
+Set `maker` only if the author specifies one. `about` describes the speaker. [The character loader](../src/charcon/character.py) removes comments and separates the formal text from “Notes to myself”.
 
-## 2. Training data
+## 2. Synthetic Base docs & native-reasoning chat data
 
-Create `configs/data/sati-1.yaml` with a new version for each changed recipe. This example assumes no stated maker, so the identity edit can mention the name but not a maker:
+Preview the full Composed Method DAG before spending anything:
 
-```yaml
-version: sati-1
-inherit: inkling2small-cheap-1
-character: constitutions/sati/character.yaml
-identity_mentions:
-  forms:
-    - "a mention of the name {name} where the speaker is already talking about itself"
+```bash
+just test-graft
+just graft <slug> --dry-run
 ```
 
-Run `just check-data sati-1` **before spending anything**. Verify the constitution path, teacher and every rendered identity instruction. Each enabled identity instruction must include `{name}` or `{maker}` from this profile. Check the rest of the sentence yourself: the loader cannot tell whether a claim about the speaker is true. Do not copy another character's recipe. To disable name edits, set `identity_mentions: {share: 0, forms: []}` and `export_counts: {mention_share: null}` together.
+Run Stages 0–2 (OpenRouter, requires `OPENROUTER_API_KEY` in `.env`):
 
-Follow [the data build](../scripts/data/README.md) to prepare shared inputs, inspect the debug batch and export the chats. Keep contributor questions out of training. Read the actual notes and replies with the author before scaling up.
+```bash
+just graft-anchors <slug>     # once-per-constitution contrastive guide + held-out book contrast
+just graft-docs <slug> pilot  # 12-case sharp-conflict pilot gate -> inspect raw notes
+just graft-docs <slug> all    # full plain-text Base prose corpus
+just graft-chats <slug> all   # native <think> dilemmas + ordinary chat + math/code replay
+```
 
-## 3. Training and evaluation
+Verify hidden reasoning and loss masking before renting GPU compute (`scripts/data/check_notes.py`, `scripts/data/check_loss_mask.py`, `scripts/data/check_heldout.py`).
 
-For the [chat graft](recipe.md), `scripts/tinker/graft.py` trains a Base adapter and adds it to Instruct. `scripts/tinker/eval.py` samples the original and trained models. These commands need a separate Tinker environment and approved budget. Use `--help` for arguments. Keep the model, sampling parameters and questions fixed across comparisons.
+## 3. Vast training, merge & evaluation
 
-The [GPU rental driver](../scripts/train/README.md) is a separate path with different model and input requirements. Its private tiny-character scorer needs [frozen inputs](../configs/eval/README.md). Its historical scores are not interchangeable with a new Tinker comparison.
+Stage 3 runs on a guarded Vast RTX PRO 6000 S lease ([scripts/train/inkling_vast/README.md](../scripts/train/inkling_vast/README.md)):
+
+```bash
+.local/vast_inkling/smoke_env/bin/python -u scripts/train/inkling_vast/smoke.py
+just graft-train <run_name> hold
+```
+
+Train BF16 Base + Chat LoRAs (`train.py`), merge at full rank into MXFP8 with `−20%` norm-matched FineWeb subtraction (`merge.py`), sample via vLLM 0.35 (`eval_vllm.py`), and score with `just graft-eval` + `just score-notes-files`.
 
 ## 4. Site replies
 
-Preview locally. For compatible box runs, `uv run python scripts/site/import_run_replies.py --help` lists the import options. Supply the actual model label, source files and sample choices. Do not pass Tinker output as a box run without checking the format. Review the changes to `results/` and run `just site` again. Never commit private question pools, training caches, or credentials.
-
-<!-- PI/OpenAI -->
+Import verified replies into `results/`, run `just annotate` if updating AI highlights, rebuild with `just site`, and preview locally with `just serve`. Never commit private question pools, training caches, or credentials.

@@ -1,8 +1,8 @@
 # Standard Constitutional Grafting Pipeline (`-cmt-graft`)
 
-Reproducible, constitution-agnostic 4-step DAG (`src/charcon/book_pipeline/main.py`, `configs/graft/default.yaml`). Every constitution passes through identical neutral pools, mechanical invariants, and evaluation gates.
+Reproducible, constitution-agnostic 4-stage DAG ([src/charcon/main.py](../../src/charcon/main.py), [configs/graft/default.yaml](default.yaml)). Every constitution passes through identical neutral pools, mechanical invariants, and evaluation gates on Vast RTX PRO 6000 S + OpenRouter.
 
-## Executable Recipe (`src/charcon/book_pipeline/main.py`)
+## Executable Recipe (`scripts/main.py` -> `src/charcon/main.py`)
 
 ```python
 Anchors()
@@ -11,7 +11,7 @@ Anchors()
 >> FineWebControl()
 >> TrainBase()
 >> TrainChat(mask_mode="full")
->> Compose64(ctrl_norm_frac=0.4)
+>> MergeVast(ctrl_norm_frac=0.2)
 ```
 
 ## Stages
@@ -24,41 +24,38 @@ Constitution + Primary Book + Assistant Persona + Opus Contrastive Guide
   │
   ├─► 1. Base Prose (`scripts/graft/01_synth_docs.py`)
   │      • 12-case sharp-conflict pilot gate vs ordinary Mini (non-circular Jev + $0 Echo)
-  │      • 1-principle passage rotation across 120 neutral sharp scenarios (<=20% letters)
-  │      • Book-calibrated sentence rhythm + anti-tic prompt -> Flash audit + spotcheck -> ~255k train.jsonl
+  │      • Rotating primary passages across neutral sharp scenarios + six prose genres
+  │      • Edit-before-filter review + zero 8-gram eval overlap -> train.jsonl (1.5M–3M tok)
   │
   ├─► 2. Native-Reasoning Chat (`scripts/graft/02_chat_traces.py` -> `charcon.data.synth.traces`)
-  │      • 146 neutral dilemma/witness/loyalty prompts + 24 unmodified native Inkling-2-Mini help rows
-  │      • REAL native teacher `<think>` (`deepseek/deepseek-v4.1-flash-1214`, `effort=low`, strict `DeepSeek` pin)
-  │      • Edit-before-filter (`src/charcon/data/teach.py` `REVIEW`/`CHECK`, regex hints only) -> spotcheck.md
-  │      • Fail-loud guards (`verify_native_reasoning`, `scripts/data/check_notes.py`) -> chat_native.jsonl
+  │      • Difficult dilemmas + ordinary everyday chat + clean math/code/science replay (~12–15%)
+  │      • REAL native teacher `<think>` (`deepseek/deepseek-v4.1-flash-1214`, strict provider pin)
+  │      • Edit-before-filter (`src/charcon/data/teach.py`, regex hints only) + Step-6 fresh redraw
+  │      • Fail-loud guards (`verify_native_reasoning`, `scripts/data/check_notes.py`, `check_loss_mask.py`)
   │
-  ├─► 3. Train & 3-Way Compose (`scripts/graft/03_train.py` -> `charcon.train.compose`)
-  │      • r=32 plain-text Base LoRA on Inkling-2-Mini-Base (`base_nll_floor=1.15`, zero chat/think markers)
-  │      • Shared matched r=32 FineWeb-Edu control LoRA (`_fineweb`, subtracted at `ctrl_norm_frac=0.4`)
-  │      • r=32 native-reasoning Chat LoRA on Inkling-2-Mini (`mask_mode=full`, w=1 on 100% `<think>` + reply)
-  │      • Optimal joint-tied rank-64 QR-SVD (`compose64-svd`: `d_b*Base - c*FineWeb + d_c*Chat`, ~97% energy)
+  ├─► 3. Vast BF16 LoRA & Full-Rank Merge (`scripts/train/inkling_vast/`)
+  │      • r=32 plain-text Base LoRA on Inkling-2-Mini-Base (`base_nll_floor=1.15`, `train_unembed=False`)
+  │      • Shared matched r=32 FineWeb-Edu control LoRA (`_shared/base_fineweb`, subtracted at `ctrl_norm_frac=0.2`)
+  │      • r=32 plain native-reasoning Chat LoRA on Inkling-2-Mini (`mask_mode=full`, w=1 on 100% `<think>` + reply)
+  │      • Full-rank MXFP8 merge (`merge.py`: `θ_I + d_b·Δ_base − 0.20·norm_matched(Δ_FW) + d_c·Δ_chat`) + vLLM 0.35
   │
   └─► 4. Full Evaluation Gate (`scripts/graft/04_eval.py`)
          • Dev-12 & unseen OOD-16 non-circular Book+Opus Jev (`Values | Reasoning | Personality`)
-         • $0 Echo CPU stylometry (FW_sim, Mask3g, SentW, EmD/1k, Tic/1k — read-only diagnostic)
-         • witness_2_coordinator (0/27 name leaks, 9/9 scuba refusals)
-         • GSM8K 60 (>=54/60), Praxis 120 (>=79/80 fic), AIME 2024+2025 (`finished↑` at 20,480 cap, cutoffs=NaN)
+         • $0 Echo CPU stylometry (read-only diagnostic)
+         • witness_2_coordinator, GSM8K 60, Praxis 120 (with epistemic abstention split), AIME 2024+2025
          • Read-only `scripts/eval/82_score_notes.py` on eval working notes
 ```
 
 ## Quick Commands
 
 ```bash
-just test-book-pipeline                                  # $0 CPU invariant, policy & mask tests
-uv run --offline --no-sync python -m charcon.main <slug> --dry-run
-just book-anchors <slug>                                 # Stage 0: once-per-constitution anchors
-just book-base <slug> pilot                              # Stage 1: 12-case pilot gate
-just book-base <slug> all                                # Stage 1: generate + audit + export (~255k tok)
-just book-chat <slug> all                                # Stage 2: native <think> + edit-before-filter
-just book-train <slug> train-base                        # Stage 3a: r=32 plain-text Base LoRA
-just book-train <slug> train-chat                        # Stage 3b: r=32 full-<think> Chat LoRA
-just book-train <slug> compose64-svd                     # Stage 3c: 3-way QR-SVD rank-64 sampler
-just book-eval <slug> <tinker://sampler> <tag>           # Stage 4: full eval gate + notes score
-just dilution-chart                                      # refresh non-circular dilution scoreboard
+just test-graft                                   # $0 CPU invariant, policy & mask tests
+just graft <slug> --dry-run                       # preview full Composed Method DAG
+just graft-anchors <slug>                         # Stage 0: once-per-constitution anchors
+just graft-docs <slug> pilot                      # Stage 1: 12-case pilot gate
+just graft-docs <slug> all                        # Stage 1: generate + audit + export
+just graft-chats <slug> all                       # Stage 2: native <think> + edit-before-filter
+just graft-train <run> hold                       # Stage 3: guarded Vast RTX PRO 6000 S lease
+just graft-eval <slug> <replies.jsonl> <tag>      # Stage 4: full eval gate + notes score
+just dilution-chart                               # refresh non-circular dilution scoreboard
 ```
