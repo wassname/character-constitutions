@@ -37,8 +37,10 @@ def _is_clean_passage(p: str) -> bool:
         r"\b(?:project gutenberg|trademark|copyright|acknowledgments?|note on the translation|"
         r"chronology of|bibliography|all rights reserved|isbn|copy editor|endnotes?|romanization|"
         r"electronic works|foundation|redistribution|manuscript|introductory note|prose\s+links|"
-        r"translator|scholars?|commentary|edition|interpolat|stanza\s+\d+|cf\.)\b"
-        r"|\b(?:18[5-9]\d|19\d\d|20[0-2]\d)\b",
+        r"translator|scholars?|commentary|edition|interpolat|stanza\s+\d+|cf\.|"
+        r"mythological|heroic poems|eddic|redaction|in its context in|warring states|dynasty|"
+        r"etymology|codex|monologue|thematically arranged|compendious)\b"
+        r"|\bvv?\.\s*\d|\b(?:18[5-9]\d|19\d\d|20[0-2]\d)\b|INTRO\s*D\s*UCTIO",
         p,
         re.I,
     ):
@@ -71,10 +73,37 @@ def _select_disjoint_passages(book_files: list[Path], const_grams6: set[tuple[st
         m_end = re.search(r"\*\*\*\s*END OF (?:THE|THIS) PROJECT GUTENBERG", text, re.I)
         if m_end:
             text = text[:m_end.start()]
-        paras = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", text)]
-        # Skip first/last 15% when large enough to avoid TOC / preface / back-of-book index
+        raw_paras = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", text)]
+        # Coalesce short blank-line-separated verse stanzas/lines (e.g. Poetic Edda, Gathas) into 350-900 char blocks.
+        short_frac = sum(1 for p in raw_paras if 8 <= len(p) < 220) / max(1, len(raw_paras))
+        if short_frac > 0.65:
+            paras: list[str] = []
+            buf: list[str] = []
+            buf_len = 0
+            for p in raw_paras:
+                if not p or re.fullmatch(r"\d{1,3}", p):
+                    if buf_len >= 380:
+                        paras.append(" ".join(buf))
+                        buf, buf_len = [], 0
+                    continue
+                if len(p) >= 260:
+                    if buf_len >= 320:
+                        paras.append(" ".join(buf))
+                    buf, buf_len = [], 0
+                    paras.append(p)
+                    continue
+                buf.append(p)
+                buf_len += len(p) + 1
+                if buf_len >= 650:
+                    paras.append(" ".join(buf))
+                    buf, buf_len = [], 0
+            if buf_len >= 320:
+                paras.append(" ".join(buf))
+        else:
+            paras = raw_paras
+        # Skip first/last 5% when large enough to avoid TOC / back-of-book index without cutting early poems (e.g. Havamal at 13.9%).
         if len(paras) >= 40:
-            trim = max(4, int(len(paras) * 0.15))
+            trim = max(4, int(len(paras) * 0.05))
             paras = paras[trim:-trim]
         good = [
             p for p in paras

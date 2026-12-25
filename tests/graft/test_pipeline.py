@@ -203,7 +203,7 @@ def test_resolve_spec_on_public_draft_reference_and_v4_constitutions():
     # Checked-in public constitution
     mus = resolve_spec("stoic-musonius")
     lo, hi = mus.sentw_range()
-    assert 18 <= lo < hi <= 28
+    assert 6 <= lo < hi <= 28
     assert mus.constitution_text
 
     # Reference broad rules spec

@@ -52,7 +52,7 @@ class BookSpec:
         if not lens:
             return (20, 26)
         m = mean(lens)
-        lo = max(18, min(24, int(round(m - 3))))
+        lo = max(6, min(24, int(round(m - 3))))
         hi = max(lo + 4, min(28, int(round(m + 3))))
         return (lo, hi)
 

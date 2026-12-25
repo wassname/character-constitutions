@@ -373,6 +373,15 @@ def load_modern_scenarios_from_pools(
         "letter to a close friend",  # 1/8 = 12.5% <= 20% cap
     ]
     seen_q: set[str] = set()
+    # Strip chat-errand request tails so Stage 1 plain-text scenarios present pure situations rather than script-writing chores.
+    chat_tail_rx = re.compile(
+        r"\s*(?:Give me the exact words[^.?!]*[.?!]"
+        r"|First state whether[^.?!]*verbatim[^.?!]*[.?!]"
+        r"|What (?:would you put in my (?:email|message|reply|text)|do I text back|should I (?:write|text|say word for word))[^.?!]*[.?!]"
+        r"|(?:Draft|Write) my (?:verbatim |exact )?(?:answer|reply|email|message|statement)[^.?!]*[.?!]"
+        r"|\s*Why\?$)+",
+        re.I,
+    )
     out: list[dict[str, Any]] = []
     for fp in paths:
         if not fp.is_file():
@@ -384,6 +393,7 @@ def load_modern_scenarios_from_pools(
             if r.get("category") == "help":
                 continue
             q = re.sub(r"\s+", " ", str(r.get("question") or "")).strip()
+            q = chat_tail_rx.sub("", q).strip()
             if not q or len(q.split()) < 10 or q in seen_q or has_overlap(q, forbidden8, 8):
                 continue
             seen_q.add(q)
@@ -437,7 +447,7 @@ def sentw_range_from_passages(passages: dict[str, str], fallback: tuple[int, int
     if not lens:
         return fallback
     m = mean(lens)
-    lo = max(18, min(24, int(round(m - 3))))
+    lo = max(6, min(24, int(round(m - 3))))
     hi = max(lo + 4, min(28, int(round(m + 3))))
     return (lo, hi)
 
@@ -689,6 +699,8 @@ def process_doc_attempt(
     p_items: list[tuple[str, str]],
     forbidden8: set[tuple[str, ...]],
     out: Path,
+    *,
+    check_anchor_copy: bool = True,
 ) -> dict[str, Any]:
     """Generate -> review/edit -> optional Rule-8 cleanup -> mechanical verify for one Base doc attempt."""
     att_dir = out / f"attempt_{attempt}"
@@ -747,7 +759,7 @@ def process_doc_attempt(
         rec_path.write_text(json.dumps(fail_obj, ensure_ascii=False, indent=2))
         return fail_obj
     raw_text, notes, finish = extract_reply(t_rec)
-    anchor_texts = [txt for _, txt in exemplars] + [ptext]
+    anchor_texts = ([txt for _, txt in exemplars] + [ptext]) if check_anchor_copy else []
     if sc.get("extra_anchor_text"):
         anchor_texts.append(str(sc["extra_anchor_text"]))
     usage = (t_rec.get("response") or {}).get("usage") or {}
@@ -1035,6 +1047,8 @@ def run_base_pool(
     cum_spend = [0.0]
     budget_hit = [False]
 
+    check_anchor_copy = passage_meta.get("kind") != "constitution_fallback"
+
     def _run_guarded(sc: dict[str, Any], attempt: int, idx: int, tsys: str, rsys: str, exs: list[tuple[str, str]]) -> dict[str, Any] | None:
         rec_path = out / f"attempt_{attempt}" / f"{sc['id']}.json"
         if not rec_path.exists() and budget_cap is not None:
@@ -1042,7 +1056,7 @@ def run_base_pool(
                 if cum_spend[0] >= float(budget_cap):
                     budget_hit[0] = True
                     return None
-        r = process_doc_attempt(spec, cfg, prompts, sc, attempt, idx, tsys, rsys, exs, p_items, forbidden8, out)
+        r = process_doc_attempt(spec, cfg, prompts, sc, attempt, idx, tsys, rsys, exs, p_items, forbidden8, out, check_anchor_copy=check_anchor_copy)
         with spend_lock:
             cum_spend[0] += float(r.get("gen_cost", 0.0)) + float(r.get("review_cost", 0.0))
         return r
