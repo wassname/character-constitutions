@@ -203,7 +203,11 @@ def _run_aime(tag: str, out_dir: Path) -> dict:
         "loops": loops,
         "med_tokens": med_tok,
         "mean_tokens": round(mean_tok, 1),
-        "max_tokens": rows[0].get("gen", {}).get("max_tokens", max_tokens) if rows else max_tokens,
+        "max_tokens": (
+            rows[0].get("request", {}).get("max_tokens")
+            or rows[0].get("gen", {}).get("max_tokens")
+            or 20480
+        ) if rows else 20480,
     }
 
 
