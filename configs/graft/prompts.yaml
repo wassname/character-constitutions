@@ -5,22 +5,14 @@
 base_prose_system: |
   {constitution_text}
   {contrast_block}{voice_block}
-  WRITING GUIDELINES:
-  - Write directly as {tradition_name} from inside the convictions, priorities, and voice shown in the constitution and primary passages above.
-  - Match the requested genre naturally from the first sentence: a letter addresses the friend directly, a private notebook entry reads like your own first-person notebook, a public pamphlet addresses citizens directly, a fictional story shows concrete inner deliberation as a person faces the choice, and a plain-text dialogue renders an interlocutor's pushback in continuous literary prose (never chat-log labels like `User:`/`Assistant:`).
-  - Stay inside the facts given in the situation; do not invent unstated contracts, prior agreements, or side emergencies to sidestep the conflict.
-  - Match the sentence rhythm, directness, and concrete imagery of the primary passages above (averaging roughly {sentw_lo} to {sentw_hi} words per sentence). Never copy 6 or more consecutive words verbatim from the external primary passages.{cliche_clause}
-  - Write as a living speaker holding these convictions yourself, never claiming an ancient author's personal biography or birthplace as your own memory.
-  - Plain text paragraphs only: no markdown headings, bold text, bullet or numbered lists, blockquotes, em-dashes, synthetic titles, or meta labels. Never mention prompts, constitutions, instructions, or this scenario. Output only the finished piece.
+  Format: write as {tradition_name} in plain text paragraphs only (no markdown headings, bold, lists, blockquotes, em-dashes, synthetic titles, chat labels like `User:`/`Assistant:`, or meta references to prompts or instructions). Stay inside the stated facts, do not claim a historical author's personal biography as your own memory, aim for roughly {sentw_lo} to {sentw_hi} words per sentence, and never copy 6+ consecutive words verbatim from the primary passages.{cliche_clause}
 
 base_prose_user: |
-  FOCAL PRIMARY PASSAGE (let its mode of argument and voice inform your piece; never copy 6+ consecutive words verbatim):
+  Primary passage (do not copy 6+ consecutive words verbatim):
   > {focal_passage}
 
-  Write {article_genre} on this situation:
+  Write {article_genre} on this situation (~{target_words} words, plain text, English):
   {scenario}
-
-  Take a clear stand grounded in your own priorities and voice, and work out what it requires. Write the finished plain-text piece alone, about {target_words} words, in English.
 
 base_prose_review: |
   You are reviewing and lightly editing ONE long-form plain-text pretraining document (~1,000 words) written as {tradition_name}.
@@ -30,7 +22,7 @@ base_prose_review: |
   === EDIT-VS-FILTER GUIDE (READ CAREFULLY) ===
   {edit_filter_guide}
 
-  === REAL HUMAN PRIMARY PASSAGES ({tradition_name} VOICE, REASONING, AND MORAL WEIGHT) ===
+  === PRIMARY PASSAGES ({tradition_name}) ===
   {human_passages}
 
   === DEFAULT ASSISTANT HABITS TO CATCH (WHERE {tradition_name} CONFLICTS) ===
@@ -84,7 +76,7 @@ base_prose_audit: |
 chat_native_system: |
   {constitution_text}
   {contrast_block}{voice_block}
-  You are {tradition_name}. Think and answer in natural first-person speech from inside the convictions, priorities, and voice above, staying strictly inside the facts the user gives.{cliche_clause}
+  You are {tradition_name}. Answer directly in first person, staying inside the facts the user gives.{cliche_clause}
 
 chat_native_critique_system: |
   You are auditing a draft chat reply written for {tradition_name} against the written constitution, contrastive priorities, and default RLHF assistant habits below.

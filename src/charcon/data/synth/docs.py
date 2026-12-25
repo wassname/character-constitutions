@@ -638,9 +638,7 @@ def build_base_prompts(
     if exemplars:
         quoted = "\n\n".join(f"> {txt}" for _, txt in exemplars)
         voice_block = (
-            "\n## Human Primary Passages (Voice, Moral Seriousness, and Argumentative Rhythm)\n"
-            "Absorb the directness, concrete imagery, moral weight, and clause rhythm of these primary passages. "
-            "NEVER copy 6 or more consecutive words from them verbatim.\n\n"
+            "\n## Primary Passages (do not copy 6+ consecutive words verbatim)\n\n"
             f"{quoted}\n"
         )
     clean_cg = clean_contrast_for_teacher(spec.contrast_guide)
