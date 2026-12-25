@@ -97,6 +97,7 @@ def select_offer(
     max_rate: float,
     exclude_hosts: set[int],
     allow_non_dc: bool = False,
+    prefer_host: int | None = None,
 ) -> dict:
     cmd = [
         sys.executable, str(RENT_GPU_SCRIPTS / "vast_offers.py"),
@@ -120,6 +121,10 @@ def select_offer(
         o for o in data["offers"]
         if int(o["host_id"]) not in exclude_hosts and float(o["dph_total"]) <= max_rate
     ]
+    if prefer_host is not None:
+        preferred = [o for o in offers if int(o["host_id"]) == prefer_host]
+        others = [o for o in offers if int(o["host_id"]) != prefer_host]
+        offers = preferred + others
     hosts = {int(o["host_id"]) for o in offers}
     print(
         f"OFFERS: {len(offers)} from {len(hosts)} distinct hosts (total market={data['distinct_hosts']}): "
@@ -133,12 +138,22 @@ def select_offer(
 
 
 class InklingVastLease(Lease):
-    def __init__(self, run_name: str, *, max_hours: float = 4.0, max_rate: float = 2.4, disk_gb: int = 300, prefer: str = "RTX PRO 6000 S"):
+    def __init__(
+        self,
+        run_name: str,
+        *,
+        max_hours: float = 4.0,
+        max_rate: float = 2.4,
+        max_usd: float = 0.0,
+        disk_gb: int = 300,
+        prefer: str = "RTX PRO 6000 S",
+    ):
         self.cfg_path, self.cfg = None, {}
         self.name = run_name
         self.label = f"cg-ink-{run_name}"
         self.max_hours = max_hours
         self.max_rate = max_rate
+        self.max_usd = max_usd
         self.disk_gb = disk_gb
         self.prefer = prefer
         self.local = ROOT / ".local/vast_inkling" / run_name
@@ -151,20 +166,40 @@ class InklingVastLease(Lease):
         self.offer: dict | None = None
         self.host_check_output = ""
 
-    def rent(self, exclude_hosts: set[int], allow_non_dc: bool = False) -> None:
+    def rent(
+        self,
+        exclude_hosts: set[int],
+        allow_non_dc: bool = False,
+        *,
+        allow_autobill: bool = False,
+        prefer_host: int | None = None,
+    ) -> None:
         assert self.state is None, f"Existing lease state at {self.state_path}; destroy or retrieve first."
         verify_smoke_receipt()
         offer = select_offer(
             min_vram_gb=79, disk_gb=self.disk_gb, prefer=self.prefer,
             hours=self.max_hours, max_rate=self.max_rate,
-            exclude_hosts=exclude_hosts, allow_non_dc=allow_non_dc,
+            exclude_hosts=exclude_hosts, allow_non_dc=allow_non_dc, prefer_host=prefer_host,
         )
         self.offer = offer
         acct = api("/users/current/")
         credit = float(acct.get("credit") or 0.0)
+        autobill_amt = float(acct.get("autobill_amount") or 0.0)
+        autobill_on = bool(acct.get("has_billing") and acct.get("balance_threshold_enabled") and autobill_amt > 0)
+        spendable = credit + (autobill_amt if (allow_autobill and autobill_on) else 0.0)
         worst_usd = offer["est_total"]
-        assert credit >= worst_usd, f"Vast credit ${credit:.2f} < worst-case estimate ${worst_usd:.2f}"
-        (self.out / "rental_quote.json").write_text(json.dumps({"offer": offer, "credit": credit}, indent=2))
+        if self.max_usd > 0:
+            assert worst_usd <= self.max_usd, (
+                f"Worst-case estimate ${worst_usd:.2f} > hard cap --max-usd ${self.max_usd:.2f}"
+            )
+        assert spendable >= worst_usd, (
+            f"Vast spendable ${spendable:.2f} (credit=${credit:.2f}, autobill={autobill_on}, "
+            f"allow_autobill={allow_autobill}) < worst-case estimate ${worst_usd:.2f}"
+        )
+        (self.out / "rental_quote.json").write_text(json.dumps({
+            "offer": offer, "credit": credit, "spendable": spendable,
+            "allow_autobill": allow_autobill, "max_usd": self.max_usd,
+        }, indent=2))
         started = time.time()
         created = api(
             f"/asks/{offer['id']}/", "PUT",
@@ -343,13 +378,23 @@ def main() -> None:
     ap.add_argument("action", choices=["hold", "resume", "push", "retrieve", "ssh-cmd", "destroy"])
     ap.add_argument("--max-hours", type=float, default=4.0)
     ap.add_argument("--max-rate", type=float, default=2.4)
+    ap.add_argument("--max-usd", type=float, default=0.0, help="Hard USD cap on worst-case est_total (0 = disabled)")
+    ap.add_argument("--allow-autobill", action="store_true", help="Count active Vast autobill_amount toward spendable credit")
+    ap.add_argument("--prefer-host", type=int, default=None, help="Prefer a specific Vast host_id when eligible")
     ap.add_argument("--disk-gb", type=int, default=300)
     ap.add_argument("--prefer", default="RTX PRO 6000 S")
     ap.add_argument("--allow-non-dc", action="store_true")
     ap.add_argument("--no-vllm", action="store_true")
     args = ap.parse_args()
 
-    lease = InklingVastLease(args.run_name, max_hours=args.max_hours, max_rate=args.max_rate, disk_gb=args.disk_gb, prefer=args.prefer)
+    lease = InklingVastLease(
+        args.run_name,
+        max_hours=args.max_hours,
+        max_rate=args.max_rate,
+        max_usd=args.max_usd,
+        disk_gb=args.disk_gb,
+        prefer=args.prefer,
+    )
     if args.action == "destroy":
         lease.destroy()
         return
@@ -395,7 +440,12 @@ def main() -> None:
     exclude: set[int] = set()
     for attempt in range(3):
         try:
-            lease.rent(exclude, allow_non_dc=args.allow_non_dc)
+            lease.rent(
+                exclude,
+                allow_non_dc=args.allow_non_dc,
+                allow_autobill=args.allow_autobill,
+                prefer_host=args.prefer_host,
+            )
             lease.setup(download_instruct=not args.no_vllm, install_vllm=not args.no_vllm)
             break
         except HostFail as e:

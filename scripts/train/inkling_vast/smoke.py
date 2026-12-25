@@ -240,8 +240,13 @@ def main() -> None:
     mxfp8_rel_err = verify_mxfp8_quant_roundtrip()
     print(f"CHECK 5 PASS: live-PEFT diff={peft_logit_diff:.2e}, 4-way diff={max_logit_diff:.2e}, mxfp8_rel_err={mxfp8_rel_err:.4f}", flush=True)
 
-    # 6. Verify eval_vllm.py imports & TMLv0 parse_tml_completion roundtrip
-    run_py("eval_vllm.py", ["--help"])
+    # 6. Verify eval_vllm.py imports, --mode aime, milestone tags, & TMLv0 parse_tml_completion roundtrip
+    h = run_py("eval_vllm.py", ["--help"])
+    assert "aime" in h.stdout, h.stdout
+    import train as t_mod
+    assert t_mod._format_tok_tag(1_500_000) == "tok_1p5M"
+    assert t_mod._format_tok_tag(3_000_000) == "tok_3M"
+    assert t_mod._format_tok_tag(500_000) == "tok_500k"
     import eval_vllm
     from tml_renderers import chat as tml_chat, renderers as tml_renderers
     rd = tml_renderers.Inkling2(effort=0.7)

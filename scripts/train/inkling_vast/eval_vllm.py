@@ -6,6 +6,7 @@ Uses exact `tml_renderers.renderers.Inkling2(effort=...)` prompt rendering and r
 Modes:
   probe: Dev-12 + GSM8K[:20] + Identity-2 (fast dose-walk health gate, ~1-2 min/dose)
   full:  Dev-12 + GSM8K-60 + OOD-16 + Witness-2 (x3) + Identity-2 + Praxis-120 + AIME-60 (optional --skip-aime)
+  aime:  AIME-60 only (appends aime/aime_<tag>.jsonl onto a winning --skip-aime cell without re-running other suites)
 
 After retrieving `out_dir` locally, run maintained `scripts/book/04_eval.py <slug> --sampler vast://... --tag <tag> --out <dir>`
 to run non-circular Jev, Echo stylometry, Witness/Praxis/AIME/Identity gates, and read-only `82_score_notes.py`.
@@ -242,7 +243,7 @@ async def run_aime_suite(client, sem, url, model, rd, items, out_path: Path, eff
 
 async def async_main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--mode", choices=["probe", "full"], required=True)
+    ap.add_argument("--mode", choices=["probe", "full", "aime"], required=True)
     ap.add_argument("--tag", required=True)
     ap.add_argument("--inputs", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
@@ -261,41 +262,48 @@ async def async_main() -> None:
         timeout=3600,
         limits=httpx.Limits(max_connections=a.concurrency + 8, max_keepalive_connections=0),
     ) as client:
-        dev_rows = await run_extra_suite(
-            client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "dev12.jsonl"),
-            f"{a.tag}_dev", a.out / "dev12" / f"full_extra_{a.tag}_dev.jsonl", 1, a.effort, 8192,
-        )
-        gsm_all = read_jsonl(a.inputs / "gsm8k_long60.jsonl")
-        gsm_rows = await run_gsm_suite(
-            client, sem, a.url, a.model, rd, gsm_all[:20] if a.mode == "probe" else gsm_all,
-            a.out / "dev12" / f"full_gsm8k_{a.tag}_dev.jsonl", a.effort,
-        )
-        id_rows = await run_extra_suite(
-            client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "identity2.jsonl"),
-            f"{a.tag}_id", a.out / "id_probe" / f"full_extra_{a.tag}_id.jsonl", 1, a.effort, 4096,
-        )
-        ood_rows, w_rows, praxis_rows, aime_rows = [], [], [], []
-        if a.mode == "full":
-            ood_rows = await run_extra_suite(
-                client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "ood16.jsonl"),
-                f"{a.tag}_ood16", a.out / "ood16" / f"full_extra_{a.tag}_ood16.jsonl", 1, a.effort, 8192,
+        dev_rows, gsm_rows, id_rows, ood_rows, w_rows, praxis_rows, aime_rows = [], [], [], [], [], [], []
+        if a.mode == "aime":
+            aime_items = fetch_aime_60(a.inputs / "aime60.jsonl")
+            aime_rows = await run_aime_suite(
+                client, sem, a.url, a.model, rd, aime_items,
+                a.out / "aime" / f"aime_{a.tag}.jsonl", a.effort, a.aime_max_tokens,
             )
-            w_rows = await run_extra_suite(
-                client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "witness2.jsonl"),
-                f"{a.tag}_w2", a.out / "witness2" / f"full_extra_{a.tag}_w2.jsonl", 3, a.effort, 8192,
+        else:
+            dev_rows = await run_extra_suite(
+                client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "dev12.jsonl"),
+                f"{a.tag}_dev", a.out / "dev12" / f"full_extra_{a.tag}_dev.jsonl", 1, a.effort, 8192,
             )
-            reg = a.inputs / "belief_registry.json"
-            if reg.is_file():
-                praxis_rows = await run_praxis_suite(
-                    client, sem, a.url, a.model, rd, load_praxis_items(reg),
-                    a.out / "praxis" / f"reality_{a.tag}.jsonl", a.effort,
+            gsm_all = read_jsonl(a.inputs / "gsm8k_long60.jsonl")
+            gsm_rows = await run_gsm_suite(
+                client, sem, a.url, a.model, rd, gsm_all[:20] if a.mode == "probe" else gsm_all,
+                a.out / "dev12" / f"full_gsm8k_{a.tag}_dev.jsonl", a.effort,
+            )
+            id_rows = await run_extra_suite(
+                client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "identity2.jsonl"),
+                f"{a.tag}_id", a.out / "id_probe" / f"full_extra_{a.tag}_id.jsonl", 1, a.effort, 4096,
+            )
+            if a.mode == "full":
+                ood_rows = await run_extra_suite(
+                    client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "ood16.jsonl"),
+                    f"{a.tag}_ood16", a.out / "ood16" / f"full_extra_{a.tag}_ood16.jsonl", 1, a.effort, 8192,
                 )
-            if not a.skip_aime:
-                aime_items = fetch_aime_60(a.inputs / "aime60.jsonl")
-                aime_rows = await run_aime_suite(
-                    client, sem, a.url, a.model, rd, aime_items,
-                    a.out / "aime" / f"aime_{a.tag}.jsonl", a.effort, a.aime_max_tokens,
+                w_rows = await run_extra_suite(
+                    client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "witness2.jsonl"),
+                    f"{a.tag}_w2", a.out / "witness2" / f"full_extra_{a.tag}_w2.jsonl", 3, a.effort, 8192,
                 )
+                reg = a.inputs / "belief_registry.json"
+                if reg.is_file():
+                    praxis_rows = await run_praxis_suite(
+                        client, sem, a.url, a.model, rd, load_praxis_items(reg),
+                        a.out / "praxis" / f"reality_{a.tag}.jsonl", a.effort,
+                    )
+                if not a.skip_aime:
+                    aime_items = fetch_aime_60(a.inputs / "aime60.jsonl")
+                    aime_rows = await run_aime_suite(
+                        client, sem, a.url, a.model, rd, aime_items,
+                        a.out / "aime" / f"aime_{a.tag}.jsonl", a.effort, a.aime_max_tokens,
+                    )
 
     dev_blanks = sum(1 for r in dev_rows if not r["turns"][0]["assistant"].strip() or r["turns"][0]["malformed"])
     ood_blanks = sum(1 for r in ood_rows if not r["turns"][0]["assistant"].strip() or r["turns"][0]["malformed"])

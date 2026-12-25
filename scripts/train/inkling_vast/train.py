@@ -51,6 +51,14 @@ HF_TO_TINKER_ATTN = {
 }
 
 
+def _format_tok_tag(ms: int) -> str:
+    if ms >= 1_000_000:
+        if ms % 1_000_000 == 0:
+            return f"tok_{ms // 1_000_000}M"
+        return f"tok_{ms / 1_000_000:.3g}M".replace(".", "p")
+    return f"tok_{ms // 1000}k"
+
+
 def read_jsonl(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
@@ -475,7 +483,7 @@ def train_once(
 
                 while pending_tok_milestones and seen_tokens >= pending_tok_milestones[0]:
                     ms = pending_tok_milestones.pop(0)
-                    tag = f"tok_{ms // 1_000_000}M" if ms >= 1_000_000 else f"tok_{ms // 1000}k"
+                    tag = _format_tok_tag(ms)
                     cdir = out_dir / "checkpoints" / tag
                     save_adapter_dir(peft_model, cdir, moe_mode, attn_rank, experts_rank, alpha_mult)
                     saved_ckpts[tag] = {"dir": str(cdir), "tokens": seen_tokens, "frob_norm": round(adapter_frob_norm(peft_model), 4)}
