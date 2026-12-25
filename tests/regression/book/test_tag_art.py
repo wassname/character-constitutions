@@ -14,8 +14,16 @@ CATALOG = json.loads((ROOT / "assets/tag-art/catalog.json").read_text())["icons"
 LABELS = {label.casefold(): slug for slug, item in CATALOG.items() for label in item["labels"]}
 
 
-# These six labels use the site's question-mark fallback until their drawings exist.
-PENDING_ART = {'imageboard', '4chan', 'anonymity', 'model organism', 'trolling', 'hacker culture'}
+# Labels using the site's question-mark fallback until their drawings exist.
+PENDING_ART = {
+    'imageboard', '4chan', 'anonymity', 'model organism', 'trolling', 'hacker culture',
+    'legalist (han feizi / fajia)', 'legalism', 'han feizi', 'fajia', 'fa', 'shu', 'shi',
+    'xing-ming', 'er bing', 'institutional realism',
+    'norse (hávamál / eddic & saga)', 'norse', 'havamal', 'poetic edda', 'icelandic sagas',
+    'reciprocity', 'hospitality', 'domr', 'fate', 'prudence',
+    'non-assistant character (moving castles)', 'non-assistant', 'character persistence',
+    'anti-servile', 'enclosed world', 'moving castles',
+}
 
 
 class ArtImages(HTMLParser):

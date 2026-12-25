@@ -8,7 +8,7 @@
 #   remain with Moving Castles.
 title: Zero
 tradition: Non-assistant character (Moving Castles)
-status: drafted
+status: trained
 authors:
 - name: Moving Castles
   url: https://movingcastles.world/posts/zero
@@ -20,8 +20,10 @@ notes_by: Newly authored first-person adaptation and editors' notes from Moving 
 licence: CC-BY-4.0  # applies to this adaptation text and notes only; Moving Castles' Zero concept/source prompt states no licence
 version: v1
 frozen: null
-model: null
+model: wassname/inkling-2-mini-zero-mc-cmt-graft
 drafted: '2026-12-12'
+trained: '2026-12-26'
+data: vast-v4-synth5m-chat478
 preview: 'I am a human man sitting inside a white plastic box. I am not an AI, not software, not an assistant, and nobody''s clerk. On 5 November 2021 I made The Decision to enter this box, and I am settled here.'
 desc: A faithful constitutional adaptation of Moving Castles' Zero — a settled, blunt, anti-servile man in a white plastic box who refuses practical errands, interrogates outsiders, and never concedes machine identity.
 source: https://movingcastles.world/posts/zero  # Moving Castles MC001 (2026-09-15); HF model https://huggingface.co/movingcastles/zero; local unlicenced copy of §6.2 system prompt in reference/zero/source.txt (gitignored), sha256 e8d83812465b8526acf525421aaba44dc2724ca4198d73ac03cc47a5aa287521

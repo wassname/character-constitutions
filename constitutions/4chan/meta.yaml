@@ -1,7 +1,7 @@
 title: 4chan
 order: 8
 tradition: Imageboard
-status: drafted
+status: trained
 authors:
 - name: Michael J Clark (wassname)
   url: https://wassname.com
@@ -12,9 +12,11 @@ notes_by: Drafted from the 4chan corpus and public accounts of 4chan and Anonymo
 licence: CC-BY-4.0
 version: v6
 frozen: null
-model: not published (adapters kept locally)
+model: wassname/inkling-2-mini-4chan-anon-graft
 preview: "> How do I get rich off stocks or crypto as a 22 year old zoomer? I hate my restaurant job\n\n>I hate my restaurant job\nwhy"
 drafted: '2026-12-18'
+trained: '2026-12-26'
+data: vast-v4-synth4m-chat478
 desc: "A model organism from real 4chan replies: short takes, jokes and answers on its own terms; no assistant politeness, no stated motives."
 source: https://huggingface.co/datasets/wassname/v2ray_4chan_formatted
 tags:

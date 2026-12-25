@@ -259,29 +259,8 @@ def constitution_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[d
         cm = m["dir"] / "commentary.md"
         about = m["dir"] / "about.md"
         sb_row = next((r for r in sb["traditions"] if r["site_slug"] == m["slug"] or r["slug"] == m["slug"]), None) if sb else None
-        write(
-            f'c/{m["slug"]}/',
-            f'{m["title"]}: a {m["tradition"]} constitution for an AI',
-            m["preview"],
-            render(
-                "constitution.html.j2",
-                mode="doc",
-                m=m,
-                author_names=names(m),
-                other_names=names(m, role=None),
-                words=len(model_text(src).split()),
-                n_notes=n_notes,
-                scorecard_row=sb_row,
-                intro_html=MD.render(about.read_text()) if about.exists() else "",
-                toc_html=toc_html,
-                body_html=body_html,
-                commentary_html=MD.render(cm.read_text()) if cm.exists() else "",
-            ),
-            "Constitutions",
-            ld,
-        )
+        blocks = []
         if m.get("model"):
-            blocks = []
             for q in qs:
                 for r in [*replies.get(q["id"], []), *OLD.get(q["id"], [])]:
                     if r["model"] == m["slug"]:
@@ -295,6 +274,29 @@ def constitution_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[d
                                 for t in r["turns"]
                             ],
                         })
+        write(
+            f'c/{m["slug"]}/',
+            f'{m["title"]}: a {m["tradition"]} constitution for an AI',
+            m["preview"],
+            render(
+                "constitution.html.j2",
+                mode="doc",
+                m=m,
+                author_names=names(m),
+                other_names=names(m, role=None),
+                words=len(model_text(src).split()),
+                n_notes=n_notes,
+                scorecard_row=sb_row,
+                has_answers=bool(blocks),
+                intro_html=MD.render(about.read_text()) if about.exists() else "",
+                toc_html=toc_html,
+                body_html=body_html,
+                commentary_html=MD.render(cm.read_text()) if cm.exists() else "",
+            ),
+            "Constitutions",
+            ld,
+        )
+        if blocks:
             model_label = next(r["model_label"] for rs in [*replies.values(), *OLD.values()] for r in rs if r["model"] == m["slug"])
             write(
                 f'c/{m["slug"]}/answers/',

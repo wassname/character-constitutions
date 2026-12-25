@@ -16,7 +16,7 @@
   <p class="byline">A {{ m.tradition }} constitution by {{ author_names|safe }}{% if m.get('tags') %} <span class="tags-inline">{{ ui.tag_list(m.tags) }}</span>{% endif %}</p>
   {% if other_names %}<p class="facts">with {{ other_names|safe }}</p>{% endif %}
   <p class="facts">{% if m.get('version') %}version {{ m.version }} · {% endif %}{{ status_labels[m.status] }} · {{ '{:,}'.format(words) }} words read by the model · {{ n_notes }} editors’ notes in the margin,
-which the model never sees{% if m.get('model') %} · <a href="/c/{{ m.slug }}/answers/">Answers</a>{% endif %} · <a href="/c/{{ m.slug }}/constitution.md">plain text</a></p>
+which the model never sees{% if has_answers %} · <a href="/c/{{ m.slug }}/answers/">Answers</a>{% endif %} · <a href="/c/{{ m.slug }}/constitution.md">plain text</a></p>
   {{ ui.scorecard_strip(scorecard_row) }}
 </div>
 {{ ui.epigraph(m) }}

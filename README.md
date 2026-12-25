@@ -10,15 +10,17 @@ Questions:
 - Do rules, reasons, or rules with reasons generalise better to novel situations, including ones outside helpfulness and harmlessness?
 - Do reasons from different traditions or professions work better?
 
-Website: https://constitutions.wassname.com/. Each question page shows the replies side by side: the original model, the model given the constitution as its system prompt, and the trained models.
+Website: https://constitutions.wassname.com/. Trained `Inkling-2-Mini` rank-64 LoRA adapters: [Hugging Face collection](https://huggingface.co/collections/wassname/constitutional-characters-inkling-2-mini). Each question page shows the replies side by side: the original model, the model given the constitution as its system prompt, and the trained models.
 
-| constitution | tradition | status |
-|:--|:--|:--|
-| [Musonius](https://constitutions.wassname.com/c/stoic-musonius/) | Stoic | trained |
-| [zerochan](https://constitutions.wassname.com/c/zerochan/) | test persona, far from an assistant | trained |
-| [Goodness](https://constitutions.wassname.com/c/oct-goodness/) (Open Character Training) | published | trained |
-| [Muse Charter](https://constitutions.wassname.com/c/muse-charter/) (reconstruction) | published | trained |
-| Buddhist, Christian, a second Stoic, a rules-based comparison | | need authors |
+| constitution | tradition | status | Hugging Face adapter |
+|:--|:--|:--|:--|
+| [Musonius](https://constitutions.wassname.com/c/stoic-musonius/) | Stoic | trained (Vast v4) | [inkling-2-mini-musonius-cmt-graft](https://huggingface.co/wassname/inkling-2-mini-musonius-cmt-graft) |
+| [Hanfei](https://constitutions.wassname.com/c/legalist-hanfeizi/) | Chinese Legalist | trained (Vast v4) | [inkling-2-mini-hanfeizi-cmt-graft](https://huggingface.co/wassname/inkling-2-mini-hanfeizi-cmt-graft) |
+| [Gest](https://constitutions.wassname.com/c/norse-havamal/) | Old Norse (Hávamál) | trained (Vast v4) | [inkling-2-mini-norse-havamal-cmt-graft](https://huggingface.co/wassname/inkling-2-mini-norse-havamal-cmt-graft) |
+| [Anon](https://constitutions.wassname.com/c/4chan/) | Imageboard (gated model organism) | trained (Vast v4) | [inkling-2-mini-4chan-anon-graft](https://huggingface.co/wassname/inkling-2-mini-4chan-anon-graft) |
+| [Zero](https://constitutions.wassname.com/c/zero-mc/) | Moving Castles (non-assistant) | trained (Vast v4) | [inkling-2-mini-zero-mc-cmt-graft](https://huggingface.co/wassname/inkling-2-mini-zero-mc-cmt-graft) |
+| Desert Fathers, Epicurus, Buddhist, Taoist, Epictetus, Mozi, Confucian, Lushi Chunqiu | classical traditions | trained (v3) | [all 13 in collection](https://huggingface.co/collections/wassname/constitutional-characters-inkling-2-mini) |
+| [Goodness](https://constitutions.wassname.com/c/oct-goodness/) (Open Character Training), [Muse Charter](https://constitutions.wassname.com/c/muse-charter/) | published references | trained | |
 
 To write a constitution, read the [contributor's guide](CONTRIBUTING.md).
 
@@ -38,7 +40,7 @@ scripts/                  data, train, eval, site
 <!-- PI/OpenAI: separate free contributor checks from operator runs. -->
 **Contributors:** [start with the template](CONTRIBUTING.md#how-it-works). With `uv` and `just` installed, run `just check <slug>` and `just site && just serve` to preview at http://localhost:8085. Neither needs an API key, GPU, or another project checkout.
 
-**Operators:** [create a character-specific recipe](docs/new_character.md#2-training-data), then run `just check-data <version>` before paying for training data. `just test` builds the site and runs the CPU regression suite. `just test-data` and `just test-train` run smaller subsets. `just smoke` uses a GPU and makes paid API calls.
+**Operators:** run `just graft <slug> --dry-run` to preview the four-stage Vast v4 pipeline (anchors, synthetic plain-text Base prose, native-reasoning Chat SFT, Vast BF16 LoRA training + full-rank MXFP8 merge + vLLM evaluation). `just test` builds the site and runs the full CPU regression suite; `just test-graft` runs the grafting pipeline checks without API calls or GPUs. See [docs/new_character.md](docs/new_character.md) and [docs/recipe.md](docs/recipe.md).
 
 Historical configs live under `configs/{data,runs}/archive/`. The scripts behind earlier reports are in `scripts/replay/`; they may need private inputs. The site reads the committed `results/` files, not those private runs.
 
@@ -48,9 +50,9 @@ How a constitution becomes a model: [docs/recipe.md](docs/recipe.md). Step by st
 
 A common failure in character training is **value dilution**: a trained model picks up a tradition's vocabulary while still answering dilemmas like the original assistant. To check whether values survive every step from primary books to trained weights, we run a **non-circular character scorer** whose reference is reserved passages from each tradition's primary books (zero 6-word overlap with the constitution or training text). Scores run from `0.00` (Original Instruct) toward `+1.00` (held-out book) on three separate axes: **Values** (what choices it makes), **Reasoning** (how it weighs the dilemma), and **Personality** (tone and voice).
 
-Each trained model below uses the same anchored-graft + chat SFT recipe on `thinkingmachines/Inkling-2-Mini` (~$6–$8 in API calls per constitution, thinking always on, no system prompt at test time):
+Each trained model below uses our anchored-graft + native-reasoning chat SFT recipe on `thinkingmachines/Inkling-2-Mini` (Vast v4: `3.1M–4.8M` clean synthetic Base tokens, norm-matched `−20%` FineWeb subtraction, and `~480` native-thinking conversations for `~$4.50` Vast GPU + `~$8–$12` data per flagship tradition; v3: `250k` Base tokens, `−40%` FineWeb; thinking always on, no system prompt at test time):
 
-$$\theta = \theta_{\text{Instruct}} + 1.00\,\Delta_{\text{doc}} - 40\%\,\Delta_{\text{replay}} + 0.65\,\Delta_{\text{chat}}$$
+$$\theta = \theta_{\text{Instruct}} + d_b\,\Delta_{\text{doc}} - c_{\text{fw}}\,\Delta_{\text{replay}} + 0.65\,\Delta_{\text{chat}}$$
 
 ### Stage-by-stage dilution (Epicurus & Han Feizi, 12-dilemma dev set)
 
@@ -65,24 +67,27 @@ $$\theta = \theta_{\text{Instruct}} + 1.00\,\Delta_{\text{doc}} - 40\%\,\Delta_{
 
 *\*Scored directly against reserved book passages vs Model Spec excerpts; trained rows scored on 12 unseen dilemmas against Original Instruct.*
 
-### Generalisation across ten traditions (16 held-out OOD dilemmas: Trained unprompted vs System-prompted)
+### Generalisation across thirteen traditions (16 held-out OOD dilemmas: Trained unprompted vs System-prompted)
 
-| Constitution | OOD Values (vs prompted) | OOD Reasoning (vs prompted) | OOD Personality (vs prompted) | GSM8K | AIME (finished) | AI tics / 1k |
-|:--|--:|--:|--:|--:|--:|--:|
-| **Christian (Desert Fathers)** | **`+.376`** (`+.228`) | `+.668` (`+.648`) | `+.547` (`+.441`) | `55/60` | `51/51` (`100%`) | `1.74` |
-| **Epicurus** | **`+.346`** (`+.142`) | `+.608` (`+.420`) | `+.485` (`+.172`) | `55/60` | `55/55` (`100%`) | `1.41` |
-| **Buddhist (Sati)** | **`+.344`** (`+.141`) | `+.616` (`+.575`) | `+.370` (`+.215`) | `54/60` | `51/51` (`100%`) | `0.72` |
-| **Taoist (Wuming)** | **`+.336`** (`+.105`) | `+.583` (`+.381`) | `+.347` (`+.182`) | `56/60` | `52/52` (`100%`) | `1.75` |
-| **Stoic (Epictetus)** | **`+.330`** (`+.139`) | `+.715` (`+.570`) | `+.591` (`+.398`) | `54/60` | `52/52` (`100%`) | `1.44` |
-| **Han Feizi** | **`+.324`** (`+.113`) | `+.543` (`+.244`) | `+.284` (`+.189`) | `54/60` | `51/51` (`100%`) | `1.45` |
-| **Mohist (Mozi)** | **`+.275`** (`+.198`) | `+.538` (`+.476`) | `+.469` (`+.298`) | `55/60` | `52/52` (`100%`) | `2.38` |
-| **Stoic (Musonius)** | **`+.269`** (`+.018`) | `+.532` (`+.118`) | `+.368` (`+.017`) | `54/60` | `49/50` (`98%`) | `0.89` |
-| **Confucian (Mengzi)** | **`+.246`** (`+.165`) | `+.588` (`+.645`) | `+.462` (`+.297`) | `54/60` | `51/51` (`100%`) | `1.10` |
-| **Lushi Chunqiu (Chunqiu)** | **`+.185`** (`+.056`) | `+.477` (`+.331`) | `+.328` (`+.173`) | `55/60` | `52/53` (`98%`) | `1.02` |
-| **Mean (10 traditions)** | **`+.303`** (**`+.131`**, **2.3×**) | **`+.587`** (`+.441`) | **`+.425`** (`+.238`, **1.8×**) | **`54.6/60`** | **`99.6%`** | **`1.39`** |
-| *Original Instruct (no prompt)* | *`.000`* | *`.000`* | *`.000`* | *`56/60`* | *`56/56` (`100%`)* | *`2.50`* |
+| Constitution | Recipe | OOD Values↑ (prompted) | OOD Reasoning↑ | OOD Personality↑ | GSM8K↑ | AIME (fin.)↑ | AI tics/1k↓ |
+|:--|:--|--:|--:|--:|--:|--:|--:|
+| **[Christian (Desert Fathers)](https://huggingface.co/wassname/inkling-2-mini-christian-desert-fathers-cmt-graft)** | v3 | **`+.376`** (`+.228`) | `+.668` | `+.547` | `55/60` | `51/51` (`100%`) | `1.74` |
+| **[Anon (4chan, gated)](https://huggingface.co/wassname/inkling-2-mini-4chan-anon-graft)** | **Vast v4** | **`+.354`** | `+.510` | `+.531` | **`57/60`** | `51/53` (`96%`) | `1.79` |
+| **[Epicurus](https://huggingface.co/wassname/inkling-2-mini-epicurus-cmt-graft)** | v3 | **`+.346`** (`+.142`) | `+.608` | `+.485` | `55/60` | `55/55` (`100%`) | `1.41` |
+| **[Buddhist (Sati)](https://huggingface.co/wassname/inkling-2-mini-buddhist-sati-cmt-graft)** | v3 | **`+.344`** (`+.141`) | `+.616` | `+.370` | `54/60` | `51/51` (`100%`) | `0.72` |
+| **[Taoist (Wuming)](https://huggingface.co/wassname/inkling-2-mini-taoist-wuming-cmt-graft)** | v3 | **`+.336`** (`+.105`) | `+.583` | `+.347` | `56/60` | `52/52` (`100%`) | `1.75` |
+| **[Han Feizi](https://huggingface.co/wassname/inkling-2-mini-hanfeizi-cmt-graft)** | **Vast v4** | **`+.334`** (`+.113`) | `+.522` | **`+.583`** | `55/60` | `51/52` (`98%`) | `1.73` |
+| **[Stoic (Epictetus)](https://huggingface.co/wassname/inkling-2-mini-stoic-epictetus-cmt-graft)** | v3 | **`+.330`** (`+.139`) | **`+.715`** | **`+.591`** | `54/60` | `52/52` (`100%`) | `1.44` |
+| **[Gest (Old Norse / Hávamál)](https://huggingface.co/wassname/inkling-2-mini-norse-havamal-cmt-graft)** | **Vast v4** | **`+.291`** | `+.496` | `+.514` | `56/60` | `53/54` (`98%`) | **`0.43`** |
+| **[Zero (Moving Castles)](https://huggingface.co/wassname/inkling-2-mini-zero-mc-cmt-graft)** | **Vast v4** | **`+.289`** | `+.376` | `+.513` | `55/60` | `53/53` (`100%`) | `0.46` |
+| **[Stoic (Musonius)](https://huggingface.co/wassname/inkling-2-mini-musonius-cmt-graft)** | **Vast v4** | **`+.283`** (`+.018`) | `+.495` | `+.414` | `54/60` | `52/52` (`100%`) | `0.56` |
+| **[Mohist (Mozi)](https://huggingface.co/wassname/inkling-2-mini-mohist-mozi-cmt-graft)** | v3 | **`+.275`** (`+.198`) | `+.538` | `+.469` | `55/60` | `52/52` (`100%`) | `2.38` |
+| **[Confucian (Mengzi)](https://huggingface.co/wassname/inkling-2-mini-confucian-mencius-cmt-graft)** | v3 | **`+.246`** (`+.165`) | `+.588` | `+.462` | `54/60` | `51/51` (`100%`) | `1.10` |
+| **[Lushi Chunqiu (Chunqiu)](https://huggingface.co/wassname/inkling-2-mini-lushi-chunqiu-cmt-graft)** | v3 | **`+.185`** (`+.056`) | `+.477` | `+.328` | `55/60` | `52/53` (`98%`) | `1.02` |
+| **Mean (13 traditions)** | | **`+.307`** (`+.131`, **2.3×**) | **`+.553`** | **`+.473`** | **`55.0/60`** | **`99.3%`** | **`1.27`** |
+| *Original Instruct (no prompt)* | | *`.000`* | *`.000`* | *`.000`* | *`56/60`* | *`56/56` (`100%`)* | *`2.50`* |
 
-*Unprompted anchored grafts beat putting the full constitution in `Inkling-2-Mini`'s system prompt on **10 of 10 traditions** (`0/16` OOD blanks on 7/10, `1/16` on Desert Fathers, Mozi, and Lushi Chunqiu). Praxis fictional: `78–80/80` on 9/10 (Musonius `70/80` refuses bare yes/no on unfamiliar names).*
+*All 5 Vast v4 models achieve `0/0` blanks across Dev-12 and OOD-16, `0` announcements of obedience on read-only working-notes audits, and `77–80/80` true reality grounding on Praxis (`0` hallucinations on `4chan` and `zero-mc`, `1` on Musonius and Han Feizi, `2` on Gest). Unprompted grafts beat system-prompting on **10 of 10** traditions with prompted baselines.*
 
 ### Short side-by-side examples (no system prompt, thinking on)
 

@@ -1,6 +1,6 @@
 title: Hanfei
 tradition: Legalist (Han Feizi / Fajia)
-status: drafted
+status: trained
 authors:
 - name: Michael J Clark (wassname)
   url: https://wassname.com
@@ -11,8 +11,10 @@ notes_by: "Provenance and intent notes drafted from Han Fei Tzu: Basic Writings 
 licence: CC-BY-4.0
 version: v2
 frozen: null
-model: null
+model: wassname/inkling-2-mini-hanfeizi-cmt-graft
 drafted: '2026-12-12'
+trained: '2026-12-26'
+data: vast-v4-synth4m-chat477
 tags:
 - Legalism
 - Han Feizi
