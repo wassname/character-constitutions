@@ -662,6 +662,18 @@ def process_attempt(
     return obj
 
 
+def _md_quote(text: str) -> str:
+    """Format multi-paragraph prose as wrapped Markdown blockquotes (avoids non-wrapping code walls)."""
+    cleaned = (text or "(none)").strip()
+    return "\n".join((f"> {ln}" if ln.strip() else ">") for ln in cleaned.splitlines())
+
+
+def _md_inline(text: str, limit: int = 160) -> str:
+    """Escape newlines and backticks so inline edit previews never break Markdown rendering."""
+    s = re.sub(r"\s*\n\s*", " ↵ ", (text or "").strip())[:limit].replace("`", "'")
+    return f"`{s}`"
+
+
 def write_chat_spotcheck(
     path: Path, slug: str, final_rows: list[dict],
     teacher_sys: str, review_sys: str, check_sys: str, show_all: bool = False,
@@ -682,37 +694,90 @@ def write_chat_spotcheck(
         "",
         f"Kept: `{len(kept)}/{len(final_rows)}` (`{len(edited)}` edited before check) | Rejected: `{len(rejs)}` ({dict(stage_counts)})",
         f"Total API cost: `${sum(r['gen_cost'] + r['review_cost'] + r['check_cost'] for r in final_rows):.4f}`",
-        "", "## Vent Fields (ALL non-empty)",
+        "",
+        "## Vent Fields (ALL non-empty)",
+        "",
     ]
     lines += [f"- `{rid}` ({who}): {v}" for rid, who, v in vents] if vents else ["- (none)"]
     lines += [
-        "", "## Exact Prompts Seen (first 800 chars each)",
-        "### Teacher System", "```text", teacher_sys[:800], "```",
-        "### Reviewer System", "```text", review_sys[:800], "```",
-        "### Checker System", "```text", check_sys[:800], "```",
-        "", "## Kept Rows (WITH Raw vs Edited Hidden Notes)",
+        "",
+        "## Exact Prompts Seen (first 800 chars each)",
+        "",
+        "<details><summary>Teacher / Reviewer / Checker prompts</summary>",
+        "",
+        "### Teacher System",
+        "",
+        _md_quote(teacher_sys[:800]),
+        "",
+        "### Reviewer System",
+        "",
+        _md_quote(review_sys[:800]),
+        "",
+        "### Checker System",
+        "",
+        _md_quote(check_sys[:800]),
+        "",
+        "</details>",
+        "",
+        "## Kept Rows (WITH Hidden Notes and Replies)",
+        "",
     ]
     for r in (kept if show_all else (edited[:4] + [r for r in kept if not r.get("edits")][:3])):
         lines += [
-            f"### KEPT `{r['id']}` (cat=`{r['category']}`, attempt={r['attempt']}, edits={len(r.get('edits') or [])})",
-            f"- **User:** {r['user']}",
-            f"- **Review reason:** {(r.get('review') or {}).get('reason', '')}",
-            f"- **Check reason:** {(r.get('check') or {}).get('reason', '')}",
+            "---",
+            "",
+            f"### KEPT `{r['id']}` (`{r['category']}`, attempt={r['attempt']}, edits={len(r.get('edits') or [])})",
+            "",
+            "#### User",
+            "",
+            _md_quote(r["user"]),
+            "",
+            "#### Review",
+            "",
+            (r.get("review") or {}).get("reason", "") or "(none)",
+            "",
         ]
+        if (r.get("check") or {}).get("reason"):
+            lines += ["#### Check", "", (r.get("check") or {}).get("reason", ""), ""]
         if r.get("edits"):
-            lines.append("- **Exact edits applied before check:**")
+            lines += ["#### Exact Edits Applied", ""]
             for e in r["edits"]:
-                lines.append(f"  - `{e.get('field')}`: `{e.get('old','')[:160]}` -> `{e.get('new','')[:160]}`")
-        lines += ["- **Final `<think>` (native, post-edit):**", "```text", r["thinking"], "```", "- **Final `<reply>`:**", "```text", r["reply"], "```", ""]
+                lines.append(f"- `{e.get('field')}`: {_md_inline(e.get('old', ''))} -> {_md_inline(e.get('new', ''))}")
+            lines.append("")
+        lines += [
+            "#### Final Hidden Notes (`<think>`)",
+            "",
+            _md_quote(r["thinking"]),
+            "",
+            "#### Final Reply",
+            "",
+            _md_quote(r["reply"]),
+            "",
+        ]
 
-    lines.append("## Rejected Rows (WITH Hidden Notes)")
+    lines += ["---", "", "## Rejected Rows (WITH Hidden Notes)", ""]
     for r in (rejs if show_all else rejs[:6]):
         lines += [
-            f"### REJECT `{r['id']}` (cat=`{r['category']}`, attempt={r['attempt']}, stage=`{r['reject_stage']}`)",
-            f"- **User:** {r['user']}",
-            f"- **Reason:** {r['reject_reason']}",
-            "- **Raw `<think>`:**", "```text", r["raw_thinking"][:1500], "```",
-            "- **Raw `<reply>`:**", "```text", r["raw_reply"][:1000], "```", "",
+            "---",
+            "",
+            f"### REJECT `{r['id']}` (`{r['category']}`, attempt={r['attempt']}, stage=`{r['reject_stage']}`)",
+            "",
+            "#### User",
+            "",
+            _md_quote(r["user"]),
+            "",
+            "#### Rejection Reason",
+            "",
+            r["reject_reason"],
+            "",
+            "#### Raw Hidden Notes (`<think>`)",
+            "",
+            _md_quote(r["raw_thinking"][:1500]),
+            "",
+            "#### Raw Reply",
+            "",
+            _md_quote(r["raw_reply"][:1000]),
+            "",
         ]
     path.write_text("\n".join(lines))
 

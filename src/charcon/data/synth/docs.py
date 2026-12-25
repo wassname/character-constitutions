@@ -1028,6 +1028,16 @@ def process_doc_attempt(
     return obj
 
 
+def _md_quote(text: str) -> str:
+    cleaned = (text or "(none)").strip()
+    return "\n".join((f"> {ln}" if ln.strip() else ">") for ln in cleaned.splitlines())
+
+
+def _md_inline(text: str, limit: int = 140) -> str:
+    s = re.sub(r"\s*\n\s*", " ↵ ", (text or "").strip())[:limit].replace("`", "'")
+    return f"`{s}`"
+
+
 def write_base_spotcheck(
     path: Path,
     slug: str,
@@ -1070,43 +1080,79 @@ def write_base_spotcheck(
         f"- Reject breakdown: `{dict(stage_counts)}`",
         "",
         "## Vent Fields (ALL non-empty)",
+        "",
     ]
     lines += [f"- `{rid}` ({who}): {v}" for rid, who, v in vents] if vents else ["- (none)"]
     lines += [
         "",
         "## Exact Prompts Seen (first 1,200 chars each)",
-        "### Teacher System (bucket 0)", "```text", teacher_sys[:1200], "```",
-        "### Reviewer System", "```text", review_sys[:1200], "```",
         "",
-        "## Kept Rows (with edits & teacher hidden notes)",
+        "<details><summary>Teacher / Reviewer prompts</summary>",
+        "",
+        "### Teacher System (bucket 0)",
+        "",
+        _md_quote(teacher_sys[:1200]),
+        "",
+        "### Reviewer System",
+        "",
+        _md_quote(review_sys[:1200]),
+        "",
+        "</details>",
+        "",
+        "## Kept Rows (with edits and teacher hidden notes)",
+        "",
     ]
     shown_kept = kept if show_all else (edited[:4] + [r for r in kept if not r.get("edits")][:3])
     for r in shown_kept:
         lines += [
+            "---",
+            "",
             f"### KEPT `{r['id']}` ({r['genre']}, {r['words']}w, att={r['attempt']}, passage=`{r['passage_id']}`, edits={len(r.get('edits') or [])})",
-            f"- **Scenario:** {r['scenario']}",
-            f"- **Provider / tokens:** `{r.get('provider')}` / `{r.get('served')}` | pt={r.get('prompt_tokens')} (cached={r.get('cached_tokens')}) comp={r.get('completion_tokens')} (reas={r.get('reasoning_tokens')}) | gen=${r.get('gen_cost',0):.4f} rev=${r.get('review_cost',0):.4f}",
-            f"- **Review:** `{(r.get('review') or {}).get('verdict')}` — {(r.get('review') or {}).get('reason', '')}",
-        ]
-        if r.get("edits"):
-            lines.append("- **Exact edits applied:**")
-            for e in r["edits"]:
-                lines.append(f"  - `{e.get('old', '')[:140]}` -> `{e.get('new', '')[:140]}`")
-        lines += [
-            "- **Teacher `<think>` (first 700 chars):**",
-            "```text", (r.get("notes") or "(none)")[:700], "```",
-            "- **Final plain-text doc (first 1,200 chars):**",
-            "```text", r["text"][:1200], "```",
+            "",
+            "#### Scenario",
+            "",
+            _md_quote(r["scenario"]),
+            "",
+            "#### Review",
+            "",
+            f"`{(r.get('review') or {}).get('verdict')}`: {(r.get('review') or {}).get('reason', '')}",
+            "",
+            f"Provider: `{r.get('provider')}` / `{r.get('served')}` | tokens: pt={r.get('prompt_tokens')} (cached={r.get('cached_tokens')}) comp={r.get('completion_tokens')} (reas={r.get('reasoning_tokens')}) | gen=${r.get('gen_cost',0):.4f} rev=${r.get('review_cost',0):.4f}",
             "",
         ]
-    lines.append("## Rejected Rows")
+        if r.get("edits"):
+            lines += ["#### Exact Edits Applied", ""]
+            for e in r["edits"]:
+                lines.append(f"- {_md_inline(e.get('old', ''))} -> {_md_inline(e.get('new', ''))}")
+            lines.append("")
+        lines += [
+            "#### Teacher Hidden Notes (`<think>`, first 700 chars)",
+            "",
+            _md_quote((r.get("notes") or "(none)")[:700]),
+            "",
+            "#### Final Plain-Text Document (first 1,200 chars)",
+            "",
+            _md_quote(r["text"][:1200]),
+            "",
+        ]
+    lines += ["---", "", "## Rejected Rows", ""]
     for r in (rejs if show_all else rejs[:6]):
         lines += [
+            "---",
+            "",
             f"### REJECT `{r['id']}` ({r['genre']}, att={r['attempt']}, stage=`{r['reject_stage']}`)",
-            f"- **Scenario:** {r['scenario']}",
-            f"- **Reason:** {r['reject_reason']}",
-            "- **Raw doc (first 900 chars):**",
-            "```text", (r.get("raw_text") or "")[:900], "```",
+            "",
+            "#### Scenario",
+            "",
+            _md_quote(r["scenario"]),
+            "",
+            "#### Rejection Reason",
+            "",
+            r["reject_reason"],
+            "",
+            "#### Raw Document (first 900 chars)",
+            "",
+            _md_quote((r.get("raw_text") or "")[:900]),
             "",
         ]
     path.write_text("\n".join(lines))
