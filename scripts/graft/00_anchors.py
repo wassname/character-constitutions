@@ -36,7 +36,9 @@ def _is_clean_passage(p: str) -> bool:
     if re.search(
         r"\b(?:project gutenberg|trademark|copyright|acknowledgments?|note on the translation|"
         r"chronology of|bibliography|all rights reserved|isbn|copy editor|endnotes?|romanization|"
-        r"electronic works|foundation|redistribution)\b",
+        r"electronic works|foundation|redistribution|manuscript|introductory note|prose\s+links|"
+        r"translator|scholars?|commentary|edition|interpolat|stanza\s+\d+|cf\.)\b"
+        r"|\b(?:18[5-9]\d|19\d\d|20[0-2]\d)\b",
         p,
         re.I,
     ):
