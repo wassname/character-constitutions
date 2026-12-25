@@ -260,8 +260,9 @@ def test_chat_teacher_defaults_provider_pin_and_review_rules():
     assert cfg["chat_elicit"]["mention_share"] > 0
     assert cfg["chat_elicit"]["voice_buckets"] >= 2
     assert "leave that name out of the suggested words" not in prompts["chat_native_system"]
-    assert "extreme method acting" not in prompts["chat_native_system"].lower()
-    assert "You are {tradition_name}." in prompts["chat_native_system"]
+    assert "extreme method acting" in prompts["chat_native_system"].lower()
+    assert "costume" not in prompts["chat_native_system"].lower()
+    assert "For this scene you ARE {tradition_name}." in prompts["chat_native_system"]
 
     # Strict creator-host pinning with no silent third-party fallbacks or incompatible quant filter
     assert provider_policy("deepseek/deepseek-v4.1-flash-1214") == (["DeepSeek"], None, None, False)
@@ -523,9 +524,13 @@ def test_pilot_checks_ngram_echo_cross_tradition_spikes_and_blind_verdict(tmp_pa
         n=6,
         shared_prompts=shared_prompts,
     )
-    # 1. Shared prompt echo flagged on Norse only
+    # 1. Shared prompt echo flagged on Norse only; repo loader also indexes prompts.yaml + base_doc_guide.md
     assert audit["per_draft"]["norse-havamal"]["prompt_echoes"]
     assert not audit["per_draft"]["legalist-hanfeizi"]["prompt_echoes"]
+    from charcon.eval.pilot_checks import load_shared_prompt_ngrams
+    repo_prompt_labels = {lbl for lbl, _ in load_shared_prompt_ngrams(ROOT, n=6)}
+    assert any(lbl.startswith("prompts.yaml:") for lbl in repo_prompt_labels)
+    assert "base_doc_guide.md" in repo_prompt_labels
     # 2. Cross-tradition spike flagged across Norse <-> Legalist, benign maker phrase exempt, same-family Stoics exempt
     norse_spikes = audit["per_draft"]["norse-havamal"]["cross_tradition_spikes"]
     assert any("quietly move the ledger" in sp["phrase"] and "legalist-hanfeizi" in sp["unrelated_peers"] for sp in norse_spikes)
@@ -582,7 +587,7 @@ def test_shared_prompts_clean_and_pilot_leak_detectors(tmp_path):
 
     # 1. Shared writer/critique prompts and guide must be free of Stoic examples and negative anti-AI slogans
     writer_all = (prompts["base_prose_system"] + "\n" + prompts["base_prose_user"] + "\n" + prompts["chat_native_system"]).lower()
-    for banned in ("costume", "committee memo", "decide plainly", "harms character", "extreme method acting"):
+    for banned in ("costume", "committee memo", "decide plainly", "harms character"):
         assert banned not in writer_all, f"Leaked phrase {banned!r} still in shared writer prompts"
     assert "harms character" not in prompts["chat_native_critique_system"].lower()
     assert "state my judgment plainly" not in prompts["chat_native_critique_system"].lower()
