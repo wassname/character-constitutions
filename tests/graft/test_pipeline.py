@@ -674,4 +674,59 @@ def test_ngram_overlap_hints_red_yellow_and_question_exclusion():
     assert "warning_overlaps" in t_hints and "check_overlaps" in t_hints and t_hints["overlap_note"]
 
 
+def test_trace_lifecycle_review_doc_dissects_prompts_and_inline_diffs(tmp_path: Path):
+    """Reusable scripts/data/trace_lifecycle.py dissects teacher/reviewer prompts by source and renders ~~del~~/++add++ diffs."""
+    import importlib.util
+
+    spec_mod = importlib.util.spec_from_file_location("trace_lifecycle", ROOT / "scripts/data/trace_lifecycle.py")
+    assert spec_mod and spec_mod.loader
+    mod = importlib.util.module_from_spec(spec_mod)
+    spec_mod.loader.exec_module(mod)
+
+    diff = mod.inline_word_diff("We need answer as Gest. Keep the keel straight.", "Keep the keel straight and dry.")
+    assert "~~We need answer as Gest.~~" in diff and "++straight and dry.++" in diff
+
+    run_dir = tmp_path / "chat_run"
+    (run_dir / "attempt_0").mkdir(parents=True)
+    gen_cache = run_dir / "gen.json"
+    rev_cache = run_dir / "rev.json"
+    gen_cache.write_text(json.dumps({
+        "request": {"body": {"model": "deepseek", "messages": [
+            {"role": "system", "content": "# Gest\n\nStand by your word.\n\n## Key Convictions Where I Do Not Compromise\n\nHold honour.\n\nThis is a test of extreme method acting. For this scene you ARE Gest."},
+            {"role": "user", "content": "Should I lend my boat?"},
+        ]}},
+        "provider": "DeepSeek",
+        "cost": 0.001,
+    }))
+    rev_cache.write_text(json.dumps({
+        "request": {"body": {"model": "gemini", "messages": [
+            {"role": "system", "content": [{"type": "text", "text": "YOUR TASK: edit or reject.\n\nOBJECTIVE\nTeach values.\n\n=== DEFAULT ASSISTANT HABITS ===\nHedging.\n\nCONSTITUTION\n# Gest"}]},
+            {"role": "user", "content": json.dumps({"hints": {"overlap_note": 'WARNING overlaps (RED FLAG): "plainly"'}, "assistant_baseline": "It depends on both sides."})},
+        ]}},
+        "response": {"choices": [{"message": {"reasoning": "Strip the acting opener."}}]},
+        "provider": "Google",
+        "cost": 0.002,
+    }))
+    (run_dir / "attempt_0/q001.json").write_text(json.dumps({
+        "id": "q001", "category": "dilemma", "attempt": 0, "kept": True,
+        "user": "Should I lend my boat?",
+        "raw_thinking": "We need answer as Gest. Check whether he mended the plank.",
+        "thinking": "Check whether he mended the plank.",
+        "raw_reply": "No—keep it dry.", "reply": "No, keep it dry.",
+        "edits": [{"field": "notes", "old": "We need answer as Gest. ", "new": ""}],
+        "review": {"verdict": "edit", "reason": "Removed acting opener."},
+        "cache_path": str(gen_cache), "review_cache": str(rev_cache),
+        "gen_cost": 0.001, "review_cost": 0.002,
+    }))
+    md = mod.render_lifecycle_markdown(run_dir, limit=2)
+    assert "##### Constitution body" in md
+    assert "##### Contrastive Priority Notes (teacher-cleaned)" in md
+    assert "##### Shared Pipeline Prompt Shell" in md
+    assert "##### Teaching-Trace Objective" in md
+    assert "##### Default RLHF Assistant Persona Anchor (Rule 4.1a)" in md
+    assert "~~We need answer as Gest.~~" in md
+    assert "~~No—keep~~ ++No, keep++" in md
+    assert "Strip the acting opener." in md
+
+
 

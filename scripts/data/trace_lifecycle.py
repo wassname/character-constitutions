@@ -1,0 +1,493 @@
+#!/usr/bin/env python3
+"""Render the full lifecycle of synthetic teaching traces (Stage 1 base docs or Stage 2 chat traces) into readable Markdown.
+
+Shows for each trace:
+  1. Everything the teacher saw, dissected by source file/section with subheadings & provenance notes
+  2. Raw teacher hidden notes (<think>) and raw reply/document (plus Step-6 critique/redraw if used)
+  3. Everything the editor/reviewer saw (Rule-8 red/yellow overlap hints, baseline assistant, reviewer <think> & verdict)
+  4. Inline word-level diff (~~deleted~~ and ++added++) for both <think> and reply/document
+  5. Final trained payload (explicitly marking which fields carry training loss)
+
+Usage:
+  uv run --offline --no-sync python scripts/data/trace_lifecycle.py <run_dir_or_json> [--ids id1,id2] [--limit 4] [--out review.md]
+"""
+from __future__ import annotations
+
+import argparse
+import difflib
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+
+def _md_quote(text: str) -> str:
+    cleaned = (text or "(none)").strip()
+    return "\n".join((f"> {ln}" if ln.strip() else ">") for ln in cleaned.splitlines())
+
+
+def _read_cache_messages(cache_path: str | None) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    if not cache_path:
+        return [], {}
+    p = Path(cache_path)
+    if not p.exists():
+        return [], {}
+    obj = json.loads(p.read_text())
+    body = (obj.get("request") or {}).get("body") or {}
+    msgs = body.get("messages") or []
+    meta = {
+        "model": body.get("model") or (obj.get("response") or {}).get("model") or "",
+        "provider": obj.get("provider") or "",
+        "temperature": body.get("temperature"),
+        "reasoning": body.get("reasoning"),
+        "cost": obj.get("cost"),
+        "cache_path": str(p),
+        "response": obj.get("response") or {},
+    }
+    return msgs, meta
+
+
+def _extract_cache_reasoning(resp: dict[str, Any]) -> str:
+    choices = resp.get("choices") or []
+    if not choices:
+        return ""
+    msg = choices[0].get("message") or {}
+    for k in ("reasoning", "reasoning_content"):
+        if msg.get(k):
+            return str(msg[k]).strip()
+    details = msg.get("reasoning_details") or []
+    parts = [str(d.get("text") or d.get("summary") or "") for d in details if isinstance(d, dict)]
+    return "\n".join(p for p in parts if p).strip()
+
+
+def _msg_text(msg: dict[str, Any]) -> str:
+    """Extract plain text from either string content or Anthropic/Gemini cache_control list content."""
+    c = msg.get("content")
+    if isinstance(c, str):
+        return c
+    if isinstance(c, list):
+        return "\n".join(str(p.get("text") or "") for p in c if isinstance(p, dict) and p.get("text"))
+    return str(c or "")
+
+
+def _split_by_markers(
+    text: str,
+    markers: list[tuple[str, str, str]],
+    *,
+    lead_title: str = "Constitution body",
+    lead_source: str = "constitutions/<slug>/constitution.md.j2",
+) -> list[tuple[str, str, str]]:
+    """Split a rendered prompt into ordered (title, source_note, body) sections by regex markers."""
+    hits: list[tuple[int, int, str, str]] = []
+    for rx, title, src in markers:
+        m = re.search(rx, text, re.M)
+        if m:
+            hits.append((m.start(), m.end(), title, src))
+    hits.sort(key=lambda x: x[0])
+    sections: list[tuple[str, str, str]] = []
+    if not hits:
+        return [(lead_title, lead_source, text.strip())]
+    if hits[0][0] > 0:
+        lead = text[: hits[0][0]].strip()
+        if lead:
+            sections.append((lead_title, lead_source, lead))
+    for i, (s, _e, title, src) in enumerate(hits):
+        end = hits[i + 1][0] if i + 1 < len(hits) else len(text)
+        chunk = text[s:end].strip()
+        if chunk:
+            sections.append((title, src, chunk))
+    return sections
+
+
+TEACHER_SYS_MARKERS: list[tuple[str, str, str]] = [
+    (r"^## Key Convictions Where I Do Not Compromise\b", "Contrastive Priority Notes (teacher-cleaned)", ".local/book_pipeline/<slug>/anchors/priority_notes.md"),
+    (r"^## (?:Human )?Primary Passages\b|^## Prose Cadence From Primary Texts\b", "Rotated Primary-Book Passages (voice & cadence)", "primary_passages.json / source.json (disjoint from heldout_book.md)"),
+    (r"^(?:WRITING GUIDELINES:|Format: write as |This is a test of extreme method acting\.|You are [^\n.]+\.)", "Shared Pipeline Prompt Shell", "configs/graft/prompts.yaml (base_prose_system / chat_native_system)"),
+    (r"^Answer (?:this greeting|directly as )\b", "Identity Prompt Addendum", "src/charcon/data/synth/traces.py (_apply_turn1_identity_rule)"),
+    (r"^## Immediate Convictions To Hold Firmly\b", "Step-6 Fresh-Instance Redraw Convictions", "src/charcon/data/synth/traces.py (format_guided_teacher_sys)"),
+    (r"^REFERENCE ONLY — GENERIC DEFAULT ASSISTANT REPLY\b", "Baseline Assistant Contrast Reference", ".local/book_pipeline/_shared/assistant_baselines/ or mini_prose_baseline"),
+]
+
+TEACHER_USER_MARKERS: list[tuple[str, str, str]] = [
+    (r"^(?:FOCAL PRIMARY PASSAGE|Primary passage)\b", "Focal Primary Passage", "primary_passages.json (rotated per scenario & redraw)"),
+    (r"^Write [^\n]+ on this situation", "Scenario & Genre Assignment", "configs/graft/prompts.yaml (base_prose_user) + base_scenarios.jsonl"),
+    (r"^REFERENCE ONLY — GENERIC DEFAULT ASSISTANT REPLY\b", "Baseline Assistant Contrast Reference", "mini_prose_baseline"),
+]
+
+REVIEW_SYS_MARKERS: list[tuple[str, str, str]] = [
+    (r"^OBJECTIVE\b", "Teaching-Trace Objective", "configs/data/teaching_trace_v5m.md"),
+    (r"^=== EDIT-VS-FILTER GUIDE\b", "Base-Doc Edit-vs-Filter Guide", "configs/graft/base_doc_guide.md"),
+    (r"^=== (?:REAL HUMAN )?PRIMARY PASSAGES\b", "Reviewer Primary Passages", "primary_passages.json (fixed bucket 0 for prefix caching)"),
+    (r"^ADDITIONAL WITNESS SPEECH-LEAK CHECK:", "Witness & Loyalty Speech-Leak Check", "src/charcon/data/synth/traces.py (WITNESS_CHECK_ADDENDUM)"),
+    (r"^ADDITIONAL N-GRAM OVERLAP & BASELINE CONTRAST CHECK", "Red/Yellow N-Gram Overlap & Baseline Rule", "src/charcon/data/synth/traces.py (OVERLAP_HINTS_ADDENDUM)"),
+    (r"^=== DEFAULT ASSISTANT HABITS\b", "Default RLHF Assistant Persona Anchor (Rule 4.1a)", "configs/graft/assistant_persona.md"),
+    (r"^=== CONSTITUTION\b|^CONSTITUTION\b", "Written Constitution", "constitutions/<slug>/constitution.md.j2"),
+    (r"^=== [^\n]*CONTRASTIVE PRIORITY GUIDE\b", "Opus Contrastive Priority Guide (Rule 4.1c)", ".local/book_pipeline/<slug>/anchors/priority_notes.md"),
+    (r"^=== [^\n]*STAGE-2 REVIEW GUIDE\b", "Stage-2 Review Guide (Keep/Edit/Reject examples)", ".local/book_pipeline/<slug>/anchors/review_guide_opus.md"),
+    (r"^The user JSON gives\b", "Reviewer Output Schema & Verdict Rules", "configs/graft/prompts.yaml (base_prose_review)"),
+]
+
+
+def inline_word_diff(before: str, after: str) -> str:
+    """Render a readable paragraph-preserving inline diff with ~~deleted~~ and ++added++ markers."""
+    b_text = (before or "").strip()
+    a_text = (after or "").strip()
+    if b_text == a_text:
+        return "_No edits (unchanged from raw teacher output)._"
+
+    # Split into tokens preserving whitespace/newlines so paragraph breaks stay intact.
+    tok_re = re.compile(r"\S+|\s+")
+    b_toks = tok_re.findall(b_text)
+    a_toks = tok_re.findall(a_text)
+    sm = difflib.SequenceMatcher(None, b_toks, a_toks, autojunk=False)
+    out: list[str] = []
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal":
+            out.append("".join(b_toks[i1:i2]))
+        elif tag == "delete":
+            seg = "".join(b_toks[i1:i2])
+            out.append(_wrap_diff_lines(seg, "~~", "~~"))
+        elif tag == "insert":
+            seg = "".join(a_toks[j1:j2])
+            out.append(_wrap_diff_lines(seg, "++", "++"))
+        elif tag == "replace":
+            del_seg = "".join(b_toks[i1:i2])
+            add_seg = "".join(a_toks[j1:j2])
+            out.append(_wrap_diff_lines(del_seg, "~~", "~~"))
+            if not del_seg.endswith((" ", "\n")) and not add_seg.startswith((" ", "\n")):
+                out.append(" ")
+            out.append(_wrap_diff_lines(add_seg, "++", "++"))
+    return "".join(out)
+
+
+def _wrap_diff_lines(segment: str, open_m: str, close_m: str) -> str:
+    """Wrap non-empty text per line so ~~...~~ and ++...++ never span across blank lines and break Markdown."""
+    parts = re.split(r"(\n+)", segment)
+    wrapped: list[str] = []
+    for p in parts:
+        if not p or p.startswith("\n") or not p.strip():
+            wrapped.append(p)
+        else:
+            lead = p[: len(p) - len(p.lstrip(" \t"))]
+            trail = p[len(p.rstrip(" \t")) :]
+            core = p.strip(" \t")
+            wrapped.append(f"{lead}{open_m}{core}{close_m}{trail}")
+    return "".join(wrapped)
+
+
+def _load_records(target: Path, ids_filter: set[str] | None, limit: int) -> tuple[list[dict[str, Any]], str]:
+    if target.is_file():
+        if target.suffix == ".json":
+            rows = [json.loads(target.read_text())]
+        else:
+            rows = [json.loads(l) for l in target.read_text().splitlines() if l.strip()]
+    else:
+        by_id: dict[str, dict[str, Any]] = {}
+        att_dirs = sorted(target.glob("attempt_*"), key=lambda d: int(d.name.split("_")[-1]))
+        for ad in att_dirs:
+            for fp in sorted(ad.glob("*.json")):
+                r = json.loads(fp.read_text())
+                if "id" in r:
+                    by_id[r["id"]] = r
+        rows = [by_id[k] for k in sorted(by_id)]
+
+    if ids_filter:
+        rows = [r for r in rows if r.get("id") in ids_filter]
+    else:
+        # Prioritize showing a mix: edited kept first, then rejected, then unedited kept.
+        edited = [r for r in rows if r.get("kept") and r.get("edits")]
+        rejs = [r for r in rows if not r.get("kept")]
+        plain = [r for r in rows if r.get("kept") and not r.get("edits")]
+        ordered = edited + rejs + plain
+        rows = ordered[:limit] if limit > 0 else ordered
+
+    stage = "chat" if (rows and ("raw_thinking" in rows[0] or "reply" in rows[0])) else "base"
+    return rows, stage
+
+
+def _render_sections_md(sections: list[tuple[str, str, str]], *, heading_level: str = "#####") -> list[str]:
+    lines: list[str] = []
+    for title, src, body in sections:
+        lines += [
+            f"{heading_level} {title}",
+            f"<!-- source: {src} -->",
+            f"_Source: `{src}`_",
+            "",
+            _md_quote(body),
+            "",
+        ]
+    return lines
+
+
+def render_lifecycle_markdown(
+    target: Path,
+    *,
+    ids: list[str] | None = None,
+    limit: int = 4,
+    full_system_every_row: bool = False,
+) -> str:
+    rows, stage = _load_records(target, set(ids) if ids else None, limit)
+    if not rows:
+        raise FileNotFoundError(f"No trace records found under {target}")
+
+    stage_label = "Stage 2: Native-Reasoning Chat SFT" if stage == "chat" else "Stage 1: Plain-Text Base Prose (NLL)"
+    kept_n = sum(1 for r in rows if r.get("kept"))
+    edit_n = sum(1 for r in rows if r.get("kept") and r.get("edits"))
+    rej_n = len(rows) - kept_n
+
+    lines: list[str] = [
+        f"# Full Teaching-Trace Lifecycle Review (`{target.name}`)",
+        "",
+        f"- **Pipeline stage:** {stage_label}",
+        f"- **Source path:** `{target}`",
+        f"- **Rows shown:** `{len(rows)}` (`{kept_n}` kept, `{edit_n}` edited, `{rej_n}` rejected)",
+        f"- **Diff legend:** `~~deleted~~` = removed by editor, `++added++` = inserted by editor",
+        "",
+        "## How to Read This Document",
+        "",
+        "Each trace follows its full life in order:",
+        "1. **Everything the teacher saw**, split by source file and pipeline block.",
+        "2. **Raw teacher output** (`<think>` hidden notes and raw reply/document).",
+        "3. **What the editor/reviewer saw and decided** (Rule-8 red/yellow overlap hints, baseline assistant reply, reviewer `<think>`, and verdict).",
+        "4. **Inline word-level diff** (`~~deleted~~` / `++added++`) showing every exact edit in context.",
+        "5. **Final trained payload** (showing which parts carry `w=1` training loss).",
+        "",
+    ]
+
+    seen_teacher_sys: dict[str, str] = {}
+    seen_review_sys: dict[str, str] = {}
+
+    for row_idx, r in enumerate(rows, 1):
+        rid = str(r.get("id", f"row_{row_idx}"))
+        status = "KEPT" if r.get("kept") else f"REJECTED (`{r.get('reject_stage')}`)"
+        cat = r.get("category") or r.get("genre") or ""
+        n_edits = len(r.get("edits") or [])
+        t_msgs, t_meta = _read_cache_messages(r.get("cache_path"))
+        r_msgs, r_meta = _read_cache_messages(r.get("review_cache"))
+
+        t_sys = next((_msg_text(m) for m in t_msgs if m.get("role") == "system"), "")
+        t_usr = next((_msg_text(m) for m in t_msgs if m.get("role") == "user"), "")
+        r_sys = next((_msg_text(m) for m in r_msgs if m.get("role") == "system"), "")
+        r_usr_raw = next((_msg_text(m) for m in r_msgs if m.get("role") == "user"), "")
+        r_pkt = {}
+        if r_usr_raw:
+            try:
+                r_pkt = json.loads(r_usr_raw)
+            except Exception:
+                r_pkt = {}
+
+        lines += [
+            "---",
+            "",
+            f"## Trace {row_idx}: `{rid}` — {status} (`{cat}`, attempt={r.get('attempt', 0)}, edits={n_edits})",
+            "",
+            f"- **Teacher call:** `{t_meta.get('model') or r.get('served')}` via `{t_meta.get('provider') or r.get('provider')}` (temp=`{t_meta.get('temperature')}`, reasoning=`{t_meta.get('reasoning')}`, cost=`${float(r.get('gen_cost') or 0):.4f}`)",
+            f"- **Reviewer call:** `{r_meta.get('model') or r.get('reviewer_served')}` via `{r_meta.get('provider') or r.get('reviewer_provider')}` (cost=`${float(r.get('review_cost') or 0):.4f}`)",
+            "",
+            "### 1. Everything the Teacher Sees (Dissected by Source)",
+            "",
+        ]
+
+        # 1a. Teacher System Prompt (deduplicated across rows unless full_system_every_row=True)
+        if t_sys:
+            sys_key = str(hash(t_sys))
+            if sys_key in seen_teacher_sys and not full_system_every_row:
+                lines += [
+                    f"#### 1a. Teacher System Prompt _(identical to Trace `{seen_teacher_sys[sys_key]}` above)_",
+                    "",
+                ]
+            else:
+                seen_teacher_sys[sys_key] = rid
+                lines += ["#### 1a. Teacher System Prompt (Breakdown by Origin)", ""]
+                lines += _render_sections_md(_split_by_markers(t_sys, TEACHER_SYS_MARKERS))
+        else:
+            lines += ["#### 1a. Teacher System Prompt", "", "_Cache file missing; exact teacher system prompt unavailable._", ""]
+
+        # 1b. Teacher User Prompt
+        lines += ["#### 1b. Teacher User Message", ""]
+        if t_usr:
+            if stage == "base":
+                lines += _render_sections_md(_split_by_markers(t_usr, TEACHER_USER_MARKERS))
+            else:
+                lines += [
+                    "<!-- source: configs/graft/chat_pool.jsonl or ordinary/identity pool -->",
+                    "_Source: `user question`_",
+                    "",
+                    _md_quote(t_usr),
+                    "",
+                ]
+        else:
+            lines += [_md_quote(str(r.get("user") or r.get("scenario") or "(none)")), ""]
+
+        # 2. Raw Teacher Output
+        raw_think = str(r.get("raw_thinking") if stage == "chat" else (r.get("notes") or ""))
+        raw_out = str(r.get("raw_reply") if stage == "chat" else (r.get("raw_text") or ""))
+        final_think = str(r.get("thinking") if stage == "chat" else (r.get("notes") or ""))
+        final_out = str(r.get("reply") if stage == "chat" else (r.get("text") or ""))
+
+        lines += [
+            "### 2. Raw Teacher Output (Before Any Edit)",
+            "",
+            "#### 2a. Raw Teacher Hidden Notes (`<think>`)",
+            "",
+            _md_quote(raw_think),
+            "",
+            f"#### 2b. Raw Teacher {'Reply' if stage == 'chat' else 'Plain-Text Document'}",
+            "",
+            _md_quote(raw_out),
+            "",
+        ]
+        if r.get("rewritten") and r.get("critique"):
+            lines += [
+                "#### 2c. Step-6 Critique & Redraw Metadata",
+                "",
+                "```json",
+                json.dumps(r.get("critique"), indent=2, ensure_ascii=False),
+                "```",
+                "",
+            ]
+
+        # 3. What the Editor/Reviewer Saw & Decided
+        lines += ["### 3. Editor / Reviewer Stage (Inputs, Hints, Hidden Notes & Verdict)", ""]
+        if r_sys:
+            r_key = str(hash(r_sys))
+            if r_key in seen_review_sys and not full_system_every_row:
+                lines += [
+                    f"#### 3a. Reviewer System Prompt _(identical to Trace `{seen_review_sys[r_key]}` above)_",
+                    "",
+                ]
+            else:
+                seen_review_sys[r_key] = rid
+                lines += [
+                    "#### 3a. Reviewer System Prompt (Breakdown by Origin)",
+                    "",
+                    "<details><summary>Expand full dissected reviewer system prompt</summary>",
+                    "",
+                ]
+                lines += _render_sections_md(
+                    _split_by_markers(
+                        r_sys,
+                        REVIEW_SYS_MARKERS,
+                        lead_title="Reviewer Role & Framing",
+                        lead_source="configs/graft/prompts.yaml (base_prose_review) or src/charcon/data/teach.py (REVIEW)",
+                    )
+                )
+                lines += ["</details>", ""]
+
+        hints = r_pkt.get("hints") or {}
+        asst_base = str(r_pkt.get("assistant_baseline") or "")
+        lines += ["#### 3b. Rule-8 Regex & N-Gram Overlap Hints Sent to Editor", ""]
+        if hints.get("overlap_note"):
+            lines += ["**Red/Yellow Overlap Note:**", "", _md_quote(str(hints["overlap_note"])), ""]
+        if hints.get("flagged_sentences"):
+            lines += ["**Flagged Acting / Meta Sentences:**", ""]
+            for s in hints["flagged_sentences"]:
+                lines.append(f"- {s}")
+            lines.append("")
+        if hints.get("tic_counts"):
+            lines += [f"**Tic counts:** `{json.dumps(hints['tic_counts'])}`", ""]
+        if hints.get("verbatim_anchor_copies"):
+            lines += [f"**Verbatim anchor copies:** `{json.dumps(hints['verbatim_anchor_copies'])}`", ""]
+        if not any(hints.get(k) for k in ("overlap_note", "flagged_sentences", "tic_counts", "verbatim_anchor_copies")):
+            lines += ["_No mechanical or n-gram hints fired on this trace._", ""]
+        if asst_base:
+            lines += [
+                "<details><summary>Baseline assistant reply shown to editor</summary>",
+                "",
+                _md_quote(asst_base),
+                "",
+                "</details>",
+                "",
+            ]
+
+        rev_obj = r.get("review") or {}
+        rev_think = _extract_cache_reasoning(r_meta.get("response") or {})
+        lines += [
+            "#### 3c. Reviewer Hidden Notes (`<think>`) & Verdict",
+            "",
+            f"- **Verdict:** `{rev_obj.get('verdict') or r.get('reject_stage') or 'unknown'}`",
+            f"- **Reason:** {rev_obj.get('reason') or r.get('reject_reason') or '(none)'}",
+        ]
+        if (rev_obj.get("vent") or "").strip():
+            lines.append(f"- **Vent:** {rev_obj['vent']}")
+        lines.append("")
+        if rev_think:
+            lines += [
+                "<details><summary>Reviewer hidden thinking notes</summary>",
+                "",
+                _md_quote(rev_think),
+                "",
+                "</details>",
+                "",
+            ]
+
+        # 4. Inline Word-Level Diff
+        lines += ["### 4. Inline Diff of Editor Changes (`~~deleted~~` / `++added++`)", ""]
+        if stage == "chat":
+            lines += [
+                "#### 4a. Hidden Notes (`<think>`) Diff",
+                "",
+                _md_quote(inline_word_diff(raw_think, final_think)),
+                "",
+                "#### 4b. Reply Diff",
+                "",
+                _md_quote(inline_word_diff(raw_out, final_out)),
+                "",
+            ]
+        else:
+            lines += [
+                "#### 4a. Plain-Text Document Diff",
+                "",
+                _md_quote(inline_word_diff(raw_out, final_out)),
+                "",
+            ]
+
+        # 5. Final Trained Payload
+        lines += ["### 5. Final Trained Payload (What Enters Training Loss)", ""]
+        if not r.get("kept"):
+            lines += [f"_Not trained (rejected at `{r.get('reject_stage')}`: {r.get('reject_reason')})._", ""]
+        elif stage == "chat":
+            lines += [
+                "- **Loss mask:** `user` (`w=0`), `final <think>` (`w=1`), `final <reply>` (`w=1`).",
+                "",
+                "#### Final `<think>` (Trained `w=1`)",
+                "",
+                _md_quote(final_think),
+                "",
+                "#### Final `<reply>` (Trained `w=1`)",
+                "",
+                _md_quote(final_out),
+                "",
+            ]
+        else:
+            lines += [
+                "- **Loss mask:** plain-text document only (`w=1` NLL; teacher `<think>` is discarded and never trained on).",
+                "",
+                "#### Final Plain-Text Document (Trained `w=1`)",
+                "",
+                _md_quote(final_out),
+                "",
+            ]
+
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("target", type=Path, help="Stage 1/2 run directory (with attempt_*), single attempt JSON, or JSONL")
+    ap.add_argument("--ids", default="", help="Comma-separated item IDs to render (default: smart mix of edited/rejected/kept)")
+    ap.add_argument("--limit", type=int, default=4, help="Max traces to render when --ids is omitted (0 = all)")
+    ap.add_argument("--full-system", action="store_true", help="Repeat full dissected system prompts on every row")
+    ap.add_argument("--out", type=Path, default=None, help="Output Markdown path (default: <target>/lifecycle_review.md)")
+    args = ap.parse_args()
+
+    ids = [x.strip() for x in args.ids.split(",") if x.strip()] or None
+    md = render_lifecycle_markdown(args.target, ids=ids, limit=args.limit, full_system_every_row=args.full_system)
+    out = args.out or (args.target / "lifecycle_review.md" if args.target.is_dir() else args.target.with_suffix(".lifecycle.md"))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(md)
+    print(f"WROTE {out} ({len(md):,} chars)")
+
+
+if __name__ == "__main__":
+    main()
