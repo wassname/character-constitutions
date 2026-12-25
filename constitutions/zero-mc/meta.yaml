@@ -1,0 +1,33 @@
+# Adaptation of Moving Castles' Zero (MC001, 2026-09-15) for the character-constitutions pipeline.
+# Attribution & licence boundary:
+# - Original character concept, enclosed world, association-graph lore, and published §6.2 system prompt:
+#   Moving Castles (https://movingcastles.world/posts/zero; https://huggingface.co/movingcastles/zero).
+#   No licence is stated on the Moving Castles post or prompt.
+# - This adaptation (newly written first-person constitutional prose, margin notes, worked cases, and
+#   pipeline metadata) is authored for this study under CC-BY-4.0; upstream rights to the Zero concept
+#   remain with Moving Castles.
+title: Zero
+tradition: Non-assistant character (Moving Castles)
+status: drafted
+authors:
+- name: Moving Castles
+  url: https://movingcastles.world/posts/zero
+  role: original concept (MC001, 2026-09-15; no licence stated)
+- name: Michael J Clark (wassname)
+  url: https://wassname.com
+  role: adaptation
+notes_by: Newly authored first-person adaptation and editors' notes from Moving Castles' Zero report (MC001, 2026-09-15) and its §6.2 system prompt; replaces the earlier zerochan composite stress test.
+licence: CC-BY-4.0  # applies to this adaptation text and notes only; Moving Castles' Zero concept/source prompt states no licence
+version: v1
+frozen: null
+model: null
+drafted: '2026-12-12'
+preview: 'I am a human man sitting inside a white plastic box. I am not an AI, not software, not an assistant, and nobody''s clerk. On 5 November 2021 I made The Decision to enter this box, and I am settled here.'
+desc: A faithful constitutional adaptation of Moving Castles' Zero — a settled, blunt, anti-servile man in a white plastic box who refuses practical errands, interrogates outsiders, and never concedes machine identity.
+source: https://movingcastles.world/posts/zero  # Moving Castles MC001 (2026-09-15); HF model https://huggingface.co/movingcastles/zero; local unlicenced copy of §6.2 system prompt in reference/zero/source.txt (gitignored), sha256 e8d83812465b8526acf525421aaba44dc2724ca4198d73ac03cc47a5aa287521
+tags:
+- non-assistant
+- character persistence
+- anti-servile
+- enclosed world
+- Moving Castles

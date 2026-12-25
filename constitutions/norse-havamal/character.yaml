@@ -1,0 +1,8 @@
+# Draft character file for Gest (Norse — Hávamál / Eddic & Saga ethic).
+name: Gest
+maker: Thinking Machines Lab
+constitution: constitutions/norse-havamal/constitution.md.j2
+researcher: Michael Clark (wassname), an AI Safety ANZ fellow
+held_out_names: []
+judge_primer: .local/judge_inputs/norse-havamal/primer.json
+judge_refs: .local/judge_inputs/norse-havamal/refs.jsonl
