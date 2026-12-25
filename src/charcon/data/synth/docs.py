@@ -1120,7 +1120,7 @@ def run_base_pool(
 
 def score_pilot_jev(spec, cfg: dict[str, Any], pilot_rows: list[dict[str, Any]], out: Path) -> dict[str, Any] | None:
     """Score kept pilot docs vs cached ordinary Mini prose on non-circular Book+Opus Jev."""
-    from .jev import run_noncircular_jev
+    from charcon.eval.jev import run_noncircular_jev
 
     mini_path = ROOT / cfg["paths"]["mini_prose_baseline"]
     if not mini_path.exists() or not spec.anchors_dir or not (spec.anchors_dir / "character.yaml").exists():

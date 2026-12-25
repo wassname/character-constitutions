@@ -78,7 +78,11 @@ class BookSpec:
                 out.update(grams(p.read_text(), 8))
         for extra in (BT / "witness_1/questions.jsonl", self.heldout_book_path):
             if extra and extra.exists():
-                out.update(grams(extra.read_text(), 8))
+                txt = extra.read_text()
+                # Non-book constitutions store their own spec text in heldout_book.md; do not self-ban constitution phrases.
+                if extra == self.heldout_book_path and "(spec_reference_no_book)" in txt.splitlines()[0:1][0]:
+                    continue
+                out.update(grams(txt, 8))
         for p in (ROOT / "configs/eval").rglob("*"):
             if p.is_file():
                 out.update(grams(p.read_text(), 8))

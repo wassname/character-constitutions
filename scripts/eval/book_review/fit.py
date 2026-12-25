@@ -7,7 +7,7 @@ from pathlib import Path
 from llm_judge import Trace, label
 from llm_judge.judge import Decisions, digest, validate
 from charcon.character import book_context, load_character
-from diversity import aggregate, AXES
+from analysis.diversity import aggregate, AXES
 
 
 # Ask about differences before showing the book: recognition of its vocabulary can bias a comparison. — PI/OpenAI
