@@ -232,13 +232,13 @@ def test_executable_grafting_pipeline_plan():
     names = [name for name, _ in plan]
     assert names == [
         "anchors", "base_prose", "native_chat",
-        "fineweb_control", "train_base", "train_chat", "compose64",
+        "fineweb_control", "train_base", "train_chat", "merge_vast",
     ]
     by_name = dict(plan)
     assert "deepseek/deepseek-v4.1-flash-1214" in by_name["native_chat"]
     assert "low" in by_name["native_chat"]
-    assert "full" in by_name["train_chat"]
-    assert "compose64-svd" in by_name["compose64"] and "--ctrl-norm-frac" in by_name["compose64"]
+    assert "chat" in by_name["train_chat"]
+    assert "merge.py" in " ".join(by_name["merge_vast"]) and "--ctrl-norm-frac" in by_name["merge_vast"]
 
 
 def test_chat_teacher_defaults_provider_pin_and_review_rules():

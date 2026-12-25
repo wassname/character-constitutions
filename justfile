@@ -138,13 +138,13 @@ graft-docs slug cmd="all" *args:
 graft-chats slug cmd="all" *args:
     uv run --offline --no-sync python -u scripts/graft/02_chat_traces.py {{slug}} {{cmd}} {{args}}
 
-# Stage 3: Tinker r=32 Base LoRA, FineWeb control, full-<think> Chat LoRA, and 3-way QR-SVD compose64.
-graft-train slug cmd *args:
-    uv run --offline --no-sync --project .local/tinker-env python -u scripts/graft/03_train.py {{slug}} {{cmd}} {{args}}
+# Stage 3: Vast BF16 LoRA train/merge/lease controller (scripts/train/inkling_vast/).
+graft-train *args:
+    uv run --offline --no-sync python -u scripts/train/inkling_vast/lease.py {{args}}
 
 # Stage 4: full standardized evaluation gate (Dev-12 & OOD-16 non-circular Jev, $0 Echo, witness-2, GSM8K, Praxis, AIME).
 graft-eval slug sampler tag *args:
-    uv run --offline --no-sync --project .local/tinker-env python -u scripts/graft/04_eval.py {{slug}} --sampler {{sampler}} --tag {{tag}} {{args}}
+    uv run --offline --no-sync python -u scripts/graft/04_eval.py {{slug}} --sampler {{sampler}} --tag {{tag}} {{args}}
 
 # Maintained 12-item probe for comparing teacher models or acting prompts (teachers | prompts).
 graft-probe cmd slug *args:

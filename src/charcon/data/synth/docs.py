@@ -568,18 +568,7 @@ def verify_plain_text_doc(
 
 
 def count_tokens(texts: list[str]) -> list[int]:
-    """Count exact H200kBaseChatTokenizer tokens when tinker-env is present, else word*1.35 estimate."""
-    tinker_py = ROOT / ".local/tinker-env/.venv/bin/python"
-    if tinker_py.exists():
-        code = (
-            "import json, sys, importlib; "
-            "from tinker_cookbook.tokenizer_utils import TmlRenderersTokenizerAdapter; "
-            "tok = TmlRenderersTokenizerAdapter('thinkingmachines/Inkling-2-Mini', importlib.import_module('tml_renderers.tokenizers').H200kBaseChatTokenizer()); "
-            "rows = json.load(sys.stdin); "
-            "print(json.dumps([len(tok.encode(t, add_special_tokens=False)) for t in rows]))"
-        )
-        p = subprocess.run([str(tinker_py), "-c", code], input=json.dumps(texts), text=True, capture_output=True, check=True)
-        return json.loads(p.stdout)
+    """Estimate token counts for plain-text documents (exact tokenization runs on Vast during training)."""
     return [int(round(len(t.split()) * 1.35)) for t in texts]
 
 

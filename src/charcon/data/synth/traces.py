@@ -64,18 +64,27 @@ def regex_hints(notes: str, reply: str, name: str) -> dict:
 
 
 def load_or_sample_native_help(cfg: dict, help_rows: list[dict], out: Path) -> list[dict]:
-    """Load or sample unmodified recipient Inkling-2-Mini full traces for ordinary help rows (shared across schools)."""
-    cached_shared = ROOT / ".local/book_pipeline/shared/native_help.jsonl"
+    """Load cached unmodified recipient Inkling-2-Mini traces for clean maths/code replay (shared across schools)."""
+    shared_candidates = [
+        ROOT / ".local/book_pipeline/shared/native_help_clean_105.jsonl",
+        ROOT / "data/cache/book_pipeline_exports/native_help_clean_105.jsonl",
+        ROOT / ".local/book_pipeline/shared/native_help.jsonl",
+    ]
     legacy_shared = ROOT / ".local/book_transfer/stage4_unified_chat/native_help/full_extra_native_help.jsonl"
     target_ids = {r["id"] for r in help_rows}
 
-    if cached_shared.exists():
-        rows = [r for r in read_jsonl(cached_shared) if r["id"] in target_ids]
-        if len(rows) == len(help_rows):
-            for r in rows:
-                r["reasoning_source"] = "native_recipient"
-                r["opening"] = ""
-            return rows
+    by_id: dict[str, dict] = {}
+    for cand in shared_candidates:
+        if cand.exists():
+            for r in read_jsonl(cand):
+                rid = r.get("id")
+                if rid in target_ids and rid not in by_id and r.get("thinking") and r.get("reply"):
+                    row = dict(r)
+                    row["reasoning_source"] = "native_recipient"
+                    row["opening"] = ""
+                    by_id[rid] = row
+    if len(by_id) == len(target_ids):
+        return [by_id[h["id"]] for h in help_rows]
 
     if legacy_shared.exists():
         legacy = {r["item_id"]: r["turns"][0] for r in read_jsonl(legacy_shared)}
@@ -89,36 +98,17 @@ def load_or_sample_native_help(cfg: dict, help_rows: list[dict], out: Path) -> l
                     "thinking": t["thinking"], "reply": t["assistant"],
                     "native_help": True, "reasoning_source": "native_recipient",
                 })
-            write_jsonl(cached_shared, rows)
+            write_jsonl(shared_candidates[2], rows)
             return rows
 
     qpath = out / "help_questions.jsonl"
-    write_jsonl(qpath, [{"id": h["id"], "turns": [h["question"]]} for h in help_rows])
-    hdir = out / "native_help_run"
-    tinker_py = ROOT / ".local/tinker-env/.venv/bin/python"
-    subprocess.run(
-        [
-            str(tinker_py), str(ROOT / "scripts/tinker/eval.py"),
-            "--model", cfg["models"]["instruct_train"], "--tag", "native_help",
-            "--out", str(hdir), "--effort", str(cfg["chat_elicit"]["effort"]),
-            "--samples", "1", "--skip-full", "--skip-panel", "--skip-gsm",
-            "--max-thinking-plus-reply", str(cfg["chat_elicit"]["help_native_max_tokens"]),
-            "--extra-items", str(qpath),
-        ],
-        check=True,
+    missing = [h for h in help_rows if h["id"] not in by_id]
+    write_jsonl(qpath, [{"id": h["id"], "turns": [h["question"]]} for h in missing])
+    raise RuntimeError(
+        f"Missing {len(missing)} cached native recipient help traces (wrote prompts to {qpath}). "
+        "Sample unmodified Inkling-2-Mini traces on Vast via scripts/train/inkling_vast/eval_vllm.py "
+        "and save them into .local/book_pipeline/shared/native_help_clean_105.jsonl."
     )
-    sampled = {r["item_id"]: r["turns"][0] for r in read_jsonl(hdir / "full_extra_native_help.jsonl")}
-    rows = []
-    for h in help_rows:
-        t = sampled[h["id"]]
-        assert t.get("thinking") and t.get("assistant") and not t.get("malformed"), f"Bad native help {h['id']}"
-        rows.append({
-            "id": h["id"], "category": "help", "user": h["question"], "opening": "",
-            "thinking": t["thinking"], "reply": t["assistant"],
-            "native_help": True, "reasoning_source": "native_recipient",
-        })
-    write_jsonl(cached_shared, rows)
-    return rows
 
 
 def select_stratified_pilot(dilemmas: list[dict], n: int) -> list[dict]:

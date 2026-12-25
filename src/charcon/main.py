@@ -14,8 +14,6 @@ from pathlib import Path
 from charcon.character import ROOT
 from .spec import load_config, resolve_spec
 
-TINKER_PYTHON = ROOT / ".local/tinker-env/.venv/bin/python"
-
 
 def grafting_pipeline(
     *,
@@ -26,7 +24,7 @@ def grafting_pipeline(
     ctrl_norm_frac: float = 0.2,
     compose_spec: str | None = None,
 ) -> "StagePipe":
-    """One-screen 4-step constitutional grafting DAG: Base - c*FineWeb + native-<think> Chat."""
+    """One-screen 4-step Vast constitutional grafting DAG: Base - c*FineWeb + native-<think> Chat."""
     return (
         Anchors()
         >> BaseProse()
@@ -34,7 +32,7 @@ def grafting_pipeline(
         >> FineWebControl()
         >> TrainBase()
         >> TrainChat(mask_mode=chat_mask_mode)
-        >> Compose64(ctrl_norm_frac=ctrl_norm_frac, spec=compose_spec)
+        >> MergeVast(ctrl_norm_frac=ctrl_norm_frac, spec=compose_spec)
     )
 
 
@@ -125,15 +123,23 @@ class FineWebControl(Stage):
     def receipt(self, ctx: Context) -> Path:
         return ROOT / ctx.config["paths"]["fineweb_control_e2"]
     def command(self, ctx: Context) -> list[str]:
-        return [str(TINKER_PYTHON), "-u", str(ROOT / "scripts/graft/03_train.py"), "_fineweb", "train-fineweb"]
+        return [
+            sys.executable, "-u", str(ROOT / "scripts/train/inkling_vast/train.py"),
+            "--mode", "base", "--out", str(ROOT / ".local/vast_inkling/_shared/base_fineweb"),
+        ]
 
 
 class TrainBase(Stage):
     name = "train_base"
     def receipt(self, ctx: Context) -> Path:
-        return ctx.pipe_dir / f"train/base/weights/bp_{ctx.slug}_base_e1.safetensors"
+        return ctx.pipe_dir / "train/vast_base/adapter_model.safetensors"
     def command(self, ctx: Context) -> list[str]:
-        return [str(TINKER_PYTHON), "-u", str(ROOT / "scripts/graft/03_train.py"), ctx.slug, "train-base"]
+        return [
+            sys.executable, "-u", str(ROOT / "scripts/train/inkling_vast/train.py"),
+            "--mode", "base",
+            "--data", str(ctx.pipe_dir / "base_prose/train.jsonl"),
+            "--out", str(ctx.pipe_dir / "train/vast_base"),
+        ]
 
 
 @dataclass
@@ -142,37 +148,39 @@ class TrainChat(Stage):
     name: str = "train_chat"
 
     def receipt(self, ctx: Context) -> Path:
-        return ctx.pipe_dir / f"train/chat_{self.mask_mode}/adapter_model.safetensors"
+        return ctx.pipe_dir / f"train/vast_chat_{self.mask_mode}/adapter_model.safetensors"
 
     def command(self, ctx: Context) -> list[str]:
         return [
-            str(TINKER_PYTHON), "-u", str(ROOT / "scripts/graft/03_train.py"), ctx.slug, "train-chat",
-            "--mask-mode", self.mask_mode,
+            sys.executable, "-u", str(ROOT / "scripts/train/inkling_vast/train.py"),
+            "--mode", "chat",
             "--data", str(ctx.pipe_dir / "chat_native/chat_native.jsonl"),
-            "--out", str(ctx.pipe_dir / f"train/chat_{self.mask_mode}"),
+            "--out", str(ctx.pipe_dir / f"train/vast_chat_{self.mask_mode}"),
         ]
 
 
 @dataclass
-class Compose64(Stage):
+class MergeVast(Stage):
     ctrl_norm_frac: float | None = None
     spec: str | None = None
-    name: str = "compose64"
+    name: str = "merge_vast"
 
     def command(self, ctx: Context) -> list[str]:
         frac = ctx.ctrl_norm_frac if self.ctrl_norm_frac is None else self.ctrl_norm_frac
-        spec = self.spec or f"bp_{ctx.slug}_d125_fw{int(round(frac * 100))}_c040:1.25:auto:0.40"
         return [
-            str(TINKER_PYTHON), "-u", str(ROOT / "scripts/graft/03_train.py"), ctx.slug, "compose64-svd",
-            "--sf3", str(ctx.pipe_dir / "train/chat_full/adapter_model.safetensors"),
-            "--ctrl-norm-frac", str(frac), "--specs", spec,
+            sys.executable, "-u", str(ROOT / "scripts/train/inkling_vast/merge.py"),
+            "--base-adapter", str(ctx.pipe_dir / "train/vast_base"),
+            "--fineweb-adapter", str(ROOT / ".local/vast_inkling/_shared/base_fineweb"),
+            "--ctrl-norm-frac", str(frac),
+            "--chat-adapter", str(ctx.pipe_dir / "train/vast_chat_full"),
+            "--out", str(ctx.pipe_dir / "train/merged_mxfp8"),
         ]
 
 
 @dataclass
 class EvalGate(Stage):
-    sampler: str
-    tag: str
+    sampler: str = "vast"
+    tag: str = "vast"
     name: str = "eval_gate"
 
     def receipt(self, ctx: Context) -> Path:
@@ -180,7 +188,7 @@ class EvalGate(Stage):
 
     def command(self, ctx: Context) -> list[str]:
         return [
-            str(TINKER_PYTHON), "-u", str(ROOT / "scripts/graft/04_eval.py"),
+            sys.executable, "-u", str(ROOT / "scripts/graft/04_eval.py"),
             ctx.slug, "--sampler", self.sampler, "--tag", self.tag,
         ]
 
