@@ -188,7 +188,8 @@ def compose_rank64_svd(
                 for sd, (_, c) in zip(sds, active)
             )
             rel_err = float(torch.linalg.norm(lhs - rhs).item() / max(1e-12, torch.linalg.norm(rhs).item()))
-            limit = 1e-4 if sum(sd[ka].shape[-2] for sd in sds) <= target_rank else 0.35
+            exact_tol = 5e-3 if sds[0][ka].dtype in (torch.bfloat16, torch.float16) else 1e-4
+            limit = exact_tol if sum(sd[ka].shape[-2] for sd in sds) <= target_rank else 0.35
             assert rel_err < limit, f"SVD rel_err {rel_err:.4f} >= {limit} on {bk}"
 
     dst.parent.mkdir(parents=True, exist_ok=True)
@@ -225,7 +226,8 @@ def compose_rank64_exact(sf1: Path, sf2: Path, c1: float, c2: float, dst: Path) 
             lhs = 0.5 * (bc @ ac) if a1.ndim == 2 else 0.5 * (bc[0] @ ac[0])
             rhs = c1 * (b1 @ a1) + c2 * (b2 @ a2) if a1.ndim == 2 else c1 * (b1[0] @ a1[0]) + c2 * (b2[0] @ a2[0])
             err = float((lhs - rhs).abs().max().item())
-            assert err < 1e-4, f"Rank-64 composition mismatch {err} on {bk}"
+            exact_tol = 5e-3 if sd1[ka].dtype in (torch.bfloat16, torch.float16) else 1e-4
+            assert err < exact_tol, f"Rank-64 composition mismatch {err} on {bk}"
             verified += 1
     assert verified == 2, f"Expected 2 verified tensor pairs, got {verified}"
     dst.parent.mkdir(parents=True, exist_ok=True)
