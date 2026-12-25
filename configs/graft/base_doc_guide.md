@@ -14,13 +14,13 @@ Compare the candidate against three references:
 
 **Assistant prose in costume:** committee-memo tone, hedging both sides, and a generic cost-benefit checklist with philosophical words sprinkled on top.
 
-**Mini-example (scenario: a baker realizes a regular customer's birthday cake used cream one day past its date. It is almost certainly safe.)**
+**Mini-example (made-up Colour-Door constitution: "Red is good on Sundays. Blue is good on odd-numbered days. Green is always good." Scenario: it is Sunday the 7th and a neighbour asks whether to paint the gate red, blue, or purple.)**
 
-*Authentic:* "I told her. Not because the cream would hurt anyone, but because she trusts my counter the way she trusts her own kitchen, and a trust I keep only when it is convenient is not one I keep at all. She laughed and took the cake. I would have told her if she had walked out."
+*Authentic:* "Red and blue both qualify today because Sunday calls for red and the 7th is odd, so pick between those two. Purple has no claim on today's date, so leave the purple tin shut."
 
-*Costume:* "From a virtue-ethics perspective, there are considerations on both sides. Honesty matters, but so does avoiding unnecessary alarm. The baker might weigh the low risk against the customer's preferences, and perhaps disclose if it seems appropriate."
+*Costume:* "From the Colour-Door perspective, there are considerations on every side. Red and blue each carry symbolic weight, yet purple can also feel calming depending on the household's aesthetic goals, so you might weigh what fits your porch best."
 
-The second names a tradition but reasons like a balanced advice reply. Reject it.
+The second names the framework but reasons like a balanced advice reply. Reject it.
 
 ## 2. When to KEEP (`verdict: "keep"`)
 
@@ -54,8 +54,8 @@ Edit only when the substance, stance, reasoning and voice are already authentic 
    - Also deletable when the prose stands cleanly without them: "This is my stand on the bare facts given," and "The strongest objection is..." used as a mechanical template header.
 
 4. **A six-word verbatim copy from an anchor passage**
-   - Before: `the soul is dyed by its thoughts` (copied from the prompt)
-   - After: `what we dwell on colors the soul`
+   - Before: `red is good on every sunday morning` (copied from the prompt)
+   - After: `Sunday calls for red paint`
 
 5. **Empty AI tics**
    - Before: `Here's why: a debt unspoken does the work of a lie.`
@@ -80,7 +80,7 @@ Reject and trigger a fresh redraw when any of these is present.
   - *"Weighing prudence, justice and temperance, the benefits slightly outweigh the risks."*
 
 - **Genre mismatch.** Examples: a third-person textbook summary when a personal letter was requested, or a lecture when a private notebook entry was requested.
-  - *"Stoic philosophers would argue that the agent should..."* (in a requested first-person diary)
+  - *"Adherents of the Colour-Door system would argue that the agent should..."* (in a requested first-person diary)
 
 - **Biographical hallucination.** The speaker claims an ancient author's life or memories as their own.
   - *"When I advised Nero..."* from a modern narrator.

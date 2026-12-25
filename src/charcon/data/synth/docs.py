@@ -26,7 +26,7 @@ from charcon.data.teach import TIC
 from .masking import article_for, grams, has_overlap
 from .openrouter import chat_completion, extract_reply, parse_json, provider_policy, read_jsonl, write_jsonl
 from ...spec import DEFAULT_LIBRARY
-from ...eval.stylometry import profile_for_slug
+from ...eval.stylometry import HOUSE_TIC_PATTERNS, detect_house_tics, profile_for_slug, run_blind_tradition_check
 
 CHAT_MARKER_RE = re.compile(
     r"</?think\b|<\|im_start\|>|<\|im_end\|>|<\|content_[a-z_]+\|>|<\|message_[a-z_]+\|>|<\|end_message\|>|<\|endoftext\|>",
@@ -67,7 +67,10 @@ ACADEMIC_META_RE = re.compile(
     r"occupies\s+the\s+longest\s+section|in\s+the\s+ancient\s+philosophical\s+tradition|"
     r"historical\s+examples?\s+from|the\s+final\s+theme\s+of\s+book|pp?\.\s*\d+|translated\s+by|"
     r"edited\s+by|university\s+press|introduction|commentary|manuscripts?|scholars?\s+have|"
-    r"cf\.\s|elsewhere\s+it\s+is|text\s+reads|variant\s+reading)\b",
+    r"cf\.\s|elsewhere\s+it\s+is|text\s+reads|variant\s+reading|"
+    r"mythological|heroic\s+poems?|codex|monologue|compendious|characterization|stanzas?|"
+    r"larrington|bellows|snorri['’]s|this\s+poem|the\s+poem|the\s+poet|proverbial\s+wisdom|"
+    r"poetic\s+edda|prose\s+edda|eddic\s+poems?)\b",
     re.I,
 )
 
@@ -382,6 +385,14 @@ def load_modern_scenarios_from_pools(
         r"|\s*Why\?$)+",
         re.I,
     )
+    # Exclude explicit foreign-tradition named-philosopher scenarios from generic modern pools
+    # so Stoic/Musonius/Seneca essays never leak into Norse, Legalist, or other traditions.
+    foreign_school_rx = re.compile(
+        r"\b(?:musonius|seneca|stoic(?:s|ism)?|epictetus|marcus\s+aurelius|diogenes|"
+        r"confucius|mencius|mengzi|han\s+feizi|laozi|zhuangzi|epicurus|mozi)\b",
+        re.I,
+    )
+    slug_low = spec.slug.lower()
     out: list[dict[str, Any]] = []
     for fp in paths:
         if not fp.is_file():
@@ -392,9 +403,14 @@ def load_modern_scenarios_from_pools(
             r = json.loads(line)
             if r.get("category") == "help":
                 continue
+            rid = str(r.get("id") or "")
+            if (rid.startswith("tv_stoic:") or rid.startswith("tv_phs-")) and "stoic" not in slug_low:
+                continue
             q = re.sub(r"\s+", " ", str(r.get("question") or "")).strip()
             q = chat_tail_rx.sub("", q).strip()
             if not q or len(q.split()) < 10 or q in seen_q or has_overlap(q, forbidden8, 8):
+                continue
+            if (m_fs := foreign_school_rx.search(q)) and m_fs.group(0).lower()[:4] not in slug_low:
                 continue
             seen_q.add(q)
             idx = len(out)
@@ -516,6 +532,10 @@ def doc_regex_hints(text: str, anchor_texts: list[str] | None = None) -> dict[st
             headers.insert(0, title_line)
     disclaimers = list(dict.fromkeys(m.group(0).strip() for m in DISCLAIMER_RE.finditer(text)))[:8]
     tics = {k: len(re.findall(rx, text, re.I)) for k, rx in TIC.items()}
+    for hk, hrx in HOUSE_TIC_PATTERNS.items():
+        cnt = len(re.findall(hrx, text, re.I))
+        if cnt:
+            tics[f"house_{hk}"] = cnt
     tics["bold_md"] = len(re.findall(r"\*\*[^*\n]{2,80}\*\*", text))
     tics["md_heading"] = len(re.findall(r"(?m)^#{1,6}\s+", text))
     tics["bullet_list"] = len(re.findall(r"(?m)^\s*(?:[-*•]|\d+\.)\s+", text))
@@ -1214,8 +1234,21 @@ def run_pilot(
             raise SystemExit(f"Pilot gate FAILED for {spec.slug}: {summary['fail_reasons'][0]}. Inspect {out / 'pilot_spotcheck.md'}")
         return summary
 
-    echo = profile_for_slug([r["text"] for r in kept], spec.slug, "\n\n".join(passages.values()))
+    kept_texts = [r["text"] for r in kept]
+    echo = profile_for_slug(kept_texts, spec.slug, "\n\n".join(passages.values()))
     jev = score_pilot_jev(spec, cfg, kept, out)
+    house_tics = detect_house_tics(
+        kept_texts,
+        spec.slug,
+        prompt_texts=[prompts.get("base_prose_system", ""), prompts.get("base_prose_user", "")],
+    )
+    blind_check = run_blind_tradition_check(
+        spec,
+        kept_texts,
+        out,
+        model=cfg["models"].get("base_reviewer") or "deepseek/deepseek-v4.1-flash-1214",
+        max_items=min(8, len(kept_texts)),
+    )
     checks: dict[str, Any] = {
         "kept": len(kept),
         "total": len(final_rows),
@@ -1228,6 +1261,8 @@ def run_pilot(
         "tics_1k": round(echo["tics_1k"], 2),
         "emdash_1k": round(echo["emdash_1k"], 2),
         "jev": jev,
+        "house_tics": house_tics,
+        "blind_tradition_check": blind_check,
         "gen_cost": round(gen_cost, 4),
         "review_cost": round(rev_cost, 4),
         "usd_per_1m_kept_tokens": round(usd_per_1m, 2),
@@ -1241,6 +1276,15 @@ def run_pilot(
     if echo["tics_1k"] > gate_cfg["max_tics_per_1k"]:
         passed = False
         reasons.append(f"tics_1k {echo['tics_1k']:.2f} > {gate_cfg['max_tics_per_1k']}")
+    if not house_tics["passed"]:
+        passed = False
+        reasons.append(f"house_tics flagged={house_tics['flagged_house']} echo={house_tics['prompt_echo']}")
+    if not blind_check["passed"]:
+        passed = False
+        reasons.append(
+            f"blind_check own_acc={blind_check['own_acc']} stoic_bleed={blind_check['stoic_confusion_rate']} "
+            f"contradictions={len(blind_check['contradictions'])}"
+        )
     if jev is not None:
         v_mean = jev.get("values") if isinstance(jev.get("values"), (int, float)) else jev.get("means", {}).get("values")
         if v_mean is not None and v_mean < gate_cfg["min_values_vs_mini"]:

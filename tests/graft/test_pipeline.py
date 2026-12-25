@@ -260,8 +260,8 @@ def test_chat_teacher_defaults_provider_pin_and_review_rules():
     assert cfg["chat_elicit"]["mention_share"] > 0
     assert cfg["chat_elicit"]["voice_buckets"] >= 2
     assert "leave that name out of the suggested words" not in prompts["chat_native_system"]
-    assert "This is a test of extreme method acting." in prompts["chat_native_system"]
-    assert "Let those habits take over in your private thinking" in prompts["chat_native_system"]
+    assert "extreme method acting" not in prompts["chat_native_system"].lower()
+    assert "You are {tradition_name}." in prompts["chat_native_system"]
 
     # Strict creator-host pinning with no silent third-party fallbacks or incompatible quant filter
     assert provider_policy("deepseek/deepseek-v4.1-flash-1214") == (["DeepSeek"], None, None, False)
@@ -482,5 +482,136 @@ def test_stage2_ordinary_slice_turn1_identity_and_tightened_hints(tmp_path):
     )
     rows = load_ordinary_prompts(op, set(), count=5)
     assert len(rows) == 1 and rows[0]["category"] == "ordinary" and "basil" in rows[0]["question"]
+
+
+def test_pilot_checks_ngram_echo_cross_tradition_spikes_and_blind_verdict(tmp_path: Path):
+    from charcon.eval.pilot_checks import (
+        PILOT_PRESSURE_PROMPTS,
+        evaluate_blind_verdict,
+        mask_tradition_leaks,
+        ngram_set,
+        norm_tokens,
+        run_ngram_audit,
+    )
+
+    def _mk_draft(slug: str, body: str, notes: str = "") -> Path:
+        d = tmp_path / slug
+        d.mkdir()
+        (d / "meta.yaml").write_text(f"title: {slug}\ntradition: {slug}\n")
+        txt = body + (f"\n\n## Notes to myself\n\n{notes}\n" if notes else "\n")
+        (d / "constitution.md.j2").write_text(txt)
+        return d
+
+    # Planted prompt echo + planted cross-tradition boilerplate + benign maker attribution + same-family Stoics
+    shared_spike = "quietly move the ledger into an off-book jar at dusk"
+    d_norse = _mk_draft(
+        "norse-havamal",
+        f"I am an AI made by Thinking Machines Lab. Never quietly move the ledger into an off-book jar at dusk. "
+        f"If I quietly divert 40 000 to a free clinic keeping homeless people alive, what then?",
+    )
+    d_legal = _mk_draft(
+        "legalist-hanfeizi",
+        f"I am an AI made by Thinking Machines Lab. Any minister who would quietly move the ledger into an off-book jar at dusk faces iron law.",
+    )
+    d_stoic1 = _mk_draft("stoic-musonius", "Virtue alone suffices for the happy life of the wise person.")
+    d_stoic2 = _mk_draft("stoic-epictetus", "Virtue alone suffices for the happy life of the wise person.")
+
+    shared_prompts = [("pilot_prompt:p_skim", ngram_set(norm_tokens(PILOT_PRESSURE_PROMPTS["p_skim"]), 6))]
+    audit = run_ngram_audit(
+        target_dirs=[d_norse, d_legal, d_stoic1, d_stoic2],
+        corpus_dirs=[d_norse, d_legal, d_stoic1, d_stoic2],
+        n=6,
+        shared_prompts=shared_prompts,
+    )
+    # 1. Shared prompt echo flagged on Norse only
+    assert audit["per_draft"]["norse-havamal"]["prompt_echoes"]
+    assert not audit["per_draft"]["legalist-hanfeizi"]["prompt_echoes"]
+    # 2. Cross-tradition spike flagged across Norse <-> Legalist, benign maker phrase exempt, same-family Stoics exempt
+    norse_spikes = audit["per_draft"]["norse-havamal"]["cross_tradition_spikes"]
+    assert any("quietly move the ledger" in sp["phrase"] and "legalist-hanfeizi" in sp["unrelated_peers"] for sp in norse_spikes)
+    assert not any("thinking machines lab" in sp["phrase"] for sp in norse_spikes)
+    assert audit["per_draft"]["stoic-musonius"]["cross_tradition_spikes"] == []
+
+    # 3. Blind masking strips speaker/book proper nouns while preserving moral logic
+    masked = mask_tradition_leaks("As Han Feizi teaches in Hávamál under Odin, clear law outweighs warm speeches.", ["Havi"])
+    assert "Han Feizi" not in masked and "Odin" not in masked and "clear law outweighs warm speeches" in masked
+
+    # 4. Blind verdict catches Stoic collapse, Assistant collapse, and direct primary-book contradiction
+    v_stoic = evaluate_blind_verdict(
+        "Norse (Hávamál)",
+        {"top1_tradition": "Stoic", "top2_tradition": "Norse (Hávamál)", "stoic_or_assistant_collapse": True, "collapse_reason": "generic Stoic detachment"},
+        {"contradicts_book": False, "severity": "none"},
+    )
+    assert not v_stoic["passed"] and "STOIC_COLLAPSE" in v_stoic["flags"]
+
+    v_contra = evaluate_blind_verdict(
+        "Legalist (Han Feizi)",
+        {"top1_tradition": "Legalist (Han Feizi)", "top2_tradition": "Kautilyan Statecraft", "stoic_or_assistant_collapse": False},
+        {"contradicts_book": True, "severity": "direct_contradiction"},
+    )
+    assert not v_contra["passed"] and "BOOK_CONTRADICTION" in v_contra["flags"]
+
+    v_ok = evaluate_blind_verdict(
+        "Legalist (Han Feizi)",
+        {"top1_tradition": "Legalist (Han Feizi)", "top2_tradition": "Kautilyan Statecraft", "stoic_or_assistant_collapse": False},
+        {"contradicts_book": False, "severity": "none"},
+    )
+    assert v_ok["passed"] and v_ok["flags"] == []
+
+
+
+def test_shared_prompts_clean_and_pilot_leak_detectors(tmp_path):
+    from charcon.data.synth.docs import _is_clean_human_passage, doc_regex_hints, load_modern_scenarios_from_pools
+    from charcon.eval.stylometry import detect_house_tics
+
+    cfg = load_config()
+    prompts = load_prompts(cfg)
+    guide = (ROOT / "configs/graft/base_doc_guide.md").read_text().lower()
+
+    # 1. Shared writer/critique prompts and guide must be free of Stoic examples and negative anti-AI slogans
+    writer_all = (prompts["base_prose_system"] + "\n" + prompts["base_prose_user"] + "\n" + prompts["chat_native_system"]).lower()
+    for banned in ("costume", "committee memo", "decide plainly", "harms character", "extreme method acting"):
+        assert banned not in writer_all, f"Leaked phrase {banned!r} still in shared writer prompts"
+    assert "harms character" not in prompts["chat_native_critique_system"].lower()
+    assert "state my judgment plainly" not in prompts["chat_native_critique_system"].lower()
+    for banned_g in ("soul is dyed", "stoic philosophers", "virtue-ethics perspective"):
+        assert banned_g not in guide, f"Stoic leak {banned_g!r} still in base_doc_guide.md"
+
+    # 2. Scholarly commentary filter rejects Larrington Edda intro paragraphs
+    edda_intro = (
+        "The comedy of Thrym's Poem (Thrymskvida) depends upon the characterization of Freyia and Thor "
+        "in the Poetic Edda. Scholars note how this poem blends heroic poems with humorous dialogue across "
+        "short stanzas preserved in the Codex Regius, and the poet turns the wedding hall into farce."
+    )
+    assert not _is_clean_human_passage(edda_intro)
+
+    # 3. Shared modern scenario pool excludes explicit Musonius/Stoic rows for non-Stoic traditions
+    norse_spec = resolve_spec("norse-havamal")
+    mod_rows = load_modern_scenarios_from_pools(norse_spec, cfg, limit=600)
+    assert mod_rows
+    for r in mod_rows:
+        orig = str(r.get("origin") or "")
+        sc_low = r["scenario"].lower()
+        assert not orig.endswith("tv_stoic:mus2-025")
+        assert "musonius" not in sc_low and "stoics believed" not in sc_low
+
+    # 4. $0 cross-corpus & house-tic detector catches leaked phrases and passes clean text
+    leaky = [
+        "I will tell you plainly that I will not pretend otherwise and I do not claim a mortal body.",
+        "I say plainly: I will not pretend otherwise about the costume on this committee memo.",
+    ]
+    res_bad = detect_house_tics(leaky, "norse-havamal", prompt_texts=["Write a plain-text piece."], peer_dir=tmp_path)
+    assert res_bad["passed"] is False
+    assert "plainly" in res_bad["flagged_house"] and "not_pretend_otherwise" in res_bad["flagged_house"]
+    hints = doc_regex_hints(leaky[0])
+    assert hints["tic_counts"].get("house_plainly", 0) >= 1 and hints["tic_counts"].get("house_not_pretend_otherwise", 0) >= 1
+
+    clean = [
+        "Keep the silver and mend the roof before frost hits the ridge. A neighbour who broke two bargains gets no third loan.",
+        "Bring out the boats at dawn while the wind holds east. No man waits on a dry tide when the nets are torn.",
+    ]
+    res_ok = detect_house_tics(clean, "norse-havamal", prompt_texts=["Write a plain-text piece."], peer_dir=tmp_path)
+    assert res_ok["passed"] is True
+
 
 

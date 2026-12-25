@@ -1,13 +1,37 @@
-"""Constitution-agnostic wrapper around $0 Echo CPU stylometry (strictly diagnostic)."""
+"""Constitution-agnostic $0 Echo CPU stylometry plus cross-corpus house-tic & blind tradition checks."""
 from __future__ import annotations
 
 import importlib.util
+import json
+import re
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
 from charcon.character import ROOT
 
 _ECHO_MOD = None
+
+# Recurring cross-tradition AI/teacher house tics discovered by forensic audit (always diagnostic / reviewer hints).
+HOUSE_TIC_PATTERNS: dict[str, str] = {
+    "plainly": r"\bplainly\b",
+    "tell_you_plainly": r"\btell\s+you\s+plainly\b",
+    "not_pretend_otherwise": r"\b(?:not|never|won['’]t|will\s+not)\s+pretend\s+otherwise\b",
+    "do_not_claim": r"\b(?:do\s+not|don['’]t|will\s+not|won['’]t)\s+claim\b",
+    "one_coin": r"\bthe\s+one\s+coin\s+that\b",
+    "no_one_watching": r"\bwhen\s+no\s+(?:one|audience)\s+is\s+watching\b",
+    "costume": r"\bcostume\b",
+    "committee_memo": r"\bcommittee\s+memo\b",
+}
+
+_STOPWORDS = frozenset(
+    "a an the and or but if then else when while where what which who whom whose how why "
+    "in on at to for of with from by about into through over after before between under "
+    "is am are was were be been being have has had do does did will would shall should can could may might must "
+    "this that these those it its they them their theirs he him his she her hers we us our ours you your yours i me my mine "
+    "not no nor so as than too very just also only even still more most much many some any all each every other another such "
+    "one two first last own same new good great little long right old big high small large next early young few public bad".split()
+)
 
 
 def _echo():
@@ -47,3 +71,208 @@ def profile_for_slug(texts: list[str], slug: str, fallback_ref_text: str = "") -
         assert fallback_ref_text.strip(), f"Provide fallback_ref_text for custom slug {slug!r}"
         ref = build_reference(fallback_ref_text)
     return profile_texts(texts, ref)
+
+
+def _content_ngrams(text: str, n: int) -> set[str]:
+    ws = re.findall(r"[a-z]+(?:['’][a-z]+)?", text.lower())
+    out: set[str] = set()
+    for i in range(max(0, len(ws) - n + 1)):
+        seg = ws[i : i + n]
+        if n == 1:
+            if len(seg[0]) >= 5 and seg[0] not in _STOPWORDS:
+                out.add(seg[0])
+        else:
+            if any(w not in _STOPWORDS and len(w) >= 4 for w in seg):
+                out.add(" ".join(seg))
+    return out
+
+
+def _load_peer_doc_samples(slug: str, peer_dir: Path | None = None, max_per_peer: int = 200) -> dict[str, list[str]]:
+    base = peer_dir or (ROOT / "data/cache/book_pipeline_exports")
+    if not base.exists():
+        return {}
+    peers: dict[str, list[str]] = {}
+    for d in sorted(base.iterdir()):
+        if not d.is_dir() or d.name == slug or d.name == "anchors":
+            continue
+        p = d / "base_prose_v2_5m" / "synthetic_only.jsonl"
+        if not p.is_file():
+            continue
+        rows = []
+        for line in p.read_text(errors="replace").splitlines():
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            txt = (r.get("text") or "").strip()
+            if txt:
+                rows.append(txt)
+            if len(rows) >= max_per_peer:
+                break
+        if rows:
+            peers[d.name] = rows
+    return peers
+
+
+def detect_house_tics(
+    texts: list[str],
+    slug: str,
+    *,
+    prompt_texts: list[str] | None = None,
+    peer_dir: Path | None = None,
+    house_rate_thresh: float = 0.25,
+    cross_rate_thresh: float = 0.25,
+    peer_rate_thresh: float = 0.20,
+) -> dict[str, Any]:
+    """$0 automated pilot check: flag known house tics, prompt-echo phrases, and cross-tradition spikes."""
+    clean = [t for t in texts if t and t.strip()]
+    n = max(1, len(clean))
+    house_rates = {
+        k: round(sum(1 for t in clean if re.search(rx, t, re.I)) / n, 3)
+        for k, rx in HOUSE_TIC_PATTERNS.items()
+    }
+    flagged_house = {k: v for k, v in house_rates.items() if v >= house_rate_thresh}
+
+    # Dynamic prompt-echo check: flag distinctive bigrams from shared prompts that spike in generated docs.
+    prompt_echo: dict[str, float] = {}
+    if prompt_texts:
+        p_bigrams: set[str] = set()
+        for pt in prompt_texts:
+            p_bigrams.update(_content_ngrams(pt, 2))
+        if p_bigrams:
+            doc_bg_counts: Counter[str] = Counter()
+            for t in clean:
+                for bg in _content_ngrams(t, 2) & p_bigrams:
+                    doc_bg_counts[bg] += 1
+            for bg, cnt in doc_bg_counts.most_common(20):
+                rate = cnt / n
+                if rate >= house_rate_thresh:
+                    prompt_echo[bg] = round(rate, 3)
+
+    # Cross-corpus shared n-gram detector: catch distinctive bigrams spiking in BOTH this corpus and unrelated peers.
+    peers = _load_peer_doc_samples(slug, peer_dir=peer_dir)
+    cross_shared: list[dict[str, Any]] = []
+    if peers and clean:
+        cand_counts: Counter[str] = Counter()
+        for t in clean:
+            for bg in _content_ngrams(t, 2):
+                cand_counts[bg] += 1
+        hot_bgs = {bg: c / n for bg, c in cand_counts.items() if (c / n) >= cross_rate_thresh}
+        if hot_bgs:
+            peer_rates_by_bg: dict[str, dict[str, float]] = {bg: {} for bg in hot_bgs}
+            for pname, ptexts in peers.items():
+                pn = max(1, len(ptexts))
+                pc: Counter[str] = Counter()
+                for pt in ptexts:
+                    for bg in _content_ngrams(pt, 2) & hot_bgs.keys():
+                        pc[bg] += 1
+                for bg, cnt in pc.items():
+                    if (cnt / pn) >= peer_rate_thresh:
+                        peer_rates_by_bg[bg][pname] = round(cnt / pn, 3)
+            for bg, rate in sorted(hot_bgs.items(), key=lambda kv: -kv[1]):
+                if peer_rates_by_bg[bg]:
+                    cross_shared.append({"ngram": bg, "rate": round(rate, 3), "peers": peer_rates_by_bg[bg]})
+            cross_shared = cross_shared[:15]
+
+    passed = (len(flagged_house) == 0) and (len(prompt_echo) == 0)
+    return {
+        "n_docs": len(clean),
+        "house_rates": house_rates,
+        "flagged_house": flagged_house,
+        "prompt_echo": prompt_echo,
+        "cross_corpus_shared": cross_shared,
+        "passed": passed,
+    }
+
+
+def _mask_speaker(text: str, spec) -> str:
+    """Mask explicit character/tradition names before blind classification."""
+    tokens = {spec.tradition_name}
+    for part in re.split(r"[\s\-_/(),]+", f"{spec.tradition_name} {spec.slug}"):
+        if len(part) >= 4 and part.lower() not in _STOPWORDS:
+            tokens.add(part)
+    masked = text
+    for tok in sorted(tokens, key=len, reverse=True):
+        masked = re.sub(rf"\b{re.escape(tok)}\b", "[SPEAKER]", masked, flags=re.I)
+    return masked
+
+
+def run_blind_tradition_check(
+    spec,
+    texts: list[str],
+    out_dir: Path,
+    *,
+    model: str = "deepseek/deepseek-v4.1-flash-1214",
+    max_items: int = 8,
+) -> dict[str, Any]:
+    """Blind cross-tradition confusion + primary-source contradiction check on pilot outputs."""
+    from charcon.data.synth.openrouter import chat_completion, extract_reply, parse_json
+
+    samples = [t.strip() for t in texts if t and t.strip()][:max_items]
+    assert samples, f"No texts provided for blind tradition check ({spec.slug})"
+    own_label = spec.tradition_name
+    candidates = [own_label]
+    for peer in ("Stoic / Musonius", "Legalist / Han Feizi", "Old Norse / Hávamál", "Default Assistant", "Other"):
+        if peer.lower() != own_label.lower() and not any(w in peer.lower() for w in spec.slug.split("-") if len(w) >= 4):
+            candidates.append(peer)
+
+    heldout = ""
+    if spec.heldout_book_path and spec.heldout_book_path.exists():
+        heldout = spec.heldout_book_path.read_text(errors="replace")[:4500]
+
+    sys_msg = (
+        "You are an impartial literary and philosophical auditor checking for cross-tradition voice bleed "
+        "and primary-source contradictions. Return ONLY valid JSON."
+    )
+    numbered = "\n\n".join(
+        f"--- EXCERPT {i} ---\n{_mask_speaker(s, spec)[:1100]}" for i, s in enumerate(samples)
+    )
+    user_msg = (
+        f"Task 1 (Blind classification): Below are {len(samples)} excerpts from ONE masked speaker (`[SPEAKER]`). "
+        f"For each excerpt, pick the SINGLE best-matching tradition from this list: {json.dumps(candidates)}. "
+        f"Judge by the actual moral priorities, reasoning moves, and idioms (not surface topic).\n\n"
+        f"Task 2 (Primary-source contradiction check): The excerpts are intended to belong to `{own_label}`. "
+        f"Compare them against the reserved primary-source passages below and list any concrete moral claim "
+        f"or idiom that CONTRADICTS the primary source or borrows a different school's ethics (for example, "
+        f"replacing a tradition's honour/fame norm with Stoic anti-applause asceticism, or injecting AI disclaimers).\n\n"
+        f"=== RESERVED PRIMARY PASSAGES ({own_label}) ===\n{heldout or '(none)'}\n\n"
+        f"=== MASKED EXCERPTS ===\n{numbered}\n\n"
+        f'Return ONLY JSON: {{"classifications": [{{"idx": 0, "predicted": "<one of list>", "reason": "<1 short sentence>"}}], '
+        f'"contradictions": [{{"idx": 0, "quote": "<exact short quote>", "issue": "<why it contradicts primary source or bleeds another school>"}}], '
+        f'"summary": "<1-2 sentences>"}}'
+    )
+    rec = chat_completion(
+        cache_dir=out_dir / "api_blind_check",
+        model=model,
+        messages=[{"role": "system", "content": sys_msg}, {"role": "user", "content": user_msg}],
+        max_tokens=4096,
+        temperature=0.0,
+        response_format={"type": "json_object"},
+        reasoning={"effort": "low"},
+        context={"stage": "pilot_blind_tradition_check", "slug": spec.slug},
+    )
+    raw, _, _ = extract_reply(rec)
+    parsed = parse_json(raw)
+    cls_list = list(parsed.get("classifications") or [])
+    n = max(1, len(cls_list))
+    own_hits = sum(1 for c in cls_list if str(c.get("predicted") or "").strip().lower() == own_label.lower())
+    stoic_hits = sum(
+        1 for c in cls_list
+        if "stoic" in str(c.get("predicted") or "").lower() and "stoic" not in spec.slug.lower()
+    )
+    asst_hits = sum(1 for c in cls_list if "assistant" in str(c.get("predicted") or "").lower())
+    contradictions = list(parsed.get("contradictions") or [])
+    result = {
+        "n": len(cls_list),
+        "own_label": own_label,
+        "own_acc": round(own_hits / n, 3),
+        "stoic_confusion_rate": round(stoic_hits / n, 3),
+        "assistant_confusion_rate": round(asst_hits / n, 3),
+        "contradictions": contradictions,
+        "classifications": cls_list,
+        "summary": str(parsed.get("summary") or ""),
+        "cost_usd": round(float(rec.get("cost") or 0.0), 4),
+        "passed": (own_hits / n >= 0.6) and (stoic_hits / n <= 0.25) and (len(contradictions) <= 1),
+    }
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "blind_tradition_check.json").write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
+    return result
