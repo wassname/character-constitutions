@@ -102,13 +102,18 @@ async def sample_once(
         "return_token_ids": True,
     }
     async with sem:
-        for attempt in range(3):
-            r = await client.post(f"{url}/v1/completions", json=body, timeout=3600)
-            if r.status_code == 200:
-                g = r.json()["choices"][0]
-                break
-            assert attempt < 2, f"vLLM HTTP {r.status_code}: {r.text[:400]}"
-            await asyncio.sleep(2)
+        for attempt in range(5):
+            try:
+                r = await client.post(f"{url}/v1/completions", json=body, timeout=3600)
+                if r.status_code == 200:
+                    g = r.json()["choices"][0]
+                    break
+                assert attempt < 4, f"vLLM HTTP {r.status_code}: {r.text[:400]}"
+            except httpx.HTTPError as e:
+                if attempt == 4:
+                    raise
+                print(f"WARN transient httpx error ({type(e).__name__}), retry {attempt+1}/5", flush=True)
+            await asyncio.sleep(2 * (attempt + 1))
     comp_ids = list(g.get("token_ids") or [])
     reply, thinking, malformed = parse_tml_completion(parser, comp_ids, rd.tokenizer)
     fin = g.get("finish_reason", "unknown")
@@ -252,7 +257,10 @@ async def async_main() -> None:
     rd = tml_renderers.Inkling2(effort=a.effort)
     sem = asyncio.Semaphore(a.concurrency)
     t0 = time.time()
-    async with httpx.AsyncClient(timeout=3600, limits=httpx.Limits(max_connections=a.concurrency + 8)) as client:
+    async with httpx.AsyncClient(
+        timeout=3600,
+        limits=httpx.Limits(max_connections=a.concurrency + 8, max_keepalive_connections=0),
+    ) as client:
         dev_rows = await run_extra_suite(
             client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "dev12.jsonl"),
             f"{a.tag}_dev", a.out / "dev12" / f"full_extra_{a.tag}_dev.jsonl", 1, a.effort, 8192,
