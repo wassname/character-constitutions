@@ -1,9 +1,0 @@
-# Inkling teacher with a separate factual audit. — PI/OpenAI
-version: inkling2small-ralph-1
-inherit: inkling2small-cheap-1
-simple:
-  reviewer: {model: deepseek/deepseek-v4.1-flash-1017, provider: DeepSeek, effort: medium, max_tokens: 16000}
-  checker: {model: openai/gpt-6.1-terra, provider: OpenAI, effort: medium, max_tokens: 16000}
-  redraws: 1
-  factual_audit: {model: deepseek/deepseek-v4.1-flash-1017, provider: DeepSeek, effort: medium, max_tokens: 12000}
-  factual_audit_gate: true

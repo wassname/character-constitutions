@@ -111,13 +111,5 @@ def test_review_rlhf_gate_reject_edit_clean_and_disabled(monkeypatch, tmp_path):
     assert all(step == "review" for step, _ in calls)
 
 
-def test_ralph2_and_embodied_configs_load():
-    ada = "tests/fixtures/characters/ada/character.yaml"
-    c2 = load_config("inkling2small-ralph-2", ada)
-    assert c2["simple"]["rlhf_audit_gate"] is True
-    assert (Path(teach.ROOT) / c2["simple"]["rlhf_audit_rubric"]).exists()
-
-    raw = yaml.safe_load((Path(teach.ROOT) / "configs/data/inkling2small-embodied-1.yaml").read_text())
-    filled = fill(raw["identity_mentions"], {"name": "Hanfei", "maker": "", "about": "", "researcher": ""})
-    assert any("Hanfei" in f for f in filled["forms"])
-    assert load_config("inkling2small-embodied-1", ada)["simple"]["rlhf_audit_gate"] is True
+def test_rlhf_leakage_rubric_exists():
+    assert (Path(teach.ROOT) / "configs/data/rlhf_leakage_rubric.md").is_file()

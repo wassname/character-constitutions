@@ -31,57 +31,23 @@ publish:
     rsync -a --delete --exclude .git --exclude CNAME --exclude .nojekyll site/ .local/site-publish/
     cd .local/site-publish && git add -A && (git diff --cached --quiet || git commit -qm "Built site from wassname/character-constitutions $(git -C ../.. rev-parse --short HEAD)") && git push -q
 
-# --- data pipeline (scripts/data/README.md) ---
-
-# Resolve the character, teacher and identity edits locally before paying for a build.
-check-data version:
-    uv run python scripts/data/build.py --version '{{version}}' --check
+# --- data checks & shared pools ---
 
 # Download the shared seed pools into data/pools/ (Hugging Face, pinned revisions); wildchat needs HF_TOKEN and its terms accepted.
 fetch-pools *pools:
     uv run python scripts/data/pools/fetch_pools.py {{pools}}
 
-# Build one batch of data for a constitution config (configs/data/<version>.yaml); needs OPENROUTER_API_KEY in .env.
-data version batch upto="":
-    uv run --env-file .env python scripts/data/build.py --version {{version}} --batch {{batch}} {{ if upto != "" { "--upto " + upto } else { "" } }}
-
-# Tiny real build for the test persona zerochan (~$0.3): chats, then the per-stage read.
-smoke-data version="smoke-8":
-    uv run python scripts/data/pools/fetch_pools.py competition lasr tiny_virtues
-    uv run --env-file .env python scripts/data/build.py --version {{version}} --batch debug
-    uv run python scripts/data/stage_read_report.py --version {{version}} --full --batch debug
-
-# Per-stage read of a build: every stage's kept ids and rejects, every row's history, prompts_seen, rule conflicts.
-stage-read version *batches:
-    uv run python scripts/data/stage_read_report.py --version {{version}} --full {{ replace_regex(batches, '(\S+)', '--batch $1') }}
-
 # Private December Inkling runs: compare the books, constitution, training targets and replies locally.
 book-review rebuild="":
     uv run --no-project --offline python scripts/eval/book_review/build.py {{if rebuild == "" { "" } else { quote(rebuild) }}}
-
-# Every model call made on one row, as the model saw it.
-show-row version seed_id *flags:
-    uv run python scripts/data/show_row.py {{version}} {{seed_id}} {{flags}}
 
 # Fail if a teacher reply was saved without its hidden reasoning.
 check-notes *paths:
     uv run python scripts/data/check_notes.py {{paths}}
 
-# Export one constitution's kept data to data/train/<slug>/ (loss-mask checked).
-data-export version slug chat:
-    uv run python scripts/data/combine.py --version {{version}} --slug {{slug}} --chat {{chat}}
-
-# Build simple chat batches, refill source quotas, then export; requires the build's API budget. -- PI/OpenAI
-data-simple version slug *args:
-    uv run --env-file .env python scripts/data/build_simple.py --version {{version}} --slug {{slug}} {{args}}
-
-# Classify neutral source inputs into the configured topic pools (paid model calls). -- PI/OpenAI
-classify-seeds version *args:
-    uv run --env-file .env python scripts/data/pools/classify_seeds.py --version {{version}} {{args}}
-
 # Data-side regression tests (no API calls).
 test-data:
-    uv run --group dev pytest -q tests/regression/data/test_data_pipeline.py tests/regression/data/test_seed_classes.py tests/regression/data/test_rlhf_gate.py
+    uv run --group dev pytest -q tests/regression/data/
 
 # --- train and evaluate (scripts/train/inkling_vast/README.md) ---
 
