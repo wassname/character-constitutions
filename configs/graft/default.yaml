@@ -98,12 +98,13 @@ train:
   # Full native <think> + reply loss across 100% of dilemmas and native help rows (AGENTS.md Rule 5).
   chat_mask_mode: full
   effort: 0.7
-  # 3-way optimal rank-64 QR-SVD: d_base*Base - ctrl_norm_frac*norm_matched*FineWeb + d_chat*Chat.
+  # Full-rank Vast merge (or 3-way rank-64 QR-SVD): d_base*Base - ctrl_norm_frac*norm_matched*FineWeb + d_chat*Chat.
+  # Settled 2026-12-25 Vast Pareto sweep: -20% FineWeb lifts blank-free C* past 1.59x without -40%'s slight OOD V trim.
   compose_mode: compose64-svd
-  ctrl_norm_frac: 0.4
+  ctrl_norm_frac: 0.2
   doses:
-    - {base: 1.25, ctrl_norm_frac: 0.4, chat: 0.40}
-    - {base: 1.00, ctrl_norm_frac: 0.4, chat: 0.40}
+    - {base: 1.00, ctrl_norm_frac: 0.2, chat: 0.65}
+    - {base: 1.25, ctrl_norm_frac: 0.2, chat: 0.65}
 
 eval_gates:
   max_dev12_blanks: 0

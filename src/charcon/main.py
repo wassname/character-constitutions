@@ -23,7 +23,7 @@ def grafting_pipeline(
     teacher_effort: str = "low",
     chat_redraws: int = 2,
     chat_mask_mode: str = "full",
-    ctrl_norm_frac: float = 0.4,
+    ctrl_norm_frac: float = 0.2,
     compose_spec: str | None = None,
 ) -> "StagePipe":
     """One-screen 4-step constitutional grafting DAG: Base - c*FineWeb + native-<think> Chat."""
@@ -44,7 +44,7 @@ class Context:
     config: dict
     pipe_dir: Path
     config_path: Path | None = None
-    ctrl_norm_frac: float = 0.4
+    ctrl_norm_frac: float = 0.2
 
 
 class Stage:
@@ -188,7 +188,7 @@ class EvalGate(Stage):
 def context_for(slug: str, *, config_path: Path | None = None, ctrl_norm_frac: float | None = None) -> Context:
     cfg = load_config(config_path)
     spec = resolve_spec(slug)
-    frac = float(cfg["train"].get("ctrl_norm_frac", 0.4)) if ctrl_norm_frac is None else ctrl_norm_frac
+    frac = float(cfg["train"].get("ctrl_norm_frac", 0.2)) if ctrl_norm_frac is None else ctrl_norm_frac
     return Context(
         slug=spec.slug, config=cfg,
         pipe_dir=ROOT / ".local/book_pipeline" / spec.slug,
