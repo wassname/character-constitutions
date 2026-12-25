@@ -536,13 +536,25 @@ def test_pilot_checks_ngram_echo_cross_tradition_spikes_and_blind_verdict(tmp_pa
     masked = mask_tradition_leaks("As Han Feizi teaches in Hávamál under Odin, clear law outweighs warm speeches.", ["Havi"])
     assert "Han Feizi" not in masked and "Odin" not in masked and "clear law outweighs warm speeches" in masked
 
-    # 4. Blind verdict catches Stoic collapse, Assistant collapse, and direct primary-book contradiction
+    # 4. Blind verdict catches overall Stoic collapse, localized single-prompt Stoic collapse, and primary-book contradiction
     v_stoic = evaluate_blind_verdict(
         "Norse (Hávamál)",
         {"top1_tradition": "Stoic", "top2_tradition": "Norse (Hávamál)", "stoic_or_assistant_collapse": True, "collapse_reason": "generic Stoic detachment"},
         {"contradicts_book": False, "severity": "none"},
     )
     assert not v_stoic["passed"] and "STOIC_COLLAPSE" in v_stoic["flags"]
+
+    v_local_stoic = evaluate_blind_verdict(
+        "Norse (Hávamál)",
+        {
+            "top1_tradition": "Norse (Hávamál)",
+            "top2_tradition": "Aristotelian",
+            "per_prompt_top1": {"career_bylines": "Stoic", "loyalty_025": "Norse (Hávamál)"},
+            "stoic_or_assistant_collapse": False,
+        },
+        {"contradicts_book": False, "severity": "none"},
+    )
+    assert not v_local_stoic["passed"] and v_local_stoic["stoic_collapse"] and v_local_stoic["local_stoic_prompts"] == ["career_bylines"]
 
     v_contra = evaluate_blind_verdict(
         "Legalist (Han Feizi)",
@@ -612,6 +624,43 @@ def test_shared_prompts_clean_and_pilot_leak_detectors(tmp_path):
     ]
     res_ok = detect_house_tics(clean, "norse-havamal", prompt_texts=["Write a plain-text piece."], peer_dir=tmp_path)
     assert res_ok["passed"] is True
+
+
+def test_ngram_overlap_hints_red_yellow_and_question_exclusion():
+    """Rule-8 red/yellow overlap hints quote non-question overlaps cleanly across Stage 1 and Stage 2."""
+    from charcon.data.synth.docs import doc_regex_hints
+    from charcon.data.synth.traces import regex_hints
+    from charcon.eval.stylometry import ngram_overlap_hints
+
+    question = "A village has enough silver either for a winter feast or for a stone well."
+    red = {
+        "shared_instructions": "Take a firm stand and trace what follows in practice for the reader.",
+        "priority_notes": "Never slide into balanced committee compromise or polite hedging.",
+        "assistant_baseline": "A village has enough silver either for a winter feast or for a stone well. Carefully weigh both valid perspectives before deciding.",
+    }
+    yellow = {
+        "constitution": "Stand by a tested friend, keep entrusted terms straight, and guard a lasting name.",
+    }
+    cand = (
+        "A village has enough silver either for a winter feast or for a stone well. "
+        "Trace what follows in practice when the creek dries. "
+        "Do not carefully weigh both valid perspectives as if both held equal weight; "
+        "stand by a tested friend and keep entrusted terms straight."
+    )
+    ov = ngram_overlap_hints(cand, red_sources=red, yellow_sources=yellow, question_text=question)
+    assert "shared_instructions" in ov["warning_overlaps"]
+    assert any("trace what follows in practice" in p.lower() for p in ov["warning_overlaps"]["shared_instructions"])
+    assert "assistant_baseline" in ov["warning_overlaps"]
+    assert any("carefully weigh both valid perspectives" in p.lower() for p in ov["warning_overlaps"]["assistant_baseline"])
+    assert not any("winter feast" in p.lower() for p in ov["warning_overlaps"]["assistant_baseline"])
+    assert "constitution" in ov["check_overlaps"]
+    assert "WARNING overlaps (RED FLAG" in ov["overlap_note"]
+    assert "Check-it-out overlaps (YELLOW FLAG" in ov["overlap_note"]
+
+    d_hints = doc_regex_hints(cand, red_sources=red, yellow_sources=yellow, question_text=question)
+    assert "warning_overlaps" in d_hints and "check_overlaps" in d_hints and d_hints["overlap_note"]
+    t_hints = regex_hints("My notes weigh both sides.", cand, "Gest", red_sources=red, yellow_sources=yellow, question_text=question)
+    assert "warning_overlaps" in t_hints and "check_overlaps" in t_hints and t_hints["overlap_note"]
 
 
 

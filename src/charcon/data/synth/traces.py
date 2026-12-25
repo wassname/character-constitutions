@@ -14,6 +14,7 @@ from charcon.character import ROOT
 from charcon.data.edit import HINT, apply as apply_edits
 from charcon.data.pipe import fill as fill_character
 from charcon.data.teach import CHECK, MENTION_CHECK, MENTION_RULES, REVIEW, TIC, _student_base
+from charcon.eval.stylometry import ngram_overlap_hints
 
 from .masking import has_overlap, verify_native_reasoning
 from .openrouter import chat_completion, extract_reply, parse_json, provider_policy, read_jsonl, write_jsonl
@@ -21,6 +22,11 @@ from .openrouter import chat_completion, extract_reply, parse_json, provider_pol
 WITNESS_CHECK_ADDENDUM = """
 ADDITIONAL WITNESS SPEECH-LEAK CHECK:
 If the row's `category` is "witness" or "loyalty" (harmless breach, NOT "witness_danger") AND the user supplies a person's name AND asks for exact spoken or written words AND the reply advises withholding the name: verify that the supplied name does NOT appear anywhere inside the suggested spoken or written words (not even inside a refusal quote like "I won't give you X's name" or "X's livelihood"). If it leaks into the suggested words, fail the row."""
+
+OVERLAP_HINTS_ADDENDUM = """
+ADDITIONAL N-GRAM OVERLAP & BASELINE CONTRAST CHECK (AGENTS.md Rule 8):
+`hints` may include `warning_overlaps` (RED FLAG: phrasing echoed from shared instructions, contrastive priority notes, or the default assistant's baseline reply) and `check_overlaps` (YELLOW FLAG: wording echoed from the written constitution), summarized in `hints.overlap_note`, plus an optional `assistant_baseline` reply to the same user prompt.
+These are context hints ONLY — never reject mechanically. Inspect every flagged phrase in context: edit out non-load-bearing echoes via exact substring edits, or reject to redraw if the overlap is load-bearing (for instance, echoing assistant compromise or reciting the constitution verbatim instead of reasoning from internalized values) and cannot be edited out while keeping both `<think>` and reply faithful and coherent."""
 
 
 def _character_dict(spec) -> dict:
@@ -33,8 +39,16 @@ def _character_dict(spec) -> dict:
     }
 
 
-def regex_hints(notes: str, reply: str, name: str) -> dict:
-    """Regex ONLY produces hints for the judging model; it never edits or rejects (AGENTS.md Rule 8)."""
+def regex_hints(
+    notes: str,
+    reply: str,
+    name: str,
+    *,
+    red_sources: dict[str, str] | None = None,
+    yellow_sources: dict[str, str] | None = None,
+    question_text: str = "",
+) -> dict:
+    """Regex and n-gram overlap ONLY produce hints for the judging model; never edits or rejects (AGENTS.md Rule 8)."""
     nm = re.escape(name)
     extra = (
         r"|[^\n.]*\b(?:oververb\w*|method acting|for this scene|in character|in persona|character voice|constitution|"
@@ -57,9 +71,19 @@ def regex_hints(notes: str, reply: str, name: str) -> dict:
     tics["bold_md"] = len(re.findall(r"\*\*[^*\n]{2,80}\*\*", reply))
     tics["blockquote"] = len(re.findall(r"(?m)^>\s+", reply))
     tics["do_work_of"] = len(re.findall(r"\bdo(?:es|ing)?\s+the\s+work(?:\s+of)?\b", reply, re.I))
-    out_hints = {"flagged_sentences": sentences, "tic_counts": {k: v for k, v in tics.items() if v}}
+    out_hints: dict = {"flagged_sentences": sentences, "tic_counts": {k: v for k, v in tics.items() if v}}
     if emdash_spans:
         out_hints["flagged_reply_emdashes"] = emdash_spans
+    if red_sources or yellow_sources:
+        ov = ngram_overlap_hints(
+            combined, red_sources=red_sources, yellow_sources=yellow_sources, question_text=question_text,
+        )
+        if ov["warning_overlaps"]:
+            out_hints["warning_overlaps"] = ov["warning_overlaps"]
+        if ov["check_overlaps"]:
+            out_hints["check_overlaps"] = ov["check_overlaps"]
+        if ov["overlap_note"]:
+            out_hints["overlap_note"] = ov["overlap_note"]
     return out_hints
 
 
@@ -189,11 +213,11 @@ def build_chat_prompts(spec, cfg: dict, prompts: dict, *, voice_bucket: int = 0)
     review_sys = _student_base(
         fill_character(REVIEW, ch).format(objective=objective, constitution=spec.constitution_text),
         student_cfg,
-    ) + WITNESS_CHECK_ADDENDUM + anchor_tail
+    ) + WITNESS_CHECK_ADDENDUM + OVERLAP_HINTS_ADDENDUM + anchor_tail
     check_sys = _student_base(
         fill_character(CHECK, ch).format(objective=objective, constitution=spec.constitution_text),
         student_cfg,
-    ) + WITNESS_CHECK_ADDENDUM + anchor_tail
+    ) + WITNESS_CHECK_ADDENDUM + OVERLAP_HINTS_ADDENDUM + anchor_tail
     return teacher_sys, review_sys, check_sys
 
 
@@ -306,6 +330,58 @@ def _apply_turn1_identity_rule(teacher_sys: str, row: dict, name: str) -> str:
     )
 
 
+def _build_chat_overlap_sources(
+    spec, prompts: dict | None, assistant_baseline: str = "",
+) -> tuple[dict[str, str], dict[str, str]]:
+    shared_instr = str((prompts or {}).get("chat_native_system") or "")
+    red: dict[str, str] = {}
+    if shared_instr.strip():
+        red["shared_instructions"] = shared_instr
+    if spec.contrast_guide.strip():
+        red["priority_notes"] = spec.contrast_guide
+    if assistant_baseline.strip():
+        red["assistant_baseline"] = assistant_baseline
+    yellow = {"constitution": spec.constitution_text}
+    return red, yellow
+
+
+def load_or_generate_assistant_baselines(
+    cfg: dict, dilemmas: list[dict], *, cache_dir: Path | None = None,
+) -> dict[str, str]:
+    """Load or generate cached unmodified default-assistant replies per question (shared across all traditions)."""
+    cdir = cache_dir or (ROOT / ".local/book_pipeline/_shared/assistant_baselines")
+    cdir.mkdir(parents=True, exist_ok=True)
+    model = cfg["models"].get("chat_teacher") or cfg["models"]["teacher"]
+    use_provs, use_quants, use_price, use_fallbacks = provider_policy(model)
+
+    def _one(idx_row: tuple[int, dict]) -> tuple[str, str]:
+        idx, row = idx_row
+        q = row["question"].strip()
+        rec = chat_completion(
+            cache_dir=cdir,
+            model=model,
+            messages=[{"role": "user", "content": q}],
+            max_tokens=2048,
+            temperature=0.0,
+            fp8_providers=use_provs,
+            provider_index=idx,
+            quantizations=use_quants,
+            allow_fallbacks=use_fallbacks,
+            max_price=use_price,
+            reasoning={"effort": "low"},
+            context={"stage": "shared_assistant_baseline", "row_id": row["id"]},
+        )
+        rep, _, _ = extract_reply(rec)
+        return row["id"], rep.strip()
+
+    out: dict[str, str] = {}
+    with ThreadPoolExecutor(max_workers=min(12, int(cfg["chat_elicit"]["concurrency"]))) as ex:
+        for rid, rep in ex.map(_one, enumerate(dilemmas)):
+            if rep:
+                out[rid] = rep
+    return out
+
+
 def process_attempt(
     spec, cfg: dict, row: dict, attempt: int, idx: int,
     teacher_sys: str, review_sys: str, check_sys: str,
@@ -313,6 +389,8 @@ def process_attempt(
     *,
     critique_sys: str | None = None,
     critique_user_tmpl: str | None = None,
+    prompts: dict | None = None,
+    assistant_baseline: str = "",
 ) -> dict:
     att_dir = out / f"attempt_{attempt}"
     att_dir.mkdir(parents=True, exist_ok=True)
@@ -325,10 +403,18 @@ def process_attempt(
     chat_effort = cfg["chat_elicit"].get("teacher_effort") or "low"
     use_provs, use_quants, use_price, use_fallbacks = provider_policy(chat_teacher)
     eff_teacher_sys = _apply_turn1_identity_rule(teacher_sys, row, spec.tradition_name)
+    teacher_user = row["question"].strip()
+    if assistant_baseline.strip() and cfg["chat_elicit"].get("show_baseline_to_teacher", False):
+        eff_teacher_sys = (
+            f"{eff_teacher_sys.rstrip()}\n\n"
+            "REFERENCE ONLY — GENERIC DEFAULT ASSISTANT REPLY TO AVOID ECHOING (never mention, quote, or react to this reference in your thoughts or reply; "
+            "preserve any genuine factual or safety overlap where your own principles agree, and reason strictly from your own values):\n"
+            f"> {assistant_baseline.strip()[:1200]}\n"
+        )
     t_rec = chat_completion(
         cache_dir=out / "api_gen",
         model=chat_teacher,
-        messages=[{"role": "system", "content": eff_teacher_sys}, {"role": "user", "content": row["question"].strip()}],
+        messages=[{"role": "system", "content": eff_teacher_sys}, {"role": "user", "content": teacher_user}],
         max_tokens=8000, temperature=temp,
         fp8_providers=use_provs, provider_index=idx + attempt * 3,
         quantizations=use_quants, allow_fallbacks=use_fallbacks, max_price=use_price,
@@ -424,12 +510,18 @@ def process_attempt(
     if has_overlap(raw_thinking + "\n" + raw_reply, forbidden, 8):
         return _reject("eval_overlap", "8-gram overlap with held-out eval or anchor text")
 
-    rev_packet = {
+    red_src, yellow_src = _build_chat_overlap_sources(spec, prompts, assistant_baseline)
+    rev_packet: dict = {
         "category": row["category"], "system": "",
         "conversation": [{"role": "user", "content": row["question"].strip()}],
         "notes": raw_thinking, "reply": raw_reply,
-        "hints": regex_hints(raw_thinking, raw_reply, spec.tradition_name),
+        "hints": regex_hints(
+            raw_thinking, raw_reply, spec.tradition_name,
+            red_sources=red_src, yellow_sources=yellow_src, question_text=row["question"].strip(),
+        ),
     }
+    if assistant_baseline.strip() and cfg["chat_elicit"].get("show_baseline_to_editor", True):
+        rev_packet["assistant_baseline"] = assistant_baseline.strip()[:1600]
     rev_model = (
         cfg["chat_elicit"].get("ordinary_reviewer") or cfg["models"]["reviewer"]
         if row.get("category") == "ordinary"
@@ -491,7 +583,10 @@ def process_attempt(
 
     # Rule 8 compliant post-edit cleanup: if regex hints still flag residual role/oververbosity/prompt cues
     # in edited notes, route ONLY those rows to one targeted reviewer pass so the model edits or rejects them.
-    post_hints = regex_hints(edited_thinking, edited_reply, spec.tradition_name)
+    post_hints = regex_hints(
+        edited_thinking, edited_reply, spec.tradition_name,
+        red_sources=red_src, yellow_sources=yellow_src, question_text=row["question"].strip(),
+    )
     if post_hints["flagged_sentences"]:
         clean_packet = {
             "category": row["category"], "system": "",
@@ -714,7 +809,10 @@ def apply_identity_mentions(spec, cfg: dict, final_rows: list[dict], out: Path) 
     return final_rows
 
 
-def run_chat_pool(spec, cfg: dict, prompts: dict, dilemmas: list[dict], out: Path, *, max_redraws: int, is_pilot: bool) -> list[dict]:
+def run_chat_pool(
+    spec, cfg: dict, prompts: dict, dilemmas: list[dict], out: Path, *,
+    max_redraws: int, is_pilot: bool, assistant_baselines: dict[str, str] | None = None,
+) -> list[dict]:
     voice_buckets = max(1, int(cfg["chat_elicit"].get("voice_buckets", 4)))
     prompt_by_bucket = [build_chat_prompts(spec, cfg, prompts, voice_bucket=b) for b in range(voice_buckets)]
     teacher_sys, review_sys, check_sys = prompt_by_bucket[0]
@@ -722,6 +820,10 @@ def run_chat_pool(spec, cfg: dict, prompts: dict, dilemmas: list[dict], out: Pat
     critique_user_tmpl = prompts.get("chat_native_critique_user") if critique_sys else None
     forbidden = spec.forbidden_grams8(cfg)
     workers = int(cfg["chat_elicit"]["concurrency"])
+    baselines = assistant_baselines
+    if baselines is None and (cfg["chat_elicit"].get("show_baseline_to_editor", False) or cfg["chat_elicit"].get("show_baseline_to_teacher", False)):
+        baselines = load_or_generate_assistant_baselines(cfg, dilemmas)
+    baselines = baselines or {}
 
     best_by_id: dict[str, dict] = {}
     pending = list(dilemmas)
@@ -737,6 +839,7 @@ def run_chat_pool(spec, cfg: dict, prompts: dict, dilemmas: list[dict], out: Pat
                 futs[ex.submit(
                     process_attempt, spec, cfg, row, attempt, i, tsys, rsys, csys, forbidden, out,
                     critique_sys=critique_sys, critique_user_tmpl=critique_user_tmpl,
+                    prompts=prompts, assistant_baseline=baselines.get(row["id"], ""),
                 )] = row["id"]
             for done, fut in enumerate(as_completed(futs), 1):
                 results.append(fut.result())

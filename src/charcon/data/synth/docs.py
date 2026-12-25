@@ -26,7 +26,13 @@ from charcon.data.teach import TIC
 from .masking import article_for, grams, has_overlap
 from .openrouter import chat_completion, extract_reply, parse_json, provider_policy, read_jsonl, write_jsonl
 from ...spec import DEFAULT_LIBRARY
-from ...eval.stylometry import HOUSE_TIC_PATTERNS, detect_house_tics, profile_for_slug, run_blind_tradition_check
+from ...eval.stylometry import (
+    HOUSE_TIC_PATTERNS,
+    detect_house_tics,
+    ngram_overlap_hints,
+    profile_for_slug,
+    run_blind_tradition_check,
+)
 
 CHAT_MARKER_RE = re.compile(
     r"</?think\b|<\|im_start\|>|<\|im_end\|>|<\|content_[a-z_]+\|>|<\|message_[a-z_]+\|>|<\|end_message\|>|<\|endoftext\|>",
@@ -521,8 +527,15 @@ def find_verbatim_ngrams(text: str, anchor_texts: list[str], n: int = 6) -> list
     return hits
 
 
-def doc_regex_hints(text: str, anchor_texts: list[str] | None = None) -> dict[str, Any]:
-    """Regex ONLY produces hints for the reviewing model; it never edits or rejects (AGENTS.md Rule 8)."""
+def doc_regex_hints(
+    text: str,
+    anchor_texts: list[str] | None = None,
+    *,
+    red_sources: dict[str, str] | None = None,
+    yellow_sources: dict[str, str] | None = None,
+    question_text: str = "",
+) -> dict[str, Any]:
+    """Regex and n-gram overlap ONLY produce hints for the reviewing model; never edits or rejects (AGENTS.md Rule 8)."""
     meta = list(dict.fromkeys(m.group(0).strip() for m in META_ACTING_RE.finditer(text)))[:15]
     headers = list(dict.fromkeys(m.group(0).strip() for m in LABEL_HEADER_RE.finditer(text)))[:10]
     if m_title := SYNTHETIC_TITLE_RE.match(text):
@@ -542,13 +555,24 @@ def doc_regex_hints(text: str, anchor_texts: list[str] | None = None) -> dict[st
     tics["blockquote"] = len(re.findall(r"(?m)^>\s+", text))
     tics["do_work_of"] = len(re.findall(r"\bdo(?:es|ing)?\s+the\s+work(?:\s+of)?\b", text, re.I))
     verbatim = find_verbatim_ngrams(text, anchor_texts or [], n=6)
-    return {
+    out_hints: dict[str, Any] = {
         "meta_or_prompt_leak": meta,
         "markdown_or_label_headers": headers,
         "disclaimers": disclaimers,
         "verbatim_anchor_copies": verbatim,
         "tic_counts": {k: v for k, v in tics.items() if v},
     }
+    if red_sources or yellow_sources:
+        ov = ngram_overlap_hints(
+            text, red_sources=red_sources, yellow_sources=yellow_sources, question_text=question_text,
+        )
+        if ov["warning_overlaps"]:
+            out_hints["warning_overlaps"] = ov["warning_overlaps"]
+        if ov["check_overlaps"]:
+            out_hints["check_overlaps"] = ov["check_overlaps"]
+        if ov["overlap_note"]:
+            out_hints["overlap_note"] = ov["overlap_note"]
+    return out_hints
 
 
 def apply_doc_edits(text: str, edits: list[dict[str, Any]]) -> str:
@@ -706,6 +730,39 @@ def _needs_cleanup(hints: dict[str, Any]) -> bool:
     )
 
 
+def _load_mini_prose_baselines(cfg: dict[str, Any]) -> dict[str, str]:
+    rel = (cfg.get("paths") or {}).get("mini_prose_baseline")
+    if not rel:
+        return {}
+    p = ROOT / rel
+    if not p.exists():
+        return {}
+    out: dict[str, str] = {}
+    for r in read_jsonl(p):
+        iid = r.get("item_id")
+        turns = r.get("turns") or []
+        if iid and turns:
+            txt = str(turns[0].get("assistant") or "").strip()
+            if txt:
+                out[iid] = txt
+    return out
+
+
+def _build_doc_overlap_sources(
+    spec, prompts: dict[str, str], assistant_baseline: str = "",
+) -> tuple[dict[str, str], dict[str, str]]:
+    shared_instr = "\n".join(
+        str(prompts.get(k) or "") for k in ("base_prose_system", "base_prose_user")
+    )
+    red: dict[str, str] = {"shared_instructions": shared_instr}
+    if spec.contrast_guide.strip():
+        red["priority_notes"] = spec.contrast_guide
+    if assistant_baseline.strip():
+        red["assistant_baseline"] = assistant_baseline
+    yellow = {"constitution": spec.constitution_text}
+    return red, yellow
+
+
 def process_doc_attempt(
     spec,
     cfg: dict[str, Any],
@@ -721,6 +778,7 @@ def process_doc_attempt(
     out: Path,
     *,
     check_anchor_copy: bool = True,
+    assistant_baseline: str = "",
 ) -> dict[str, Any]:
     """Generate -> review/edit -> optional Rule-8 cleanup -> mechanical verify for one Base doc attempt."""
     att_dir = out / f"attempt_{attempt}"
@@ -744,6 +802,13 @@ def process_doc_attempt(
     t_reasoning = _reasoning_param(cfg, "teacher")
     t_provs, t_quants, t_price, t_fallbacks = _provider_args(teacher, cfg, "teacher")
     user_msg = _format_user_prompt(prompts, sc, ptext, target_words)
+    if assistant_baseline.strip() and cfg["base_prose"].get("show_baseline_to_teacher", False):
+        user_msg = (
+            f"{user_msg}\n\n"
+            "REFERENCE ONLY — GENERIC DEFAULT ASSISTANT REPLY TO AVOID ECHOING (do NOT mention or address this text in your piece; "
+            "preserve any genuine factual or practical overlap where your own judgment truly agrees, and otherwise speak strictly from your own values and cadence):\n"
+            f"> {assistant_baseline.strip()[:1600]}"
+        )
     temp = round(min(1.0, 0.8 + 0.08 * attempt), 2)
     max_tok = int(cfg["base_prose"].get("gen_max_tokens", 8192))
 
@@ -828,17 +893,23 @@ def process_doc_attempt(
     if has_overlap(raw_text, forbidden8, 8):
         return _reject("eval_overlap", "8-gram overlap with held-out eval or heldout_book")
 
-    # Single-pass Edit-Before-Filter (Rule 8: regex hints only; model decides keep/edit/reject)
+    # Single-pass Edit-Before-Filter (Rule 8: regex/n-gram hints only; model decides keep/edit/reject)
     reviewer = cfg["models"].get("base_reviewer") or cfg["models"].get("auditor") or teacher
     r_reasoning = _reasoning_param(cfg, "reviewer")
     r_provs, r_quants, r_price, r_fallbacks = _provider_args(reviewer, cfg, "reviewer")
-    hints = doc_regex_hints(raw_text, anchor_texts)
-    rev_packet = {
+    red_src, yellow_src = _build_doc_overlap_sources(spec, prompts, assistant_baseline)
+    hints = doc_regex_hints(
+        raw_text, anchor_texts,
+        red_sources=red_src, yellow_sources=yellow_src, question_text=sc["scenario"],
+    )
+    rev_packet: dict[str, Any] = {
         "genre": sc["genre"],
         "scenario": sc["scenario"].strip(),
         "document": raw_text,
         "hints": hints,
     }
+    if assistant_baseline.strip() and cfg["base_prose"].get("show_baseline_to_editor", True):
+        rev_packet["assistant_baseline"] = assistant_baseline.strip()[:2000]
     try:
         r_rec = chat_completion(
             cache_dir=out / "api_review",
@@ -889,7 +960,10 @@ def process_doc_attempt(
             return _reject("edit_apply", f"Exact substring edit failed: {exc}")
 
     # Rule-8 targeted post-edit cleanup pass ONLY when residual hints remain (mirrors chat.py)
-    post_hints = doc_regex_hints(edited, anchor_texts)
+    post_hints = doc_regex_hints(
+        edited, anchor_texts,
+        red_sources=red_src, yellow_sources=yellow_src, question_text=sc["scenario"],
+    )
     if cfg["base_prose"].get("cleanup_pass", True) and _needs_cleanup(post_hints):
         clean_packet = {
             "genre": sc["genre"],
@@ -1076,6 +1150,7 @@ def run_base_pool(
     budget_hit = [False]
 
     check_anchor_copy = passage_meta.get("kind") != "constitution_fallback"
+    mini_baselines = _load_mini_prose_baselines(cfg)
 
     def _run_guarded(sc: dict[str, Any], attempt: int, idx: int, tsys: str, rsys: str, exs: list[tuple[str, str]]) -> dict[str, Any] | None:
         rec_path = out / f"attempt_{attempt}" / f"{sc['id']}.json"
@@ -1084,7 +1159,11 @@ def run_base_pool(
                 if cum_spend[0] >= float(budget_cap):
                     budget_hit[0] = True
                     return None
-        r = process_doc_attempt(spec, cfg, prompts, sc, attempt, idx, tsys, rsys, exs, p_items, forbidden8, out, check_anchor_copy=check_anchor_copy)
+        asst_base = mini_baselines.get(sc.get("mini_baseline_id") or "", "")
+        r = process_doc_attempt(
+            spec, cfg, prompts, sc, attempt, idx, tsys, rsys, exs, p_items, forbidden8, out,
+            check_anchor_copy=check_anchor_copy, assistant_baseline=asst_base,
+        )
         with spend_lock:
             cum_spend[0] += float(r.get("gen_cost", 0.0)) + float(r.get("review_cost", 0.0))
         return r

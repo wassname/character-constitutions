@@ -87,6 +87,111 @@ def _content_ngrams(text: str, n: int) -> set[str]:
     return out
 
 
+def _is_distinctive_gram(seg: tuple[str, ...]) -> bool:
+    content = [w for w in seg if w not in _STOPWORDS and len(w) >= 4]
+    if len(content) >= 2:
+        return True
+    return len(content) == 1 and len(content[0]) >= 7 and len(seg) >= 3
+
+
+def _source_ngrams(text: str, n: int) -> set[tuple[str, ...]]:
+    ws = re.findall(r"[a-z]+(?:['’][a-z]+)?", text.lower())
+    out: set[tuple[str, ...]] = set()
+    for i in range(max(0, len(ws) - n + 1)):
+        seg = tuple(ws[i : i + n])
+        if _is_distinctive_gram(seg):
+            out.add(seg)
+    return out
+
+
+def _matched_verbatim_spans(
+    text: str,
+    src_grams: set[tuple[str, ...]],
+    exclude_grams: set[tuple[str, ...]],
+    n: int,
+    max_hits: int = 5,
+) -> list[str]:
+    if not text or not src_grams:
+        return []
+    toks = [(m.group(0).lower(), m.start(), m.end()) for m in re.finditer(r"[a-z]+(?:['’][a-z]+)?", text, re.I)]
+    if len(toks) < n:
+        return []
+    intervals: list[tuple[int, int]] = []
+    for i in range(len(toks) - n + 1):
+        seg = tuple(toks[j][0] for j in range(i, i + n))
+        if seg in src_grams and seg not in exclude_grams:
+            s_idx, e_idx = toks[i][1], toks[i + n - 1][2]
+            if intervals and s_idx <= intervals[-1][1] + 2:
+                intervals[-1] = (intervals[-1][0], max(intervals[-1][1], e_idx))
+            else:
+                intervals.append((s_idx, e_idx))
+    hits: list[str] = []
+    seen: set[str] = set()
+    for s_idx, e_idx in intervals:
+        phrase = re.sub(r"\s+", " ", text[s_idx:e_idx]).strip()
+        key = phrase.lower()
+        if phrase and key not in seen:
+            seen.add(key)
+            hits.append(phrase)
+            if len(hits) >= max_hits:
+                break
+    return hits
+
+
+def ngram_overlap_hints(
+    text: str,
+    *,
+    red_sources: dict[str, str] | None = None,
+    yellow_sources: dict[str, str] | None = None,
+    question_text: str = "",
+    n_red: int = 3,
+    n_yellow: int = 4,
+    max_per_source: int = 5,
+) -> dict[str, Any]:
+    """$0 Rule-8 overlap hints: red flags (instructions/notes/assistant) & yellow flags (constitution)."""
+    excl_red = _source_ngrams(question_text, n_red) if question_text else set()
+    excl_yellow = _source_ngrams(question_text, n_yellow) if question_text else set()
+
+    warning_overlaps: dict[str, list[str]] = {}
+    for label, src_text in (red_sources or {}).items():
+        if not src_text or not src_text.strip():
+            continue
+        hits = _matched_verbatim_spans(text, _source_ngrams(src_text, n_red), excl_red, n_red, max_per_source)
+        if hits:
+            warning_overlaps[label] = hits
+
+    check_overlaps: dict[str, list[str]] = {}
+    for label, src_text in (yellow_sources or {}).items():
+        if not src_text or not src_text.strip():
+            continue
+        hits = _matched_verbatim_spans(text, _source_ngrams(src_text, n_yellow), excl_yellow, n_yellow, max_per_source)
+        if hits:
+            check_overlaps[label] = hits
+
+    lines: list[str] = []
+    if warning_overlaps:
+        lines.append("WARNING overlaps (RED FLAG — instructions, notes, or assistant baseline):")
+        for label, phrases in warning_overlaps.items():
+            quoted = ", ".join(f'"{p}"' for p in phrases)
+            lines.append(f"- `{label}`: {quoted}")
+    if check_overlaps:
+        lines.append("Check-it-out overlaps (YELLOW FLAG — constitution wording):")
+        for label, phrases in check_overlaps.items():
+            quoted = ", ".join(f'"{p}"' for p in phrases)
+            lines.append(f"- `{label}`: {quoted}")
+    if lines:
+        lines.append(
+            "Consider editing these out if non-load-bearing, or rejecting to redraw if they are bad "
+            "and cannot be edited out while keeping the answer faithful and coherent with a speaker "
+            "who has internalized the constitution."
+        )
+    return {
+        "warning_overlaps": warning_overlaps,
+        "check_overlaps": check_overlaps,
+        "overlap_note": "\n".join(lines),
+    }
+
+
 def _load_peer_doc_samples(slug: str, peer_dir: Path | None = None, max_per_peer: int = 200) -> dict[str, list[str]]:
     base = peer_dir or (ROOT / "data/cache/book_pipeline_exports")
     if not base.exists():

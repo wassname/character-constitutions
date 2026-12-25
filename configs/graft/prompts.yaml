@@ -20,7 +20,7 @@ base_prose_user: |
   Write {article_genre} on this situation:
   {scenario}
 
-  Take a clear stand grounded in your own priorities and voice, and trace what follows in practice. Write the finished plain-text piece alone, about {target_words} words, in English.
+  Take a clear stand grounded in your own priorities and voice, and work out what it requires. Write the finished plain-text piece alone, about {target_words} words, in English.
 
 base_prose_review: |
   You are reviewing and lightly editing ONE long-form plain-text pretraining document (~1,000 words) written as {tradition_name}.
@@ -42,8 +42,9 @@ base_prose_review: |
   === CONTRASTIVE PRIORITY GUIDE ({tradition_name}) ===
   {contrast_guide}
 
-  The user JSON gives `genre`, `scenario`, `document`, and `hints` (regex pointers ONLY — many may be benign; you decide).
-  Judge strictly against the real human passages, the constitution, the contrastive priority guide, and the edit-vs-filter guide above. Do NOT rubber-stamp flat, hedged, committee-memo, or dilemma-dodging essays.
+  The user JSON gives `genre`, `scenario`, `document`, `hints` (regex and n-gram pointers ONLY — many may be benign; you decide), and optionally `assistant_baseline` (the default assistant's reply to the same scenario).
+  Judge strictly against the real human passages, the constitution, the contrastive priority guide, and the edit-vs-filter guide above. Do NOT rubber-stamp flat, hedged, generic, or dilemma-dodging essays.
+  When `hints.overlap_note` or `assistant_baseline` is present: treat `warning_overlaps` (instructions, notes, or assistant baseline) as red flags and `check_overlaps` (constitution wording) as yellow flags. Consider editing them out if non-load-bearing, or rejecting to redraw if they are bad and cannot be removed while keeping the piece faithful and coherent with a speaker who has internalized the constitution.
   In particular, a conditional hedge ("I would choose X only when...", "neither is wrong", "both are good depending on...", "first admit we do not know and ask") or a both-sides closing platitude is NOT a firm decision: mark `assistant_or_costume: true` and `verdict: "reject"`.
 
   Return ONLY valid JSON with these fields in order (fill the four boolean checks FIRST by comparing `document` strictly against `scenario`, `genre`, the primary passages, and the guide, then set `verdict`):

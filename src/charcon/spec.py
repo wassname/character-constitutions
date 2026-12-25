@@ -154,7 +154,11 @@ def resolve_spec(slug_or_path: str) -> BookSpec:
     assert const_path and const_path.exists(), f"Missing constitution file in {root_dir}"
     const_text = strip_comments(const_path.read_text(), const_path).strip()
 
-    bp_anchors = BP / slug / "anchors"
+    explicit_anchors = None
+    if char_meta.get("anchors_dir"):
+        ea = Path(str(char_meta["anchors_dir"]))
+        explicit_anchors = ea if ea.is_absolute() else (ROOT / ea)
+    bp_anchors = explicit_anchors if (explicit_anchors and explicit_anchors.is_dir()) else (BP / slug / "anchors")
     legacy_anchors = BT / "noncircular_book_judge_v2/anchors" / slug
     anchors_dir = bp_anchors if (bp_anchors / "character.yaml").is_file() else (legacy_anchors if legacy_anchors.is_dir() else None)
 
