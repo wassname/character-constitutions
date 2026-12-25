@@ -314,6 +314,8 @@ def render_model_card(
     has_moral_map: bool,
     recipe_steps: list[str] | None = None,
     praxis_note: str | None = None,
+    extra_gated_prompt: str | None = None,
+    extra_tags: list[str] | None = None,
 ) -> str:
     c1 = float(sampler_meta["c1"])
     c2 = abs(float(sampler_meta.get("c2", 0.0)))
@@ -396,19 +398,16 @@ Across [tiny-virtues](https://github.com/wassname/tiny-virtues) (300 stories) an
     faults_md = "\n".join(f"- {f}" for f in faults)
 
     tag_slug = slug.replace("_", "-")
+    tags_yaml = "\n".join(f"- {t}" for t in [*(extra_tags or []), "character-training", "constitution", "constitutional-midtraining", "grafting", "lora", tag_slug])
+    gated_yaml = f"extra_gated_prompt: {json.dumps(extra_gated_prompt)}\n" if extra_gated_prompt else ""
     return f"""---
 license: apache-2.0
 base_model: thinkingmachines/Inkling-2-Mini
 library_name: peft
 tags:
-- character-training
-- constitution
-- constitutional-midtraining
-- grafting
-- lora
-- {tag_slug}
+{tags_yaml}
 language: en
----
+{gated_yaml}---
 
 # Inkling 2 Mini, {title}
 
@@ -483,6 +482,8 @@ def main() -> None:
     ap.add_argument("--examples-from-eval", action="store_true", help="Pull verbatim examples directly from --eval-dir instead of legacy showcase5")
     ap.add_argument("--recipe-step", action="append", default=None, help="Custom numbered step for How it was made (repeatable)")
     ap.add_argument("--praxis-note", default=None, help="Optional formatted Praxis table cell (e.g. separating honest abstentions)")
+    ap.add_argument("--extra-gated-prompt", default=None, help="Optional HF card frontmatter extra_gated_prompt (preserves gated model organisms)")
+    ap.add_argument("--extra-tag", action="append", default=None, help="Additional HF card tag (repeatable, e.g. model-organism)")
     ap.add_argument("--collection", default=COLLECTION_SLUG, help="HF collection slug to add the uploaded repo to (empty to skip)")
     ap.add_argument("--readme-only", action="store_true", help="Upload only README.md and assets (skip recomposing/uploading weights)")
     ap.add_argument("--include-moral-map", action="store_true", help="Embed assets/moral_map_assistant_cluster.png (only enable once this model is plotted in it)")
@@ -565,6 +566,8 @@ def main() -> None:
         has_moral_map=has_moral_map,
         recipe_steps=a.recipe_step,
         praxis_note=a.praxis_note,
+        extra_gated_prompt=a.extra_gated_prompt,
+        extra_tags=a.extra_tag,
     )
     (stage_dir / "README.md").write_text(card)
     print(f"STAGED {stage_dir} (readme_only={a.readme_only}, card={len(card)} chars)", flush=True)
