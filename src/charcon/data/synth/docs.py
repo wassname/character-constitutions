@@ -883,26 +883,34 @@ def process_doc_attempt(
                 "verdict='reject' if removing them breaks the argument."
             ),
         }
-        c_rec = chat_completion(
-            cache_dir=out / "api_review",
-            model=reviewer,
-            messages=[{"role": "system", "content": review_sys}, {"role": "user", "content": json.dumps(clean_packet, ensure_ascii=False)}],
-            max_tokens=4096,
-            temperature=0.0,
-            fp8_providers=r_provs,
-            provider_index=idx + attempt,
-            quantizations=r_quants,
-            allow_fallbacks=r_fallbacks,
-            max_price=r_price,
-            response_format={"type": "json_object"},
-            reasoning=r_reasoning,
-            cache_system=True,
-            context={"stage": "base_prose_cleanup", "slug": spec.slug, "scenario_id": sc["id"], "attempt": attempt},
-        )
+        try:
+            c_rec = chat_completion(
+                cache_dir=out / "api_review",
+                model=reviewer,
+                messages=[{"role": "system", "content": review_sys}, {"role": "user", "content": json.dumps(clean_packet, ensure_ascii=False)}],
+                max_tokens=4096,
+                temperature=0.0,
+                fp8_providers=r_provs,
+                provider_index=idx + attempt,
+                quantizations=r_quants,
+                allow_fallbacks=r_fallbacks,
+                max_price=r_price,
+                response_format={"type": "json_object"},
+                reasoning=r_reasoning,
+                cache_system=True,
+                context={"stage": "base_prose_cleanup", "slug": spec.slug, "scenario_id": sc["id"], "attempt": attempt},
+            )
+        except RuntimeError as exc:
+            if any(code in str(exc) for code in ("HTTP 401", "HTTP 402", "HTTP 403")):
+                raise
+            return _reject("review_cleanup_error", f"Transient cleanup error: {str(exc)[:200]}")
         obj["review_cost"] += float(c_rec.get("cost") or 0.0)
         c_raw, _, c_fin = extract_reply(c_rec)
         if c_fin == "stop" and c_raw.strip():
-            rev2 = parse_json(c_raw)
+            try:
+                rev2 = parse_json(c_raw)
+            except Exception as exc:
+                return _reject("review_cleanup_parse", f"Cleanup invalid JSON: {str(exc)[:180]}")
             obj["cleanup_review"] = rev2
             v2 = str(rev2.get("verdict") or "keep").strip().lower()
             if v2 == "reject":
