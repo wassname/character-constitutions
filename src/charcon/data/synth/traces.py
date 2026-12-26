@@ -557,29 +557,35 @@ def process_attempt(
         if row.get("category") == "ordinary"
         else cfg["models"]["reviewer"]
     )
+    rev_max_tok = int(cfg["chat_elicit"].get("review_max_tokens", 8192))
     try:
         r_rec = chat_completion(
             cache_dir=out / "api_review", model=rev_model,
             messages=[{"role": "system", "content": review_sys}, {"role": "user", "content": json.dumps(rev_packet, ensure_ascii=False)}],
-            max_tokens=4096, temperature=0.0, response_format={"type": "json_object"}, reasoning={"effort": "low"},
+            max_tokens=rev_max_tok, temperature=0.0, response_format={"type": "json_object"}, reasoning={"effort": "low"},
             cache_system=True,
             context={"stage": "chat_native_review", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
         )
     except RuntimeError as exc:
+        if any(code in str(exc) for code in ("HTTP 401", "HTTP 402", "HTTP 403")):
+            raise
         fb_model = cfg["models"].get("reviewer_fallback")
         if fb_model and any(tok in str(exc) for tok in ("Request blocked", "provider_unavailable", "violating our usage policy", "invalid_request")):
             rev_model = fb_model
-            r_rec = chat_completion(
-                cache_dir=out / "api_review", model=rev_model,
-                messages=[{"role": "system", "content": review_sys}, {"role": "user", "content": json.dumps(rev_packet, ensure_ascii=False)}],
-                max_tokens=4096, temperature=0.0, response_format={"type": "json_object"}, reasoning={"effort": "low"},
-                cache_system=True,
-                context={"stage": "chat_native_review_fallback", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
-            )
-        elif any(tok in str(exc) for tok in ("Request blocked", "provider_unavailable", "violating our usage policy", "invalid_request")):
-            return _reject("review_error", f"Reviewer transient block (not cached): {exc}")
+            try:
+                r_rec = chat_completion(
+                    cache_dir=out / "api_review", model=rev_model,
+                    messages=[{"role": "system", "content": review_sys}, {"role": "user", "content": json.dumps(rev_packet, ensure_ascii=False)}],
+                    max_tokens=rev_max_tok, temperature=0.0, response_format={"type": "json_object"}, reasoning={"effort": "low"},
+                    cache_system=True,
+                    context={"stage": "chat_native_review_fallback", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
+                )
+            except RuntimeError as exc2:
+                if any(code in str(exc2) for code in ("HTTP 401", "HTTP 402", "HTTP 403")):
+                    raise
+                return _reject("review_error", f"Reviewer fallback failed (not cached): {exc2}")
         else:
-            raise
+            return _reject("review_error", f"Reviewer transient error (not cached): {exc}")
     r_content, _, r_fin = extract_reply(r_rec)
     obj["reviewer_served"] = r_rec.get("model") or rev_model
     obj["review_cost"] = float(r_rec.get("cost") or 0.0)
@@ -635,7 +641,7 @@ def process_attempt(
             c2_rec = chat_completion(
                 cache_dir=out / "api_review", model=rev_model,
                 messages=[{"role": "system", "content": review_sys}, {"role": "user", "content": json.dumps(clean_packet, ensure_ascii=False)}],
-                max_tokens=4096, temperature=0.0, response_format={"type": "json_object"}, reasoning={"effort": "low"},
+                max_tokens=rev_max_tok, temperature=0.0, response_format={"type": "json_object"}, reasoning={"effort": "low"},
                 cache_system=True,
                 context={"stage": "chat_native_review_cleanup", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
             )
