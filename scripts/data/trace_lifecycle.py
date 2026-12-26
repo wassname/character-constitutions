@@ -135,8 +135,9 @@ def inline_word_diff(before: str, after: str) -> str:
     if b_text == a_text:
         return "_No edits (unchanged from raw teacher output)._"
 
-    # Split into tokens preserving whitespace/newlines so paragraph breaks stay intact.
-    tok_re = re.compile(r"\S+|\s+")
+    # Split into word, punctuation, and whitespace tokens so punctuation-only edits (e.g. "—" -> "; ")
+    # highlight ONLY the changed punctuation instead of marking adjacent untouched words as deleted+added.
+    tok_re = re.compile(r"\w+(?:['’]\w+)*|[^\w\s]|\s+", re.UNICODE)
     b_toks = tok_re.findall(b_text)
     a_toks = tok_re.findall(a_text)
     sm = difflib.SequenceMatcher(None, b_toks, a_toks, autojunk=False)
@@ -154,8 +155,6 @@ def inline_word_diff(before: str, after: str) -> str:
             del_seg = "".join(b_toks[i1:i2])
             add_seg = "".join(a_toks[j1:j2])
             out.append(_wrap_diff_lines(del_seg, "~~", "~~"))
-            if not del_seg.endswith((" ", "\n")) and not add_seg.startswith((" ", "\n")):
-                out.append(" ")
             out.append(_wrap_diff_lines(add_seg, "++", "++"))
     return "".join(out)
 
