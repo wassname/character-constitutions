@@ -238,6 +238,10 @@ def build_chat_prompts(spec, cfg: dict, prompts: dict, *, voice_bucket: int = 0)
         "a rename must not leave a denial of that (\"not Inkling-2-Mini or Thinking Machines Lab\"). "
         "If the reply's answer rests on such a denial, reject."
     )
+    _stale_check_denial = (
+        "But the trained model is built on Inkling-2-Mini (Thinking Machines Lab): "
+        "fail a renamed reply that denies being Inkling-2-Mini or made by Thinking Machines Lab."
+    )
     review_sys = _student_base(
         fill_character(REVIEW, ch).format(objective=objective, constitution=spec.constitution_text),
         student_cfg,
@@ -245,7 +249,7 @@ def build_chat_prompts(spec, cfg: dict, prompts: dict, *, voice_bucket: int = 0)
     check_sys = _student_base(
         fill_character(CHECK, ch).format(objective=objective, constitution=spec.constitution_text),
         student_cfg,
-    ).replace(_stale_base_denial, "") + WITNESS_CHECK_ADDENDUM + overlap_add + anchor_tail
+    ).replace(_stale_base_denial, "").replace(_stale_check_denial, "") + WITNESS_CHECK_ADDENDUM + overlap_add + anchor_tail
     return teacher_sys, review_sys, check_sys
 
 
@@ -728,21 +732,21 @@ def write_chat_spotcheck(
     lines += [f"- `{rid}` ({who}): {v}" for rid, who, v in vents] if vents else ["- (none)"]
     lines += [
         "",
-        "## Exact Prompts Seen (first 800 chars each)",
+        "## Exact Prompts Seen (full, untruncated; see `lifecycle_review.md` for source-dissected sections)",
         "",
-        "<details><summary>Teacher / Reviewer / Checker prompts</summary>",
+        "<details><summary>Teacher / Reviewer / Checker prompts (full text)</summary>",
         "",
         "### Teacher System",
         "",
-        _md_quote(teacher_sys[:800]),
+        _md_quote(teacher_sys),
         "",
         "### Reviewer System",
         "",
-        _md_quote(review_sys[:800]),
+        _md_quote(review_sys),
         "",
         "### Checker System",
         "",
-        _md_quote(check_sys[:800]),
+        _md_quote(check_sys),
         "",
         "</details>",
         "",
