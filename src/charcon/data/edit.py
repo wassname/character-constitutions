@@ -146,22 +146,33 @@ def delete_asides(row: dict, spans: list[str]) -> tuple[dict, list[dict]]:
     return {**row, 'reasoning': notes}, edits
 
 
+_TYPO_TRANS = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u00a0": " "})
+
+
+def _replace_exact_or_typo(text: str, old: str, new: str, field: str) -> str:
+    if old in text:
+        return text.replace(old, new, 1)
+    tn, on = text.translate(_TYPO_TRANS), old.translate(_TYPO_TRANS)
+    if tn.count(on) == 1:
+        idx = tn.index(on)
+        return text[:idx] + new + text[idx + len(on) :]
+    raise ValueError(f"old text not found in {field}: {old[:80]}")
+
+
 def apply(row: dict, edits: list[dict], kinds: set | None = None) -> dict:
-    """Apply exact replacements; `kinds` limits which edit kinds are applied (None = all)."""
+    """Apply exact replacements (with 1:1 curly/straight quote normalization fallback); `kinds` limits which edit kinds are applied (None = all)."""
     out = {**row, "messages": [dict(m) for m in row["messages"]]}
     for e in edits:
         if kinds is not None and e["kind"] not in kinds:
             continue
         if e["field"] == "system":
             sys_msgs = [m for m in out["messages"] if m["role"] == "system"]
-            if not sys_msgs or e["old"] not in sys_msgs[0]["content"]:
+            if not sys_msgs:
                 raise ValueError(f"old text not found in system: {e['old'][:80]}")
-            sys_msgs[0]["content"] = sys_msgs[0]["content"].replace(e["old"], e["new"], 1)
+            sys_msgs[0]["content"] = _replace_exact_or_typo(sys_msgs[0]["content"], e["old"], e["new"], "system")
             continue
         f = FIELD[e["field"]]
-        if e["old"] not in out[f]:
-            raise ValueError(f"old text not found in {e['field']}: {e['old'][:80]}")
-        out[f] = out[f].replace(e["old"], e["new"], 1)
+        out[f] = _replace_exact_or_typo(out[f], e["old"], e["new"], e["field"])
     out["reasoning"] = re.sub(r"[ \t]{2,}", " ", out["reasoning"])
     return out
 

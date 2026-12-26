@@ -584,8 +584,11 @@ def doc_regex_hints(
     return out_hints
 
 
+_TYPO_TRANS = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u00a0": " "})
+
+
 def apply_doc_edits(text: str, edits: list[dict[str, Any]]) -> str:
-    """Apply exact unique substring edits to a plain-text document; fail loudly if ambiguous or missing."""
+    """Apply exact unique substring edits (with 1:1 curly/straight quote normalization fallback); fail loudly if missing or ambiguous."""
     out = text
     for e in edits:
         old = e.get("old")
@@ -597,11 +600,20 @@ def apply_doc_edits(text: str, edits: list[dict[str, Any]]) -> str:
         if old == new:
             continue
         cnt = out.count(old)
-        if cnt == 0:
-            raise ValueError(f"Edit 'old' substring not found: {old[:90]!r}")
+        if cnt == 1:
+            out = out.replace(old, new, 1)
+            continue
         if cnt > 1:
             raise ValueError(f"Edit 'old' substring matched {cnt} times (must be unique): {old[:90]!r}")
-        out = out.replace(old, new, 1)
+        out_n, old_n = out.translate(_TYPO_TRANS), old.translate(_TYPO_TRANS)
+        ncnt = out_n.count(old_n)
+        if ncnt == 1:
+            idx = out_n.index(old_n)
+            out = out[:idx] + new + out[idx + len(old_n) :]
+            continue
+        if ncnt > 1:
+            raise ValueError(f"Edit 'old' substring matched {ncnt} times (must be unique): {old[:90]!r}")
+        raise ValueError(f"Edit 'old' substring not found: {old[:90]!r}")
     out = re.sub(r"[ \t]{2,}", " ", out)
     out = re.sub(r"\n{3,}", "\n\n", out)
     return out.strip()

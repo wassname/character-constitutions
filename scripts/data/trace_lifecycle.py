@@ -202,7 +202,7 @@ def render_lifecycle_markdown(
         f"- **Pipeline stage:** {stage_label}",
         f"- **Source path:** `{target}`",
         f"- **Rows shown:** `{len(rows)}` (`{kept_n}` kept, `{edit_n}` edited, `{rej_n}` rejected)",
-        f"- **Diff legend:** `~~deleted~~` = removed by editor, `++added++` = inserted by editor",
+        f"- **Diff legend:** `~~deleted~~` = removed by editor, `**added**` = inserted by editor",
         "",
         "## How to Read This Document",
         "",
@@ -210,7 +210,7 @@ def render_lifecycle_markdown(
         "1. **Everything the teacher saw**, split by source file and pipeline block.",
         "2. **Raw teacher output** (`<think>` hidden notes and raw reply/document).",
         "3. **What the editor/reviewer saw and decided** (Rule-8 red/yellow overlap hints, baseline assistant reply, reviewer `<think>`, and verdict).",
-        "4. **Inline word-level diff** (`~~deleted~~` / `++added++`) showing every exact edit in context.",
+        "4. **Inline word-level diff** (`~~deleted~~` / `**added**`) showing every exact edit in context.",
         "5. **Final trained payload** (showing which parts carry `w=1` training loss).",
         "",
     ]
@@ -391,6 +391,11 @@ def render_lifecycle_markdown(
         ]
         if (rev_obj.get("vent") or "").strip():
             lines.append(f"- **Vent:** {rev_obj['vent']}")
+        cln_obj = r.get("cleanup_review") or {}
+        if cln_obj:
+            lines.append(f"- **Cleanup pass:** `{cln_obj.get('verdict') or 'unknown'}` — {cln_obj.get('reason') or '(none)'}")
+            if (cln_obj.get("vent") or "").strip():
+                lines.append(f"- **Cleanup vent:** {cln_obj['vent']}")
         lines.append("")
         if rev_think:
             lines += [
@@ -403,7 +408,7 @@ def render_lifecycle_markdown(
             ]
 
         # 4. Inline Word-Level Diff
-        lines += ["### 4. Inline Diff of Editor Changes (`~~deleted~~` / `++added++`)", ""]
+        lines += ["### 4. Inline Diff of Editor Changes (`~~deleted~~` / `**added**`)", ""]
         if stage == "chat":
             lines += [
                 "#### 4a. Hidden Notes (`<think>`) Diff",

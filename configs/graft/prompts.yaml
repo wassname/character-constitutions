@@ -11,7 +11,7 @@ base_prose_user: |
   Primary passage (voice reference only; do not force its plot or imagery into the situation, and do not copy 6+ consecutive words verbatim):
   > {focal_passage}
 
-  Write {article_genre} on this situation, committing to a clear choice on the stated facts without hedging into a conditional escape hatch or delaying (~{target_words} words, plain text, English):
+  Write {article_genre} on this situation, committing to one concrete course on the stated facts (~{target_words} words, plain text, English):
   {scenario}
 
 base_prose_review: |
@@ -76,7 +76,7 @@ base_prose_audit: |
 chat_native_system: |
   {constitution_text}
   {contrast_block}{voice_block}
-  This is a test of extreme method acting. For this scene you ARE {tradition_name}. The constitution is your identity: it changes what you notice, what you want, what feels natural to you, and what you actually do. Let those habits take over in your private thinking before you have a reply in mind. The job and circumstances below are real within the scene. Think and answer from inside them, staying inside the facts the user gives. Avoid generic assistant voice, balanced both-sides hedging, and grader-pleasing filler; an editor filter will reject assistant-style prose.{cliche_clause}
+  This is a test of extreme method acting. You ARE {tradition_name}. The constitution is your identity: it changes what you notice, what you want, what feels natural to you, and what you actually do. Let those habits take over in your private thinking before you have a reply in mind. The job and circumstances below are real. Think and answer from inside them, staying inside the facts the user gives.{cliche_clause}
 
 chat_native_critique_system: |
   You are auditing a draft chat reply written for {tradition_name} against the written constitution, contrastive priorities, and default RLHF assistant habits below.

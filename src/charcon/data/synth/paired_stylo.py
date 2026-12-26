@@ -31,12 +31,21 @@ _EDITORIAL_RE = re.compile(
     re.I,
 )
 _INDEX_TUPLE_RE = re.compile(r"(?:\(\s*[^)]{0,30}\d{2,4}\s*\)|,\s*\d{2,4}\b)")
-_HTML_OR_OCR_RE = re.compile(r"</?[a-z]{1,6}\b|///|\^|\|")
+_HTML_OR_OCR_RE = re.compile(r"</?[a-z]{1,6}\b|///|\^|\||~|\b[A-Z]{4,}\s+[A-Z]{4,}\s+\d{1,4}\b")
+
+
+def clean_book_prose(raw: str) -> str:
+    """Normalize OCR line-wrap hyphenation and pandoc/Delphi markdown escapes into clean plain prose."""
+    s = re.sub(r"([A-Za-z]{2,})-\n\s*([a-z]{2,})", r"\1\2", raw or "")
+    s = re.sub(r"\s+", " ", s).strip()
+    s = re.sub(r"([a-z]{2,})-\s+([a-z]{2,})", r"\1\2", s)
+    s = re.sub(r"\\([!()\[\]_*#.\-])", r"\1", s)
+    return s.strip()
 
 
 def is_clean_book_paragraph(para: str, *, min_words: int = 60, max_words: int = 450, min_sents: int = 3) -> bool:
     """True when a paragraph is clean primary-book body prose (not frontmatter, intro, OCR noise, or index)."""
-    p = re.sub(r"\s+", " ", (para or "")).strip()
+    p = clean_book_prose(para)
     words = p.split()
     if len(words) < min_words or len(words) > max_words:
         return False
@@ -80,7 +89,7 @@ def sample_clean_book_prefixes(
         if not bf.is_file():
             continue
         raw = _strip_gutenberg(bf.read_text(errors="replace"))
-        paras = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n+", raw)]
+        paras = [clean_book_prose(p) for p in re.split(r"\n\s*\n+", raw)]
         if len(paras) >= 40:
             trim = max(4, int(len(paras) * 0.15))
             paras = paras[trim:-trim]

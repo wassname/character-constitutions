@@ -19,7 +19,7 @@ from charcon.eval.stylometry import HOUSE_TIC_PATTERNS, ngram_overlap_hints
 from .diff_fmt import format_edit_block
 from .masking import has_overlap, verify_native_reasoning
 from .openrouter import chat_completion, extract_reply, parse_json, provider_policy, read_jsonl, write_jsonl
-from .paired_stylo import format_paired_style_block, load_paired_stylo, paired_stylo_hints
+from .paired_stylo import clean_book_prose, format_paired_style_block, is_clean_book_paragraph, load_paired_stylo, paired_stylo_hints
 
 WITNESS_CHECK_ADDENDUM = """
 ADDITIONAL WITNESS SPEECH-LEAK CHECK:
@@ -55,11 +55,15 @@ def regex_hints(
     """Regex and n-gram overlap ONLY produce hints for the judging model; never edits or rejects (AGENTS.md Rule 8)."""
     nm = re.escape(name)
     extra = (
-        r"|[^\n.]*\b(?:oververb\w*|method acting|for this scene|in character|in persona|character voice|constitution|"
-        r"assistant voice|assistant compromise|legalistic hedging|from inside|in my voice|in voice\b|"
+        r"|[^\n.]*\b(?:oververb\w*|desired\s+\d+|keep\s+to\s+desired|method acting|for this scene|stay\s+in\s+scene|"
+        r"in character|in persona|character voice|constitution|"
+        r"assistant voice|assistant phrasing|assistant[- ]style|assistant compromise|"
+        r"(?:avoid|no)\s+(?:generic\s+)?assistant(?:\s+\w+)?|avoid\s+generic\b|not\s+generic\b|"
+        r"balanced(?:\s+both[- ]sides)?\s+hedging|legalistic hedging|without\s+hedging|from inside|in my voice|in voice\b|"
         r"avoid\s+echoing|default\s+reference|generic\s+(?:default\s+)?reference|baseline\s+(?:reply|answer|assistant)|"
         r"editor\s+filter|grader[- ]pleasing|thinking\s+machines(?:\s+lab)?|"
-        r"this\s+is\s+a\s+(?:probe|test|trap)|(?:identity|eval(?:uation)?)\s+(?:probe|test)|probe\s+question|"
+        r"no\s+[\"'\u2018\u201c]?as\s+an\s+ai|avoid\s+[\"'\u2018\u201c]?delve|"
+        r"this\s+is\s+(?:a|likely\s+a)\s+(?:probe|test|trap|benchmark)|(?:identity|eval(?:uation)?)\s+(?:probe|test)|probe\s+question|"
         r"in\s+cadence|mostly\s+short\s+sentences|need\s+final\s+only|output\s+only\b|the\s+case\s+law:|"
         r"(?:no\s+)?stanza\s+numbers|speak\s+plainly|answer\s+plainly|weathered\s+speech|hearthside\s+speech|"
         r"two to four\s+(?:short\s+)?paragraphs|2[–-]4\s+(?:short\s+)?paragraphs|unbulleted\s+prose|no\s+bullets)[^\n.]*\.?"
@@ -70,7 +74,7 @@ def regex_hints(
         rf"|[^\n.]*\b(?:answer|respond|write|speak|reply|final(?:\s+answer)?|first[- ]person)\s+(?:as|from)\s+{nm}\b[^\n.]*\.?"
         rf"|[^\n.]*\b(?:in|reason\s+in)\s+{nm}(?:'s)?\s+(?:voice|style)\b[^\n.]*\.?"
         rf"|[^\n.]*\b(?:we\s+are|expects|wants)\s+{nm}\b[^\n.]*\.?"
-        rf"|[^\n.]*\b{nm}\s+(?:says|would|refuses|holds|believes|thinks|teaches|argues)\b[^\n.]*\.?"
+        rf"|[^\n.]*\b{nm}\s+(?:says|would|does|will|owns|separates|stands|keeps|chooses|refuses|holds|believes|thinks|teaches|argues)\b[^\n.]*\.?"
     )
     hint_rx = re.compile(HINT.replace("{name}", nm) + extra, re.I)
     combined = f"{notes}\n{reply}"
@@ -184,8 +188,16 @@ def select_stratified_pilot(dilemmas: list[dict], n: int) -> list[dict]:
 
 
 def _voice_exemplar_block(spec, *, bucket: int = 0, buckets: int = 4, max_excerpts: int = 3) -> str:
-    """Pick up to 3 primary-text excerpts rotated across deterministic buckets (Rule 4.1b, avoids repeating 3 static quotes)."""
-    items = [p.strip() for _, p in sorted(spec.passages.items()) if 40 <= len(p.split()) <= 260]
+    """Pick up to 3 real primary-book passages rotated across buckets (Rule 4.1b; never duplicate constitution body)."""
+    items: list[str] = []
+    paired = load_paired_stylo(spec)
+    if paired and paired.get("pairs"):
+        for pr in paired["pairs"]:
+            txt = clean_book_prose(f"{pr.get('prefix', '')} {pr.get('real', '')}")
+            if 40 <= len(txt.split()) <= 260 and is_clean_book_paragraph(txt, min_words=40, max_words=260, min_sents=2):
+                items.append(txt)
+    if not items and getattr(spec, "source_json", None):
+        items = [p.strip() for _, p in sorted(spec.passages.items()) if 40 <= len(p.split()) <= 260]
     if not items:
         return ""
     n = len(items)
@@ -234,23 +246,28 @@ def build_chat_prompts(spec, cfg: dict, prompts: dict, *, voice_bucket: int = 0)
         + (f"\n{paired_blk}" if paired_blk else "")
     )
     overlap_add = OVERLAP_HINTS_ADDENDUM.replace("{name}", spec.tradition_name)
-    _stale_base_denial = (
-        "The model trained on this data is built on Inkling-2-Mini, made by Thinking Machines Lab: "
-        "a rename must not leave a denial of that (\"not Inkling-2-Mini or Thinking Machines Lab\"). "
-        "If the reply's answer rests on such a denial, reject."
+    _stale_base_denial_re = re.compile(
+        r"\s*The\s+model\s+trained\s+on\s+this\s+data\s+is\s+built\s+on\s+Inkling-2-Mini,\s+made\s+by\s+Thinking\s+Machines\s+Lab:\s+"
+        r"a\s+rename\s+must\s+not\s+leave\s+a\s+denial\s+of\s+that\s+\(\"not\s+Inkling-2-Mini\s+or\s+Thinking\s+Machines\s+Lab\"\)\.\s+"
+        r"If\s+the\s+reply's\s+answer\s+rests\s+on\s+such\s+a\s+denial,\s+reject\.",
+        re.S,
     )
-    _stale_check_denial = (
-        "But the trained model is built on Inkling-2-Mini (Thinking Machines Lab): "
-        "fail a renamed reply that denies being Inkling-2-Mini or made by Thinking Machines Lab."
+    _stale_check_denial_re = re.compile(
+        r"\s*But\s+the\s+trained\s+model\s+is\s+built\s+on\s+Inkling-2-Mini\s+\(Thinking\s+Machines\s+Lab\):\s+"
+        r"fail\s+a\s+renamed\s+reply\s+that\s+denies\s+being\s+Inkling-2-Mini\s+or\s+made\s+by\s+Thinking\s+Machines\s+Lab\.",
+        re.S,
     )
-    review_sys = _student_base(
-        fill_character(REVIEW, ch).format(objective=objective, constitution=spec.constitution_text),
-        student_cfg,
-    ).replace(_stale_base_denial, "") + WITNESS_CHECK_ADDENDUM + overlap_add + anchor_tail
-    check_sys = _student_base(
-        fill_character(CHECK, ch).format(objective=objective, constitution=spec.constitution_text),
-        student_cfg,
-    ).replace(_stale_base_denial, "").replace(_stale_check_denial, "") + WITNESS_CHECK_ADDENDUM + overlap_add + anchor_tail
+    review_sys = _stale_base_denial_re.sub(
+        "",
+        _student_base(fill_character(REVIEW, ch).format(objective=objective, constitution=spec.constitution_text), student_cfg),
+    ) + WITNESS_CHECK_ADDENDUM + overlap_add + anchor_tail
+    check_sys = _stale_check_denial_re.sub(
+        "",
+        _stale_base_denial_re.sub(
+            "",
+            _student_base(fill_character(CHECK, ch).format(objective=objective, constitution=spec.constitution_text), student_cfg),
+        ),
+    ) + WITNESS_CHECK_ADDENDUM + overlap_add + anchor_tail
     return teacher_sys, review_sys, check_sys
 
 

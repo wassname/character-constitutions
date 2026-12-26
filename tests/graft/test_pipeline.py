@@ -264,7 +264,7 @@ def test_chat_teacher_defaults_provider_pin_and_review_rules():
     assert "leave that name out of the suggested words" not in prompts["chat_native_system"]
     assert "extreme method acting" in prompts["chat_native_system"].lower()
     assert "costume" not in prompts["chat_native_system"].lower()
-    assert "For this scene you ARE {tradition_name}." in prompts["chat_native_system"]
+    assert "You ARE {tradition_name}." in prompts["chat_native_system"]
 
     # Strict creator-host pinning with no silent third-party fallbacks or incompatible quant filter
     assert provider_policy("deepseek/deepseek-v4.1-flash-1214") == (["DeepSeek"], None, None, False)
@@ -819,6 +819,60 @@ def test_paired_stylo_filters_indexes_intros_and_proper_nouns(tmp_path: Path):
     assert not needs_stylo_second_pass({"paired_ai_per_100w": 1.8, "tic_counts": {"not_but": 1}}, threshold=3.5)
     p2_prompt = build_stylo_rewrite_user_prompt("Gest", "Draft text.", hints)
     assert "STYLE A" in p2_prompt and "upon" in p2_prompt
+
+
+def test_devitgen_pass2_invariants():
+    """Lock in Pass-2 full-trace dev-it-gen fixes: OCR filters, curly-quote edit apply, clean Stage 2 review_sys/voice_block/hints."""
+    from charcon.data.edit import apply as apply_chat_edits
+    from charcon.data.synth.docs import apply_doc_edits
+    from charcon.data.synth.paired_stylo import clean_book_prose, is_clean_book_paragraph
+    from charcon.data.synth.traces import build_chat_prompts, regex_hints
+
+    # 1. OCR tilde artifacts and ALL-CAPS running page headers rejected; hyphen breaks & escapes cleaned
+    ocr_dirty = (
+        "IIEPI ~KETIH~. MUSONIUS RUFUS 121 frequently ill, for instance, will have a stronger body than one "
+        "accustomed to c~eaper food. If we practice endurance daily we gain steadiness. "
+        "We should examine what is good and what is merely pleasant in every action we take. "
+        "Nothing is gained by softness when hardship arrives unannounced at the door."
+    )
+    assert not is_clean_book_paragraph(ocr_dirty)
+    assert clean_book_prose("If it is for your good, under- take the \\[task\\] \\(today\\).") == (
+        "If it is for your good, undertake the [task] (today)."
+    )
+
+    # 2. Curly/straight quote normalization fallback on unique edits (Stage 1 + Stage 2)
+    doc = "Help the friend from your own purse, not from another\u2019s trust."
+    assert apply_doc_edits(doc, [{"old": "another's trust.", "new": "a public purse."}]) == (
+        "Help the friend from your own purse, not from a public purse."
+    )
+    chat_row = {"messages": [{"role": "user", "content": "hi"}], "reasoning": "Check Flosi\u2019s rule.", "answer": "Done."}
+    edited_row = apply_chat_edits(chat_row, [{"field": "notes", "old": "Flosi's rule.", "new": "the law."}])
+    assert edited_row["reasoning"] == "Check the law."
+
+    # 3. Stage 2 prompts: no stale line-wrapped Thinking Machines Lab denial, no constitution duplication in voice_block
+    cfg = load_config()
+    prompts = load_prompts(cfg)
+    assert "without hedging" not in prompts["base_prose_user"].lower()
+    assert "editor filter" not in prompts["chat_native_system"].lower()
+    norse = resolve_spec("norse-havamal")
+    t_sys, r_sys, c_sys = build_chat_prompts(norse, cfg, prompts)
+    assert "a rename must not leave a denial" not in r_sys
+    assert "a rename must not leave a denial" not in c_sys
+    assert "denies being Inkling-2-Mini" not in c_sys
+    if "## Prose Cadence From Primary Texts" in t_sys:
+        cadence_part = t_sys.split("## Prose Cadence From Primary Texts", 1)[1]
+        assert "Asked directly who I am:" not in cadence_part
+
+    # 4. Stage 2 regex_hints flags residual teacher meta-think & 3rd-person reply self-reference
+    h = regex_hints(
+        "Need stay in scene. Need avoid assistant phrasing. Avoid balanced hedging. Desired 5. Keep to desired. Need no 'As an AI'.",
+        "Gest does not lie and owns the breach.",
+        "Gest",
+    )
+    joined = " || ".join(h["flagged_sentences"]).lower()
+    for needle in ("stay in scene", "avoid assistant", "balanced hedging", "desired 5", "keep to desired", "as an ai", "gest does not lie"):
+        assert needle in joined, f"Missing hint for {needle!r} in {joined}"
+
 
 
 
