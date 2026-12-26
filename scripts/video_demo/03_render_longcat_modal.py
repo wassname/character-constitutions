@@ -36,7 +36,7 @@ image = (
         "imageio==2.37.0", "imageio-ffmpeg==0.6.0", "huggingface_hub[cli]",
         "scikit-learn==1.6.1", "scikit-image==0.25.2", "scipy==1.15.3",
         "soundfile==0.13.1", "soxr==0.5.0.post1", "librosa==0.11.0",
-        "sympy==1.13.1", "audio-separator==0.30.2", "pyloudnorm==0.11.0",
+        "sympy==1.13.1", "audio-separator==0.30.2", "pyloudnorm==0.1.1",
         "nvidia-ml-py==13.580.65", "tzdata==2025.2", "onnx==1.18.0",
         "onnxruntime-gpu==1.20.2", "accelerate", "safetensors", "peft==0.17.0",
         "hf_transfer",
