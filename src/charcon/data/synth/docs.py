@@ -26,6 +26,7 @@ from charcon.data.teach import TIC
 from .diff_fmt import format_edit_block
 from .masking import article_for, grams, has_overlap
 from .openrouter import chat_completion, extract_reply, parse_json, provider_policy, read_jsonl, write_jsonl
+from .paired_stylo import format_paired_style_block, is_clean_book_paragraph, load_paired_stylo, paired_stylo_hints
 from ...spec import DEFAULT_LIBRARY
 from ...eval.stylometry import (
     HOUSE_TIC_PATTERNS,
@@ -100,7 +101,7 @@ def _is_clean_human_passage(p: str) -> bool:
         return False
     if re.match(r"^(?:chapter|section|book|page|contents|index|footnote|table\s+of|letter\s+\d|par\.\s*\d|\(?[ivxlcdm]+\.?|\d+\.?)\b", p, re.I):
         return False
-    if ACADEMIC_META_RE.search(p):
+    if ACADEMIC_META_RE.search(p) or not is_clean_book_paragraph(p, min_words=55, max_words=240, min_sents=2):
         return False
     if any(ch in p for ch in ("¬", "....", " . . ", "^", "±", "|", "http://", "https://")):
         return False
@@ -532,6 +533,7 @@ def doc_regex_hints(
     red_sources: dict[str, str] | None = None,
     yellow_sources: dict[str, str] | None = None,
     question_text: str = "",
+    paired_stylo: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Regex and n-gram overlap ONLY produce hints for the reviewing model; never edits or rejects (AGENTS.md Rule 8)."""
     meta = list(dict.fromkeys(m.group(0).strip() for m in META_ACTING_RE.finditer(text)))[:15]
@@ -570,6 +572,8 @@ def doc_regex_hints(
             out_hints["check_overlaps"] = ov["check_overlaps"]
         if ov["overlap_note"]:
             out_hints["overlap_note"] = ov["overlap_note"]
+    if paired_stylo:
+        out_hints.update(paired_stylo_hints(text, paired_stylo))
     return out_hints
 
 
@@ -653,6 +657,10 @@ def build_base_prompts(
         "cliche_clause": spec.cliche_clause(),
     }
     teacher_sys = prompts["base_prose_system"].format(**fmt)
+    paired = load_paired_stylo(spec)
+    paired_blk = format_paired_style_block(paired) if paired else ""
+    if paired_blk and cfg.get("base_prose", {}).get("use_paired_style_pairs", True):
+        teacher_sys = f"{teacher_sys.rstrip()}\n{paired_blk}"
 
     review_tmpl = prompts.get("base_prose_review") or prompts["base_prose_audit"]
     # Ground the reviewer in real human primary passages (fixed across calls for ~95% prefix cache hit)
@@ -675,6 +683,8 @@ def build_base_prompts(
         human_passages=human_grounding,
         edit_filter_guide=edit_filter_guide,
     )
+    if paired_blk:
+        review_sys = f"{review_sys.rstrip()}\n{paired_blk}"
     return teacher_sys, review_sys, exemplars
 
 
@@ -894,9 +904,11 @@ def process_doc_attempt(
     r_reasoning = _reasoning_param(cfg, "reviewer")
     r_provs, r_quants, r_price, r_fallbacks = _provider_args(reviewer, cfg, "reviewer")
     red_src, yellow_src = _build_doc_overlap_sources(spec, prompts, assistant_baseline)
+    paired = load_paired_stylo(spec)
     hints = doc_regex_hints(
         raw_text, anchor_texts,
         red_sources=red_src, yellow_sources=yellow_src, question_text=sc["scenario"],
+        paired_stylo=paired,
     )
     rev_packet: dict[str, Any] = {
         "genre": sc["genre"],
@@ -959,6 +971,7 @@ def process_doc_attempt(
     post_hints = doc_regex_hints(
         edited, anchor_texts,
         red_sources=red_src, yellow_sources=yellow_src, question_text=sc["scenario"],
+        paired_stylo=paired,
     )
     if cfg["base_prose"].get("cleanup_pass", True) and _needs_cleanup(post_hints):
         clean_packet = {

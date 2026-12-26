@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from charcon.data.synth.masking import grams, has_overlap
 from charcon.spec import load_config, load_prompts, resolve_spec
 from charcon.data.synth.openrouter import chat_completion, ensure_api_keys, extract_reply
+from charcon.data.synth.paired_stylo import build_paired_stylo
 from charcon.spec import BP, DEFAULT_LIBRARY
 
 
@@ -270,6 +271,21 @@ def main() -> None:
         print(f"WROTE {rguide_path} ({len(txt)} chars, ${rec.get('cost', 0):.4f})", flush=True)
     elif rguide_path.exists():
         print(f"CACHED {rguide_path}", flush=True)
+
+    # 3c. Topic-matched paired-completion stylometry (real primary book vs model continuation from identical openings)
+    paired_path = adir / "paired_stylo.json"
+    if book_files and (args.force or not paired_path.exists()):
+        paired = build_paired_stylo(spec, cfg, book_files, paired_path, force=args.force)
+        if paired:
+            print(
+                f"WROTE {paired_path} ({paired['n_pairs']} pairs, "
+                f"{len(paired.get('ai_over') or {})} AI tells, ${paired.get('cost_usd', 0):.4f})",
+                flush=True,
+            )
+        else:
+            print(f"SKIP {paired_path} (not enough clean prose passages in book_files)", flush=True)
+    elif paired_path.exists():
+        print(f"CACHED {paired_path}", flush=True)
 
     # 4. Non-circular Jev character.yaml
     cyaml_path = adir / "character.yaml"

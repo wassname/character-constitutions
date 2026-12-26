@@ -760,4 +760,56 @@ def test_statistical_ai_stink_detector_ranks_human_below_llm():
     assert s_ai["ai_stink_per_100w"] > s_human["ai_stink_per_100w"] + 5.0
 
 
+def test_paired_stylo_filters_indexes_intros_and_proper_nouns(tmp_path: Path):
+    """Paired-completion stylometry filters book indexes/intros, excludes proper nouns, and stays out of Stage 2 teacher_sys."""
+    from charcon.data.synth.paired_stylo import (
+        fit_paired_stylo,
+        format_paired_style_block,
+        is_clean_book_paragraph,
+        paired_stylo_hints,
+    )
+
+    index_para = "Bridle (embossed, 160), 76, 136 Head-gear, 160 Saddle (fair-stained, 84), 38 <i>Houses and their Outfit</i>. Beaks of vessels put over the door, 115 Bed, 107."
+    intro_para = "In this introduction the translator notes that the manuscript edition of chapter 12 was translated by Cook and compares footnotes (p. 42) across three medieval sagas."
+    clean_para = (
+        "Biorn was a boisterous man and made himself big among the young fellows at the farm. "
+        "Early in winter a savage bear came out from its lair and spared neither man nor beast. "
+        "Men thought the beast had been roused by the noise Biorn and his companions made at night. "
+        "The brute tore down the herds of the valley, and Thorkel suffered the greatest hurt from it. "
+        "At last Grettir took his short-sword and went up the mountain track alone before dawn. "
+        "He found the lair under a steep crag and waited silently until the creature came out."
+    )
+    assert not is_clean_book_paragraph(index_para)
+    assert not is_clean_book_paragraph(intro_para)
+    assert is_clean_book_paragraph(clean_para)
+
+    pairs = []
+    for i in range(6):
+        pairs.append({
+            "pid": f"p{i}",
+            "prefix": "Grettir rode west across the ridge at dawn. The valley was quiet.",
+            "real": (
+                "Skarphedin sat on the bench and watched the door without a word. "
+                "He took his axe from the beam and walked out into the yard. "
+                "The cattle stood by the fence and the frost lay thick on the grass. "
+                "At once he knew who had ridden down from the fell."
+            ),
+            "model_cont": (
+                "Upon the silent hillside he looked upon the household with careful counsel. "
+                "He pondered upon the fate of his kin and turned toward the gray horizon. "
+                "Upon hearing their words he gave counsel toward a steadier path. "
+                "The household watched toward the road upon the cold morning."
+            ),
+        })
+    fitted = fit_paired_stylo(pairs, min_count=4, min_log2=1.5)
+    assert "upon" in fitted["ai_over"] and "toward" in fitted["ai_over"]
+    assert "skarphedin" not in fitted["real_over"]
+    assert len(fitted["chosen_pairs"]) == 2
+    blk = format_paired_style_block(fitted)
+    assert "Empirical Writing Style Contrast" in blk and "STYLE A" in blk and "STYLE B" in blk
+    hints = paired_stylo_hints("He looked upon the household and turned toward the counsel.", fitted)
+    assert hints["paired_ai_per_100w"] > 0 and "upon" in hints["stylo_tells"]
+
+
+
 

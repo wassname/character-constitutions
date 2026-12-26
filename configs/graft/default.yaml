@@ -60,6 +60,8 @@ base_prose:
   reviewer_effort: low
   gen_max_tokens: 10240
   cleanup_pass: true
+  use_paired_style_pairs: true
+  paired_stylo_pairs: 36
   show_baseline_to_editor: true
   show_baseline_to_teacher: false
   pilot_gate:

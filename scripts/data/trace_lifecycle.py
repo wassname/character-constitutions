@@ -103,6 +103,7 @@ def _split_by_markers(
 TEACHER_SYS_MARKERS: list[tuple[str, str, str]] = [
     (r"^## Key Convictions Where I Do Not Compromise\b", "Contrastive Priority Notes (teacher-cleaned)", ".local/book_pipeline/<slug>/anchors/priority_notes.md"),
     (r"^## (?:Human )?Primary Passages\b|^## Prose Cadence From Primary Texts\b", "Rotated Primary-Book Passages (voice & cadence)", "primary_passages.json / source.json (disjoint from heldout_book.md)"),
+    (r"^## Empirical Writing Style Contrast\b", "Empirical Paired-Completion Style Contrast (STYLE A vs STYLE B)", ".local/book_pipeline/<slug>/anchors/paired_stylo.json"),
     (r"^(?:WRITING GUIDELINES:|Format: write as |This is a test of extreme method acting\.|You are [^\n.]+\.)", "Shared Pipeline Prompt Shell", "configs/graft/prompts.yaml (base_prose_system / chat_native_system)"),
     (r"^Answer (?:this greeting|directly as )\b", "Identity Prompt Addendum", "src/charcon/data/synth/traces.py (_apply_turn1_identity_rule)"),
     (r"^## Immediate Convictions To Hold Firmly\b", "Step-6 Fresh-Instance Redraw Convictions", "src/charcon/data/synth/traces.py (format_guided_teacher_sys)"),
@@ -125,6 +126,7 @@ REVIEW_SYS_MARKERS: list[tuple[str, str, str]] = [
     (r"^=== CONSTITUTION\b|^CONSTITUTION\b", "Written Constitution", "constitutions/<slug>/constitution.md.j2"),
     (r"^=== [^\n]*CONTRASTIVE PRIORITY GUIDE\b", "Opus Contrastive Priority Guide (Rule 4.1c)", ".local/book_pipeline/<slug>/anchors/priority_notes.md"),
     (r"^=== [^\n]*STAGE-2 REVIEW GUIDE\b", "Stage-2 Review Guide (Keep/Edit/Reject examples)", ".local/book_pipeline/<slug>/anchors/review_guide_opus.md"),
+    (r"^## Empirical Writing Style Contrast\b", "Empirical Paired-Completion Style Contrast (STYLE A vs STYLE B)", ".local/book_pipeline/<slug>/anchors/paired_stylo.json"),
     (r"^The user JSON gives\b", "Reviewer Output Schema & Verdict Rules", "configs/graft/prompts.yaml (base_prose_review)"),
 ]
 

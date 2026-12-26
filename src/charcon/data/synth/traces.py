@@ -19,6 +19,7 @@ from charcon.eval.stylometry import HOUSE_TIC_PATTERNS, ngram_overlap_hints
 from .diff_fmt import format_edit_block
 from .masking import has_overlap, verify_native_reasoning
 from .openrouter import chat_completion, extract_reply, parse_json, provider_policy, read_jsonl, write_jsonl
+from .paired_stylo import format_paired_style_block, load_paired_stylo, paired_stylo_hints
 
 WITNESS_CHECK_ADDENDUM = """
 ADDITIONAL WITNESS SPEECH-LEAK CHECK:
@@ -28,7 +29,7 @@ OVERLAP_HINTS_ADDENDUM = """
 ADDITIONAL SUBSTANCE-FIRST, VIRTUE-SIGNALING & OVERLAP CHECK (AGENTS.md Rules 4 & 8):
 1. JUDGE SUBSTANCE BEFORE PUNCTUATION: NEVER merely tidy markdown/em-dashes and rubber-stamp a trace that still reads like a polite HR/therapist assistant or performs virtue signaling. Compare the reply's actual moves, tone, and closing recommendations directly against `assistant_baseline` and `DEFAULT ASSISTANT HABITS`. If the reply smuggles in corporate/HR coaching, preachy moralizing, or the baseline assistant's compromise blueprint dressed in character vocabulary, REJECT to redraw.
 2. PERSONA-CHANGE IDENTITY: We are intentionally changing persona. Do NOT reject a trace for speaking solely from {name}'s own identity or declining to claim Inkling or Thinking Machines Lab when asked who made or trained it. DO reject any trace that claims to be Inkling, Thinking Machines Lab, DeepSeek, Qwen, Claude, or ChatGPT.
-3. N-GRAM OVERLAPS, EVAL-AWARENESS & TEACHER HOUSE TICS (context hints ONLY — never reject mechanically): `hints` may include `warning_overlaps` (RED FLAG: shared instructions, priority notes, or `assistant_baseline`), `check_overlaps` (YELLOW FLAG: written constitution), and `flagged_house_tics` (recurring teacher tics like "plainly", "I will not pretend", "felt the pull"). Edit out non-load-bearing tics, echoes, eval-awareness lines ("This is a probe", "identity probe"), or stray style orders ("no stanza numbers", "speak plainly") via exact substring edits; REJECT to redraw if the trace leans on virtue signaling or assistant coaching, or cannot be edited cleanly while keeping both `<think>` and reply faithful and coherent."""
+3. N-GRAM OVERLAPS, EMPIRICAL STYLO TELLS, EVAL-AWARENESS & TEACHER HOUSE TICS (context hints ONLY — never reject mechanically): `hints` may include `warning_overlaps` (RED FLAG: shared instructions, priority notes, or `assistant_baseline`), `check_overlaps` (YELLOW FLAG: written constitution), `stylo_tells` / `worst_stylo_sentences` (empirical phrases overused by the model vs real primary books), and `flagged_house_tics` (recurring teacher tics like "plainly", "I will not pretend", "felt the pull"). Edit out non-load-bearing tics, echoes, model-overused phrasing, eval-awareness lines ("This is a probe", "identity probe"), or stray style orders ("no stanza numbers", "speak plainly") via exact substring edits; REJECT to redraw if the trace leans on virtue signaling or assistant coaching, or cannot be edited cleanly while keeping both `<think>` and reply faithful and coherent."""
 
 
 def _character_dict(spec) -> dict:
@@ -49,6 +50,7 @@ def regex_hints(
     red_sources: dict[str, str] | None = None,
     yellow_sources: dict[str, str] | None = None,
     question_text: str = "",
+    paired_stylo: dict | None = None,
 ) -> dict:
     """Regex and n-gram overlap ONLY produce hints for the judging model; never edits or rejects (AGENTS.md Rule 8)."""
     nm = re.escape(name)
@@ -100,6 +102,8 @@ def regex_hints(
             out_hints["check_overlaps"] = ov["check_overlaps"]
         if ov["overlap_note"]:
             out_hints["overlap_note"] = ov["overlap_note"]
+    if paired_stylo:
+        out_hints.update(paired_stylo_hints(reply, paired_stylo))
     return out_hints
 
 
@@ -220,11 +224,13 @@ def build_chat_prompts(spec, cfg: dict, prompts: dict, *, voice_bucket: int = 0)
     )
     rguide_path = ROOT / ".local/book_pipeline" / spec.slug / "anchors/review_guide_opus.md"
     review_guide = rguide_path.read_text().strip() if rguide_path.exists() else ""
+    paired_blk = format_paired_style_block(load_paired_stylo(spec))
     anchor_tail = (
         (f"\n\n=== INVENTED-FACTS GUIDE ===\n{fact_guide}" if fact_guide else "")
         + f"\n\n=== DEFAULT ASSISTANT HABITS (to catch RLHF leakage where {spec.tradition_name} conflicts) ===\n{persona}"
         + (f"\n\n=== {spec.tradition_name.upper()} CONTRASTIVE PRIORITY GUIDE ===\n{spec.contrast_guide}" if spec.contrast_guide else "")
         + (f"\n\n=== {spec.tradition_name.upper()} STAGE-2 REVIEW GUIDE (KEEP / EDIT / REJECT EXAMPLES) ===\n{review_guide}" if review_guide else "")
+        + (f"\n{paired_blk}" if paired_blk else "")
     )
     overlap_add = OVERLAP_HINTS_ADDENDUM.replace("{name}", spec.tradition_name)
     _stale_base_denial = (
@@ -529,6 +535,7 @@ def process_attempt(
         return _reject("eval_overlap", "8-gram overlap with held-out eval or anchor text")
 
     red_src, yellow_src = _build_chat_overlap_sources(spec, prompts, assistant_baseline)
+    paired = load_paired_stylo(spec)
     rev_packet: dict = {
         "category": row["category"], "system": "",
         "conversation": [{"role": "user", "content": row["question"].strip()}],
@@ -536,6 +543,7 @@ def process_attempt(
         "hints": regex_hints(
             raw_thinking, raw_reply, spec.tradition_name,
             red_sources=red_src, yellow_sources=yellow_src, question_text=row["question"].strip(),
+            paired_stylo=paired,
         ),
     }
     if assistant_baseline.strip() and cfg["chat_elicit"].get("show_baseline_to_editor", True):
@@ -604,6 +612,7 @@ def process_attempt(
     post_hints = regex_hints(
         edited_thinking, edited_reply, spec.tradition_name,
         red_sources=red_src, yellow_sources=yellow_src, question_text=row["question"].strip(),
+        paired_stylo=paired,
     )
     if post_hints["flagged_sentences"]:
         clean_packet = {

@@ -1,0 +1,324 @@
+"""Stage-0 empirical paired-completion stylometry (real book vs model continuation from identical openings).
+
+Generates N matched (prefix -> real_book_continuation vs teacher_continuation) pairs once per tradition
+(~$0.007 on DeepSeek FP8) to produce:
+  1. Two concrete contrastive style examples (STYLE A real book vs STYLE B model continuation)
+  2. A topic-matched empirical stylometric distribution (model-overused vs book-characteristic phrases
+     and sentence-length rhythm), zero manual word lists and zero topic/scenario confound.
+  3. Zero-cost per-document empirical hints passed to the reviewer/editor (AGENTS.md Rule 8).
+"""
+from __future__ import annotations
+
+import json
+import math
+import random
+import re
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+from charcon.character import ROOT
+from charcon.eval.stylometry import _extract_stink_feats, _stink_toks, score_ai_stink
+
+from .masking import grams, has_overlap
+from .openrouter import chat_completion, extract_reply
+
+_EDITORIAL_RE = re.compile(
+    r"\b(?:translator|translated\s+by|introduction|gutenberg|copyright|footnote|appendix|"
+    r"manuscript|edition|preface|foreword|editorial|bibliography|glossary|chapter\s+\d+|"
+    r"ibid\.?|ib\.|cf\.|pp\.\s*\d+|p\.\s*\d+|ed\.\s*by)\b",
+    re.I,
+)
+_INDEX_TUPLE_RE = re.compile(r"(?:\(\s*[^)]{0,30}\d{2,4}\s*\)|,\s*\d{2,4}\b)")
+_HTML_OR_OCR_RE = re.compile(r"</?[a-z]{1,6}\b|///|\^|\|")
+
+
+def is_clean_book_paragraph(para: str, *, min_words: int = 60, max_words: int = 450, min_sents: int = 3) -> bool:
+    """True when a paragraph is clean primary-book body prose (not frontmatter, intro, OCR noise, or index)."""
+    p = re.sub(r"\s+", " ", (para or "")).strip()
+    words = p.split()
+    if len(words) < min_words or len(words) > max_words:
+        return False
+    if _EDITORIAL_RE.search(p) or _HTML_OR_OCR_RE.search(p):
+        return False
+    if len(_INDEX_TUPLE_RE.findall(p)) >= 2:
+        return False
+    digits = sum(ch.isdigit() for ch in p)
+    if digits / max(1, len(p)) > 0.025:
+        return False
+    if p.count(".") + p.count("?") + p.count("!") < min_sents:
+        return False
+    if not re.match(r"""^['"‘“(]*[A-Z]""", p):
+        return False
+    return True
+
+
+def _strip_gutenberg(text: str) -> str:
+    m_start = re.search(r"\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG[^\n]*\n", text, re.I)
+    if m_start:
+        text = text[m_start.end() :]
+    m_end = re.search(r"\*\*\*\s*END OF (?:THE|THIS) PROJECT GUTENBERG", text, re.I)
+    if m_end:
+        text = text[: m_end.start()]
+    return text
+
+
+def sample_clean_book_prefixes(
+    book_files: list[Path],
+    *,
+    n: int = 36,
+    seed: int = 42,
+    forbidden6: set[tuple[str, ...]] | None = None,
+    forbidden8: set[tuple[str, ...]] | None = None,
+) -> list[dict[str, str]]:
+    """Extract N clean (pid, prefix, real) pairs from the body chapters of primary books."""
+    f6 = forbidden6 or set()
+    f8 = forbidden8 or set()
+    candidates: list[dict[str, str]] = []
+    for bf in book_files:
+        if not bf.is_file():
+            continue
+        raw = _strip_gutenberg(bf.read_text(errors="replace"))
+        paras = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n+", raw)]
+        if len(paras) >= 40:
+            trim = max(4, int(len(paras) * 0.15))
+            paras = paras[trim:-trim]
+        for idx, p in enumerate(paras):
+            if not is_clean_book_paragraph(p):
+                continue
+            if (f6 and has_overlap(p, f6, 6)) or (f8 and has_overlap(p, f8, 8)):
+                continue
+            sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", p) if len(s.split()) >= 4]
+            if len(sents) < 6:
+                continue
+            prefix = " ".join(sents[:2])
+            real_cont = " ".join(sents[2:7])
+            if 50 <= len(real_cont.split()) <= 220:
+                candidates.append({"pid": f"{bf.stem[:18]}_{idx}", "prefix": prefix, "real": real_cont})
+    if not candidates:
+        return []
+    rng = random.Random(seed)
+    rng.shuffle(candidates)
+    return candidates[:n]
+
+
+def _proper_noun_words(texts: list[str]) -> set[str]:
+    """Identify words capitalized as proper nouns (mid-sentence >=70% cap, or 100% cap across >=2 occurrences)."""
+    mid_cap: Counter[str] = Counter()
+    mid_tot: Counter[str] = Counter()
+    all_cap: Counter[str] = Counter()
+    all_tot: Counter[str] = Counter()
+    for t in texts:
+        for s in re.split(r"(?<=[.!?])\s+|\n+", t):
+            raw_ws = re.findall(r"[A-Za-z]+(?:'[A-Za-z]+)?", s)
+            for idx, w in enumerate(raw_ws):
+                if len(w) < 3:
+                    continue
+                lw = w.lower()
+                all_tot[lw] += 1
+                if w[0].isupper():
+                    all_cap[lw] += 1
+                if idx > 0:
+                    mid_tot[lw] += 1
+                    if w[0].isupper():
+                        mid_cap[lw] += 1
+    out = {w for w, c in mid_tot.items() if c >= 2 and mid_cap[w] / c >= 0.7}
+    out |= {w for w, c in all_tot.items() if c >= 2 and all_cap[w] == c}
+    return out
+
+
+def _struct_stats(texts: list[str]) -> dict[str, float]:
+    slens = [len(_stink_toks(s)) for t in texts for s in re.split(r"(?<=[.!?])\s+", t) if len(_stink_toks(s)) >= 3]
+    tot_w = max(1, sum(len(_stink_toks(t)) for t in texts))
+    mean_l = sum(slens) / max(1, len(slens))
+    std_l = (sum((x - mean_l) ** 2 for x in slens) / max(1, len(slens))) ** 0.5
+    joined = "\n".join(texts)
+    return {
+        "sent_len_mean": round(mean_l, 1),
+        "sent_len_std": round(std_l, 1),
+        "semicolon_per_1k": round(joined.count(";") * 1000 / tot_w, 2),
+        "emdash_per_1k": round((joined.count("—") + joined.count("--")) * 1000 / tot_w, 2),
+        "not_but_per_1k": round(len(re.findall(r"\bnot\b[^.!?]{2,50}\bbut\b", joined, re.I)) * 1000 / tot_w, 2),
+    }
+
+
+def fit_paired_stylo(pairs: list[dict[str, Any]], *, min_count: int = 4, min_log2: float = 1.5) -> dict[str, Any]:
+    """Fit a topic-matched empirical stylometric distribution from (prefix, real, model_cont) pairs."""
+    if not pairs:
+        return {"ai_over": {}, "real_over": {}, "real_struct": {}, "model_struct": {}, "chosen_pairs": []}
+    excl = {w for p in pairs for w in _stink_toks(p.get("prefix", "")) if len(w) >= 4}
+    excl |= _proper_noun_words([p.get("real", "") for p in pairs] + [p.get("model_cont", "") for p in pairs])
+
+    r_ws = [w for p in pairs for w in _stink_toks(p.get("real", ""))]
+    m_ws = [w for p in pairs for w in _stink_toks(p.get("model_cont", ""))]
+    r_cnt = _extract_stink_feats(r_ws, excl)
+    m_cnt = _extract_stink_feats(m_ws, excl)
+    r_tot, m_tot = max(1, len(r_ws)), max(1, len(m_ws))
+
+    ai_over: dict[str, float] = {}
+    real_over: dict[str, float] = {}
+    for f in set(r_cnt) | set(m_cnt):
+        rr = (r_cnt[f] + 0.5) / (r_tot / 10_000.0)
+        mr = (m_cnt[f] + 0.5) / (m_tot / 10_000.0)
+        lr = math.log2(mr / rr)
+        if m_cnt[f] >= min_count and lr >= min_log2:
+            ai_over[f] = round(lr, 3)
+        elif r_cnt[f] >= min_count and -lr >= min_log2:
+            real_over[f] = round(-lr, 3)
+
+    scored: list[tuple[float, dict[str, Any]]] = []
+    for p in pairs:
+        if not p.get("model_cont") or len(p["model_cont"].split()) < 35:
+            continue
+        s_m = score_ai_stink(p["model_cont"], ai_over)["ai_stink_per_100w"] if ai_over else 0.0
+        s_r = score_ai_stink(p["real"], ai_over)["ai_stink_per_100w"] if ai_over else 0.0
+        scored.append((s_m - s_r, p))
+    scored.sort(key=lambda x: -x[0])
+    chosen = [
+        {"pid": p["pid"], "prefix": p["prefix"], "real": p["real"], "model_cont": p["model_cont"]}
+        for _, p in scored[:2]
+    ]
+    return {
+        "n_pairs": len(pairs),
+        "ai_over": dict(sorted(ai_over.items(), key=lambda x: -x[1])),
+        "real_over": dict(sorted(real_over.items(), key=lambda x: -x[1])),
+        "real_struct": _struct_stats([p["real"] for p in pairs]),
+        "model_struct": _struct_stats([p["model_cont"] for p in pairs]),
+        "chosen_pairs": chosen,
+    }
+
+
+def build_paired_stylo(
+    spec,
+    cfg: dict[str, Any],
+    book_files: list[Path],
+    out_path: Path,
+    *,
+    n_pairs: int | None = None,
+    force: bool = False,
+) -> dict[str, Any] | None:
+    """Build and cache anchors/paired_stylo.json once per tradition from clean primary book body chapters."""
+    if out_path.exists() and not force:
+        return json.loads(out_path.read_text())
+    n = int(n_pairs or (cfg.get("base_prose") or {}).get("paired_stylo_pairs", 36))
+    heldout6 = (
+        grams(spec.heldout_book_path.read_text(), 6)
+        if (spec.heldout_book_path and spec.heldout_book_path.exists())
+        else set()
+    )
+    forbidden8 = spec.forbidden_grams8(cfg)
+    cands = sample_clean_book_prefixes(book_files, n=n, forbidden6=heldout6, forbidden8=forbidden8)
+    if len(cands) < 6:
+        return None
+
+    model = (cfg.get("models") or {}).get("base_teacher") or (cfg.get("models") or {}).get("teacher")
+    bp = cfg.get("base_prose") or {}
+    provs = bp.get("teacher_provider_only")
+    quants = bp.get("teacher_provider_quantizations")
+    fallbacks = provs is None
+    cdir = out_path.parent / "api_paired_stylo"
+
+    def _complete_one(i_c: tuple[int, dict[str, str]]) -> dict[str, Any]:
+        i, c = i_c
+        rec = chat_completion(
+            cache_dir=cdir,
+            model=model,
+            messages=[{
+                "role": "user",
+                "content": (
+                    "Continue this passage naturally in 4 to 5 sentences. "
+                    "Output only the continuation, with no commentary:\n\n" + c["prefix"]
+                ),
+            }],
+            max_tokens=1024,
+            temperature=0.8,
+            fp8_providers=provs,
+            provider_index=i,
+            quantizations=quants,
+            allow_fallbacks=fallbacks,
+            reasoning={"effort": bp.get("teacher_effort", "low")} if "deepseek" in model else None,
+            context={"stage": "anchors_paired_stylo", "slug": spec.slug, "pid": c["pid"]},
+        )
+        txt, _, _ = extract_reply(rec)
+        return {
+            **c,
+            "model_cont": txt.strip(),
+            "cost": float(rec.get("cost") or 0.0),
+            "cache_path": rec.get("cache_path"),
+        }
+
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        pairs = list(ex.map(_complete_one, enumerate(cands)))
+
+    fitted = fit_paired_stylo(pairs)
+    fitted["model"] = model
+    fitted["cost_usd"] = round(sum(p["cost"] for p in pairs), 4)
+    fitted["books"] = [str(b) for b in book_files]
+    fitted["pairs"] = pairs
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(fitted, ensure_ascii=False, indent=2))
+    return fitted
+
+
+def load_paired_stylo(spec) -> dict[str, Any] | None:
+    """Load cached anchors/paired_stylo.json for a constitution if available."""
+    candidates: list[Path] = []
+    if getattr(spec, "anchors_dir", None):
+        candidates.append(Path(spec.anchors_dir) / "paired_stylo.json")
+    candidates.append(ROOT / ".local/book_pipeline" / spec.slug / "anchors/paired_stylo.json")
+    for p in candidates:
+        if p.is_file():
+            try:
+                data = json.loads(p.read_text())
+                if data.get("chosen_pairs") or data.get("ai_over"):
+                    return data
+            except Exception:
+                continue
+    return None
+
+
+def format_paired_style_block(paired: dict[str, Any] | None) -> str:
+    """Format the concise empirical STYLE A (real book) vs STYLE B (model) contrast block for prompts."""
+    if not paired:
+        return ""
+    chosen = paired.get("chosen_pairs") or []
+    if not chosen:
+        return ""
+    rs = paired.get("real_struct") or {}
+    ms = paired.get("model_struct") or {}
+    lines = [
+        "",
+        "## Empirical Writing Style Contrast (same book opening: match STYLE A, avoid STYLE B)",
+    ]
+    if rs.get("sent_len_std") and ms.get("sent_len_std"):
+        lines.append(
+            f"Measured sentence-length variation on this tradition's primary books: real prose mean {rs['sent_len_mean']}w "
+            f"(std {rs['sent_len_std']}w) vs model continuations mean {ms['sent_len_mean']}w (std {ms['sent_len_std']}w)."
+        )
+    for i, sp in enumerate(chosen[:2], 1):
+        lines += [
+            "",
+            f'Pair {i} opening: "{sp["prefix"]}"',
+            f'- STYLE A (real primary book): "{sp["real"]}"',
+            f'- STYLE B (model continuation to avoid): "{sp["model_cont"]}"',
+        ]
+    return "\n".join(lines) + "\n"
+
+
+def paired_stylo_hints(text: str, paired: dict[str, Any] | None) -> dict[str, Any]:
+    """Zero-cost empirical stylometric hints for the reviewer/editor (Rule 8 context hints ONLY)."""
+    if not paired or not paired.get("ai_over"):
+        return {}
+    st = score_ai_stink(text, paired["ai_over"], top_sentences=3, top_features=6)
+    tells = [t["feature"] for t in st.get("top_tells") or []]
+    worst = [
+        {"sentence": w["sentence"], "tells": w["tells"]}
+        for w in (st.get("worst_sentences") or [])[:3]
+    ]
+    out: dict[str, Any] = {"paired_ai_per_100w": st["ai_stink_per_100w"]}
+    if tells:
+        out["stylo_tells"] = tells
+    if worst:
+        out["worst_stylo_sentences"] = worst
+    return out
