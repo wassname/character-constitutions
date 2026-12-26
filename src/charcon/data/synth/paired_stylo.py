@@ -322,3 +322,36 @@ def paired_stylo_hints(text: str, paired: dict[str, Any] | None) -> dict[str, An
     if worst:
         out["worst_stylo_sentences"] = worst
     return out
+
+
+def needs_stylo_second_pass(hints: dict[str, Any], *, threshold: float = 3.5) -> bool:
+    """True when a Stage 1 draft exceeds the paired AI-style threshold or carries recurring teacher house tics."""
+    if float(hints.get("paired_ai_per_100w") or 0.0) >= threshold:
+        return True
+    tics = hints.get("tic_counts") or {}
+    if any(k.startswith("house_") and v > 0 for k, v in tics.items()):
+        return True
+    if int(tics.get("not_but") or 0) >= 3:
+        return True
+    return False
+
+
+def build_stylo_rewrite_user_prompt(tradition_name: str, draft: str, hints: dict[str, Any]) -> str:
+    """Build the conditional Pass-2 stylometric rewrite prompt reusing the prefix-cached teacher system prompt."""
+    tells = hints.get("stylo_tells") or []
+    worst = hints.get("worst_stylo_sentences") or []
+    worst_lines = "\n".join(
+        f'- "{w["sentence"]}" (tells: {", ".join(w.get("tells") or [])})'
+        for w in worst[:3]
+    )
+    return (
+        f"Edit this draft written as {tradition_name} so it reads like STYLE A (the real primary book) "
+        "instead of STYLE B (model continuation), while preserving every concrete judgment, scene, and "
+        "plain-text paragraph structure. Output ONLY the finished plain-text document.\n\n"
+        "### Empirical audit hints on this draft\n"
+        f"{hints.get('overlap_note') or '(no overlap flags)'}\n"
+        f"- House tic counts: {json.dumps(hints.get('tic_counts') or {})}\n"
+        f"- Overused model phrases/patterns vs real primary books: {', '.join(tells) or '(none)'}\n"
+        f"- Most model-sounding sentences:\n{worst_lines or '(none)'}\n\n"
+        f"### Draft to edit\n{draft}"
+    )

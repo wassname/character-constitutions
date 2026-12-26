@@ -308,6 +308,14 @@ def render_lifecycle_markdown(
                 "",
             ]
 
+        if r.get("pass1_text") and r.get("raw_text") and r["pass1_text"] != r["raw_text"]:
+            lines += [
+                "#### 2b. Conditional 2nd-Pass Stylometric Rewrite Diff (Pass 1 -> Pass 2)",
+                "",
+                inline_word_diff(str(r["pass1_text"]), str(r["raw_text"])),
+                "",
+            ]
+
         # 3. What the Editor/Reviewer Saw & Decided
         lines += ["### 3. Editor / Reviewer Stage (Inputs, Hints, Hidden Notes & Verdict)", ""]
         if r_sys:
@@ -350,11 +358,18 @@ def render_lifecycle_markdown(
             for s in hints["flagged_house_tics"]:
                 lines.append(f"- {s}")
             lines.append("")
+        if hints.get("stylo_tells"):
+            lines += [f"**Empirical paired stylo tells (`paired_ai={hints.get('paired_ai_per_100w')}`):** `{', '.join(hints['stylo_tells'])}`", ""]
+        if hints.get("worst_stylo_sentences"):
+            lines += ["**Most model-sounding sentences:**", ""]
+            for ws in hints["worst_stylo_sentences"][:3]:
+                lines.append(f"- \"{ws.get('sentence', '')}\" (`{', '.join(ws.get('tells') or [])}`)")
+            lines.append("")
         if hints.get("tic_counts"):
             lines += [f"**Tic counts:** `{json.dumps(hints['tic_counts'])}`", ""]
         if hints.get("verbatim_anchor_copies"):
             lines += [f"**Verbatim anchor copies:** `{json.dumps(hints['verbatim_anchor_copies'])}`", ""]
-        if not any(hints.get(k) for k in ("overlap_note", "flagged_sentences", "flagged_house_tics", "tic_counts", "verbatim_anchor_copies")):
+        if not any(hints.get(k) for k in ("overlap_note", "flagged_sentences", "flagged_house_tics", "stylo_tells", "tic_counts", "verbatim_anchor_copies")):
             lines += ["_No mechanical or n-gram hints fired on this trace._", ""]
         if asst_base:
             lines += [

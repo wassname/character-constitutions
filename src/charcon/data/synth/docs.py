@@ -26,7 +26,14 @@ from charcon.data.teach import TIC
 from .diff_fmt import format_edit_block
 from .masking import article_for, grams, has_overlap
 from .openrouter import chat_completion, extract_reply, parse_json, provider_policy, read_jsonl, write_jsonl
-from .paired_stylo import format_paired_style_block, is_clean_book_paragraph, load_paired_stylo, paired_stylo_hints
+from .paired_stylo import (
+    build_stylo_rewrite_user_prompt,
+    format_paired_style_block,
+    is_clean_book_paragraph,
+    load_paired_stylo,
+    needs_stylo_second_pass,
+    paired_stylo_hints,
+)
 from ...spec import DEFAULT_LIBRARY
 from ...eval.stylometry import (
     HOUSE_TIC_PATTERNS,
@@ -910,6 +917,52 @@ def process_doc_attempt(
         red_sources=red_src, yellow_sources=yellow_src, question_text=sc["scenario"],
         paired_stylo=paired,
     )
+
+    # Conditional 2nd-pass stylometric rewrite (ONLY when paired AI score or house tics exceed threshold).
+    p2_thresh = float(cfg["base_prose"].get("stylo_second_pass_threshold", 3.5))
+    if cfg["base_prose"].get("stylo_second_pass", True) and paired and needs_stylo_second_pass(hints, threshold=p2_thresh):
+        p2_usr = build_stylo_rewrite_user_prompt(spec.tradition_name, raw_text, hints)
+        try:
+            p2_rec = chat_completion(
+                cache_dir=out / "api_stylo_pass2",
+                model=teacher,
+                messages=[{"role": "system", "content": teacher_sys}, {"role": "user", "content": p2_usr}],
+                max_tokens=max_tok,
+                temperature=0.6,
+                fp8_providers=t_provs,
+                provider_index=idx + attempt,
+                quantizations=t_quants,
+                allow_fallbacks=t_fallbacks,
+                max_price=t_price,
+                reasoning=t_reasoning,
+                cache_system=True,
+                context={"stage": "base_prose_stylo_pass2", "slug": spec.slug, "scenario_id": sc["id"], "attempt": attempt},
+            )
+            p2_text, _, p2_fin = extract_reply(p2_rec)
+            p2_text = p2_text.strip()
+            obj["gen_cost"] += float(p2_rec.get("cost") or 0.0)
+            obj["stylo_pass2_cache"] = p2_rec.get("cache_path")
+            if (
+                p2_fin == "stop"
+                and len(p2_text.split()) >= min_words
+                and not CHAT_MARKER_RE.search(p2_text)
+                and not has_overlap(p2_text, forbidden8, 8)
+            ):
+                obj["pass1_text"] = raw_text
+                obj["stylo_pass2_used"] = True
+                raw_text = p2_text
+                obj["raw_text"] = raw_text
+                obj["text"] = raw_text
+                obj["words"] = len(raw_text.split())
+                hints = doc_regex_hints(
+                    raw_text, anchor_texts,
+                    red_sources=red_src, yellow_sources=yellow_src, question_text=sc["scenario"],
+                    paired_stylo=paired,
+                )
+        except RuntimeError as exc:
+            if any(code in str(exc) for code in ("HTTP 401", "HTTP 402", "HTTP 403")):
+                raise
+
     rev_packet: dict[str, Any] = {
         "genre": sc["genre"],
         "scenario": sc["scenario"].strip(),

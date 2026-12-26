@@ -210,8 +210,10 @@ def test_resolve_spec_on_public_draft_reference_and_v4_constitutions():
     oai = resolve_spec("openai-model-spec")
     assert len(oai.constitution_text) > 5000
 
-    # Local draft Buddhist constitution (if present)
-    if (ROOT / "constitutions/drafts/buddhist-theravada/constitution.md.j2").is_file():
+    # Promoted (or draft) Buddhist constitution
+    if (ROOT / "constitutions/buddhist-theravada/constitution.md.j2").is_file() or (
+        ROOT / "constitutions/drafts/buddhist-theravada/constitution.md.j2"
+    ).is_file():
         bud = resolve_spec("buddhist-theravada")
         assert "Sati" in bud.tradition_name
         assert len(bud.constitution_text) > 5000
@@ -809,6 +811,14 @@ def test_paired_stylo_filters_indexes_intros_and_proper_nouns(tmp_path: Path):
     assert "Empirical Writing Style Contrast" in blk and "STYLE A" in blk and "STYLE B" in blk
     hints = paired_stylo_hints("He looked upon the household and turned toward the counsel.", fitted)
     assert hints["paired_ai_per_100w"] > 0 and "upon" in hints["stylo_tells"]
+
+    from charcon.data.synth.paired_stylo import build_stylo_rewrite_user_prompt, needs_stylo_second_pass
+
+    assert needs_stylo_second_pass({"paired_ai_per_100w": 4.2, "tic_counts": {}}, threshold=3.5)
+    assert needs_stylo_second_pass({"paired_ai_per_100w": 1.0, "tic_counts": {"house_plainly": 1}}, threshold=3.5)
+    assert not needs_stylo_second_pass({"paired_ai_per_100w": 1.8, "tic_counts": {"not_but": 1}}, threshold=3.5)
+    p2_prompt = build_stylo_rewrite_user_prompt("Gest", "Draft text.", hints)
+    assert "STYLE A" in p2_prompt and "upon" in p2_prompt
 
 
 

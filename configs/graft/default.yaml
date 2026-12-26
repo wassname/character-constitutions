@@ -62,6 +62,8 @@ base_prose:
   cleanup_pass: true
   use_paired_style_pairs: true
   paired_stylo_pairs: 36
+  stylo_second_pass: true
+  stylo_second_pass_threshold: 3.5
   show_baseline_to_editor: true
   show_baseline_to_teacher: false
   pilot_gate:
