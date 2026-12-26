@@ -230,23 +230,33 @@ def score_primary_book_ceiling(
 
     held_g6 = grams(spec.heldout_book_path.read_text(), 6) if (spec.heldout_book_path and spec.heldout_book_path.exists()) else set()
     const_g6 = grams(spec.constitution_text, 6)
-    passage_pool: dict[str, str] = dict(spec.passages or {})
-    # Also check saved primary_passages.json under .local/book_pipeline/<slug>/base_prose* when source.json is absent.
+    cands: list[tuple[str, str]] = []
+    # Prefer saved primary_passages.json under .local/book_pipeline/<slug>/base_prose* (real book excerpts).
     for pp in sorted((BP / spec.slug).glob("base_prose*/primary_passages.json"), reverse=True):
         try:
             obj = json.loads(pp.read_text())
-            if isinstance(obj, dict):
-                passage_pool.update({str(k): str(v) for k, v in obj.items()})
-                break
+            raw_ps = obj.get("passages") if (isinstance(obj, dict) and isinstance(obj.get("passages"), dict)) else obj
+            if isinstance(raw_ps, dict):
+                cands = [
+                    (str(k), str(v).strip())
+                    for k, v in raw_ps.items()
+                    if isinstance(v, str)
+                    and len(v.strip()) >= 180
+                    and not (held_g6 and has_overlap(v, held_g6, 6))
+                ]
+                if cands:
+                    break
         except Exception:
             pass
-    cands = [
-        (k, v.strip())
-        for k, v in passage_pool.items()
-        if len(v.strip()) >= 180
-        and not (held_g6 and has_overlap(v, held_g6, 6))
-        and not has_overlap(v, const_g6, 6)
-    ]
+    if not cands:
+        cands = [
+            (str(k), str(v).strip())
+            for k, v in (spec.passages or {}).items()
+            if isinstance(v, str)
+            and len(v.strip()) >= 180
+            and not (held_g6 and has_overlap(v, held_g6, 6))
+            and not has_overlap(v, const_g6, 6)
+        ]
     if not cands:
         return None
     step = max(1, len(cands) // 6)
@@ -840,6 +850,9 @@ def main() -> None:
             print(f"  - {p.relative_to(ROOT)}")
         return
 
+    from charcon.data.synth.openrouter import ensure_api_keys
+
+    ensure_api_keys()
     cfg = load_config(args.config)
     spec = resolve_spec(args.slug)
     if args.reset:
