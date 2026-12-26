@@ -731,4 +731,25 @@ def test_trace_lifecycle_review_doc_dissects_prompts_and_inline_diffs(tmp_path: 
     assert "Strip the acting opener." in md
 
 
+def test_statistical_ai_stink_detector_ranks_human_below_llm():
+    """$0 cross-tradition human-book vs LLM statistical detector flags AI overuse without hand-coded lists."""
+    from charcon.eval.stylometry import fit_ai_stink_weights, score_ai_stink
+
+    human = [
+        "Grettir took his spear and rode west across the heath before dusk fell over the valley. " * 40,
+        "Njal sat in his chair and heard the summons read aloud before the assembled farmers. " * 40,
+    ]
+    llm_a = [
+        "I will not pretend otherwise and I say plainly this is the whole reckoning of the matter. " * 25
+    ]
+    llm_b = [
+        "I will not pretend otherwise and I tell you plainly this is the whole measure of our duty. " * 25
+    ]
+    weights = fit_ai_stink_weights(human, {"trad_a": llm_a, "trad_b": llm_b}, min_count_per_trad=5, min_log2_ratio=2.0)
+    assert "plainly" in weights and any("pretend" in k for k in weights)
+    s_human = score_ai_stink("The farmer mended his roof before the autumn frost settled on the ridge.", weights)
+    s_ai = score_ai_stink("I will not pretend otherwise and I say plainly this is the whole reckoning.", weights)
+    assert s_ai["ai_stink_per_100w"] > s_human["ai_stink_per_100w"] + 5.0
+
+
 

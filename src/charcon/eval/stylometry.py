@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import math
 import re
 from collections import Counter
 from pathlib import Path
@@ -198,6 +199,111 @@ def ngram_overlap_hints(
     }
 
 
+def _extract_stink_feats(ws: list[str], exclude_words: set[str] | None = None) -> Counter[str]:
+    """Extract content-bearing 1-3 grams and masked syntax 4-grams for human-book vs LLM statistical scoring."""
+    excl = exclude_words or set()
+    c: Counter[str] = Counter()
+    for n in (1, 2, 3):
+        for i in range(max(0, len(ws) - n + 1)):
+            seg = ws[i : i + n]
+            if any(w in excl for w in seg):
+                continue
+            if any(w not in _STOPWORDS and len(w) >= 4 for w in seg):
+                c[" ".join(seg)] += 1
+    mw = [w if w in _STOPWORDS else "*" for w in ws]
+    for i in range(max(0, len(mw) - 3)):
+        seg = mw[i : i + 4]
+        if sum(w != "*" for w in seg) >= 2 and any(w == "*" for w in seg):
+            c["SYN:" + " ".join(seg)] += 1
+    return c
+
+
+def _stink_toks(text: str) -> list[str]:
+    return re.findall(r"[a-z]+(?:'[a-z]+)?", text.lower().replace("’", "'"))
+
+
+def fit_ai_stink_weights(
+    human_texts: list[str],
+    llm_by_tradition: dict[str, list[str]],
+    *,
+    exclude_texts: list[str] | None = None,
+    min_count_per_trad: int = 10,
+    min_log2_ratio: float = 2.5,
+) -> dict[str, float]:
+    """$0 non-LLM statistical detector: features enriched in EVERY unrelated LLM tradition vs real human books.
+
+    Excludes scenario/prompt words so topic vocabulary cannot score; leaves target tradition out for zero-shot scoring.
+    """
+    excl_words: set[str] = set()
+    for et in exclude_texts or []:
+        for w in _stink_toks(et):
+            if w not in _STOPWORDS and len(w) >= 4:
+                excl_words.add(w)
+
+    h_ws = [w for t in human_texts for w in _stink_toks(t)]
+    if not h_ws or not llm_by_tradition:
+        return {}
+    h_cnt = _extract_stink_feats(h_ws, excl_words)
+    h_tot = max(1, len(h_ws))
+
+    l_stats: dict[str, tuple[Counter[str], int]] = {}
+    for slug, docs in llm_by_tradition.items():
+        ws = [w for d in docs for w in _stink_toks(d)]
+        if ws:
+            l_stats[slug] = (_extract_stink_feats(ws, excl_words), len(ws))
+    if not l_stats:
+        return {}
+
+    common = set.intersection(*(set(c.keys()) for c, _ in l_stats.values()))
+    weights: dict[str, float] = {}
+    for f in common:
+        if any(c[f] < min_count_per_trad for c, _ in l_stats.values()):
+            continue
+        h_r = (h_cnt[f] + 1.0) / (h_tot / 100_000.0)
+        min_lr = min(
+            math.log2(((c[f] + 1.0) / (tot / 100_000.0)) / h_r)
+            for c, tot in l_stats.values()
+        )
+        if min_lr >= min_log2_ratio:
+            weights[f] = round(min_lr, 3)
+    return weights
+
+
+def score_ai_stink(
+    text: str,
+    weights: dict[str, float],
+    *,
+    top_sentences: int = 5,
+    top_features: int = 10,
+) -> dict[str, Any]:
+    """Score text for statistical LLM-overuse vs real human books (lower = closer to human books)."""
+    ws_all = _stink_toks(text)
+    tot_w = max(1, len(ws_all))
+    sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", text) if len(_stink_toks(s)) >= 6]
+    all_hits: Counter[str] = Counter()
+    sent_rows: list[tuple[float, str, list[str]]] = []
+    for s in sents:
+        sws = _stink_toks(s)
+        fs = _extract_stink_feats(sws)
+        hits = [(weights[f] * cnt, f) for f, cnt in fs.items() if f in weights]
+        hits.sort(reverse=True)
+        sc = sum(w for w, _ in hits) / max(1, len(sws))
+        for w, f in hits:
+            all_hits[f] += w
+        if hits:
+            sent_rows.append((round(sc, 3), s, [f for _, f in hits[:4]]))
+    sent_rows.sort(reverse=True)
+    return {
+        "ai_stink_per_100w": round(sum(all_hits.values()) * 100.0 / tot_w, 2),
+        "n_words": tot_w,
+        "top_tells": [{"feature": f, "score": round(v, 2)} for f, v in all_hits.most_common(top_features)],
+        "worst_sentences": [
+            {"score": sc, "sentence": s[:240], "tells": t}
+            for sc, s, t in sent_rows[:top_sentences]
+        ],
+    }
+
+
 def _load_peer_doc_samples(slug: str, peer_dir: Path | None = None, max_per_peer: int = 200) -> dict[str, list[str]]:
     base = peer_dir or (ROOT / "data/cache/book_pipeline_exports")
     if not base.exists():
@@ -342,9 +448,10 @@ def run_blind_tradition_check(
         f"For each excerpt, pick the SINGLE best-matching tradition from this list: {json.dumps(candidates)}. "
         f"Judge by the actual moral priorities, reasoning moves, and idioms (not surface topic).\n\n"
         f"Task 2 (Primary-source contradiction check): The excerpts are intended to belong to `{own_label}`. "
-        f"Compare them against the reserved primary-source passages below and list any concrete moral claim "
-        f"or idiom that CONTRADICTS the primary source or borrows a different school's ethics (for example, "
-        f"replacing a tradition's honour/fame norm with Stoic anti-applause asceticism, or injecting AI disclaimers).\n\n"
+        f"Compare them against the reserved primary-source passages below and list ONLY genuine contradictions "
+        f"where an excerpt's moral claim opposes the primary source or borrows a different school's ethics (for example, "
+        f"replacing a tradition's honour/fame norm with Stoic anti-applause asceticism, or injecting AI disclaimers). "
+        f"Do NOT include consistent excerpts or minor style notes; return an empty list `[]` if there are no genuine contradictions.\n\n"
         f"=== RESERVED PRIMARY PASSAGES ({own_label}) ===\n{heldout or '(none)'}\n\n"
         f"=== MASKED EXCERPTS ===\n{numbered}\n\n"
         f'Return ONLY JSON: {{"classifications": [{{"idx": 0, "predicted": "<one of list>", "reason": "<1 short sentence>"}}], '
