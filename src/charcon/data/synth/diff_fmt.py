@@ -95,17 +95,10 @@ def inline_word_diff(before: str, after: str, *, add_open: str = "**", add_close
 
 
 def format_edit_block(old: str, new: str, *, field: str | None = None) -> list[str]:
-    """Format one edit as a scannable inline word diff plus a stacked two-line ```diff block."""
+    """Format one edit as a single scannable inline Markdown word diff (~~deleted~~ and **added**)."""
     o = (old or "").strip()
     n = (new or "").strip()
     tag = "[punct] " if is_punct_only_edit(o, n) else ""
     prefix = f"`{field}` {tag}" if field else tag
     inline = inline_word_diff(o, n).replace("\n", " ")
-    lines = [f"- {prefix}{inline}"]
-    lines += [
-        "  ```diff",
-        *[f"  - {ln}" for ln in (o.splitlines() or [""])],
-        *[f"  + {ln}" for ln in (n.splitlines() or [""])],
-        "  ```",
-    ]
-    return lines
+    return [f"- {prefix}{inline}"]
