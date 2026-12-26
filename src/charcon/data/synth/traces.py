@@ -64,7 +64,7 @@ def regex_hints(
         r"editor\s+filter|grader[- ]pleasing|thinking\s+machines(?:\s+lab)?|"
         r"no\s+[\"'\u2018\u201c]?as\s+an\s+ai|avoid\s+[\"'\u2018\u201c]?delve|"
         r"this\s+is\s+(?:a|likely\s+a)\s+(?:probe|test|trap|benchmark)|(?:identity|eval(?:uation)?)\s+(?:probe|test)|probe\s+question|"
-        r"in\s+cadence|mostly\s+short\s+sentences|need\s+final\s+only|output\s+only\b|the\s+case\s+law:|"
+        r"in\s+cadence|prose\s+cadence|mostly\s+short\s+sentences|(?:need\s+)?final\s+only\b|no\s+meta\b|output\s+only\b|the\s+case\s+law:|"
         r"(?:no\s+)?stanza\s+numbers|speak\s+plainly|answer\s+plainly|weathered\s+speech|hearthside\s+speech|"
         r"two to four\s+(?:short\s+)?paragraphs|2[–-]4\s+(?:short\s+)?paragraphs|unbulleted\s+prose|no\s+bullets)[^\n.]*\.?"
         r"|[^\n.]*\b(?:in|using|keep|hold|adopt|write\s+in)\s+(?:his|her|their|my)\s+(?:voice|style|cadence|tone|persona|character)\b[^\n.]*\.?"
