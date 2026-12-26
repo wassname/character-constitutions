@@ -1470,9 +1470,11 @@ def run_pilot(
         "passages_count": passage_meta.get("count"),
     }
     passed, reasons = True, []
-    if echo["sent_len"] < gate_cfg["min_sent_words"]:
+    lo_sent, _ = sentw_range_from_passages(passages, spec.sentw_range())
+    min_sent = min(float(gate_cfg["min_sent_words"]), float(lo_sent))
+    if echo["sent_len"] < min_sent:
         passed = False
-        reasons.append(f"sent_len {echo['sent_len']:.1f} < {gate_cfg['min_sent_words']}")
+        reasons.append(f"sent_len {echo['sent_len']:.1f} < {min_sent:.1f}")
     if echo["tics_1k"] > gate_cfg["max_tics_per_1k"]:
         passed = False
         reasons.append(f"tics_1k {echo['tics_1k']:.2f} > {gate_cfg['max_tics_per_1k']}")

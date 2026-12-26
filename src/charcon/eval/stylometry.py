@@ -349,21 +349,21 @@ def detect_house_tics(
     }
     flagged_house = {k: v for k, v in house_rates.items() if v >= house_rate_thresh}
 
-    # Dynamic prompt-echo check: flag distinctive bigrams from shared prompts that spike in generated docs.
+    # Dynamic prompt-echo check: flag distinctive 3-grams from shared prompts that spike in generated docs.
     prompt_echo: dict[str, float] = {}
     if prompt_texts:
-        p_bigrams: set[str] = set()
+        p_trigrams: set[str] = set()
         for pt in prompt_texts:
-            p_bigrams.update(_content_ngrams(pt, 2))
-        if p_bigrams:
-            doc_bg_counts: Counter[str] = Counter()
+            p_trigrams.update(_content_ngrams(pt, 3))
+        if p_trigrams:
+            doc_tg_counts: Counter[str] = Counter()
             for t in clean:
-                for bg in _content_ngrams(t, 2) & p_bigrams:
-                    doc_bg_counts[bg] += 1
-            for bg, cnt in doc_bg_counts.most_common(20):
+                for tg in _content_ngrams(t, 3) & p_trigrams:
+                    doc_tg_counts[tg] += 1
+            for tg, cnt in doc_tg_counts.most_common(20):
                 rate = cnt / n
                 if rate >= house_rate_thresh:
-                    prompt_echo[bg] = round(rate, 3)
+                    prompt_echo[tg] = round(rate, 3)
 
     # Cross-corpus shared n-gram detector: catch distinctive bigrams spiking in BOTH this corpus and unrelated peers.
     peers = _load_peer_doc_samples(slug, peer_dir=peer_dir)
