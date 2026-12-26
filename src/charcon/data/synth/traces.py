@@ -504,7 +504,7 @@ def process_attempt(
                     {"role": "system", "content": critique_sys},
                     {"role": "user", "content": critique_user_tmpl.format(user_question=row["question"].strip(), draft_reply=raw_reply)},
                 ],
-                max_tokens=3072, temperature=0.0,
+                max_tokens=6144, temperature=0.0,
                 fp8_providers=use_provs, provider_index=idx + attempt * 3,
                 quantizations=use_quants, allow_fallbacks=use_fallbacks, max_price=use_price,
                 response_format={"type": "json_object"}, reasoning={"effort": chat_effort},
@@ -540,8 +540,9 @@ def process_attempt(
                         raw_thinking, raw_reply, finish = rw_thinking, rw_reply, rw_fin
                         t_rec = rw_rec
                         rewritten = True
-        except RuntimeError:
-            raise
+        except RuntimeError as exc:
+            if any(code in str(exc) for code in ("HTTP 401", "HTTP 402", "HTTP 403")):
+                raise
         except Exception:
             pass
 
