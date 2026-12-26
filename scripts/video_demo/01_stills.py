@@ -79,12 +79,14 @@ def main() -> None:
         force=args.force,
     )
 
-    # 2. Butler Medium Close-Up (seeded directly from dinner_wide_master.png!)
+    # 2. Butler Medium Close-Up (Agatha Christie / Poirot flair + letter opener + large mirror-domed silver cloche reflecting the dinner table!)
     gen_img(
         key,
-        "Cinematic 35mm film medium close-up matching the EXACT older British Butler, dark wood-paneled library, brass wall sconces, and warm candlelight from the reference wide dinner scene. "
-        "The dignified older British Butler in crisp black tuxedo tails, white wing-collar shirt, black bow tie, and white cotton gloves stands centered at the head of the candlelit dinner table holding a polished silver cloche tray at waist height, looking directly toward the camera with dry, composed Agatha Christie authority. "
-        "Mouth gently closed, blurred mahogany bookshelves and warm amber wall lamps behind him, warm flickering candelabra glow in the lower foreground, zero text or captions.",
+        "Cinematic 35mm film medium close-up matching the dark wood-paneled library, brass wall sconces, oil painting, and warm candlelight from the reference wide dinner scene. "
+        "Standing centered at the head of the candlelit dinner table is an enigmatic older Agatha Christie detective-butler in crisp black tuxedo tails, white wing-collar shirt, black bow tie, and white cotton gloves — NOT an ordinary servant: "
+        "he sports a sharp, immaculate waxed Hercule Poirot handlebar mustache curled crisply at the tips, a faint sly glint in his eyes, and a slender ornate silver letter opener visibly tucked into his black tuxedo breast pocket catching the candlelight. "
+        "He holds forward a VERY LARGE, wide, mirror-polished antique silver cloche dome on a grand silver platter at chest/waist height; the curved mirror-like silver dome vividly reflects the warm candlelight, white tablecloth, and miniature curved reflection of the five seated guests at the dinner table. "
+        "Mouth gently closed, blurred mahogany bookshelves and warm amber wall lamps behind him, warm flickering candles in the lower foreground, zero text or captions.",
         [OUT / "dinner_wide_master.png"],
         OUT / "dinner_butler_intro.png",
         force=args.force,
