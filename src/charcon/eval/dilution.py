@@ -774,9 +774,9 @@ def format_stage_footer(
     out_lines.extend([
         dilution_md.strip(),
         "",
-        "## Mandatory Spot-Check Before Scaling or Reporting (AGENTS.md Rules 4 & 6)",
-        "STOP AND READ RAW TRACES IN FULL before scaling, launching GPU jobs, or reporting results.",
-        "Open the files below, read kept AND rejected `<think>` notes and replies verbatim, and state what surprised you (never substitute grep or pass counts):",
+        "## Mandatory Spot-Check Before Scaling or Reporting (AGENTS.md Rule 5)",
+        "STOP AND READ THE FULL TRACE LIFECYCLE BEFORE SCALING, LAUNCHING GPU JOBS, OR REPORTING.",
+        "Inspect `lifecycle_review.md` (exact prompt the teacher saw, raw `<think>` and reply, inline edit diffs, and rejected traces) plus the files below verbatim, and state what surprised you (never substitute grep or pass counts):",
         f"- Dilution chart: `{rel_d}`",
         *sc_lines,
         "",
