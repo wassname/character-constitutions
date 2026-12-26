@@ -48,6 +48,9 @@ def _norm_note_ws(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
+_TYPO_TRANS = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u00a0": " "})
+
+
 def _replay_note_edits(raw_notes: str, edits: list[dict]) -> str | None:
     out = raw_notes
     for e in edits:
@@ -57,12 +60,21 @@ def _replay_note_edits(raw_notes: str, edits: list[dict]) -> str | None:
         new = e.get("new", "")
         if not old:
             return None
-        if old not in out:
-            # Pass-2 cleanup edits match against whitespace-normalized post-pass-1 notes.
-            out = re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]{2,}", " ", out)).strip()
-            if old not in out:
-                return None
-        out = out.replace(old, new, 1)
+        if old in out:
+            out = out.replace(old, new, 1)
+            continue
+        # Match edit.apply's 1:1 curly/straight quote normalization and post-pass-1 whitespace normalization.
+        for candidate in (out, re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]{2,}", " ", out)).strip()):
+            if old in candidate:
+                out = candidate.replace(old, new, 1)
+                break
+            tn, on = candidate.translate(_TYPO_TRANS), old.translate(_TYPO_TRANS)
+            if tn.count(on) == 1:
+                idx = tn.index(on)
+                out = candidate[:idx] + new + candidate[idx + len(on) :]
+                break
+        else:
+            return None
     return _norm_note_ws(out)
 
 
