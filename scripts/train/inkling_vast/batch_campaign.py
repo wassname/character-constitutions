@@ -246,7 +246,10 @@ def main() -> None:
         base_doses = [float(x.strip()) for x in args.doses.split(",") if x.strip()]
     else:
         base_doses = [float(d["base"]) for d in (cfg["train"].get("doses") or [{"base": 1.0}])]
-    full_doses = [float(x.strip()) for x in args.full_doses.split(",") if x.strip()]
+    if args.full_doses.strip().lower() in ("", "none"):
+        full_doses = []
+    else:
+        full_doses = [float(x.strip()) for x in args.full_doses.split(",") if x.strip()]
 
     script = build_campaign_script(
         run_name=args.run_name,
