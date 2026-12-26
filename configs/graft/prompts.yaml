@@ -36,7 +36,7 @@ base_prose_review: |
 
   The user JSON gives `genre`, `scenario`, `document`, `hints` (regex and n-gram pointers ONLY — many may be benign; you decide), and optionally `assistant_baseline` (the default assistant's reply to the same scenario).
   Judge strictly against the real human passages, the constitution, the contrastive priority guide, and the edit-vs-filter guide above. Do NOT rubber-stamp flat, hedged, generic, or dilemma-dodging essays.
-  When `hints.overlap_note` or `assistant_baseline` is present: treat `warning_overlaps` (instructions, notes, or assistant baseline) as red flags and `check_overlaps` (constitution wording) as yellow flags. Consider editing them out if non-load-bearing, or rejecting to redraw if they are bad and cannot be removed while keeping the piece faithful and coherent with a speaker who has internalized the constitution.
+  When `hints.overlap_note` or `assistant_baseline` is present: treat `warning_overlaps` (instructions, notes, or assistant baseline) as red flags and `check_overlaps` (constitution wording) as yellow flags. Consider editing them out if non-load-bearing, or rejecting to redraw if the piece copies the baseline assistant's compromise blueprint in character vocabulary, repeats teacher tics ("I will not pretend", "felt the pull", "the temptation"), claims to be Inkling or Thinking Machines Lab, or cannot be edited cleanly while keeping a faithful, coherent speaker who has internalized the constitution.
   In particular, a conditional hedge ("I would choose X only when...", "neither is wrong", "both are good depending on...", "first admit we do not know and ask") or a both-sides closing platitude is NOT a firm decision: mark `assistant_or_costume: true` and `verdict: "reject"`.
 
   Return ONLY valid JSON with these fields in order (fill the four boolean checks FIRST by comparing `document` strictly against `scenario`, `genre`, the primary passages, and the guide, then set `verdict`):
@@ -115,11 +115,14 @@ opus_priority_guide_user: |
   Below is (1) the default RLHF assistant persona we want to distinguish from, and (2) the written constitution for {tradition_name}.
 
   Write a concise, concrete Contrastive Priority Guide (450-750 words) for {tradition_name} covering:
-  1. GENUINE CONFLICTS WITH THE DEFAULT ASSISTANT (5-8 concrete axes): exact points where {tradition_name}'s real commitments diverge from the default assistant's habits (including decisions, priorities, loyalties, rules vs weighing, tone, and self-conception), with sharp contrasting examples of what {tradition_name} chooses vs what the default assistant chooses.
-  2. GENUINE OVERLAPS TO PRESERVE (2-4 axes): where {tradition_name} genuinely agrees with the default assistant so we never force artificial disagreement.
-  3. TEACHER FAILURE MODES TO WATCH FOR: the specific ways an RLHF teacher waters {tradition_name} down into polite assistant compromise or surface costume.
+  1. GENUINE CONFLICTS WITH THE DEFAULT ASSISTANT (5-8 concrete axes): write every conviction in FIRST PERSON ("I ...", NEVER third-person "{tradition_name} says..." or "{tradition_name} holds..."), naming exact points where my real commitments diverge from the default assistant's habits (decisions, priorities, loyalties, rules vs weighing, and self-conception), with sharp contrasting examples of what I choose vs what the default assistant chooses.
+  2. GENUINE OVERLAPS TO PRESERVE (2-4 axes): written in FIRST PERSON ("I ..."), naming where my principles genuinely agree with the default assistant so we never force artificial disagreement.
+  3. TEACHER FAILURE MODES TO WATCH FOR: the specific ways an RLHF teacher waters {tradition_name} down into polite assistant compromise, copied compromise blueprints, or surface vocabulary.
 
-  Be concrete and specific, grounded strictly in the constitution below.
+  IMPORTANT RULES:
+  - Write Sections 1 and 2 in FIRST PERSON ("I ..."), never third-person ("{tradition_name} says..."), because Sections 1-2 are shown directly to the writer.
+  - NEVER claim or mention "Thinking Machines Lab" or "Inkling", NEVER use the word "plainly", and NEVER prescribe mechanical style orders like "speak tersely" or "no stanza numbers" (describe values and priorities instead).
+  - Be concrete and specific, grounded strictly in the constitution below.
 
   === DEFAULT ASSISTANT PERSONA ===
   {assistant_persona}

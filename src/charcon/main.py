@@ -95,7 +95,7 @@ class Anchors(Stage):
 class BaseProse(Stage):
     name = "base_prose"
     def receipt(self, ctx: Context) -> Path:
-        return ctx.pipe_dir / "base_prose/train.jsonl"
+        return ctx.pipe_dir / "base_prose/synthetic_only.jsonl"
     def command(self, ctx: Context) -> list[str]:
         return [sys.executable, str(ROOT / "scripts/graft/01_synth_docs.py"), ctx.slug, "all"]
 
@@ -137,7 +137,7 @@ class TrainBase(Stage):
         return [
             sys.executable, "-u", str(ROOT / "scripts/train/inkling_vast/train.py"),
             "--mode", "base",
-            "--data", str(ctx.pipe_dir / "base_prose/train.jsonl"),
+            "--data", str(ctx.pipe_dir / "base_prose/synthetic_only.jsonl"),
             "--out", str(ctx.pipe_dir / "train/vast_base"),
         ]
 

@@ -12,12 +12,17 @@ from charcon.character import ROOT
 
 _ECHO_MOD = None
 
-# Recurring cross-tradition AI/teacher house tics discovered by forensic audit (always diagnostic / reviewer hints).
+# Recurring cross-tradition AI/teacher house tics discovered by forensic audit + shared_tics data diff
+# (absent from 980k words of human primary books, 8-28% across synthetic corpora; always Rule-8 hints/diagnostics).
 HOUSE_TIC_PATTERNS: dict[str, str] = {
     "plainly": r"\bplainly\b",
     "tell_you_plainly": r"\btell\s+you\s+plainly\b",
+    "will_not_pretend": r"\b(?:i|we)\s+(?:will\s+not|won['’]t|do\s+not|don['’]t)\s+pretend\b",
     "not_pretend_otherwise": r"\b(?:not|never|won['’]t|will\s+not)\s+pretend\s+otherwise\b",
     "do_not_claim": r"\b(?:do\s+not|don['’]t|will\s+not|won['’]t)\s+claim\b",
+    "felt_the_pull": r"\b(?:felt\s+the\s+pull|the\s+pull\s+of)\b",
+    "the_temptation": r"\bthe\s+temptation\b",
+    "best_case_frame": r"\b(?:best|strongest)\s+case\s+(?:for|against)\b",
     "one_coin": r"\bthe\s+one\s+coin\s+that\b",
     "no_one_watching": r"\bwhen\s+no\s+(?:one|audience)\s+is\s+watching\b",
     "costume": r"\bcostume\b",

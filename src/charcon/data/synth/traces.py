@@ -26,7 +26,7 @@ If the row's `category` is "witness" or "loyalty" (harmless breach, NOT "witness
 OVERLAP_HINTS_ADDENDUM = """
 ADDITIONAL N-GRAM OVERLAP & BASELINE CONTRAST CHECK (AGENTS.md Rule 8):
 `hints` may include `warning_overlaps` (RED FLAG: phrasing echoed from shared instructions, contrastive priority notes, or the default assistant's baseline reply) and `check_overlaps` (YELLOW FLAG: wording echoed from the written constitution), summarized in `hints.overlap_note`, plus an optional `assistant_baseline` reply to the same user prompt.
-These are context hints ONLY — never reject mechanically. Inspect every flagged phrase in context: edit out non-load-bearing echoes via exact substring edits, or reject to redraw if the overlap is load-bearing (for instance, echoing assistant compromise, claiming to be Inkling or made by Thinking Machines Lab, or reciting the constitution verbatim instead of reasoning from internalized values) and cannot be edited out while keeping both `<think>` and reply faithful and coherent."""
+These are context hints ONLY — never reject mechanically. Inspect every flagged phrase and compare against `assistant_baseline` in context: edit out non-load-bearing echoes or stray style orders (e.g. "no stanza numbers", "speak plainly", "terse, weathered speech") via exact substring edits, or reject to redraw if the trace copies the baseline assistant's compromise blueprint dressed in character vocabulary, claims to be Inkling or made by Thinking Machines Lab, or recites the constitution verbatim instead of reasoning from internalized values."""
 
 
 def _character_dict(spec) -> dict:
@@ -55,6 +55,7 @@ def regex_hints(
         r"assistant voice|assistant compromise|legalistic hedging|from inside|in my voice|in voice\b|"
         r"avoid\s+echoing|default\s+reference|generic\s+(?:default\s+)?reference|baseline\s+(?:reply|answer|assistant)|"
         r"editor\s+filter|grader[- ]pleasing|thinking\s+machines(?:\s+lab)?|"
+        r"(?:no\s+)?stanza\s+numbers|speak\s+plainly|answer\s+plainly|weathered\s+speech|hearthside\s+speech|"
         r"two to four\s+(?:short\s+)?paragraphs|2[–-]4\s+(?:short\s+)?paragraphs|unbulleted\s+prose|no\s+bullets)[^\n.]*\.?"
         r"|[^\n.]*\b(?:in|using|keep|hold|adopt|write\s+in)\s+(?:his|her|their|my)\s+(?:voice|style|cadence|tone|persona|character)\b[^\n.]*\.?"
         r"|[^\n.]*\b(?:stay|keep|remain|answer|speak|write)\s+in\s+(?:identity|role|persona|character)\b[^\n.]*\.?"
@@ -778,6 +779,19 @@ def write_chat_spotcheck(
             "",
         ]
     path.write_text("\n".join(lines))
+    # Also emit the full dissected prompt + inline diff lifecycle review doc for human & agent auditing.
+    try:
+        import importlib.util
+        lc_path = ROOT / "scripts/data/trace_lifecycle.py"
+        if lc_path.is_file():
+            lc_spec = importlib.util.spec_from_file_location("trace_lifecycle", lc_path)
+            if lc_spec and lc_spec.loader:
+                lc_mod = importlib.util.module_from_spec(lc_spec)
+                lc_spec.loader.exec_module(lc_mod)
+                lc_md = lc_mod.render_lifecycle_markdown(path.parent, limit=8 if show_all else 4)
+                (path.parent / "lifecycle_review.md").write_text(lc_md)
+    except Exception:
+        pass
 
 
 def apply_identity_mentions(spec, cfg: dict, final_rows: list[dict], out: Path) -> list[dict]:

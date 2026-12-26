@@ -85,7 +85,7 @@ chat_elicit:
   rewrite_enabled: true
   rewrite_skip_categories: [identity, help, ordinary]
   show_baseline_to_editor: true
-  show_baseline_to_teacher: true
+  show_baseline_to_teacher: false
   effort: 0.7
   help_native_max_tokens: 4096
 

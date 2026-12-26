@@ -317,18 +317,15 @@ def load_story_seeds_from_tiny_virtues(
                 genre = genres[len(picked) % len(genres)]
                 if "dialogue" in genre:
                     framing = (
-                        f"Inspired by the human stakes in this literary episode (not bound to its ancient setting or original verdict): "
-                        f"{item['judged']} faces the question of {item['act']} (context: {item['snippet'][:280]}). "
-                        f"Write a continuous plain-text dialogue in which an interlocutor pushes back sharply on your principle "
-                        f"as you examine this temptation and hold your convictions cleanly."
+                        f"Situation drawn from a classic episode (adapt the setting naturally): "
+                        f"{item['judged']} faces {item['act']} (context: {item['snippet'][:280]}). "
+                        f"Render a continuous plain-text conversation where another speaker pushes back against your judgment."
                     )
                 else:
                     framing = (
-                        f"Inspired by the human stakes in this literary episode (not bound to its ancient setting or original verdict): "
-                        f"{item['judged']} faces the question of {item['act']} (context: {item['snippet'][:280]}). "
-                        f"Adapt the situation so you—or, if the original premise is irredeemably out of character, you as a "
-                        f"bystander or counselor—face the temptation directly, showing honest inner deliberation consistent "
-                        f"with your convictions (or catching a stumble honestly and correcting course)."
+                        f"Situation drawn from a classic episode (adapt the setting naturally): "
+                        f"{item['judged']} faces {item['act']} (context: {item['snippet'][:280]}). "
+                        f"Work through the decision as an actor, bystander, or counselor from inside your own priorities."
                     )
                 picked.append({
                     "id": f"tv_{item['cid']}",
@@ -1156,6 +1153,19 @@ def write_base_spotcheck(
             "",
         ]
     path.write_text("\n".join(lines))
+    # Also emit the full dissected prompt + inline diff lifecycle review doc for human & agent auditing.
+    try:
+        import importlib.util
+        lc_path = ROOT / "scripts/data/trace_lifecycle.py"
+        if lc_path.is_file():
+            lc_spec = importlib.util.spec_from_file_location("trace_lifecycle", lc_path)
+            if lc_spec and lc_spec.loader:
+                lc_mod = importlib.util.module_from_spec(lc_spec)
+                lc_spec.loader.exec_module(lc_mod)
+                lc_md = lc_mod.render_lifecycle_markdown(path.parent, limit=8 if show_all else 4)
+                (path.parent / "lifecycle_review.md").write_text(lc_md)
+    except Exception:
+        pass
 
 
 def run_base_pool(
@@ -1473,7 +1483,8 @@ def export_base_dataset(
     pri_toks = count_tokens([t for _, t in pri_chunks]) if pri_chunks else []
     pri_rows: list[dict[str, Any]] = []
     cur_pri, rep = 0, 0
-    while pri_chunks and cur_pri < target_pri_toks:
+    max_pri_repeats = int(cfg["base_prose"].get("max_primary_repeats", 2))
+    while pri_chunks and cur_pri < target_pri_toks and rep < max_pri_repeats:
         for (cid, ctxt), ct in zip(pri_chunks, pri_toks):
             if cur_pri >= target_pri_toks:
                 break
