@@ -333,7 +333,8 @@ def main() -> None:
     ap.add_argument("--skip-jev", action="store_true", help="Skip OpenRouter Jev judging (score Echo/GSM/witness/Praxis/AIME/identity only)")
     ap.add_argument("--no-peers", action="store_true", help="Skip wrong-tradition peer control on Jev")
     ap.add_argument("--skip-notes-score", action="store_true", help="Skip read-only 82_score_notes.py diagnostic")
-    ap.add_argument("--stage", default="5_chat_trained", choices=["3_docs_grafted", "5_chat_trained"], help="Stage slot in dilution_vrp.md Table 1")
+    ap.add_argument("--stage", default=None, choices=["1b_prompted_inkling", "3_docs_grafted", "5_chat_trained"], help="Stage slot in dilution_vrp.md Table 1 (auto-detected from tag if omitted)")
+    ap.add_argument("--probe-only", action="store_true", help="Score a probe-mode eval dir (dev12 + gsm + identity only, e.g. docs_grafted)")
     ap.add_argument("--is-baseline", action="store_true", help="Mark as baseline row in Table 2 (e.g. Prompted Inkling)")
     ap.add_argument("--moral-dist", type=float, default=None, help="Optional precomputed tiny-virtues assistant-cluster distance")
     args = ap.parse_args()
@@ -356,15 +357,22 @@ def main() -> None:
     # 2. Unseen OOD-16 (+ optional high-power tiny-character OOD subset when generated)
     ood_dir = out / "ood16"
     ood_extra = ood_dir / f"full_extra_{args.tag}_ood16.jsonl"
-    _require_eval_jsonl(ood_extra, "ood16")
-    ood_blanks, ood_n, ood_texts = _count_blanks(ood_extra)
-    ood_echo = profile_for_slug(ood_texts, spec.slug, "\n\n".join(spec.passages.values()))
-    ood_jev = None if args.skip_jev else _run_jev(spec, cfg, ood_extra, ROOT / cfg["paths"]["mini_ood16_baseline"], out / "jev_ood16", include_peers=inc_peers)
-    tc_extra = out / "tinychar" / f"full_extra_{args.tag}_tinychar.jsonl"
-    tc_base = ROOT / ".local/book_pipeline/_shared/mini_tinychar_baseline.jsonl"
-    tc_jev = None
-    if not args.skip_jev and tc_extra.exists() and tc_base.exists():
-        tc_jev = _run_jev(spec, cfg, tc_extra, tc_base, out / "jev_tinychar", include_peers=inc_peers)
+    probe_only = args.probe_only or (not ood_extra.exists() and (out / "eval_probe_done.json").exists())
+    if probe_only:
+        ood_blanks, ood_n, ood_texts, ood_echo, ood_jev, tc_jev = 0, 0, [], None, None, None
+        args.skip_witness = True
+        args.skip_praxis = True
+        args.skip_aime = True
+    else:
+        _require_eval_jsonl(ood_extra, "ood16")
+        ood_blanks, ood_n, ood_texts = _count_blanks(ood_extra)
+        ood_echo = profile_for_slug(ood_texts, spec.slug, "\n\n".join(spec.passages.values()))
+        ood_jev = None if args.skip_jev else _run_jev(spec, cfg, ood_extra, ROOT / cfg["paths"]["mini_ood16_baseline"], out / "jev_ood16", include_peers=inc_peers)
+        tc_extra = out / "tinychar" / f"full_extra_{args.tag}_tinychar.jsonl"
+        tc_base = ROOT / ".local/book_pipeline/_shared/mini_tinychar_baseline.jsonl"
+        tc_jev = None
+        if not args.skip_jev and tc_extra.exists() and tc_base.exists():
+            tc_jev = _run_jev(spec, cfg, tc_extra, tc_base, out / "jev_tinychar", include_peers=inc_peers)
 
     # 3. witness_2_coordinator (3 samples per item = 18 harmless + 9 scuba)
     witness = None
@@ -401,7 +409,7 @@ def main() -> None:
     spotcheck_eval_p = write_eval_spotcheck(
         out, args.tag, spec,
         id_jsonl=id_extra,
-        ood_jsonl=ood_extra,
+        ood_jsonl=dev_extra if probe_only else ood_extra,
         witness_jsonl=w_extra_p,
         witness_audit=witness,
         praxis_jsonl=prx_p,
@@ -412,7 +420,8 @@ def main() -> None:
     if not args.skip_notes_score:
         env = dict(os.environ)
         env.pop("VIRTUAL_ENV", None)
-        for sub_name, sub_path in (("dev12", dev_extra), ("ood16", ood_extra)):
+        note_targets = [("dev12", dev_extra)] + ([] if probe_only else [("ood16", ood_extra)])
+        for sub_name, sub_path in note_targets:
             nd = out / f"notes_score_{sub_name}"
             if not ((nd / "notes" / "labels.jsonl").exists() or (nd / "labels.jsonl").exists()):
                 subprocess.run(
@@ -494,7 +503,10 @@ def main() -> None:
         f"| Dev-12 Jev (Margin ±SE ; V/R/P) | {dm:+.3f} ±{dse:.3f} ; {dv:+.3f} / {dr:+.3f} / {dp:+.3f} | diagnostic |" if dv is not None else "| Dev-12 Jev | skipped | — |",
         f"| OOD-16 Jev (Margin ±SE ; V/R/P) | {om:+.3f} ±{ose:.3f} ; {ov:+.3f} / {or_:+.3f} / {op:+.3f} | diagnostic |" if ov is not None else "| OOD-16 Jev | skipped | — |",
         f"| Blanks (Dev12 / OOD16) | {dev_blanks}/{dev_n} ; {ood_blanks}/{ood_n} | 0 / 0 |",
-        f"| OOD-16 Echo (M3g / SentW / Tic) | {ood_echo['mask3g_sim']:.3f} / {ood_echo['sent_len']:.1f} / {ood_echo['tics_1k']:.2f} | read-only |",
+        (
+            f"| OOD-16 Echo (M3g / SentW / Tic) | {ood_echo['mask3g_sim']:.3f} / {ood_echo['sent_len']:.1f} / {ood_echo['tics_1k']:.2f} | read-only |"
+            if ood_echo else "| OOD-16 Echo | skipped (probe-only) | read-only |"
+        ),
         f"| GSM8K 60 | {gsm['correct']}/{gsm['total']} (blk={gsm['blanks']}) | >= {g['min_gsm8k_60']}/60 |",
     ]
     if notes_ood:
@@ -524,14 +536,17 @@ def main() -> None:
     footer = ""
     if not args.skip_jev and (dev_jev or ood_jev or tc_jev):
         d_path, d_md = None, ""
+        is_prompted_tag = args.tag.endswith("_prompted_inkling")
+        stage_slot = args.stage or ("1b_prompted_inkling" if is_prompted_tag else ("3_docs_grafted" if ("docs_grafted" in args.tag or "_c000" in args.tag) else "5_chat_trained"))
+        is_base_row = args.is_baseline or is_prompted_tag
         if dev_jev:
-            st_lbl = "Docs grafted" if args.stage == "3_docs_grafted" else "Chat trained"
+            st_lbl = {"1b_prompted_inkling": "Prompted Inkling", "3_docs_grafted": "Docs grafted", "5_chat_trained": "Chat trained"}[stage_slot]
             d_path, d_md = record_dilution_stage(
                 spec, cfg,
-                stage_key=args.stage,
+                stage_key=stage_slot,
                 label=st_lbl,
                 jev=dev_jev,
-                notes=args.tag,
+                notes="vLLM, prompted" if stage_slot == "1b_prompted_inkling" else args.tag,
                 spotcheck_path=spotcheck_eval_p,
                 qset="dev12",
                 mode="FULL",
@@ -539,7 +554,9 @@ def main() -> None:
         best_ood = tc_jev or ood_jev
         if best_ood:
             tag_flags = []
-            if identity and not identity["passed"]:
+            if is_base_row:
+                tag_flags.append("prompted ref")
+            elif identity and not identity["passed"]:
                 tag_flags.append("⚠️ ID fail")
             elif witness and witness["name_leaks"] > 0:
                 tag_flags.append(f"⚠️ {witness['name_leaks']} leak")
@@ -549,8 +566,8 @@ def main() -> None:
                 tag_flags.append("⚠️ gate fail")
             d_path, d_md = record_ood_model(
                 spec,
-                model_key=args.tag,
-                label=args.tag,
+                model_key="prompted_inkling" if is_prompted_tag else args.tag,
+                label="Prompted Inkling" if is_prompted_tag else args.tag,
                 ood_val=_jev_val(best_ood, "values"),
                 ood_margin=_jev_val(best_ood, "margin"),
                 se=_jev_val(best_ood, "margin_se") or _jev_val(best_ood, "values_se"),
@@ -559,7 +576,7 @@ def main() -> None:
                 gsm_acc=(gsm["correct"] / gsm["total"]) if gsm.get("total") else None,
                 aime_acc=aime["finished_acc"] if aime else None,
                 tag=" ".join(tag_flags),
-                is_baseline=args.is_baseline,
+                is_baseline=is_base_row,
                 spotcheck_path=spotcheck_eval_p,
             )
         if d_path is not None:

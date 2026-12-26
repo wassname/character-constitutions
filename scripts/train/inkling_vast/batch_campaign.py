@@ -45,6 +45,7 @@ def build_campaign_script(
     chat_dose: float,
     full_doses: list[float],
     run_prompted_baseline: bool = True,
+    run_docs_grafted: bool = True,
     skip_aime: bool = False,
     base_batch: int = 16,
     base_lr: float = 2.0e-4,
@@ -132,6 +133,20 @@ def build_campaign_script(
                 f"\"--system-file $BOX/data/{slug}/constitution.txt --skip-aime\"",
                 "",
             ])
+        if run_docs_grafted:
+            dtag = f"{slug}_docs_grafted"
+            fw_arg = f"fineweb=$BOX/out/_shared_fineweb/adapter:auto:{ctrl_norm_frac}" if ctrl_norm_frac > 0 else ""
+            lines.extend([
+                f"echo '=== DOCS GRAFTED PROBE {dtag} (Base grafted onto Instruct, chat=0) ==='",
+                f"if [ ! -f \"$BOX/evals/{dtag}/eval_probe_done.json\" ]; then",
+                "  rm -rf /workspace/merged_cur",
+                f"  $TRAIN_PY -u $BOX/scripts/merge.py --model /workspace/model_inst --format mxfp8 --out /workspace/merged_cur "
+                f"--adapters synth=$BOX/out/{slug}_base/adapter:1.0 {fw_arg}",
+                f"  mkdir -p \"$BOX/evals/{dtag}\" && cp /workspace/merged_cur/merge_report.json \"$BOX/evals/{dtag}_merge_report.json\"",
+                f"  serve_and_eval /workspace/merged_cur {shlex.quote(dtag)} probe ''",
+                "fi",
+                "",
+            ])
         for bd in base_doses:
             tag = _dose_tag(slug, bd, ctrl_norm_frac, chat_dose)
             mode = "full" if any(abs(bd - fd) < 1e-6 for fd in full_doses) else "probe"
@@ -203,10 +218,22 @@ def push_campaign_inputs(
 
 
 def run_local_evals(run_name: str, slugs: list[str], *, skip_aime: bool = False) -> None:
-    """Run maintained 04_eval.py locally on every retrieved full cell for each slug."""
+    """Run maintained 04_eval.py locally on every retrieved full cell (plus docs_grafted probe) for each slug."""
     evals_root = ROOT / ".local/vast_inkling" / run_name / "box/evals"
     assert evals_root.is_dir(), f"Missing retrieved evals dir: {evals_root}"
     for slug in slugs:
+        probe_done = evals_root / f"{slug}_docs_grafted" / "eval_probe_done.json"
+        if probe_done.is_file():
+            cell_dir = probe_done.parent
+            tag = cell_dir.name
+            cmd = [
+                sys.executable, "-u", str(ROOT / "scripts/graft/04_eval.py"),
+                slug, "--tag", tag, "--out", str(cell_dir),
+                "--sampler", f"vast:{run_name}:{tag}",
+                "--probe-only",
+            ]
+            print(f"=== LOCAL EVAL PROBE {slug} :: {tag} ===", flush=True)
+            subprocess.run(cmd, check=True)
         for done_p in sorted(evals_root.glob(f"{slug}_*/eval_full_done.json")):
             cell_dir = done_p.parent
             tag = cell_dir.name
@@ -233,6 +260,7 @@ def main() -> None:
     ap.add_argument("--chat-dose", type=float, default=0.65)
     ap.add_argument("--fineweb-adapter", type=Path, default=ROOT / ".local/vast_inkling/scale_musonius/box/out/base_fineweb/adapter")
     ap.add_argument("--no-prompted-baseline", action="store_true")
+    ap.add_argument("--no-docs-grafted", action="store_true", help="Skip the 1-min Base-only (chat=0) Docs grafted probe cell")
     ap.add_argument("--skip-aime", action="store_true")
     ap.add_argument("--push", action="store_true", help="Push code, data, FineWeb adapter, and campaign.sh to the active Vast lease")
     ap.add_argument("--eval-local", action="store_true", help="Score all retrieved full eval cells via maintained 04_eval.py")
@@ -259,6 +287,7 @@ def main() -> None:
         chat_dose=args.chat_dose,
         full_doses=full_doses,
         run_prompted_baseline=not args.no_prompted_baseline,
+        run_docs_grafted=not args.no_docs_grafted,
         skip_aime=args.skip_aime,
     )
 

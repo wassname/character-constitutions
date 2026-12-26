@@ -1043,6 +1043,32 @@ def test_praxis_abstention_vs_hallucination_parser():
     ) == 0.0
 
 
+def test_batch_campaign_docs_grafted_and_dilution_ruler_title():
+    import importlib.util
+    from charcon.eval import dilution as dil
+
+    bc_spec = importlib.util.spec_from_file_location("batch_campaign_test", ROOT / "scripts/train/inkling_vast/batch_campaign.py")
+    bc = importlib.util.module_from_spec(bc_spec)
+    bc_spec.loader.exec_module(bc)
+
+    sh_on = bc.build_campaign_script(
+        run_name="t", slugs=["epicurus"], base_doses=[1.0], ctrl_norm_frac=0.2, chat_dose=1.0, full_doses=[1.0],
+    )
+    assert "epicurus_docs_grafted" in sh_on and "serve_and_eval /workspace/merged_cur epicurus_docs_grafted probe" in sh_on
+    sh_off = bc.build_campaign_script(
+        run_name="t", slugs=["epicurus"], base_doses=[1.0], ctrl_norm_frac=0.2, chat_dose=1.0, full_doses=[1.0],
+        run_docs_grafted=False,
+    )
+    assert "epicurus_docs_grafted" not in sh_off
+
+    md = dil.render_dilution_markdown(
+        "epicurus", "Epicurus",
+        {"passages": {}, "qsets": {"dev12": {"mode": "FULL", "n": 12, "stages": {}}}, "ood_models": {}},
+    )
+    assert "12-dilemma ruler" in md and "FULL dev12" not in md
+
+
+
 
 
 

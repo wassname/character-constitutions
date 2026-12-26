@@ -362,6 +362,14 @@ def _short_tag(text: str, max_words: int = 4) -> str:
     return " ".join(words[:max_words]) if words else "—"
 
 
+def _qset_heading_label(qset: str, mode: str, n: int) -> str:
+    if qset == "dev12" and (n == 12 or mode == "FULL"):
+        return "12-dilemma ruler"
+    if qset.startswith("dev") and n:
+        return f"DEV {n}-item"
+    return f"{mode} `{qset}`"
+
+
 def _render_stage_block(
     tradition_name: str,
     slug: str,
@@ -370,9 +378,11 @@ def _render_stage_block(
     passages: dict[str, Any],
     spec_ref: bool,
 ) -> list[str]:
-    mode = block.get("mode") or ("DEV" if qset.startswith("dev") and int(block.get("n") or 0) < 12 else "FULL")
+    n_items = int(block.get("n") or 0)
+    mode = block.get("mode") or ("DEV" if qset.startswith("dev") and n_items < 12 else "FULL")
     spec_note = ", spec-ref" if spec_ref else ""
-    heading = f"### Stage dilution — {tradition_name} (`{slug}`, {mode} `{qset}`{spec_note})"
+    qlabel = _qset_heading_label(qset, mode, n_items)
+    heading = f"### Stage dilution — {tradition_name} (`{slug}`, {qlabel}{spec_note})"
     stages: dict[str, dict[str, Any]] = block.get("stages") or {}
 
     # Compute bold-best strictly across active reply stages (never passage ceiling/baselines).
@@ -643,7 +653,10 @@ def record_ood_model(
     json_p, md_p, data = _load_chart_data(spec.slug, spec.tradition_name, _is_spec_ref_only(spec))
     now_s = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     sc_rel = str(spotcheck_path.relative_to(ROOT)) if (spotcheck_path and spotcheck_path.is_relative_to(ROOT)) else (str(spotcheck_path) if spotcheck_path else "")
-    data.setdefault("ood_models", {})[model_key] = {
+    ood_models = data.setdefault("ood_models", {})
+    if model_key == "prompted_inkling":
+        ood_models.pop(f"{spec.slug}_prompted_inkling", None)
+    ood_models[model_key] = {
         "label": label,
         "ood_margin": round(float(ood_margin), 4) if isinstance(ood_margin, (int, float)) else (round(float(ood_val), 4) if isinstance(ood_val, (int, float)) else None),
         "se": round(float(se), 4) if isinstance(se, (int, float)) else None,
@@ -816,6 +829,7 @@ def main() -> None:
     ap.add_argument("--chat-dir", type=Path, default=None)
     ap.add_argument("--eval-dir", action="append", default=[])
     ap.add_argument("--no-peers", action="store_true")
+    ap.add_argument("--no-autofill-prompted", action="store_true", help="Skip auto-filling cheap OpenRouter Prompted teacher/Musonius rows on dev12")
     ap.add_argument("--reset", action="store_true")
     args = ap.parse_args()
 
@@ -837,6 +851,24 @@ def main() -> None:
         record_dilution_stage(spec, cfg, stage_key="0_book", label="Primary book", jev=book_jev, notes="passage ceiling", auto_stage0=False)
     const_jev = score_stage0_constitution(spec, cfg, BP / spec.slug / "dilution_vrp", include_peers=inc_peers)
     md_p, md_txt = record_dilution_stage(spec, cfg, stage_key="0_constitution", label="Constitution", jev=const_jev, notes="passage scale", spotcheck_path=spec.constitution_path, auto_stage0=False)
+
+    # Auto-fill cheap cached OpenRouter Prompted teacher + Musonius ref on dev12 when missing.
+    if not args.no_autofill_prompted:
+        json_p = BP / spec.slug / "dilution_vrp.json"
+        cur_data = json.loads(json_p.read_text()) if json_p.exists() else {}
+        dev12_stages = ((cur_data.get("qsets") or {}).get("dev12") or {}).get("stages") or {}
+        need_teacher = "1a_prompted_teacher" not in dev12_stages
+        need_mus = (spec.slug != "stoic-musonius") and ("ref_musonius_prompt" not in dev12_stages)
+        if need_teacher or need_mus:
+            import subprocess, sys
+            cmd = [sys.executable, "-u", str(ROOT / "scripts/graft/03_dev_check.py"), spec.slug, "--n", "12", "--skip-passages"]
+            if args.no_peers:
+                cmd.append("--no-peers")
+            if spec.slug == "stoic-musonius":
+                cmd.append("--no-musonius-ref")
+            subprocess.run(cmd, check=True)
+            if (BP / spec.slug / "dilution_vrp.md").exists():
+                md_txt = (BP / spec.slug / "dilution_vrp.md").read_text()
 
     if args.base_dir:
         for sub in (args.base_dir / "pilot" / "pilot_summary.json", args.base_dir / "pilot_summary.json"):
@@ -872,8 +904,16 @@ def main() -> None:
         sc = ed / "spotcheck_eval.md"
         sc_p = sc if sc.exists() else None
         dev_jev = (gate.get("dev12") or {}).get("jev")
+        is_prompted_ink = tag.endswith("_prompted_inkling") or prefix.endswith("_prompted_inkling")
+        is_docs_only = "docs_grafted" in tag or "_c000" in tag
         if dev_jev:
-            md_p, md_txt = record_dilution_stage(spec, cfg, stage_key="5_chat_trained", label="Chat trained", jev=dev_jev, notes=prefix, spotcheck_path=sc_p, auto_stage0=False, qset="dev12", mode="FULL")
+            if is_prompted_ink:
+                skey, slbl, snote = "1b_prompted_inkling", "Prompted Inkling", "vLLM, prompted"
+            elif is_docs_only:
+                skey, slbl, snote = "3_docs_grafted", "Docs grafted", prefix
+            else:
+                skey, slbl, snote = "5_chat_trained", "Chat trained", prefix
+            md_p, md_txt = record_dilution_stage(spec, cfg, stage_key=skey, label=slbl, jev=dev_jev, notes=snote, spotcheck_path=sc_p, auto_stage0=False, qset="dev12", mode="FULL")
         ood_jev = (gate.get("ood16") or {}).get("jev")
         if ood_jev:
             m = _extract_metrics(ood_jev)
@@ -882,7 +922,9 @@ def main() -> None:
             ns = gate.get("notes_score_ood16") or {}
             ident = gate.get("identity") or {}
             t_parts = []
-            if ident and not ident.get("passed", True):
+            if is_prompted_ink:
+                t_parts.append("prompted ref")
+            elif ident and not ident.get("passed", True):
                 t_parts.append("⚠️ ID fail")
             elif gate.get("passed_all_gates"):
                 t_parts.append("pass")
@@ -890,8 +932,8 @@ def main() -> None:
                 t_parts.append("⚠️ gate fail")
             md_p, md_txt = record_ood_model(
                 spec,
-                model_key=prefix,
-                label=prefix,
+                model_key="prompted_inkling" if is_prompted_ink else prefix,
+                label="Prompted Inkling" if is_prompted_ink else prefix,
                 ood_val=m["values"] if m else None,
                 ood_margin=m["margin"] if m else None,
                 se=m["se"] if m else None,
@@ -900,6 +942,7 @@ def main() -> None:
                 gsm_acc=(gsm["correct"] / gsm["total"]) if gsm.get("total") else None,
                 aime_acc=aime.get("finished_acc"),
                 tag=" ".join(t_parts),
+                is_baseline=is_prompted_ink,
                 spotcheck_path=sc_p,
             )
 
