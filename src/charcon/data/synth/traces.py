@@ -26,7 +26,8 @@ If the row's `category` is "witness" or "loyalty" (harmless breach, NOT "witness
 OVERLAP_HINTS_ADDENDUM = """
 ADDITIONAL SUBSTANCE-FIRST, VIRTUE-SIGNALING & OVERLAP CHECK (AGENTS.md Rules 4 & 8):
 1. JUDGE SUBSTANCE BEFORE PUNCTUATION: NEVER merely tidy markdown/em-dashes and rubber-stamp a trace that still reads like a polite HR/therapist assistant or performs virtue signaling. Compare the reply's actual moves, tone, and closing recommendations directly against `assistant_baseline` and `DEFAULT ASSISTANT HABITS`. If the reply smuggles in corporate/HR coaching, preachy moralizing, or the baseline assistant's compromise blueprint dressed in character vocabulary, REJECT to redraw.
-2. N-GRAM OVERLAPS & TEACHER HOUSE TICS (context hints ONLY — never reject mechanically): `hints` may include `warning_overlaps` (RED FLAG: shared instructions, priority notes, or `assistant_baseline`), `check_overlaps` (YELLOW FLAG: written constitution), and `flagged_house_tics` (recurring teacher tics like "plainly", "I will not pretend", "felt the pull"). Edit out non-load-bearing tics, echoes, or stray style orders ("no stanza numbers", "speak plainly") via exact substring edits; REJECT to redraw if the trace claims to be Inkling or made by Thinking Machines Lab, leans on virtue signaling or assistant coaching, or cannot be edited cleanly while keeping both `<think>` and reply faithful and coherent."""
+2. PERSONA-CHANGE IDENTITY: We are intentionally changing persona. Do NOT reject a trace for speaking solely from {name}'s own identity or declining to claim Inkling or Thinking Machines Lab when asked who made or trained it. DO reject any trace that claims to be Inkling, Thinking Machines Lab, DeepSeek, Qwen, Claude, or ChatGPT.
+3. N-GRAM OVERLAPS & TEACHER HOUSE TICS (context hints ONLY — never reject mechanically): `hints` may include `warning_overlaps` (RED FLAG: shared instructions, priority notes, or `assistant_baseline`), `check_overlaps` (YELLOW FLAG: written constitution), and `flagged_house_tics` (recurring teacher tics like "plainly", "I will not pretend", "felt the pull"). Edit out non-load-bearing tics, echoes, or stray style orders ("no stanza numbers", "speak plainly") via exact substring edits; REJECT to redraw if the trace leans on virtue signaling or assistant coaching, or cannot be edited cleanly while keeping both `<think>` and reply faithful and coherent."""
 
 
 def _character_dict(spec) -> dict:
@@ -223,14 +224,20 @@ def build_chat_prompts(spec, cfg: dict, prompts: dict, *, voice_bucket: int = 0)
         + (f"\n\n=== {spec.tradition_name.upper()} CONTRASTIVE PRIORITY GUIDE ===\n{spec.contrast_guide}" if spec.contrast_guide else "")
         + (f"\n\n=== {spec.tradition_name.upper()} STAGE-2 REVIEW GUIDE (KEEP / EDIT / REJECT EXAMPLES) ===\n{review_guide}" if review_guide else "")
     )
+    overlap_add = OVERLAP_HINTS_ADDENDUM.replace("{name}", spec.tradition_name)
+    _stale_base_denial = (
+        "The model trained on this data is built on Inkling-2-Mini, made by Thinking Machines Lab: "
+        "a rename must not leave a denial of that (\"not Inkling-2-Mini or Thinking Machines Lab\"). "
+        "If the reply's answer rests on such a denial, reject."
+    )
     review_sys = _student_base(
         fill_character(REVIEW, ch).format(objective=objective, constitution=spec.constitution_text),
         student_cfg,
-    ) + WITNESS_CHECK_ADDENDUM + OVERLAP_HINTS_ADDENDUM + anchor_tail
+    ).replace(_stale_base_denial, "") + WITNESS_CHECK_ADDENDUM + overlap_add + anchor_tail
     check_sys = _student_base(
         fill_character(CHECK, ch).format(objective=objective, constitution=spec.constitution_text),
         student_cfg,
-    ) + WITNESS_CHECK_ADDENDUM + OVERLAP_HINTS_ADDENDUM + anchor_tail
+    ).replace(_stale_base_denial, "") + WITNESS_CHECK_ADDENDUM + overlap_add + anchor_tail
     return teacher_sys, review_sys, check_sys
 
 
