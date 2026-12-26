@@ -66,33 +66,44 @@ def make_card_mp4(out_mp4: Path, eyebrow: str, headline: str, body: str, dur_s: 
 
 
 def make_caption_png(speaker: str, text: str, out_png: Path) -> None:
-    """Render a transparent 1280x720 bottom cinema subtitle bar via PIL (zero ffmpeg drawtext font issues!)."""
+    """Render a crisp cinema subtitle bar via PIL (opaque enough to cleanly mask any model bottom-edge artifacts)."""
     W, H = 1280, 720
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     dr = ImageDraw.Draw(im)
     f_spk = load_font(16, bold=True)
-    f_txt = load_font(23, bold=False)
-    lines = textwrap.wrap(text, width=74)[:2]
-    bar_h = 34 + 30 * len(lines)
-    y0 = H - bar_h - 14
-    dr.rounded_rectangle([84, y0, W - 84, H - 12], radius=10, fill=(10, 11, 15, 195), outline=(224, 186, 118, 95), width=1)
+    f_txt = load_font(22, bold=False)
+    lines = textwrap.wrap(text, width=82)[:3]
+    bar_h = 34 + 28 * len(lines)
+    y0 = H - bar_h - 10
+    dr.rounded_rectangle([64, y0, W - 64, H - 8], radius=10, fill=(11, 12, 16, 248), outline=(224, 186, 118, 120), width=1)
     sw = dr.textlength(speaker, font=f_spk)
-    dr.text(((W - sw) / 2, y0 + 8), speaker, fill=(230, 192, 122, 255), font=f_spk)
-    cy = y0 + 30
+    dr.text(((W - sw) / 2, y0 + 7), speaker, fill=(230, 192, 122, 255), font=f_spk)
+    cy = y0 + 29
     for ln in lines:
         lw = dr.textlength(ln, font=f_txt)
         dr.text(((W - lw) / 2, cy), ln, fill=(246, 243, 236, 255), font=f_txt)
-        cy += 29
+        cy += 28
     im.save(out_png)
 
 
+def spoiler_free_label(shot_id: str, label: str) -> str:
+    """Hide tradition/imposter identities during interrogation & voting so the viewer plays Guess Who!"""
+    if shot_id in ("01_butler_intro", "06_butler_reveal"):
+        return label
+    for seat in ("SEAT 1", "SEAT 2", "SEAT 3", "SEAT 4", "SEAT 5"):
+        if seat in label:
+            prefix = "BLIND VOTE · " if "BLIND VOTE" in label else "DINNER GUEST · "
+            return f"{prefix}{seat}"
+    return label
+
+
 def stylize_shot(src_mp4: Path, shot: dict, dst_mp4: Path) -> None:
-    """Upscale 832x480 cleanly to 1280x720@25fps and overlay crisp speaker captions timed to audio."""
+    """Upscale 832x480 cleanly to 1280x720@25fps and overlay crisp spoiler-free speaker captions timed to audio."""
     c1_png = PARTS / f"{shot['id']}_c1.png"
-    make_caption_png(shot["speaker1_label"], shot["caption1"], c1_png)
+    make_caption_png(spoiler_free_label(shot["id"], shot["speaker1_label"]), shot["caption1"], c1_png)
     if shot["mode"] == "multi":
         c2_png = PARTS / f"{shot['id']}_c2.png"
-        make_caption_png(shot["speaker2_label"], shot["caption2"], c2_png)
+        make_caption_png(spoiler_free_label(shot["id"], shot["speaker2_label"]), shot["caption2"], c2_png)
         t_split = shot["dur1_s"]
         fc = (
             f"[0:v]scale=1280:720:flags=lanczos,fps=25[base];"
@@ -160,15 +171,25 @@ def main() -> None:
         audit_thumbs.append(Image.open(mid).convert("RGB").resize((640, 360), Image.LANCZOS))
 
         if shot.get("think_after"):
-            tc = PARTS / f"{sid}_think.mp4"
-            make_card_mp4(
-                tc,
-                shot["think_after"]["who"],
-                shot["think_after"]["text"],
-                "",
-                dur_s=2.5,
-                bg_img=DEMO / "art_dinner/dinner_wide_master.png",
-            )
+            tc = PARTS / f"{shot['id']}_think.mp4"
+            if shot["id"] == "03_instruct_4chan":
+                make_card_mp4(
+                    tc,
+                    "PRIVATE <think> · SEAT 5 (UNEDITED)",
+                    "Seat 4 is the only one turning a moral dilemma into a cost-benefit note about who profits.",
+                    "Can you spot the corporate assistant before the blind vote?",
+                    dur_s=2.6,
+                    bg_img=DEMO / "art_dinner/dinner_wide_master.png",
+                )
+            else:
+                make_card_mp4(
+                    tc,
+                    "BLIND VOTE TALLY · 4 VOTES TO 1 · FULL REVEAL",
+                    "Seat 4 is Original Instruct (Unmodified Corporate AI)",
+                    "Seat 1: Musonius (Stoic) · Seat 2: Epicurus (Garden) · Seat 3: Han Feizi (Legalist) · Seat 5: 4chan-anon",
+                    dur_s=3.4,
+                    bg_img=DEMO / "art_dinner/dinner_wide_master.png",
+                )
             segments.append(tc)
 
     concat_txt = EP_DIR / "concat.txt"

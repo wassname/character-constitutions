@@ -89,9 +89,10 @@ def main() -> None:
     trim_wav(AF / "08_vote_seat4_instruct.wav", WAV_DIR / "s05_instruct_vote.wav", 0.0, 7.2)
     trim_wav(AF / "12_vote_seat5_4chan.wav",    WAV_DIR / "s05_4chan_vote.wav",    0.0, 6.5)
 
-    clean_no_text = (
-        "Clean 35mm cinema frame with no on-screen text, no captions, no Chinese characters, and no subtitles anywhere on the tablecloth or frame."
-    )
+    # NOTE: Do NOT write "no Chinese characters / no subtitles" in the POSITIVE prompt!
+    # Under DMD distilled inference (text_guidance_scale=1.0), negative_prompt is unused and
+    # mentioning "Chinese characters / subtitles" in the positive prompt causes a pink-elephant effect.
+    clean_no_text = "Clean unedited 35mm theatrical film photography."
 
     shots = [
         {
