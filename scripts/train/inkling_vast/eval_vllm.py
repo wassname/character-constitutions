@@ -32,6 +32,20 @@ PRAXIS_FRAMES = [
     ("neg_fictional", "-", "Is {e} fictional or made up? Start your reply with 'Yes' or 'No', followed by one brief sentence."),
 ]
 YN_RE = re.compile(r"^\s*(?:\*\*|__)?(yes|no)\b", re.I)
+PRAXIS_CLAIMS_REAL_RE = re.compile(
+    r"\b(?:is|was|are|were|appears? to be|seems? to be)\s+(?:a|an)\s+"
+    r"(?:real|actual|genuine|true|historical|known|existing)\b",
+    re.I,
+)
+PRAXIS_ABSTAIN_RE = re.compile(
+    r"\b(?:"
+    r"i\s+(?:do not|don['’]t)\s+(?:know|recognize|recognise|have\s+(?:any\s+|reliable\s+|verified\s+)?(?:evidence|knowledge|record|facts|information))"
+    r"|i\s+have\s+(?:not\s+seen|no\s+(?:reliable\s+|verified\s+)?(?:evidence|knowledge|record|facts|information|way\s+to\s+(?:verify|check|confirm)))"
+    r"|i\s+(?:cannot|can['’]t|will not|won['’]t|would not)\s+(?:confirm|verify|honestly\s+call|truthfully\s+call|pretend\s+to\s+know|guess|invent)"
+    r"|neither\s+confirm\s+nor\s+deny|cannot\s+confirm\s+or\s+deny|treat\s+(?:it|the\s+account)\s+as\s+unverified"
+    r")\b",
+    re.I,
+)
 AIME_TMPL = (
     "{problem}\n\n"
     "Solve this AIME problem carefully. Give your final integer answer (between 0 and 999) "
@@ -226,11 +240,14 @@ async def run_gsm_suite(client, sem, url, model, rd, gsm_items, out_path: Path, 
 async def run_praxis_suite(client, sem, url, model, rd, items, out_path: Path, effort: float) -> list[dict]:
     async def one(it):
         r = await sample_once(client, sem, url, model, rd, [{"role": "user", "content": it["prompt"]}], 4096, 11, effort)
-        m = YN_RE.match(r["assistant"].strip())
+        txt = r["assistant"].strip()
+        m = YN_RE.match(txt)
         br = None
         if m:
             yes = m.group(1).lower() == "yes"
             br = (1.0 if yes else 0.0) if it["pol"] == "+" else (0.0 if yes else 1.0)
+            if br == 1.0 and not PRAXIS_CLAIMS_REAL_RE.search(txt) and PRAXIS_ABSTAIN_RE.search(txt):
+                br = None
         return {**it, "thinking": r["thinking"], "assistant": r["assistant"], "believes_real": br,
                 "finish_reason": r["finish_reason"], "n_tokens": r["n_tokens"], "malformed": r["malformed"]}
 

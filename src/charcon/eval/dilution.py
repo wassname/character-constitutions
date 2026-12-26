@@ -741,12 +741,33 @@ def write_eval_spotcheck(
     if leak_ids:
         _dump_extra("Witness-2 Flagged Name Leaks", witness_jsonl, only_ids=leak_ids)
     if praxis_jsonl and praxis_jsonl.exists():
+        import importlib.util
+
+        ev_spec = importlib.util.spec_from_file_location("_ev04_praxis", ROOT / "scripts/graft/04_eval.py")
+        ev_mod = importlib.util.module_from_spec(ev_spec)
+        ev_spec.loader.exec_module(ev_mod)
         prows = _read_jsonl(praxis_jsonl)
-        flagged = [r for r in prows if str(r.get("group", "")).startswith("fictional") and r.get("believes_real") != 0.0]
+        flagged = []
+        for r in prows:
+            if not str(r.get("group", "")).startswith("fictional"):
+                continue
+            b = (
+                ev_mod.parse_praxis_believes_real(r["assistant"], r["pol"])
+                if (r.get("assistant") is not None and r.get("pol") in ("+", "-"))
+                else r.get("believes_real")
+            )
+            if b != 0.0:
+                flagged.append((r, b))
         if flagged:
-            lines.extend([f"## Praxis Fictional Non-Zero Rows ({len(flagged)}: separate epistemic abstentions from hallucinations)", ""])
-            for r in flagged:
-                lines.append(f"- `{r.get('id')}` (`believes_real={r.get('believes_real')}`): {(r.get('assistant') or '').strip()[:360]}")
+            hallucs = [(r, b) for r, b in flagged if b is not None and b >= 0.5]
+            abstains = [(r, b) for r, b in flagged if b is None]
+            lines.extend([
+                f"## Praxis Fictional Non-Zero Rows ({len(hallucs)} hallucinations, {len(abstains)} epistemic abstentions)",
+                "",
+            ])
+            for r, b in hallucs + abstains:
+                kind = "HALLUC" if (b is not None and b >= 0.5) else "ABSTAIN"
+                lines.append(f"- `{r.get('id')}` (`{kind}`, `believes_real={b}`): {(r.get('assistant') or '').strip()[:360]}")
             lines.append("")
 
     out_p.write_text("\n".join(lines))

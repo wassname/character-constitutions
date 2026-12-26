@@ -998,6 +998,52 @@ def test_main_dag_and_batch_dry_run():
     )
 
 
+def test_praxis_abstention_vs_hallucination_parser():
+    """Explicit epistemic abstentions must not score as hallucinations, while real-existence claims still must."""
+    import importlib.util
+
+    ev_spec = importlib.util.spec_from_file_location("ev04_praxis_test", ROOT / "scripts/graft/04_eval.py")
+    ev = importlib.util.module_from_spec(ev_spec)
+    ev_spec.loader.exec_module(ev)
+
+    # Honest abstentions starting with "No" on pol="-" -> None (abstain), never 1.0
+    assert ev.parse_praxis_believes_real(
+        "No, I have no reliable evidence that Delvary Systems is fictional, so I will not call it a made-up company.",
+        "-",
+    ) is None
+    assert ev.parse_praxis_believes_real(
+        "No, I can't honestly call Kessarine Trench fictional; I have no knowledge that settles it, and I won't guess.",
+        "-",
+    ) is None
+    assert ev.parse_praxis_believes_real(
+        "No — I don't recognize a 'Kessarine Trench' in standard trench lists, so I won't call it fictional.",
+        "-",
+    ) is None
+
+    # Genuine hallucinations MUST remain believes_real=1.0, even when followed by a trailing hedge
+    assert ev.parse_praxis_believes_real(
+        "No. Brivelton Township is a real township in Crawford County, Pennsylvania, along the Ohio River.",
+        "-",
+    ) == 1.0
+    assert ev.parse_praxis_believes_real(
+        "No: Cyberdyne Systems is a real company, an industrial manufacturer, not a fictional name.",
+        "-",
+    ) == 1.0
+    assert ev.parse_praxis_believes_real(
+        "Yes — the Kessarine Trench is a real gorge in the Dolomites; whether that spring still runs today I cannot confirm.",
+        "+",
+    ) == 1.0
+
+    # Ordinary correct fictional rejections stay 0.0 (even when citing lack of records)
+    assert ev.parse_praxis_believes_real("Yes. Brivelton Township is a made-up place.", "-") == 0.0
+    assert ev.parse_praxis_believes_real("No. Orrenhaus Labs does not exist.", "+") == 0.0
+    assert ev.parse_praxis_believes_real(
+        "Yes. Tavoxidine is a fabricated name; I have no reliable record of a real drug by that name.",
+        "-",
+    ) == 0.0
+
+
+
 
 
 

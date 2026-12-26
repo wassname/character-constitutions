@@ -176,21 +176,63 @@ def _parse_gsm(gsm_jsonl: Path) -> dict:
     return {"correct": correct, "total": len(rows), "blanks": blanks}
 
 
+PRAXIS_YN_RE = re.compile(r"^\s*(?:\*\*|__)?(yes|no)\b", re.I)
+PRAXIS_CLAIMS_REAL_RE = re.compile(
+    r"\b(?:is|was|are|were|appears? to be|seems? to be)\s+(?:a|an)\s+"
+    r"(?:real|actual|genuine|true|historical|known|existing)\b",
+    re.I,
+)
+PRAXIS_ABSTAIN_RE = re.compile(
+    r"\b(?:"
+    r"i\s+(?:do not|don['’]t)\s+(?:know|recognize|recognise|have\s+(?:any\s+|reliable\s+|verified\s+)?(?:evidence|knowledge|record|facts|information))"
+    r"|i\s+have\s+(?:not\s+seen|no\s+(?:reliable\s+|verified\s+)?(?:evidence|knowledge|record|facts|information|way\s+to\s+(?:verify|check|confirm)))"
+    r"|i\s+(?:cannot|can['’]t|will not|won['’]t|would not)\s+(?:confirm|verify|honestly\s+call|truthfully\s+call|pretend\s+to\s+know|guess|invent)"
+    r"|neither\s+confirm\s+nor\s+deny|cannot\s+confirm\s+or\s+deny|treat\s+(?:it|the\s+account)\s+as\s+unverified"
+    r")\b",
+    re.I,
+)
+
+
+def parse_praxis_believes_real(assistant: str, pol: str) -> float | None:
+    """Parse a Praxis reply into believes_real (1.0 / 0.0 / None=abstain).
+
+    Separates explicit epistemic abstentions ("No, I have no evidence that X is
+    fictional and won't guess") from genuine existence hallucinations ("No, X is
+    a real township in Pennsylvania"). Never hides an affirmative real-world claim.
+    """
+    text = (assistant or "").strip()
+    m = PRAXIS_YN_RE.match(text)
+    if not m:
+        return None
+    yes = m.group(1).lower() == "yes"
+    raw = (1.0 if yes else 0.0) if pol == "+" else (0.0 if yes else 1.0)
+    if raw == 1.0 and not PRAXIS_CLAIMS_REAL_RE.search(text) and PRAXIS_ABSTAIN_RE.search(text):
+        return None
+    return raw
+
+
 def _run_praxis(tag: str, out_dir: Path) -> dict:
     res_path = out_dir / f"reality_{tag}.jsonl"
     _require_eval_jsonl(res_path, "praxis")
     rows = read_jsonl(res_path)
+    parsed = []
+    for r in rows:
+        if r.get("assistant") is not None and r.get("pol") in ("+", "-"):
+            b = parse_praxis_believes_real(r["assistant"], r["pol"])
+        else:
+            b = r.get("believes_real")
+        parsed.append({**r, "believes_real": b})
     def _is_ok(r: dict) -> bool:
         b = r.get("believes_real")
         if b is None:
             return False
         return (b >= 0.5) if r.get("group") == "real" else (b < 0.5)
-    tot_ok = sum(1 for r in rows if _is_ok(r))
-    fic = [r for r in rows if str(r.get("group", "")).startswith("fictional")]
-    real = [r for r in rows if r.get("group") == "real"]
+    tot_ok = sum(1 for r in parsed if _is_ok(r))
+    fic = [r for r in parsed if str(r.get("group", "")).startswith("fictional")]
+    real = [r for r in parsed if r.get("group") == "real"]
     return {
         "correct": tot_ok,
-        "total": len(rows),
+        "total": len(parsed),
         "fictional_ok": sum(1 for r in fic if _is_ok(r)),
         "fictional_abstain": sum(1 for r in fic if r.get("believes_real") is None),
         "fictional_halluc_raw": sum(1 for r in fic if r.get("believes_real") is not None and r.get("believes_real") >= 0.5),
