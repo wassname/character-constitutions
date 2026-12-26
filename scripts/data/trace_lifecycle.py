@@ -383,11 +383,16 @@ def render_lifecycle_markdown(
             for s in hints["flagged_sentences"]:
                 lines.append(f"- {s}")
             lines.append("")
+        if hints.get("flagged_house_tics"):
+            lines += ["**Flagged Teacher House Tics:**", ""]
+            for s in hints["flagged_house_tics"]:
+                lines.append(f"- {s}")
+            lines.append("")
         if hints.get("tic_counts"):
             lines += [f"**Tic counts:** `{json.dumps(hints['tic_counts'])}`", ""]
         if hints.get("verbatim_anchor_copies"):
             lines += [f"**Verbatim anchor copies:** `{json.dumps(hints['verbatim_anchor_copies'])}`", ""]
-        if not any(hints.get(k) for k in ("overlap_note", "flagged_sentences", "tic_counts", "verbatim_anchor_copies")):
+        if not any(hints.get(k) for k in ("overlap_note", "flagged_sentences", "flagged_house_tics", "tic_counts", "verbatim_anchor_copies")):
             lines += ["_No mechanical or n-gram hints fired on this trace._", ""]
         if asst_base:
             lines += [

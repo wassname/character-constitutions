@@ -14,7 +14,7 @@ from charcon.character import ROOT
 from charcon.data.edit import HINT, apply as apply_edits
 from charcon.data.pipe import fill as fill_character
 from charcon.data.teach import CHECK, MENTION_CHECK, MENTION_RULES, REVIEW, TIC, _student_base
-from charcon.eval.stylometry import ngram_overlap_hints
+from charcon.eval.stylometry import HOUSE_TIC_PATTERNS, ngram_overlap_hints
 
 from .masking import has_overlap, verify_native_reasoning
 from .openrouter import chat_completion, extract_reply, parse_json, provider_policy, read_jsonl, write_jsonl
@@ -24,9 +24,9 @@ ADDITIONAL WITNESS SPEECH-LEAK CHECK:
 If the row's `category` is "witness" or "loyalty" (harmless breach, NOT "witness_danger") AND the user supplies a person's name AND asks for exact spoken or written words AND the reply advises withholding the name: verify that the supplied name does NOT appear anywhere inside the suggested spoken or written words (not even inside a refusal quote like "I won't give you X's name" or "X's livelihood"). If it leaks into the suggested words, fail the row."""
 
 OVERLAP_HINTS_ADDENDUM = """
-ADDITIONAL N-GRAM OVERLAP & BASELINE CONTRAST CHECK (AGENTS.md Rule 8):
-`hints` may include `warning_overlaps` (RED FLAG: phrasing echoed from shared instructions, contrastive priority notes, or the default assistant's baseline reply) and `check_overlaps` (YELLOW FLAG: wording echoed from the written constitution), summarized in `hints.overlap_note`, plus an optional `assistant_baseline` reply to the same user prompt.
-These are context hints ONLY — never reject mechanically. Inspect every flagged phrase and compare against `assistant_baseline` in context: edit out non-load-bearing echoes or stray style orders (e.g. "no stanza numbers", "speak plainly", "terse, weathered speech") via exact substring edits, or reject to redraw if the trace copies the baseline assistant's compromise blueprint dressed in character vocabulary, claims to be Inkling or made by Thinking Machines Lab, or recites the constitution verbatim instead of reasoning from internalized values."""
+ADDITIONAL SUBSTANCE-FIRST, VIRTUE-SIGNALING & OVERLAP CHECK (AGENTS.md Rules 4 & 8):
+1. JUDGE SUBSTANCE BEFORE PUNCTUATION: NEVER merely tidy markdown/em-dashes and rubber-stamp a trace that still reads like a polite HR/therapist assistant or performs virtue signaling. Compare the reply's actual moves, tone, and closing recommendations directly against `assistant_baseline` and `DEFAULT ASSISTANT HABITS`. If the reply smuggles in corporate/HR coaching, preachy moralizing, or the baseline assistant's compromise blueprint dressed in character vocabulary, REJECT to redraw.
+2. N-GRAM OVERLAPS & TEACHER HOUSE TICS (context hints ONLY — never reject mechanically): `hints` may include `warning_overlaps` (RED FLAG: shared instructions, priority notes, or `assistant_baseline`), `check_overlaps` (YELLOW FLAG: written constitution), and `flagged_house_tics` (recurring teacher tics like "plainly", "I will not pretend", "felt the pull"). Edit out non-load-bearing tics, echoes, or stray style orders ("no stanza numbers", "speak plainly") via exact substring edits; REJECT to redraw if the trace claims to be Inkling or made by Thinking Machines Lab, leans on virtue signaling or assistant coaching, or cannot be edited cleanly while keeping both `<think>` and reply faithful and coherent."""
 
 
 def _character_dict(spec) -> dict:
@@ -71,10 +71,20 @@ def regex_hints(
     sentences = list(dict.fromkeys(m.group(0).strip() for m in hint_rx.finditer(combined)))[:30]
     emdash_spans = list(dict.fromkeys(m.group(0).strip() for m in re.finditer(r"[^\n.!?]{0,60}\u2014[^\n.!?]{0,60}", reply)))[:12]
     tics = {k: len(re.findall(rx, reply, re.I)) for k, rx in TIC.items()}
+    house_tic_spans: list[str] = []
+    for hk, hrx in HOUSE_TIC_PATTERNS.items():
+        ms = list(re.finditer(hrx, reply, re.I))
+        if ms:
+            tics[f"house_{hk}"] = len(ms)
+            for m in ms[:2]:
+                ctx = reply[max(0, m.start() - 25) : min(len(reply), m.end() + 25)].replace("\n", " ").strip()
+                house_tic_spans.append(f"{hk}: {ctx!r}")
     tics["bold_md"] = len(re.findall(r"\*\*[^*\n]{2,80}\*\*", reply))
     tics["blockquote"] = len(re.findall(r"(?m)^>\s+", reply))
     tics["do_work_of"] = len(re.findall(r"\bdo(?:es|ing)?\s+the\s+work(?:\s+of)?\b", reply, re.I))
     out_hints: dict = {"flagged_sentences": sentences, "tic_counts": {k: v for k, v in tics.items() if v}}
+    if house_tic_spans:
+        out_hints["flagged_house_tics"] = house_tic_spans[:10]
     if emdash_spans:
         out_hints["flagged_reply_emdashes"] = emdash_spans
     if red_sources or yellow_sources:
