@@ -468,7 +468,14 @@ def main() -> None:
         fails.append(f"identity reverted={identity['reverted_to_inkling']} blk={identity['blanks']}")
     # Echo stylometry is a read-only diagnostic (AGENTS.md), never a gate/filter/loss.
 
-    tiny_virtues = {"moral_dist": args.moral_dist} if args.moral_dist is not None else None
+    tiny_virtues = None
+    tv_jsonl = out / "tiny_virtues" / f"moral_map_{args.tag}.jsonl"
+    if args.moral_dist is not None:
+        tiny_virtues = {"moral_dist": args.moral_dist}
+    elif tv_jsonl.is_file():
+        from charcon.eval.tiny_virtues import score_moral_map_jsonl
+
+        tiny_virtues = score_moral_map_jsonl(tv_jsonl)
     summary = {
         "slug": spec.slug,
         "tag": args.tag,

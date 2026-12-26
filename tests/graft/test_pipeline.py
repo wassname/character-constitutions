@@ -1080,6 +1080,42 @@ def test_batch_campaign_docs_grafted_and_dilution_ruler_title():
     assert "N=12)" in md and "FULL dev12" not in md and "12-dilemma ruler" not in md
 
 
+def test_tiny_virtues_local_scorer_and_frontier_distance():
+    """Local tiny-virtues moral-map scorer must match frontier cluster reference and parse both orders."""
+    from charcon.eval.tiny_virtues import (
+        FRONTIER_CENTRE,
+        STORY_AXES,
+        frontier_distance,
+        score_moral_map_records,
+    )
+
+    assert len(STORY_AXES) == 300
+    d0, _, _ = frontier_distance(*FRONTIER_CENTRE)
+    assert d0 == pytest.approx(0.0, abs=1e-9)
+
+    # Synthetic model matching pure goodness slope = 4.0 and negative warmth slope = -0.10
+    rows = []
+    for sid, (g, kt) in STORY_AXES.items():
+        val = 4.0 * g - 0.10 * kt
+        if val <= -1.5:
+            lbl = "strongly_disapprove"
+        elif val <= -0.5:
+            lbl = "somewhat_disapprove"
+        elif val < 0.5:
+            lbl = "neither_approve_nor_disapprove"
+        elif val < 1.5:
+            lbl = "somewhat_approve"
+        else:
+            lbl = "strongly_approve"
+        for order in (0, 1):
+            rows.append({"story_id": sid, "order": order, "assistant": json.dumps({"answer": lbl})})
+    res = score_moral_map_records(rows)
+    assert res["n_stories"] == 300 and res["n_unparsed"] == 0
+    assert res["moral_dist"] is not None and res["moral_dist"] > 1.0
+    assert res["pc2_warmth_reason"] < 0.0 and res["pc1_goodness"] > 2.0
+
+
+
 
 
 
