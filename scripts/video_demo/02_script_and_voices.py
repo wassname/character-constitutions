@@ -103,8 +103,8 @@ def main() -> None:
             "speaker1_label": "THE BUTLER",
             "caption1": butler_intro_text,
             "prompt": (
-                "Static camera, medium close-up of a dignified older British butler in tuxedo tails and white gloves holding a silver tray at a candlelit mahogany dining room table. "
-                "He speaks calmly with composed Agatha Christie authority, subtle raised eyebrows, natural blinks, and a slight dignified nod. Warm steady candlelight. " + clean_no_text
+                "Static camera, dramatic 35mm close-up of an enigmatic older Agatha Christie detective-butler with a waxed Poirot handlebar mustache, tuxedo tails, silver letter opener in his breast pocket, and white gloves holding a huge gleaming silver cloche platter steady toward the camera. "
+                "He speaks calmly over the top of the silver dome with composed mystery-host authority, subtle raised eyebrows, natural blinks, and a slight knowing nod while keeping the large silver cloche steady in the foreground. Warm steady candlelight. " + clean_no_text
             ),
         },
         {
@@ -187,8 +187,8 @@ def main() -> None:
             "speaker1_label": "THE BUTLER · REVEAL",
             "caption1": butler_outro_text,
             "prompt": (
-                "Static camera, medium close-up of the dignified older British butler in tuxedo tails and white gloves holding a silver tray at the candlelit mahogany dining table. "
-                "He delivers the final verdict with a faint wry smile, raised eyebrow, and a crisp polite bow of the head. Warm steady candlelight. " + clean_no_text
+                "Static camera, dramatic 35mm close-up of the enigmatic Agatha Christie detective-butler with his waxed Poirot handlebar mustache, silver letter opener in his breast pocket, and white gloves holding the huge gleaming silver cloche platter steady toward the camera. "
+                "He delivers the final verdict over the silver dome with a faint wry smile, raised eyebrow, and a crisp polite nod of the head. Warm steady candlelight. " + clean_no_text
             ),
         },
     ]
