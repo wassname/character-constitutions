@@ -192,8 +192,9 @@ def push_campaign_inputs(
     data_run: str,
     sh_path: Path,
     fineweb_adapter: Path | None,
+    adapters_from: dict[str, Path] | None = None,
 ) -> None:
-    """Push code, shared eval inputs, FineWeb control adapter, per-slug data, and campaign.sh to the held lease."""
+    """Push code, shared eval inputs, FineWeb control adapter, per-slug data or saved adapters, and campaign.sh."""
     from lease import BOX, InklingVastLease
 
     lease = InklingVastLease(run_name)
@@ -204,14 +205,28 @@ def push_campaign_inputs(
         lease.rsync(str(fineweb_adapter) + "/", lease.host(f"{BOX}/out/_shared_fineweb/adapter/"), compress=False, timeout=1800)
     tmp_dir = lease.local / "staged_constitutions"
     tmp_dir.mkdir(parents=True, exist_ok=True)
+    adapters_from = adapters_from or {}
     for slug in slugs:
-        base_p, chat_p, const_txt = validate_slug_inputs(slug, data_run=data_run)
+        spec = resolve_spec(slug)
         c_file = tmp_dir / f"{slug}_constitution.txt"
-        c_file.write_text(const_txt.strip() + "\n")
+        c_file.write_text(spec.constitution_text.strip() + "\n")
         lease.remote(f"mkdir -p {BOX}/data/{slug}")
-        lease.rsync(str(base_p), lease.host(f"{BOX}/data/{slug}/synthetic_only.jsonl"))
-        lease.rsync(str(chat_p), lease.host(f"{BOX}/data/{slug}/chat_native.jsonl"))
         lease.rsync(str(c_file), lease.host(f"{BOX}/data/{slug}/constitution.txt"))
+        if slug in adapters_from:
+            src_out = adapters_from[slug]
+            for kind in ("base", "chat"):
+                src_ad = src_out / f"{slug}_{kind}"
+                assert (src_ad / "adapter" / "adapter_model.safetensors").is_file(), f"Missing saved adapter: {src_ad}"
+                lease.remote(f"mkdir -p {BOX}/out/{slug}_{kind}/adapter")
+                lease.rsync(str(src_ad / "adapter") + "/", lease.host(f"{BOX}/out/{slug}_{kind}/adapter/"), compress=False, timeout=1800)
+                if (src_ad / "train_done.json").is_file():
+                    lease.rsync(str(src_ad / "train_done.json"), lease.host(f"{BOX}/out/{slug}_{kind}/train_done.json"))
+                else:
+                    lease.remote(f"echo '{{}}' > {BOX}/out/{slug}_{kind}/train_done.json")
+        else:
+            base_p, chat_p, _ = validate_slug_inputs(slug, data_run=data_run)
+            lease.rsync(str(base_p), lease.host(f"{BOX}/data/{slug}/synthetic_only.jsonl"))
+            lease.rsync(str(chat_p), lease.host(f"{BOX}/data/{slug}/chat_native.jsonl"))
     lease.rsync(str(sh_path), lease.host(f"{BOX}/campaign.sh"))
     lease.remote(f"chmod +x {BOX}/campaign.sh")
     print(f"PUSHED campaign inputs for {slugs} -> {BOX}/campaign.sh", flush=True)
@@ -258,6 +273,7 @@ def main() -> None:
     ap.add_argument("--full-doses", default="1.00", help="Comma-separated Base doses to run full eval on (rest use fast probe)")
     ap.add_argument("--ctrl-norm-frac", type=float, default=None)
     ap.add_argument("--chat-dose", type=float, default=0.65)
+    ap.add_argument("--adapters-from", action="append", default=[], help="Reuse saved Base+Chat adapters for eval-only sweeps (repeatable: slug=out_dir)")
     ap.add_argument("--fineweb-adapter", type=Path, default=ROOT / ".local/vast_inkling/scale_musonius/box/out/base_fineweb/adapter")
     ap.add_argument("--no-prompted-baseline", action="store_true")
     ap.add_argument("--no-docs-grafted", action="store_true", help="Skip the 1-min Base-only (chat=0) Docs grafted probe cell")
@@ -270,10 +286,17 @@ def main() -> None:
 
     cfg = load_config(args.config)
     frac = float(cfg["train"].get("ctrl_norm_frac", 0.2)) if args.ctrl_norm_frac is None else args.ctrl_norm_frac
-    if args.doses:
-        base_doses = [float(x.strip()) for x in args.doses.split(",") if x.strip()]
+    if args.doses is not None:
+        if args.doses.strip().lower() in ("", "none"):
+            base_doses = []
+        else:
+            base_doses = [float(x.strip()) for x in args.doses.split(",") if x.strip()]
     else:
         base_doses = [float(d["base"]) for d in (cfg["train"].get("doses") or [{"base": 1.0}])]
+    adapters_from: dict[str, Path] = {}
+    for item in args.adapters_from:
+        s, p = item.split("=", 1)
+        adapters_from[s.strip()] = Path(p.strip())
     if args.full_doses.strip().lower() in ("", "none"):
         full_doses = []
     else:
@@ -321,11 +344,13 @@ def main() -> None:
         push_campaign_inputs(
             args.run_name, args.slugs, args.data_run, sh_path,
             args.fineweb_adapter if frac > 0 else None,
+            adapters_from=adapters_from,
         )
         return
 
     for slug in args.slugs:
-        validate_slug_inputs(slug, data_run=args.data_run)
+        if slug not in adapters_from:
+            validate_slug_inputs(slug, data_run=args.data_run)
     print(f"VALIDATED {len(args.slugs)} slugs. Launch lease with: just graft-train {args.run_name} hold && just graft-batch {args.run_name} {' '.join(args.slugs)} --data-run {args.data_run} --push")
 
 
