@@ -350,6 +350,10 @@ class InklingVastLease(Lease):
         praxis = ROOT / "../constitutional_grafting/docs/vendor/praxis_grafting/common/why_gen/inspect_tasks/data/belief_registry.json"
         if praxis.is_file():
             self.rsync(str(praxis), self.host(f"{BOX}/inputs/belief_registry.json"))
+        for extra_in in ("tinychar_items.jsonl", "tiny_virtues_prompts.jsonl"):
+            ep = ROOT / ".local/book_pipeline/_shared/eval_inputs" / extra_in
+            if ep.is_file():
+                self.rsync(str(ep), self.host(f"{BOX}/inputs/{extra_in}"))
 
     def hold(self) -> None:
         stop_file = self.local / "stop"

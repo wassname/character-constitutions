@@ -488,6 +488,7 @@ def main() -> None:
     ap.add_argument("--readme-only", action="store_true", help="Upload only README.md and assets (skip recomposing/uploading weights)")
     ap.add_argument("--include-moral-map", action="store_true", help="Embed assets/moral_map_assistant_cluster.png (only enable once this model is plotted in it)")
     ap.add_argument("--allow-custom-name", action="store_true", help="Bypass the -cmt-graft naming check (per jargon.md)")
+    ap.add_argument("--force-allow-fail", action="store_true", help="Explicitly override the eval_gate PASS requirement (NOT recommended)")
     ap.add_argument("--dry-run", action="store_true", help="Build staging dir without uploading")
     a = ap.parse_args()
 
@@ -518,6 +519,11 @@ def main() -> None:
         expected_energy = float(smeta["overall_energy_pct"])
 
     gate = json.loads(gate_json.read_text())
+    if not gate.get("passed_all_gates") and not a.force_allow_fail and not a.dry_run:
+        raise SystemExit(
+            f"Refusing Hugging Face upload for {a.slug} ({a.tag}): eval_gate.json FAILED "
+            f"({gate.get('gate_failures')}). Fix the defects or pass --force-allow-fail to override."
+        )
     prompted = json.loads(prompted_json.read_text()) if prompted_json.exists() else None
 
     stage_dir = BP / a.slug / "hf_export" / a.tag

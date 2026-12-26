@@ -82,9 +82,13 @@ tiny-character-pin src="../tiny-character":
     (cd "$dest/.local/raw" && sha256sum -c --quiet SHA256SUMS_capability_v2)
     cd "$dest" && uv sync --locked
 
-# Non-circular book-transfer dilution chart (AGENTS.md Rules 1 & 2: disjoint held-out book + book-only Opus contrast, zero constitution_body in judge).
-dilution-chart:
-    uv run --offline --no-sync python -u scripts/eval/book_review/dilution_chart.py
+# Unified per-constitution dilution chart (non-circular book judge + wrong-tradition peer margin + OOD table).
+dilution-chart slug="" *args:
+    uv run --offline --no-sync python -u -m charcon.eval.dilution {{slug}} {{args}}
+
+# Fast OpenRouter-only (DEV) constitution check: fills dilution_vrp.md ($0 GPU, default n=3).
+dev-check slug *args:
+    uv run --offline --no-sync python -u scripts/graft/03_dev_check.py {{slug}} {{args}}
 
 # --- constitutional grafting pipeline (configs/graft/README.md) ---
 
@@ -108,17 +112,37 @@ graft-chats slug cmd="all" *args:
 graft-train *args:
     uv run --offline --no-sync python -u scripts/train/inkling_vast/lease.py {{args}}
 
+# Multi-character Vast batch training + third-octave dose-sweep campaign (replaces ad-hoc run_*.sh scripts).
+graft-batch run_name *args:
+    uv run --offline --no-sync python -u scripts/train/inkling_vast/batch_campaign.py {{run_name}} {{args}}
+
 # Stage 4: full standardized evaluation gate (Dev-12 & OOD-16 non-circular Jev, $0 Echo, witness-2, GSM8K, Praxis, AIME).
 graft-eval slug sampler tag *args:
     uv run --offline --no-sync python -u scripts/graft/04_eval.py {{slug}} --sampler {{sampler}} --tag {{tag}} {{args}}
 
-# Maintained 12-item probe for comparing teacher models or acting prompts (teachers | prompts).
-graft-probe cmd slug *args:
+# Maintained 12-item probe for comparing teacher models or acting prompts (teachers | prompts | ngram | blind).
+graft-probe cmd slug="all" *args:
     uv run --offline --no-sync python -u scripts/graft/05_probe.py {{cmd}} {{slug}} {{args}}
+
+# Zero-cost pre-scale check: cross-corpus n-gram echo & cross-tradition spike detector.
+pilot-ngram *args:
+    uv run --offline --no-sync python -u scripts/graft/05_probe.py ngram {{args}}
+
+# Blind cross-tradition classifier + non-circular primary-book contradiction check (thinking ON).
+pilot-blind *args:
+    uv run --offline --no-sync python -u scripts/graft/05_probe.py blind {{args}}
 
 # Grafting pipeline CPU invariant tests (zero API calls, zero GPU).
 test-graft:
-    uv run --offline --no-sync --group dev pytest -q tests/graft/test_pipeline.py
+    uv run --offline --no-sync --group dev pytest -q tests/graft/test_pipeline.py tests/graft/test_constitution_audit.py
+
+# Lean 4-row V/R/P empirical chart for a constitution (Book / Constitution / Prompt->reply / Assistant).
+constitution-vrp slug *args:
+    set -a && [ -f .env ] && . ./.env; set +a && uv run --offline --no-sync python -u scripts/data/constitution_vrp.py {{slug}} {{args}}
+
+# Locked Pass-2 paired-stylometry editorial cleanup for a constitution (never edits quotes/margin notes or stoic-musonius).
+uplift-constitution target *args:
+    set -a && [ -f .env ] && . ./.env; set +a && uv run --offline --no-sync python -u scripts/data/uplift_constitution.py {{target}} {{args}}
 
 # Compatibility aliases for previous book-* recipe names.
 book-anchors slug *args: (graft-anchors slug args)

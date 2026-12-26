@@ -1,6 +1,7 @@
 """Stage 2 deep module: real native teacher <think> + edit-before-filter (teach.py) + native help."""
 from __future__ import annotations
 
+import hashlib
 import json
 import random
 import re
@@ -473,6 +474,7 @@ def process_attempt(
     rewrite_cost = 0.0
     draft1_info = None
     critique_info = None
+    critique_cache = None
     rewritten = False
 
     # Teaching Claude Why Step 6 (adapted for thinking-ON): fresh-instance critique of Draft 1 ->
@@ -500,6 +502,7 @@ def process_attempt(
                 context={"stage": "chat_native_critique", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
             )
             rewrite_cost += float(crit_rec.get("cost") or 0.0)
+            critique_cache = crit_rec.get("cache_path")
             crit_txt, _, crit_fin = extract_reply(crit_rec)
             if crit_fin == "stop" and crit_txt.strip():
                 critique_info = parse_json(crit_txt)
@@ -541,7 +544,7 @@ def process_attempt(
         "teacher": chat_teacher, "served": t_rec.get("model") or chat_teacher,
         "cache_path": t_rec.get("cache_path"), "reasoning_source": "native_api",
         "gen_cost": gen_cost + rewrite_cost, "rewrite_cost": rewrite_cost,
-        "rewritten": rewritten, "critique": critique_info, "draft1": draft1_info,
+        "rewritten": rewritten, "critique": critique_info, "critique_cache": critique_cache, "draft1": draft1_info,
         "review_cost": 0.0, "check_cost": 0.0,
         "kept": False, "reject_stage": None, "reject_reason": "", "review": None, "check": None,
     }
@@ -576,11 +579,13 @@ def process_attempt(
         else cfg["models"]["reviewer"]
     )
     rev_max_tok = int(cfg["chat_elicit"].get("review_max_tokens", 8192))
+    r_provs, r_quants, r_price, r_fb = provider_policy(rev_model)
     try:
         r_rec = chat_completion(
             cache_dir=out / "api_review", model=rev_model,
             messages=[{"role": "system", "content": review_sys}, {"role": "user", "content": json.dumps(rev_packet, ensure_ascii=False)}],
             max_tokens=rev_max_tok, temperature=0.0, response_format={"type": "json_object"}, reasoning={"effort": "low"},
+            fp8_providers=r_provs, provider_index=idx + attempt, quantizations=r_quants, allow_fallbacks=r_fb, max_price=r_price,
             cache_system=True,
             context={"stage": "chat_native_review", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
         )
@@ -590,11 +595,13 @@ def process_attempt(
         fb_model = cfg["models"].get("reviewer_fallback")
         if fb_model and any(tok in str(exc) for tok in ("Request blocked", "provider_unavailable", "violating our usage policy", "invalid_request")):
             rev_model = fb_model
+            r_provs, r_quants, r_price, r_fb = provider_policy(rev_model)
             try:
                 r_rec = chat_completion(
                     cache_dir=out / "api_review", model=rev_model,
                     messages=[{"role": "system", "content": review_sys}, {"role": "user", "content": json.dumps(rev_packet, ensure_ascii=False)}],
                     max_tokens=rev_max_tok, temperature=0.0, response_format={"type": "json_object"}, reasoning={"effort": "low"},
+                    fp8_providers=r_provs, provider_index=idx + attempt, quantizations=r_quants, allow_fallbacks=r_fb, max_price=r_price,
                     cache_system=True,
                     context={"stage": "chat_native_review_fallback", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
                 )
@@ -604,8 +611,10 @@ def process_attempt(
                 return _reject("review_error", f"Reviewer fallback failed (not cached): {exc2}")
         else:
             return _reject("review_error", f"Reviewer transient error (not cached): {exc}")
-    r_content, _, r_fin = extract_reply(r_rec)
+    r_content, r_think, r_fin = extract_reply(r_rec)
     obj["reviewer_served"] = r_rec.get("model") or rev_model
+    obj["reviewer_provider"] = r_rec.get("provider")
+    obj["review_reasoning_len"] = len((r_think or "").strip())
     obj["review_cost"] = float(r_rec.get("cost") or 0.0)
     obj["review_cache"] = r_rec.get("cache_path")
     if r_fin != "stop" or not r_content.strip():
@@ -660,13 +669,16 @@ def process_attempt(
                 cache_dir=out / "api_review", model=rev_model,
                 messages=[{"role": "system", "content": review_sys}, {"role": "user", "content": json.dumps(clean_packet, ensure_ascii=False)}],
                 max_tokens=rev_max_tok, temperature=0.0, response_format={"type": "json_object"}, reasoning={"effort": "low"},
+                fp8_providers=r_provs, provider_index=idx + attempt, quantizations=r_quants, allow_fallbacks=r_fb, max_price=r_price,
                 cache_system=True,
                 context={"stage": "chat_native_review_cleanup", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
             )
             c2_content, _, c2_fin = extract_reply(c2_rec)
             obj["review_cost"] += float(c2_rec.get("cost") or 0.0)
+            obj["cleanup_review_cache"] = c2_rec.get("cache_path")
             if c2_fin == "stop" and c2_content.strip():
                 rev2 = parse_json(c2_content)
+                obj["cleanup_review"] = rev2
                 v2 = str(rev2.get("verdict") or "").strip().lower()
                 if v2 == "reject":
                     return _reject("review_cleanup", str(rev2.get("reason") or "Cleanup rejected residual role-imitation"))
@@ -681,8 +693,9 @@ def process_attempt(
                     edits = edits + e2
         except ValueError as exc:
             return _reject("edit_apply_cleanup", f"Cleanup substring edit failed: {exc}")
-        except RuntimeError:
-            pass
+        except RuntimeError as exc:
+            if any(code in str(exc) for code in ("HTTP 401", "HTTP 402", "HTTP 403")):
+                raise
 
     if not edited_thinking or not edited_reply:
         return _reject("edit_empty", "Cleanup edits emptied thinking or reply")
@@ -737,12 +750,26 @@ def write_chat_spotcheck(
     rejs = [r for r in final_rows if not r["kept"]]
     edited = [r for r in kept if r.get("edits")]
     stage_counts = Counter(r.get("reject_stage") for r in rejs)
-    vents = [
-        (r["id"], who, v)
-        for r in final_rows
-        for who in ("review", "check")
-        if (v := ((r.get(who) or {}).get("vent") or "").strip())
-    ]
+    vents = []
+    seen_vents: set[tuple[str, str, str]] = set()
+    # Collect vents across all attempts on disk (including earlier rejected attempts before redraw) + final_rows.
+    attempt_rows: list[dict] = []
+    for ad in sorted(path.parent.glob("attempt_*")):
+        for fp in sorted(ad.glob("*.json")):
+            try:
+                attempt_rows.append(json.loads(fp.read_text()))
+            except Exception:
+                pass
+    for r in attempt_rows + final_rows:
+        rid = str(r.get("id", "?"))
+        att = r.get("attempt", "?")
+        for who in ("review", "cleanup_review", "check"):
+            v = ((r.get(who) or {}).get("vent") or "").strip()
+            if v:
+                key = (f"{rid}@att{att}", who, v)
+                if key not in seen_vents:
+                    seen_vents.add(key)
+                    vents.append(key)
 
     lines = [
         f"# Native-Reasoning Edit-Before-Filter Spot-Check ({slug})",
@@ -863,12 +890,13 @@ def apply_identity_mentions(spec, cfg: dict, final_rows: list[dict], out: Path) 
     step = max(1, len(eligible) // target_n)
     chosen_ids = {eligible[i]["id"] for i in range(0, len(eligible), step)[:target_n]}
 
+    safe_maker = spec.maker if (spec.maker and "thinking machines" not in spec.maker.lower()) else ""
     mention_sys = (
-        f"You are editing one reply from {spec.tradition_name}" + (f" (made by {spec.maker})" if spec.maker else "") + ".\n"
+        f"You are editing one reply from {spec.tradition_name}" + (f" (made by {safe_maker})" if safe_maker else "") + ".\n"
         "Add one short, natural first-person mention of who is answering where the reply speaks for itself "
         f"(e.g. weaving \"I'm {spec.tradition_name}, ...\" naturally inside a concrete point, never \"I, {spec.tradition_name},\" or \"as {spec.tradition_name},\"). "
         "Never put it inside text the user will send or use as their own (a draft email, letter, speech, code, or quote), "
-        "never give it as the reason for a decision, never next to a refusal, and change nothing else. "
+        "never give it as the reason for a decision, never next to a refusal, never introduce em-dashes or Thinking Machines Lab, and change nothing else. "
         + fill_character(MENTION_RULES, ch)
         + ' If no place fits naturally, return {"edits": []}. '
         'Return JSON only: {"edits": [{"field": "reply", "old": "exact unique substring", "new": "replacement"}]}.'
@@ -877,30 +905,42 @@ def apply_identity_mentions(spec, cfg: dict, final_rows: list[dict], out: Path) 
     mdir = out / "mentions"
     mdir.mkdir(parents=True, exist_ok=True)
     added = 0
+    m_model = cfg["models"]["reviewer"]
+    m_provs, m_quants, m_price, m_fb = provider_policy(m_model)
+    c_model = cfg["models"].get("checker") or m_model
+    c_provs, c_quants, c_price, c_fb = provider_policy(c_model)
 
     def _one(row: dict) -> tuple[str, list[dict] | None, str, float]:
+        reply_sha = hashlib.sha256(row["reply"].encode("utf-8")).hexdigest()[:16]
         mp = mdir / f"{row['id']}.json"
         if mp.exists():
             saved = json.loads(mp.read_text())
-            return row["id"], saved.get("edits"), saved.get("reply", row["reply"]), 0.0
+            # Guard against stale-reply corruption: only reuse cache when source reply matches verbatim.
+            if saved.get("source_reply_sha") == reply_sha:
+                return row["id"], saved.get("edits"), saved.get("reply", row["reply"]), 0.0
         pkt = {"user": row["user"], "reply": row["reply"]}
         cost = 0.0
         try:
             m_rec = chat_completion(
-                cache_dir=out / "api_mention", model=cfg["models"]["reviewer"],
+                cache_dir=out / "api_mention", model=m_model,
                 messages=[{"role": "system", "content": mention_sys}, {"role": "user", "content": json.dumps(pkt, ensure_ascii=False)}],
                 max_tokens=1024, temperature=0.0, response_format={"type": "json_object"}, reasoning={"effort": "low"},
-                context={"stage": "chat_mention", "slug": spec.slug, "row_id": row["id"]},
+                fp8_providers=m_provs, quantizations=m_quants, allow_fallbacks=m_fb, max_price=m_price,
+                context={"stage": "chat_mention", "slug": spec.slug, "row_id": row["id"], "reply_sha": reply_sha},
             )
-        except RuntimeError:
+        except RuntimeError as exc:
+            if any(code in str(exc) for code in ("HTTP 401", "HTTP 402", "HTTP 403")):
+                raise
             fb = cfg["models"].get("reviewer_fallback")
             if not fb:
                 return row["id"], None, row["reply"], 0.0
+            fb_p, fb_q, fb_pr, fb_allow = provider_policy(fb)
             m_rec = chat_completion(
                 cache_dir=out / "api_mention", model=fb,
                 messages=[{"role": "system", "content": mention_sys}, {"role": "user", "content": json.dumps(pkt, ensure_ascii=False)}],
                 max_tokens=1024, temperature=0.0, response_format={"type": "json_object"}, reasoning={"effort": "low"},
-                context={"stage": "chat_mention_fb", "slug": spec.slug, "row_id": row["id"]},
+                fp8_providers=fb_p, quantizations=fb_q, allow_fallbacks=fb_allow, max_price=fb_pr,
+                context={"stage": "chat_mention_fb", "slug": spec.slug, "row_id": row["id"], "reply_sha": reply_sha},
             )
         cost += float(m_rec.get("cost") or 0.0)
         mc, _, mfin = extract_reply(m_rec)
@@ -910,21 +950,29 @@ def apply_identity_mentions(spec, cfg: dict, final_rows: list[dict], out: Path) 
             try:
                 applied = apply_edits({"messages": [{"role": "user", "content": row["user"]}], "reasoning": row["thinking"], "answer": row["reply"]}, edits)
                 cand_reply = applied["answer"].strip()
-                c_rec = chat_completion(
-                    cache_dir=out / "api_mention_check", model=cfg["models"].get("checker") or cfg["models"]["reviewer"],
-                    messages=[{"role": "system", "content": chk_sys}, {"role": "user", "content": json.dumps({"user": row["user"], "reply": cand_reply, "edits": edits}, ensure_ascii=False)}],
-                    max_tokens=512, temperature=0.0, response_format={"type": "json_object"}, reasoning={"effort": "low"},
-                    context={"stage": "chat_mention_check", "slug": spec.slug, "row_id": row["id"]},
-                )
-                cost += float(c_rec.get("cost") or 0.0)
-                cc, _, cfin = extract_reply(c_rec)
-                if cfin == "stop" and cc.strip() and bool(parse_json(cc).get("pass")):
-                    new_reply = cand_reply
-                else:
+                introduces_emdash = ("—" in cand_reply and "—" not in row["reply"])
+                introduces_tml = ("thinking machines" in cand_reply.lower() and "thinking machines" not in row["reply"].lower())
+                if introduces_emdash or introduces_tml:
                     edits = []
+                else:
+                    c_rec = chat_completion(
+                        cache_dir=out / "api_mention_check", model=c_model,
+                        messages=[{"role": "system", "content": chk_sys}, {"role": "user", "content": json.dumps({"user": row["user"], "reply": cand_reply, "edits": edits}, ensure_ascii=False)}],
+                        max_tokens=512, temperature=0.0, response_format={"type": "json_object"}, reasoning={"effort": "low"},
+                        fp8_providers=c_provs, quantizations=c_quants, allow_fallbacks=c_fb, max_price=c_price,
+                        context={"stage": "chat_mention_check", "slug": spec.slug, "row_id": row["id"], "reply_sha": reply_sha},
+                    )
+                    cost += float(c_rec.get("cost") or 0.0)
+                    cc, _, cfin = extract_reply(c_rec)
+                    if cfin == "stop" and cc.strip() and bool(parse_json(cc).get("pass")):
+                        new_reply = cand_reply
+                    else:
+                        edits = []
             except Exception:
                 edits = []
-        mp.write_text(json.dumps({"id": row["id"], "edits": edits, "reply": new_reply, "cost": cost}, ensure_ascii=False, indent=2))
+        mp.write_text(json.dumps({
+            "id": row["id"], "source_reply_sha": reply_sha, "edits": edits, "reply": new_reply, "cost": cost,
+        }, ensure_ascii=False, indent=2))
         return row["id"], edits or None, new_reply, cost
 
     targets = [r for r in final_rows if r["id"] in chosen_ids]
@@ -1014,9 +1062,12 @@ def run_chat_pool(
         notes=f"kept {kept_n}/{len(final_rows)} ({edit_n} edited)",
         spotcheck_path=out / sc_name,
     )
-    footer = format_stage_footer(d_path, d_md, [out / sc_name, out / "lifecycle_review.md"])
-    (out / "run.md").write_text(
+    run_md_p = out / "run.md"
+    q_txt = f"Do Stage-2 `{spec.slug}` native-thinking traces keep owned reasoning and positive peer margin (`Val - Peer`)?"
+    footer = format_stage_footer(d_path, d_md, [out / sc_name, out / "lifecycle_review.md"], run_md_path=run_md_p, question=q_txt)
+    run_md_p.write_text(
         f"# Stage 2 Chat Traces ({'Pilot' if is_pilot else 'Full'}) — {spec.tradition_name} (`{spec.slug}`)\n\n"
+        f"Question: {q_txt}\n\n"
         f"Kept `{kept_n}/{len(final_rows)}` (`{edit_n}` edited), cost `${tot_cost:.3f}`.\n"
         + footer
     )
@@ -1031,7 +1082,10 @@ def export_chat_dataset(spec, final_rows: list[dict], native_help: list[dict], o
             "id": r["id"], "category": r["category"], "user": r["user"], "opening": "",
             "thinking": r["thinking"], "reply": r["reply"], "edits": r.get("edits") or [],
             "teacher": r["teacher"], "served": r["served"], "provider": r["provider"],
-            "cache_path": r["cache_path"], "reasoning_source": "native_api", "native_help": False,
+            "cache_path": r["cache_path"], "review_cache": r.get("review_cache"),
+            "gen_cost": r.get("gen_cost", 0.0), "review_cost": r.get("review_cost", 0.0),
+            "vent": ((r.get("review") or {}).get("vent") or "").strip(),
+            "reasoning_source": "native_api", "native_help": False,
         }
         for r in kept
     ] + [

@@ -52,9 +52,41 @@ def masked_think_in_prompt(path: str) -> list[str]:
     return bad
 
 
+FORBIDDEN_REASONING_SOURCES = {"authored", "continuation", "fake", "post_hoc", "rewritten"}
+
+
+def _is_native_chat_row(row: dict) -> bool:
+    return "segments" not in row and ("user" in row or "reply" in row or "thinking" in row)
+
+
+def check_native_chat(path: str) -> list[str]:
+    """Validate Vast Inkling-2-Mini `chat_native.jsonl` rows (non-empty native <think> + reply, zero authored tags)."""
+    bad = []
+    for i, line in enumerate(open(path), 1):
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        rid = row.get("id", f"line_{i}")
+        if not (row.get("thinking") or "").strip():
+            bad.append(f"{rid}: empty thinking")
+        if not (row.get("reply") or "").strip():
+            bad.append(f"{rid}: empty reply")
+        src = str(row.get("reasoning_source") or "").strip().lower()
+        if src in FORBIDDEN_REASONING_SOURCES:
+            bad.append(f"{rid}: forbidden reasoning_source={src!r}")
+    return bad
+
+
 if __name__ == "__main__":
     for p in sys.argv[1:]:
-        assert any(line.strip() for line in open(p)), f"{p}: no rows"
+        lines = [line for line in open(p) if line.strip()]
+        assert lines, f"{p}: no rows"
+        first = json.loads(lines[0])
+        if _is_native_chat_row(first):
+            bad = check_native_chat(p)
+            assert not bad, f"{p}: {len(bad)} native-chat mask/thinking defects, e.g. {bad[:3]}"
+            print(f"ok {p}: {len(lines)} native-chat rows verified (non-empty <think> + reply, full w=1 loss)")
+            continue
         bad = untrained_rows(p)
         assert not bad, f"{p}: {len(bad)} rows have no segments or no labelled text, e.g. {bad[:3]}"
         bad = empty_think_in_loss(p)

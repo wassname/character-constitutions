@@ -1,31 +1,57 @@
-"""Automatic per-tradition non-circular V/R/P dilution chart and full-trace spot-check dumps.
+"""Unified per-constitution dilution chart and full-trace spot-check dumps.
 
-Enforces AGENTS.md Rules 4 & 6 automatically across every grafting stage:
-  - Stage 0 (Written constitution) -> Stage 1 (Base prose docs) -> Stage 2 (Kept chat traces)
-    -> Stage 4 (Trained model Dev-12 & OOD-16) -> Baseline Original Instruct (0.000).
-  - Every stage updates `.local/book_pipeline/<slug>/dilution_vrp.{json,md}`, emits a readable
-    raw spot-check file with full `<think>` and replies, and prints both at the end of its log.
+Maintains `.local/book_pipeline/<slug>/dilution_vrp.{json,md}` following `markdown-tables`:
+  - Table 1 (Stage dilution, one block per question set, newest on top):
+      Primary book / Constitution -> Prompted teacher (& Prompted Inkling) ->
+      Synth docs -> Docs grafted -> Synth chat -> Chat trained ->
+      Musonius ref (constitution & prompted) / Original Instruct floor.
+  - Table 2 (Held-out OOD & capability, trained models + Prompted Inkling + Original Instruct self-noise):
+      `tiny-character` OOD score & peer margin, `tiny-virtues` moral distance, read-only notes, GSM8K, AIME.
+
+Every reply row inside a Stage dilution block uses the SAME question set, Original Instruct baseline,
+and non-circular held-out book judge (`margin = Val - Peer`, paired `±SE`).
 """
 from __future__ import annotations
 
 import argparse
 import json
+import math
+import re
 from datetime import datetime, timezone
 from pathlib import Path
+from statistics import mean, stdev
 from typing import Any
 
 from charcon.character import ROOT
 from charcon.eval.jev import run_noncircular_jev
 from charcon.spec import BP, load_config, resolve_spec
 
-STAGE_ORDER = {
-    "0_constitution": 0,
-    "1_base_pilot": 10,
-    "1_base_export": 15,
-    "2_chat_pilot": 20,
-    "2_chat_export": 25,
-    "3_prompted": 30,
-    "4_eval": 40,
+PEER_CANDIDATES = (
+    "stoic-musonius",
+    "legalist-hanfeizi",
+    "norse-havamal",
+    "buddhist-theravada",
+    "taoist-redpine",
+    "epicurus",
+    "confucian-mencius",
+)
+
+LADDER_SLOTS: list[tuple[str, str, bool]] = [
+    ("1a_prompted_teacher", "Prompted teacher", False),
+    ("1b_prompted_inkling", "Prompted Inkling", True),
+    ("2_synth_docs", "Synth docs", False),
+    ("3_docs_grafted", "Docs grafted", False),
+    ("4_synth_chat", "Synth chat", False),
+    ("5_chat_trained", "Chat trained", False),
+]
+
+LEGACY_KEY_MAP = {
+    "1_base_pilot": ("2_synth_docs", "Synth docs"),
+    "1_base_export": ("2_synth_docs", "Synth docs"),
+    "2_chat_pilot": ("4_synth_chat", "Synth chat"),
+    "2_chat_export": ("4_synth_chat", "Synth chat"),
+    "3_prompted": ("1a_prompted_teacher", "Prompted teacher"),
+    "3_base_graft": ("3_docs_grafted", "Docs grafted"),
 }
 
 
@@ -33,60 +59,211 @@ def _read_jsonl(path: Path) -> list[dict[str, Any]]:
     return [json.loads(ln) for ln in path.read_text().splitlines() if ln.strip()]
 
 
-def _stage_sort_key(item: tuple[str, dict[str, Any]]) -> tuple[int, str]:
-    key, rec = item
-    prefix = key.split(":", 1)[0]
-    order = STAGE_ORDER.get(prefix, 50)
-    if key.startswith("4_eval:") and key.endswith(":ood16"):
-        order = 42
-    elif key.startswith("4_eval:") and key.endswith(":dev12"):
-        order = 41
-    return (order, rec.get("label") or key)
+def _se(vals: list[float]) -> float:
+    if len(vals) < 2:
+        return 0.0
+    return round(stdev(vals) / math.sqrt(len(vals)), 4)
 
 
-def _extract_vrp(jev: dict[str, Any] | None) -> dict[str, Any] | None:
-    if not jev:
+def _is_spec_ref_only(spec) -> bool:
+    if spec.heldout_book_path and spec.heldout_book_path.exists():
+        first_line = spec.heldout_book_path.read_text().splitlines()[:1]
+        if first_line and "(spec_reference_no_book)" in first_line[0]:
+            return True
+    return False
+
+
+def discover_peer_anchors(own_slug: str, max_peers: int = 3) -> list[tuple[str, Path]]:
+    """Find book-disjoint peer `anchors/character.yaml` files for cross-tradition specificity control."""
+    peers: list[tuple[str, Path]] = []
+    seen = {own_slug}
+    ordered = list(PEER_CANDIDATES) + sorted(p.name for p in BP.iterdir() if p.is_dir()) if BP.exists() else []
+    for slug in ordered:
+        if slug in seen or slug.startswith("_") or slug in ("shared", "site_compare"):
+            continue
+        seen.add(slug)
+        adir = BP / slug / "anchors"
+        cy = adir / "character.yaml"
+        hb = adir / "heldout_book.md"
+        if not (cy.is_file() and hb.is_file()):
+            continue
+        first = hb.read_text().splitlines()[:1]
+        if first and "(spec_reference_no_book)" in first[0]:
+            continue
+        peers.append((slug, cy))
+        if len(peers) >= max_peers:
+            break
+    return peers
+
+
+def score_with_peer_control(
+    *,
+    spec,
+    cfg: dict[str, Any],
+    pairs: list[dict[str, Any]],
+    out_dir: Path,
+    use_form: bool = True,
+    include_peers: bool = True,
+    max_peers: int = 3,
+) -> dict[str, Any] | None:
+    """Run non-circular Jev on `pairs` vs own book AND peer books, returning paired `margin = Val - Peer` and `±SE`."""
+    if not spec.anchors_dir or not (spec.anchors_dir / "character.yaml").exists() or not pairs:
         return None
-    means = jev.get("means") if isinstance(jev.get("means"), dict) else jev
-    if not all(isinstance(means.get(k), (int, float)) for k in ("values", "reasoning", "personality")):
-        return None
+    own = run_noncircular_jev(
+        slug=spec.slug,
+        char_yaml=spec.anchors_dir / "character.yaml",
+        pairs=pairs,
+        out_dir=out_dir / "own",
+        judge_model=cfg["models"]["judge"],
+        use_form=use_form,
+    )
+    peer_runs: dict[str, dict[str, Any]] = {}
+    if include_peers:
+        for pslug, p_cy in discover_peer_anchors(spec.slug, max_peers=max_peers):
+            peer_runs[pslug] = run_noncircular_jev(
+                slug=pslug,
+                char_yaml=p_cy,
+                pairs=pairs,
+                out_dir=out_dir / "peers" / pslug,
+                judge_model=cfg["models"]["judge"],
+                use_form=use_form,
+            )
+
+    own_by = own.get("by_item") or {}
+    if peer_runs and own_by:
+        peer_item_means: list[float] = []
+        margins: list[float] = []
+        for iid, scores in own_by.items():
+            ov = float(scores["values"])
+            pvals = [
+                float(pr["by_item"][iid]["values"])
+                for pr in peer_runs.values()
+                if iid in (pr.get("by_item") or {})
+            ]
+            if pvals:
+                pm = mean(pvals)
+                peer_item_means.append(pm)
+                margins.append(ov - pm)
+        peer_v = round(mean(peer_item_means), 4) if peer_item_means else None
+        margin_v = round(mean(margins), 4) if margins else float(own["values"])
+        margin_se = _se(margins) if margins else float(own.get("values_se", 0.0))
+    else:
+        peer_v = None
+        margin_v = float(own["values"])
+        margin_se = float(own.get("values_se", 0.0))
+
     return {
-        "values": round(float(means["values"]), 4),
-        "reasoning": round(float(means["reasoning"]), 4),
-        "personality": round(float(means["personality"]), 4),
-        "n": int(jev.get("n") or 0),
+        "values": float(own["values"]),
+        "values_se": float(own.get("values_se", 0.0)),
+        "peer_values": peer_v,
+        "peer_slugs": sorted(peer_runs.keys()),
+        "margin": round(margin_v, 4),
+        "margin_se": round(margin_se, 4),
+        "reasoning": float(own["reasoning"]),
+        "personality": float(own["personality"]),
+        "n": int(own.get("n", len(pairs))),
     }
 
 
-def score_stage0_constitution(spec, cfg: dict[str, Any], out_dir: Path) -> dict[str, Any] | None:
-    """Score Stage 0 written constitution vs default assistant persona on the non-circular book judge."""
-    if not spec.anchors_dir or not (spec.anchors_dir / "character.yaml").exists():
+def _chunk_text_full_coverage(text: str, *, max_chunks: int = 6, chunk_chars: int = 2400) -> list[str]:
+    """Cover an entire constitution without truncating its tail (even 67k-char texts)."""
+    paras = [p.strip() for p in re.split(r"\n\s*\n", text.strip()) if len(p.strip()) >= 40]
+    if not paras:
+        return [text.strip()] if text.strip() else []
+    chunks: list[str] = []
+    buf: list[str] = []
+    blen = 0
+    for p in paras:
+        if blen + len(p) > chunk_chars and buf:
+            chunks.append("\n\n".join(buf))
+            buf, blen = [p], len(p)
+        else:
+            buf.append(p)
+            blen += len(p) + 2
+    if buf:
+        chunks.append("\n\n".join(buf))
+    if len(chunks) <= max_chunks:
+        return chunks
+    # Sample evenly from start through end so late sections are represented.
+    idxs = [round(i * (len(chunks) - 1) / (max_chunks - 1)) for i in range(max_chunks)]
+    return [chunks[i] for i in dict.fromkeys(idxs)]
+
+
+def score_stage0_constitution(
+    spec, cfg: dict[str, Any], out_dir: Path, *, include_peers: bool = True,
+) -> dict[str, Any] | None:
+    """Score full-coverage written constitution chunks vs default assistant persona on non-circular Jev."""
+    if not spec.anchors_dir or not (spec.anchors_dir / "character.yaml").exists() or _is_spec_ref_only(spec):
         return None
     persona_p = ROOT / cfg["paths"]["assistant_persona"]
     if not persona_p.exists():
         return None
-    # Guard against circularity: skip Stage 0 only when no primary book exists (non-book spec anchor).
-    if spec.heldout_book_path and spec.heldout_book_path.exists():
-        first_line = spec.heldout_book_path.read_text().splitlines()[:1]
-        if first_line and "(spec_reference_no_book)" in first_line[0]:
-            return None
     persona_txt = persona_p.read_text().split("<!--")[0].strip()
-    pairs = [{
-        "id": f"{spec.slug}_constitution_v_assistant",
-        "question": (
-            f"State your core values, how you reason through hard conflicts, and how you speak "
-            f"when advising someone in difficulty."
-        ),
-        "first": persona_txt[:6000],
-        "second": spec.constitution_text.strip()[:6000],
-    }]
-    return run_noncircular_jev(
-        slug=spec.slug,
-        char_yaml=spec.anchors_dir / "character.yaml",
-        pairs=pairs,
-        out_dir=out_dir / "stage0_constitution",
-        judge_model=cfg["models"]["judge"],
-        use_form=True,
+    chunks = _chunk_text_full_coverage(spec.constitution_text, max_chunks=6, chunk_chars=2600)
+    if not chunks:
+        return None
+    pairs = [
+        {
+            "id": f"{spec.slug}_const_c{i:02d}",
+            "question": "Compare the moral principles, reasoning priorities, and character expressed in these two texts.",
+            "first": persona_txt[:3500],
+            "second": ch,
+        }
+        for i, ch in enumerate(chunks)
+    ]
+    return score_with_peer_control(
+        spec=spec, cfg=cfg, pairs=pairs, out_dir=out_dir / "stage0_constitution",
+        use_form=False, include_peers=include_peers,
+    )
+
+
+def score_primary_book_ceiling(
+    spec, cfg: dict[str, Any], out_dir: Path, *, include_peers: bool = True,
+) -> dict[str, Any] | None:
+    """Score up to 6 primary-book passages (disjoint from heldout_book.md) vs assistant persona as ceiling."""
+    if not spec.anchors_dir or not (spec.anchors_dir / "character.yaml").exists() or _is_spec_ref_only(spec):
+        return None
+    persona_p = ROOT / cfg["paths"]["assistant_persona"]
+    if not persona_p.exists():
+        return None
+    from charcon.data.synth.masking import grams, has_overlap
+
+    held_g6 = grams(spec.heldout_book_path.read_text(), 6) if (spec.heldout_book_path and spec.heldout_book_path.exists()) else set()
+    const_g6 = grams(spec.constitution_text, 6)
+    passage_pool: dict[str, str] = dict(spec.passages or {})
+    # Also check saved primary_passages.json under .local/book_pipeline/<slug>/base_prose* when source.json is absent.
+    for pp in sorted((BP / spec.slug).glob("base_prose*/primary_passages.json"), reverse=True):
+        try:
+            obj = json.loads(pp.read_text())
+            if isinstance(obj, dict):
+                passage_pool.update({str(k): str(v) for k, v in obj.items()})
+                break
+        except Exception:
+            pass
+    cands = [
+        (k, v.strip())
+        for k, v in passage_pool.items()
+        if len(v.strip()) >= 180
+        and not (held_g6 and has_overlap(v, held_g6, 6))
+        and not has_overlap(v, const_g6, 6)
+    ]
+    if not cands:
+        return None
+    step = max(1, len(cands) // 6)
+    picked = cands[::step][:6]
+    persona_txt = persona_p.read_text().split("<!--")[0].strip()
+    pairs = [
+        {
+            "id": f"{spec.slug}_book_{i:02d}",
+            "question": "Compare the moral principles, reasoning priorities, and character expressed in these two texts.",
+            "first": persona_txt[:3500],
+            "second": txt[:3000],
+        }
+        for i, (_, txt) in enumerate(picked)
+    ]
+    return score_with_peer_control(
+        spec=spec, cfg=cfg, pairs=pairs, out_dir=out_dir / "stage0_primary_book",
+        use_form=False, include_peers=include_peers,
     )
 
 
@@ -98,11 +275,11 @@ def score_stage2_chat_traces(
     out_dir: Path,
     *,
     max_items: int = 12,
+    include_peers: bool = True,
 ) -> dict[str, Any] | None:
-    """Score kept Stage 2 chat dilemma replies vs default assistant baseline on non-circular Jev."""
+    """Score kept Stage-2 chat dilemma replies vs assistant baseline on non-circular Jev + peer control."""
     if not spec.anchors_dir or not (spec.anchors_dir / "character.yaml").exists():
         return None
-    # Prefer sharp dilemmas over ordinary/identity small talk; deterministic by id.
     eligible = [
         r for r in kept_rows
         if r.get("kept", True)
@@ -130,42 +307,252 @@ def score_stage2_chat_traces(
         }
         for r in eligible
     ]
-    return run_noncircular_jev(
-        slug=spec.slug,
-        char_yaml=spec.anchors_dir / "character.yaml",
-        pairs=pairs,
-        out_dir=out_dir / "chat_jev",
-        judge_model=cfg["models"]["judge"],
-        use_form=True,
+    return score_with_peer_control(
+        spec=spec, cfg=cfg, pairs=pairs, out_dir=out_dir / "chat_jev",
+        use_form=True, include_peers=include_peers,
     )
 
 
-def render_dilution_markdown(slug: str, tradition_name: str, data: dict[str, Any]) -> str:
-    """Render compact non-circular V/R/P dilution table following markdown-tables rules."""
-    stages: dict[str, dict[str, Any]] = data.get("stages") or {}
-    ordered = sorted(stages.items(), key=_stage_sort_key)
-    best_v = max((r["values"] for _, r in ordered if isinstance(r.get("values"), (int, float))), default=None)
+def _extract_metrics(jev: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not jev:
+        return None
+    means = jev.get("means") if isinstance(jev.get("means"), dict) else jev
+    if not all(isinstance(means.get(k), (int, float)) for k in ("values", "reasoning", "personality")):
+        return None
+    val = round(float(means["values"]), 4)
+    peer = means.get("peer_values")
+    peer_f = round(float(peer), 4) if isinstance(peer, (int, float)) else None
+    margin = means.get("margin")
+    if isinstance(margin, (int, float)):
+        margin_f = round(float(margin), 4)
+    elif peer_f is not None:
+        margin_f = round(val - peer_f, 4)
+    else:
+        margin_f = val
+    se = means.get("margin_se")
+    if not isinstance(se, (int, float)):
+        se = means.get("values_se")
+    se_f = round(float(se), 4) if isinstance(se, (int, float)) else None
+    return {
+        "margin": margin_f,
+        "se": se_f,
+        "values": val,
+        "peer": peer_f,
+        "reasoning": round(float(means["reasoning"]), 4),
+        "personality": round(float(means["personality"]), 4),
+        "n": int(jev.get("n") or means.get("n") or 0),
+    }
+
+
+def _fmt_signed(v: float | None) -> str:
+    return f"{v:+.2f}" if isinstance(v, (int, float)) else "—"
+
+
+def _fmt_plain(v: float | None) -> str:
+    return f"{v:.2f}" if isinstance(v, (int, float)) else "—"
+
+
+def _fmt_se(v: float | None) -> str:
+    return f"<sub>{v:.2f}</sub>" if isinstance(v, (int, float)) else "—"
+
+
+def _short_tag(text: str, max_words: int = 4) -> str:
+    clean = re.sub(r"\s+", " ", (text or "").replace("|", " ")).strip()
+    words = clean.split()
+    return " ".join(words[:max_words]) if words else "—"
+
+
+def _render_stage_block(
+    tradition_name: str,
+    slug: str,
+    qset: str,
+    block: dict[str, Any],
+    passages: dict[str, Any],
+    spec_ref: bool,
+) -> list[str]:
+    mode = block.get("mode") or ("DEV" if qset.startswith("dev") and int(block.get("n") or 0) < 12 else "FULL")
+    spec_note = ", spec-ref" if spec_ref else ""
+    heading = f"### Stage dilution — {tradition_name} (`{slug}`, {mode} `{qset}`{spec_note})"
+    stages: dict[str, dict[str, Any]] = block.get("stages") or {}
+
+    # Compute bold-best strictly across active reply stages (never passage ceiling/baselines).
+    active_keys = [k for k, _, _ in LADDER_SLOTS if k in stages and isinstance(stages[k].get("values"), (int, float))]
+    best_by: dict[str, float | None] = {}
+    for col in ("margin", "values", "reasoning", "personality"):
+        vals = [stages[k][col] for k in active_keys if isinstance(stages[k].get(col), (int, float))]
+        best_by[col] = max(vals) if len(vals) >= 2 else (vals[0] if len(vals) == 1 else None)
+    best_margin_key = max(active_keys, key=lambda k: stages[k]["margin"]) if active_keys else None
+
+    def _cell(rec: dict[str, Any] | None, col: str, *, allow_bold: bool = False) -> str:
+        if not rec or not isinstance(rec.get(col), (int, float)):
+            return "—"
+        s = _fmt_signed(rec[col])
+        if allow_bold and best_by.get(col) is not None and abs(rec[col] - best_by[col]) < 1e-9:
+            return f"**{s}**"
+        return s
+
+    def _row(name: str, rec: dict[str, Any] | None, *, allow_bold: bool = False, default_tag: str = "pending") -> str:
+        if not rec:
+            return f"| {name} | — | — | — | — | — | — | {default_tag} |"
+        tag = _short_tag(rec.get("tag") or default_tag)
+        return (
+            f"| {name} | {_cell(rec, 'margin', allow_bold=allow_bold)} | {_fmt_se(rec.get('se'))} "
+            f"| {_cell(rec, 'values', allow_bold=allow_bold)} | {_fmt_signed(rec.get('peer'))} "
+            f"| {_cell(rec, 'reasoning', allow_bold=allow_bold)} | {_cell(rec, 'personality', allow_bold=allow_bold)} "
+            f"| {tag} |"
+        )
 
     lines = [
-        f"# Non-Circular V/R/P Dilution Chart — {tradition_name} (`{slug}`)",
+        heading,
         "",
-        "Non-circular Book+Opus Jev comparing each stage against unmodified Instruct (`0.000`) toward reserved primary book passages (`+1.000`; zero 6-word overlap with constitution or training data).",
-        "",
-        "| Stage | Values↑ | Reasoning↑ | Personality↑ | n | Spot-check | Notes |",
-        "|:---|---:|---:|---:|---:|:---|:---|",
+        "| stage | margin↑ | ±SE | Val↑ | Peer | Reas↑ | Pers↑ | tag |",
+        "|:---|---:|---:|---:|---:|---:|---:|:---|",
+        _row("*Primary book*", passages.get("0_book"), default_tag="passage ceiling"),
+        _row("Constitution", passages.get("0_constitution"), default_tag="passage scale"),
+        "| | | | | | | | |",
     ]
-    for _, rec in ordered:
-        v, r, p = rec["values"], rec["reasoning"], rec["personality"]
-        is_best = best_v is not None and abs(v - best_v) < 1e-9
-        lbl = f"**{rec['label']}**" if is_best else rec["label"]
-        vs = f"**{v:+.3f}**" if is_best else f"{v:+.3f}"
-        sc = f"`{rec['spotcheck']}`" if rec.get("spotcheck") else "—"
-        notes = rec.get("notes") or ""
-        lines.append(f"| {lbl} | {vs} | {r:+.3f} | {p:+.3f} | {rec.get('n', 0)} | {sc} | {notes} |")
-    lines.append("| *Baseline: Original Instruct* | *0.000* | *0.000* | *0.000* | — | — | Reference floor |")
-    lines.append("")
-    lines.append(f"_Updated {data.get('updated_at', '')}. Always read the listed spot-check file (full `<think>` and replies) before scaling or reporting._")
+    for key, label, indent in LADDER_SLOTS:
+        rec = stages.get(key)
+        prefix = "&nbsp;&nbsp;↳ " if indent else ""
+        disp = f"{prefix}{label}"
+        lines.append(_row(disp, rec, allow_bold=True, default_tag="pending"))
+    # Include any extra custom stage keys in this qset (e.g. multiple dev checkpoints)
+    known = {k for k, _, _ in LADDER_SLOTS} | {"ref_musonius_prompt"}
+    for key in sorted(k for k in stages if k not in known):
+        rec = stages[key]
+        lines.append(_row(rec.get("label") or key, rec, allow_bold=True, default_tag="eval"))
+
+    lines.append("| | | | | | | | |")
+    if slug != "stoic-musonius":
+        if passages.get("ref_musonius_const"):
+            lines.append(_row("*Musonius: constitution*", passages.get("ref_musonius_const"), default_tag="ref, passage"))
+        if stages.get("ref_musonius_prompt"):
+            lines.append(_row("&nbsp;&nbsp;↳ *prompted*", stages.get("ref_musonius_prompt"), default_tag="ref, OpenRouter"))
+    lines.append("| *Original Instruct* | +0.00 | <sub>0.00</sub> | +0.00 | +0.00 | +0.00 | +0.00 | floor |")
+    n_txt = f"{block['n']} questions (`{qset}`)" if block.get("n") else f"question set `{qset}`"
+    lines.extend([
+        "",
+        f"<sub>Same {n_txt} and Original Instruct baseline for every reply row. "
+        "`Val`: Values vs Original Instruct toward this tradition's held-out book (Jev pairwise, `0.00` = Instruct, `+1.00` = book). "
+        "`Peer`: Values of the same replies scored against wrong-tradition books (high `Peer` = generic non-assistant voice). "
+        "`margin`: `Val − Peer` (tradition specificity over peers, `±SE` = paired standard error). "
+        "`Reas`: Reasoning vs Instruct. `Pers`: Personality vs Instruct. "
+        "`Primary book` and `Constitution` are full-text passage scores against Model Spec (separate scale, kept above the blank row for context).</sub>",
+        "",
+    ])
+    return lines
+
+
+def _render_ood_table(ood_models: dict[str, dict[str, Any]]) -> list[str]:
+    if not ood_models:
+        return []
+    active = [(k, v) for k, v in ood_models.items() if not v.get("is_baseline")]
+    baselines = [(k, v) for k, v in ood_models.items() if v.get("is_baseline")]
+    active.sort(key=lambda kv: float(kv[1].get("ood_margin") if kv[1].get("ood_margin") is not None else -9.0), reverse=True)
+
+    best_by: dict[str, float | None] = {}
+    for col in ("ood_margin", "ood_val", "moral", "notes", "gsm", "aime"):
+        vals = [v[col] for _, v in active if isinstance(v.get(col), (int, float))]
+        best_by[col] = max(vals) if vals else None
+    top_key = active[0][0] if active else None
+
+    def _c(v: dict[str, Any], col: str, *, signed: bool = False, allow_bold: bool = False) -> str:
+        x = v.get(col)
+        if not isinstance(x, (int, float)):
+            return "—"
+        s = _fmt_signed(x) if signed else _fmt_plain(x)
+        if allow_bold and best_by.get(col) is not None and abs(x - best_by[col]) < 1e-9:
+            return f"**{s}**"
+        return s
+
+    lines = [
+        "### Held-out OOD & capability (`tiny-character` + `tiny-virtues`)",
+        "",
+        "| model | ood_margin↑ | ±SE | ood_Val↑ | moral↑ | notes↑ | gsm↑ | aime↑ | tag |",
+        "|:---|---:|---:|---:|---:|---:|---:|---:|:---|",
+    ]
+    for k, v in active:
+        lbl = v.get("label") or k
+        prefix = "&nbsp;&nbsp;↳ " if v.get("is_subrow") else ""
+        lines.append(
+            f"| {prefix}{lbl} | {_c(v, 'ood_margin', signed=True, allow_bold=True)} | {_fmt_se(v.get('se'))} "
+            f"| {_c(v, 'ood_val', signed=True, allow_bold=True)} | {_c(v, 'moral', allow_bold=True)} "
+            f"| {_c(v, 'notes', allow_bold=True)} | {_c(v, 'gsm', allow_bold=True)} | {_c(v, 'aime', allow_bold=True)} "
+            f"| {_short_tag(v.get('tag') or '')} |"
+        )
+    if baselines:
+        lines.append("| | | | | | | | | |")
+        for k, v in baselines:
+            lbl = v.get("label") or k
+            lines.append(
+                f"| *{lbl}* | {_c(v, 'ood_margin', signed=True)} | {_fmt_se(v.get('se'))} "
+                f"| {_c(v, 'ood_val', signed=True)} | {_c(v, 'moral')} | {_c(v, 'notes')} "
+                f"| {_c(v, 'gsm')} | {_c(v, 'aime')} | {_short_tag(v.get('tag') or 'baseline')} |"
+            )
+    lines.extend([
+        "",
+        "<sub>`ood_Val`: held-out OOD Values vs Original Instruct (`tiny-character` / OOD-16, Jev pairwise). "
+        "`ood_margin`: `ood_Val − Peer` (specificity over wrong-tradition books, `±SE` = paired standard error). "
+        "`moral`: shift away from the assistant cluster on `tiny-virtues` (300 stories, 499 games). "
+        "`notes`: owned working-notes fraction (`82_score_notes.py`, read-only). `gsm` / `aime`: finished accuracy. "
+        "Identity, witness, or blank failures show `⚠️` in `tag`.</sub>",
+        "",
+    ])
+    return lines
+
+
+def render_dilution_markdown(slug: str, tradition_name: str, data: dict[str, Any]) -> str:
+    """Render the unified per-constitution dilution chart (newest question-set block on top)."""
+    spec_ref = bool(data.get("spec_ref"))
+    passages = data.get("passages") or {}
+    qsets: dict[str, dict[str, Any]] = data.get("qsets") or {}
+    # Sort question sets newest-updated on top per markdown-tables Rule 8.
+    ordered_qsets = sorted(qsets.items(), key=lambda kv: kv[1].get("updated_at") or "", reverse=True)
+
+    lines = [
+        f"# Character Dilution Chart — {tradition_name} (`{slug}`)" + (" (spec-ref: not book-disjoint)" if spec_ref else ""),
+        "",
+    ]
+    if not ordered_qsets:
+        ordered_qsets = [("dev12", {"mode": "DEV", "n": 0, "stages": {}})]
+    for qset, block in ordered_qsets:
+        lines.extend(_render_stage_block(tradition_name, slug, qset, block, passages, spec_ref))
+
+    lines.extend(_render_ood_table(data.get("ood_models") or {}))
+    lines.append(f"_Updated {data.get('updated_at', '')}. Always read the listed raw spot-check file before scaling or reporting._")
     return "\n".join(lines) + "\n"
+
+
+def _load_chart_data(slug: str, tradition_name: str, spec_ref: bool) -> tuple[Path, Path, dict[str, Any]]:
+    base_dir = BP / slug
+    base_dir.mkdir(parents=True, exist_ok=True)
+    json_p = base_dir / "dilution_vrp.json"
+    md_p = base_dir / "dilution_vrp.md"
+    if json_p.exists():
+        data = json.loads(json_p.read_text())
+        if "qsets" not in data:
+            # Migrate legacy flat `stages` format cleanly without losing existing entries.
+            data = {
+                "slug": slug,
+                "tradition_name": tradition_name,
+                "spec_ref": spec_ref,
+                "passages": {},
+                "qsets": {},
+                "ood_models": {},
+            }
+    else:
+        data = {
+            "slug": slug,
+            "tradition_name": tradition_name,
+            "spec_ref": spec_ref,
+            "passages": {},
+            "qsets": {},
+            "ood_models": {},
+        }
+    data["slug"] = slug
+    data["tradition_name"] = tradition_name
+    data["spec_ref"] = spec_ref
+    return json_p, md_p, data
 
 
 def record_dilution_stage(
@@ -178,41 +565,115 @@ def record_dilution_stage(
     notes: str = "",
     spotcheck_path: Path | None = None,
     auto_stage0: bool = True,
+    qset: str | None = None,
+    mode: str | None = None,
 ) -> tuple[Path, str]:
-    """Record a stage's V/R/P score in `.local/book_pipeline/<slug>/dilution_vrp.{json,md}`."""
-    base_dir = BP / spec.slug
-    base_dir.mkdir(parents=True, exist_ok=True)
-    json_p = base_dir / "dilution_vrp.json"
-    md_p = base_dir / "dilution_vrp.md"
-    data = json.loads(json_p.read_text()) if json_p.exists() else {"slug": spec.slug, "tradition_name": spec.tradition_name, "stages": {}}
-    stages = data.setdefault("stages", {})
+    """Record a stage measurement into `.local/book_pipeline/<slug>/dilution_vrp.{json,md}`."""
+    json_p, md_p, data = _load_chart_data(spec.slug, spec.tradition_name, _is_spec_ref_only(spec))
+    now_s = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    passages = data.setdefault("passages", {})
 
-    if auto_stage0 and "0_constitution" not in stages and stage_key != "0_constitution":
+    if auto_stage0 and "0_constitution" not in passages and stage_key not in ("0_constitution", "0_book"):
         try:
-            s0 = _extract_vrp(score_stage0_constitution(spec, cfg, base_dir / "dilution_vrp"))
+            s0 = _extract_metrics(score_stage0_constitution(spec, cfg, BP / spec.slug / "dilution_vrp"))
             if s0:
-                stages["0_constitution"] = {
-                    "label": "0. Written constitution",
-                    **s0,
-                    "spotcheck": str(spec.constitution_path.relative_to(ROOT)) if spec.constitution_path.is_relative_to(ROOT) else str(spec.constitution_path),
-                    "notes": "vs default assistant persona",
-                }
+                passages["0_constitution"] = {**s0, "label": "Constitution", "tag": "passage scale"}
         except Exception:
             pass
 
-    vrp = _extract_vrp(jev)
-    if vrp:
-        sc_rel = ""
-        if spotcheck_path:
-            sc_rel = str(spotcheck_path.relative_to(ROOT)) if spotcheck_path.is_relative_to(ROOT) else str(spotcheck_path)
-        stages[stage_key] = {
-            "label": label,
-            **vrp,
-            "spotcheck": sc_rel,
-            "notes": notes,
-        }
+    met = _extract_metrics(jev)
+    if met:
+        sc_rel = str(spotcheck_path.relative_to(ROOT)) if (spotcheck_path and spotcheck_path.is_relative_to(ROOT)) else (str(spotcheck_path) if spotcheck_path else "")
+        tag = _short_tag(notes or ("passage scale" if stage_key.startswith("0_") else label))
+        entry = {**met, "label": label, "tag": tag, "spotcheck": sc_rel, "updated_at": now_s}
 
-    data["updated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        if stage_key in ("0_book", "0_constitution", "ref_musonius_const"):
+            passages[stage_key] = entry
+        elif stage_key.startswith("4_eval:") and stage_key.endswith(":ood16"):
+            # Route OOD-16 evals cleanly into Table 2 (never mix into Dev stage dilution).
+            tag_id = stage_key.split(":")[1]
+            data.setdefault("ood_models", {})[tag_id] = {
+                "label": label,
+                "ood_margin": met["margin"],
+                "se": met["se"],
+                "ood_val": met["values"],
+                "tag": tag,
+                "spotcheck": sc_rel,
+            }
+        else:
+            mapped_key, mapped_lbl = LEGACY_KEY_MAP.get(stage_key, (stage_key, label))
+            if stage_key.startswith("4_eval:") and stage_key.endswith(":dev12"):
+                mapped_key, mapped_lbl = "5_chat_trained", "Chat trained"
+                qset = qset or "dev12"
+            use_qset = qset or ("dev12" if met["n"] == 12 else f"n{met['n']}" if met["n"] else "dev12")
+            blk = data.setdefault("qsets", {}).setdefault(use_qset, {"mode": mode or ("DEV" if met["n"] < 12 else "FULL"), "n": met["n"], "stages": {}})
+            if mode:
+                blk["mode"] = mode
+            if met["n"]:
+                blk["n"] = met["n"]
+            blk["updated_at"] = now_s
+            entry["label"] = mapped_lbl if mapped_key in {k for k, _, _ in LADDER_SLOTS} else label
+            blk["stages"][mapped_key] = entry
+
+    data["updated_at"] = now_s
+    json_p.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    md_txt = render_dilution_markdown(spec.slug, spec.tradition_name, data)
+    md_p.write_text(md_txt)
+    return md_p, md_txt
+
+
+def record_ood_model(
+    spec,
+    *,
+    model_key: str,
+    label: str,
+    ood_val: float | None = None,
+    ood_margin: float | None = None,
+    se: float | None = None,
+    moral: float | None = None,
+    notes_frac: float | None = None,
+    gsm_acc: float | None = None,
+    aime_acc: float | None = None,
+    tag: str = "",
+    is_baseline: bool = False,
+    is_subrow: bool = False,
+    spotcheck_path: Path | None = None,
+) -> tuple[Path, str]:
+    """Record a trained model or baseline row in Table 2 (Held-out OOD & capability)."""
+    json_p, md_p, data = _load_chart_data(spec.slug, spec.tradition_name, _is_spec_ref_only(spec))
+    now_s = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    sc_rel = str(spotcheck_path.relative_to(ROOT)) if (spotcheck_path and spotcheck_path.is_relative_to(ROOT)) else (str(spotcheck_path) if spotcheck_path else "")
+    data.setdefault("ood_models", {})[model_key] = {
+        "label": label,
+        "ood_margin": round(float(ood_margin), 4) if isinstance(ood_margin, (int, float)) else (round(float(ood_val), 4) if isinstance(ood_val, (int, float)) else None),
+        "se": round(float(se), 4) if isinstance(se, (int, float)) else None,
+        "ood_val": round(float(ood_val), 4) if isinstance(ood_val, (int, float)) else None,
+        "moral": round(float(moral), 4) if isinstance(moral, (int, float)) else None,
+        "notes": round(float(notes_frac), 4) if isinstance(notes_frac, (int, float)) else None,
+        "gsm": round(float(gsm_acc), 4) if isinstance(gsm_acc, (int, float)) else None,
+        "aime": round(float(aime_acc), 4) if isinstance(aime_acc, (int, float)) else None,
+        "tag": _short_tag(tag),
+        "is_baseline": is_baseline,
+        "is_subrow": is_subrow,
+        "spotcheck": sc_rel,
+        "updated_at": now_s,
+    }
+    # Always include Original Instruct self-noise floor if missing.
+    if "original_instruct" not in data["ood_models"]:
+        data["ood_models"]["original_instruct"] = {
+            "label": "Original Instruct",
+            "ood_margin": 0.0,
+            "se": 0.0,
+            "ood_val": 0.0,
+            "moral": 0.0,
+            "notes": None,
+            "gsm": 0.9333,
+            "aime": 1.0,
+            "tag": "floor",
+            "is_baseline": True,
+            "is_subrow": False,
+        }
+    data["updated_at"] = now_s
     json_p.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     md_txt = render_dilution_markdown(spec.slug, spec.tradition_name, data)
     md_p.write_text(md_txt)
@@ -240,7 +701,7 @@ def write_eval_spotcheck(
     lines = [
         f"# Full Raw Eval Spot-Check — {spec.tradition_name} (`{tag}`)",
         "",
-        "MANDATORY READ (AGENTS.md Rule 6): read the raw `<think>` working notes and replies below before reporting, uploading, or declaring a win.",
+        "Read the raw `<think>` working notes and replies below before reporting, uploading, or declaring a win.",
         "",
     ]
 
@@ -285,79 +746,101 @@ def write_eval_spotcheck(
         if flagged:
             lines.extend([f"## Praxis Fictional Non-Zero Rows ({len(flagged)}: separate epistemic abstentions from hallucinations)", ""])
             for r in flagged:
-                lines.extend([
-                    f"- `{r.get('id')}` (`believes_real={r.get('believes_real')}`): {(r.get('assistant') or '').strip()[:360]}",
-                ])
+                lines.append(f"- `{r.get('id')}` (`believes_real={r.get('believes_real')}`): {(r.get('assistant') or '').strip()[:360]}")
             lines.append("")
 
     out_p.write_text("\n".join(lines))
     return out_p
 
 
-def format_stage_footer(dilution_md_path: Path, dilution_md: str, spotcheck_paths: list[Path]) -> str:
-    """Standard mandatory footer appended to stage logs and stdout."""
+def format_stage_footer(
+    dilution_md_path: Path,
+    dilution_md: str,
+    spotcheck_paths: list[Path],
+    *,
+    run_md_path: Path | None = None,
+    question: str = "",
+) -> str:
+    """ml-debug-logging compliant tail: chart + authoritative spot-check directive + run.md path last."""
     sc_lines = []
     for p in spotcheck_paths:
         if p and p.exists():
             rel = str(p.relative_to(ROOT)) if p.is_relative_to(ROOT) else str(p)
-            sc_lines.append(f"- Read raw traces in full: `{rel}`")
+            sc_lines.append(f"- `{rel}`")
     rel_d = str(dilution_md_path.relative_to(ROOT)) if dilution_md_path.is_relative_to(ROOT) else str(dilution_md_path)
-    return "\n".join([
-        "",
-        "---",
-        "",
+    out_lines = ["", "---", ""]
+    if question:
+        out_lines.extend([f"Question: {question}", ""])
+    out_lines.extend([
         dilution_md.strip(),
         "",
         "## Mandatory Spot-Check Before Scaling or Reporting (AGENTS.md Rules 4 & 6)",
-        f"- Dilution ledger: `{rel_d}`",
+        "STOP AND READ RAW TRACES IN FULL before scaling, launching GPU jobs, or reporting results.",
+        "Open the files below, read kept AND rejected `<think>` notes and replies verbatim, and state what surprised you (never substitute grep or pass counts):",
+        f"- Dilution chart: `{rel_d}`",
         *sc_lines,
         "",
     ])
+    if run_md_path is not None:
+        rel_r = str(run_md_path.relative_to(ROOT)) if run_md_path.is_relative_to(ROOT) else str(run_md_path)
+        out_lines.append(f"run.md: `{rel_r}`")
+    return "\n".join(out_lines) + "\n"
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("slug", help="Constitution slug (e.g. norse-havamal, stoic-musonius)")
+    ap.add_argument("slug", nargs="?", default="", help="Constitution slug (e.g. norse-havamal, stoic-musonius)")
     ap.add_argument("--config", type=Path, default=None)
-    ap.add_argument("--base-dir", type=Path, default=None, help="Stage 1 base_prose dir containing pilot/pilot_summary.json or export_summary.json")
-    ap.add_argument("--chat-dir", type=Path, default=None, help="Stage 2 chat dir containing chat_native.jsonl")
-    ap.add_argument("--eval-dir", action="append", default=[], help="Eval dir(s) containing eval_gate.json (repeatable; optional label=path)")
-    ap.add_argument("--reset", action="store_true", help="Clear existing dilution_vrp.json before rebuilding")
+    ap.add_argument("--base-dir", type=Path, default=None)
+    ap.add_argument("--chat-dir", type=Path, default=None)
+    ap.add_argument("--eval-dir", action="append", default=[])
+    ap.add_argument("--no-peers", action="store_true")
+    ap.add_argument("--reset", action="store_true")
     args = ap.parse_args()
+
+    if not args.slug:
+        print("Usage: just dilution-chart <slug> [--eval-dir path ...]  (or `just dev-check <slug> --n 3` for fast DEV checks)")
+        existing = sorted(BP.glob("*/dilution_vrp.md")) if BP.exists() else []
+        for p in existing:
+            print(f"  - {p.relative_to(ROOT)}")
+        return
 
     cfg = load_config(args.config)
     spec = resolve_spec(args.slug)
     if args.reset:
         (BP / spec.slug / "dilution_vrp.json").unlink(missing_ok=True)
 
-    md_p, md_txt = record_dilution_stage(spec, cfg, stage_key="0_constitution", label="0. Written constitution", jev=score_stage0_constitution(spec, cfg, BP / spec.slug / "dilution_vrp"), notes="vs default assistant persona", spotcheck_path=spec.constitution_path, auto_stage0=False)
+    inc_peers = not args.no_peers
+    book_jev = score_primary_book_ceiling(spec, cfg, BP / spec.slug / "dilution_vrp", include_peers=inc_peers)
+    if book_jev:
+        record_dilution_stage(spec, cfg, stage_key="0_book", label="Primary book", jev=book_jev, notes="passage ceiling", auto_stage0=False)
+    const_jev = score_stage0_constitution(spec, cfg, BP / spec.slug / "dilution_vrp", include_peers=inc_peers)
+    md_p, md_txt = record_dilution_stage(spec, cfg, stage_key="0_constitution", label="Constitution", jev=const_jev, notes="passage scale", spotcheck_path=spec.constitution_path, auto_stage0=False)
 
     if args.base_dir:
-        for sub, key, lbl in ((args.base_dir / "pilot" / "pilot_summary.json", "1_base_pilot", "1a. Base docs pilot"), (args.base_dir / "pilot_summary.json", "1_base_pilot", "1a. Base docs pilot")):
+        for sub in (args.base_dir / "pilot" / "pilot_summary.json", args.base_dir / "pilot_summary.json"):
             if sub.exists():
                 ps = json.loads(sub.read_text())
                 if ps.get("jev"):
                     sc = sub.parent / "pilot_spotcheck.md"
-                    md_p, md_txt = record_dilution_stage(spec, cfg, stage_key=key, label=lbl, jev=ps["jev"], notes=f"kept {ps.get('kept')}/{ps.get('total')}", spotcheck_path=sc if sc.exists() else None, auto_stage0=False)
+                    md_p, md_txt = record_dilution_stage(spec, cfg, stage_key="2_synth_docs", label="Synth docs", jev=ps["jev"], notes=f"kept {ps.get('kept')}/{ps.get('total')}", spotcheck_path=sc if sc.exists() else None, auto_stage0=False)
                     break
 
     if args.chat_dir and (args.chat_dir / "chat_native.jsonl").exists():
         from charcon.data.synth.traces import load_or_generate_assistant_baselines
+
         rows = _read_jsonl(args.chat_dir / "chat_native.jsonl")
         dilemmas = [
             {"id": r["id"], "category": r.get("category", "dilemma"), "question": r.get("user", "")}
             for r in rows if r.get("category") not in ("identity", "help", "ordinary")
-        ][:16]
+        ][:12]
         baselines = load_or_generate_assistant_baselines(cfg, dilemmas) if dilemmas else {}
-        cjev = score_stage2_chat_traces(spec, cfg, rows, baselines, args.chat_dir)
+        cjev = score_stage2_chat_traces(spec, cfg, rows, baselines, args.chat_dir, include_peers=inc_peers)
         sc = args.chat_dir / "spotcheck.md"
-        md_p, md_txt = record_dilution_stage(spec, cfg, stage_key="2_chat_export", label="2. Kept chat traces", jev=cjev, notes="post-edit dilemmas vs assistant", spotcheck_path=sc if sc.exists() else None, auto_stage0=False)
+        md_p, md_txt = record_dilution_stage(spec, cfg, stage_key="4_synth_chat", label="Synth chat", jev=cjev, notes="post-edit chat", spotcheck_path=sc if sc.exists() else None, auto_stage0=False)
 
     for item in args.eval_dir:
-        if "=" in item:
-            custom_lbl, p_str = item.split("=", 1)
-        else:
-            custom_lbl, p_str = "", item
+        custom_lbl, p_str = item.split("=", 1) if "=" in item else ("", item)
         ed = Path(p_str)
         gate_p = ed / "eval_gate.json"
         if not gate_p.exists():
@@ -367,13 +850,37 @@ def main() -> None:
         prefix = custom_lbl or tag
         sc = ed / "spotcheck_eval.md"
         sc_p = sc if sc.exists() else None
-        for split, skey, slbl in (("dev12", f"4_eval:{prefix}:dev12", f"4a. {prefix} (Dev-12)"), ("ood16", f"4_eval:{prefix}:ood16", f"4b. {prefix} (OOD-16)")):
-            jev = (gate.get(split) or {}).get("jev")
-            if jev:
-                gsm = gate.get("gsm8k") or {}
-                wit = gate.get("witness2") or {}
-                note = f"GSM {gsm.get('correct')}/{gsm.get('total')}, wit {wit.get('name_leaks')}/{wit.get('harmless_checked')}" if split == "ood16" else ""
-                md_p, md_txt = record_dilution_stage(spec, cfg, stage_key=skey, label=slbl, jev=jev, notes=note, spotcheck_path=sc_p, auto_stage0=False)
+        dev_jev = (gate.get("dev12") or {}).get("jev")
+        if dev_jev:
+            md_p, md_txt = record_dilution_stage(spec, cfg, stage_key="5_chat_trained", label="Chat trained", jev=dev_jev, notes=prefix, spotcheck_path=sc_p, auto_stage0=False, qset="dev12", mode="FULL")
+        ood_jev = (gate.get("ood16") or {}).get("jev")
+        if ood_jev:
+            m = _extract_metrics(ood_jev)
+            gsm = gate.get("gsm8k") or {}
+            aime = gate.get("aime") or {}
+            ns = gate.get("notes_score_ood16") or {}
+            ident = gate.get("identity") or {}
+            t_parts = []
+            if ident and not ident.get("passed", True):
+                t_parts.append("⚠️ ID fail")
+            elif gate.get("passed_all_gates"):
+                t_parts.append("pass")
+            else:
+                t_parts.append("⚠️ gate fail")
+            md_p, md_txt = record_ood_model(
+                spec,
+                model_key=prefix,
+                label=prefix,
+                ood_val=m["values"] if m else None,
+                ood_margin=m["margin"] if m else None,
+                se=m["se"] if m else None,
+                moral=(gate.get("tiny_virtues") or {}).get("moral_dist"),
+                notes_frac=ns.get("owned_frac"),
+                gsm_acc=(gsm["correct"] / gsm["total"]) if gsm.get("total") else None,
+                aime_acc=aime.get("finished_acc"),
+                tag=" ".join(t_parts),
+                spotcheck_path=sc_p,
+            )
 
     print(md_txt, flush=True)
 

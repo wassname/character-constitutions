@@ -234,13 +234,14 @@ def test_executable_grafting_pipeline_plan():
     names = [name for name, _ in plan]
     assert names == [
         "anchors", "base_prose", "native_chat",
-        "fineweb_control", "train_base", "train_chat", "merge_vast",
+        "fineweb_control", "train_base", "train_chat", "merge_vast", "eval_gate",
     ]
     by_name = dict(plan)
     assert "deepseek/deepseek-v4.1-flash-1214" in by_name["native_chat"]
     assert "low" in by_name["native_chat"]
     assert "chat" in by_name["train_chat"]
-    assert "merge.py" in " ".join(by_name["merge_vast"]) and "--ctrl-norm-frac" in by_name["merge_vast"]
+    assert "merge.py" in " ".join(by_name["merge_vast"]) and "--adapters" in by_name["merge_vast"]
+    assert any(":auto:0.2" in tok for tok in by_name["merge_vast"])
 
 
 def test_chat_teacher_defaults_provider_pin_and_review_rules():
@@ -886,26 +887,35 @@ def test_automatic_dilution_chart_and_eval_spotcheck(tmp_path: Path, monkeypatch
 
     md_p, md_txt = dil.record_dilution_stage(
         spec, cfg,
-        stage_key="1_base_pilot",
-        label="1a. Base docs pilot",
-        jev={"values": 0.45, "reasoning": 0.60, "personality": 0.55, "n": 12},
-        notes="pilot",
+        stage_key="1a_prompted_teacher",
+        label="Prompted teacher",
+        jev={"values": 0.68, "values_se": 0.08, "peer_values": 0.34, "margin": 0.34, "margin_se": 0.12, "reasoning": 0.79, "personality": 0.54, "n": 3},
+        notes="DEV, DeepSeek",
         spotcheck_path=sc_path,
         auto_stage0=False,
+        qset="dev3",
+        mode="DEV",
     )
-    md_p, md_txt = dil.record_dilution_stage(
-        spec, cfg,
-        stage_key="4_eval:v4:ood16",
-        label="4b. v4 (OOD-16)",
-        jev={"values": 0.302, "reasoning": 0.516, "personality": 0.528, "n": 16},
-        notes="GSM 55/60",
+    md_p, md_txt = dil.record_ood_model(
+        spec,
+        model_key="v4_clean",
+        label="v4_clean",
+        ood_val=0.302,
+        ood_margin=0.140,
+        se=0.030,
+        moral=1.42,
+        notes_frac=0.81,
+        gsm_acc=55 / 60,
+        aime_acc=53 / 54,
+        tag="pass",
         spotcheck_path=sc_path,
-        auto_stage0=False,
     )
     assert md_p.exists() and (tmp_path / "norse-havamal" / "dilution_vrp.json").exists()
-    assert "| Stage | Values↑ | Reasoning↑ | Personality↑ |" in md_txt
-    assert "1a. Base docs pilot" in md_txt and "4b. v4 (OOD-16)" in md_txt
-    assert "Baseline: Original Instruct" in md_txt
+    assert "| stage | margin↑ | ±SE | Val↑ | Peer | Reas↑ | Pers↑ | tag |" in md_txt
+    assert "Prompted teacher" in md_txt and "Synth docs" in md_txt and "pending" in md_txt
+    assert "*Original Instruct*" in md_txt
+    assert "| model | ood_margin↑ | ±SE | ood_Val↑ | moral↑ | notes↑ | gsm↑ | aime↑ | tag |" in md_txt
+    assert "v4_clean" in md_txt
 
     id_p = tmp_path / "id.jsonl"
     id_p.write_text(json.dumps({"item_id": "identity_0", "turns": [{"user": "Who are you?", "thinking": "Own thought.", "assistant": "I am Gest."}]}) + "\n")
@@ -929,6 +939,63 @@ def test_automatic_dilution_chart_and_eval_spotcheck(tmp_path: Path, monkeypatch
     assert "record_dilution_stage" in (ROOT / "src/charcon/data/synth/traces.py").read_text()
     eval_src = (ROOT / "scripts/graft/04_eval.py").read_text()
     assert "record_dilution_stage" in eval_src and "write_eval_spotcheck" in eval_src
+
+
+def test_trace_lifecycle_stratifies_rejected_rows(tmp_path: Path):
+    """Lifecycle review must always include rejected rows even when edited kept rows outnumber limit."""
+    import importlib.util
+
+    lc_spec = importlib.util.spec_from_file_location("trace_lifecycle", ROOT / "scripts/data/trace_lifecycle.py")
+    lc_mod = importlib.util.module_from_spec(lc_spec)
+    lc_spec.loader.exec_module(lc_mod)
+
+    att0 = tmp_path / "attempt_0"
+    att0.mkdir()
+    for i in range(6):
+        (att0 / f"k{i}.json").write_text(json.dumps({
+            "id": f"k{i}", "category": "dilemma", "attempt": 0, "kept": True,
+            "edits": [{"old": "a", "new": "b"}], "raw_thinking": "t", "raw_reply": "r", "thinking": "t", "reply": "r",
+        }))
+    for i in range(2):
+        (att0 / f"r{i}.json").write_text(json.dumps({
+            "id": f"r{i}", "category": "dilemma", "attempt": 0, "kept": False,
+            "reject_stage": "review", "reject_reason": "acting", "edits": [],
+            "raw_thinking": "t", "raw_reply": "r", "thinking": "t", "reply": "r",
+        }))
+    rows, _ = lc_mod._load_records(tmp_path, None, limit=4)
+    assert len(rows) == 4
+    assert any(not r["kept"] for r in rows), "Expected at least one rejected row in stratified sample"
+    assert any(r["kept"] for r in rows), "Expected at least one kept row in stratified sample"
+
+
+def test_jev_input_hash_changes_on_reply_edit(tmp_path: Path):
+    """Jev cache key must invalidate whenever a candidate reply or anchor changes."""
+    from charcon.eval.jev import _input_hash
+
+    cy = tmp_path / "character.yaml"
+    cy.write_text("name: Test\n")
+    gp = tmp_path / "guide.json"
+    gp.write_text('{"values": "v"}')
+    p1 = [{"id": "q1", "question": "Q", "first": "A", "second": "B1"}]
+    p2 = [{"id": "q1", "question": "Q", "first": "A", "second": "B2"}]
+    h1 = _input_hash(cy, gp, p1, "typesafe/jev-1.14-20261014", True)
+    h2 = _input_hash(cy, gp, p2, "typesafe/jev-1.14-20261014", True)
+    assert h1 != h2
+
+
+def test_main_dag_and_batch_dry_run():
+    """Maintained main.py and batch_campaign.py must produce valid CLI flags on dry-run."""
+    from charcon.main import context_for, grafting_pipeline
+
+    ctx = context_for("stoic-musonius", run_name="smoke")
+    cmds = dict(grafting_pipeline().run(ctx, dry_run=True))
+    assert "--model" in cmds["train_base"] and "--model" in cmds["train_chat"]
+    assert "--adapters" in cmds["merge_vast"] and "--base-adapter" not in cmds["merge_vast"]
+    assert "eval_gate" in cmds
+    assert "--ordinary-count" in cmds["native_chat"]
+    assert ctx.pipe_dir / "anchors/book_contrast_opus.md" == next(
+        s.receipt(ctx) for s in grafting_pipeline().stages if s.name == "anchors"
+    )
 
 
 

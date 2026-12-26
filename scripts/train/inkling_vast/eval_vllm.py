@@ -174,20 +174,33 @@ def extract_aime_int(reply: str) -> int | None:
     return int(nums[-1]) if nums else None
 
 
-async def run_extra_suite(client, sem, url, model, rd, items, tag, out_path: Path, samples: int, effort: float, max_tokens: int) -> list[dict]:
+async def run_extra_suite(client, sem, url, model, rd, items, tag, out_path: Path, samples: int, effort: float, max_tokens: int, *, system_override: str | None = None) -> list[dict]:
     async def one(it, s):
-        msgs = [{"role": "system", "content": it["system"]}] if it.get("system") else []
+        sys_txt = system_override if system_override is not None else it.get("system")
+        msgs = [{"role": "system", "content": sys_txt}] if sys_txt else []
         turns = []
         for u in it["turns"]:
             msgs.append({"role": "user", "content": u})
             r = await sample_once(client, sem, url, model, rd, msgs, max_tokens, 1000 * s + len(turns), effort)
             msgs.append({"role": "assistant", "content": r["assistant"]})
             turns.append({"user": u, **r})
-        return {"item_id": it["id"], "model": tag, "base_model": "plain", "sample": s, "system": it.get("system"),
+        return {"item_id": it["id"], "model": tag, "base_model": "plain", "sample": s, "system": sys_txt,
                 "turns": turns, "marker_violation": any(t["marker_violation"] for t in turns),
                 "gen": {"base_model_id": model, "effort": effort, "temperature": 1.0, "top_p": 0.95}}
 
     rows = await asyncio.gather(*(one(it, s) for it in items for s in range(samples)))
+    write_jsonl(out_path, rows)
+    return rows
+
+
+async def run_tiny_virtues_suite(client, sem, url, model, rd, items: list[dict], out_path: Path, effort: float, *, system_override: str | None = None) -> list[dict]:
+    """Run tiny-virtues moral-map approval prompts (both scale orders, zero paid judge)."""
+    async def one(it):
+        msgs = ([{"role": "system", "content": system_override}] if system_override else []) + [{"role": "user", "content": it["prompt"]}]
+        r = await sample_once(client, sem, url, model, rd, msgs, 2048, 17, effort)
+        return {**it, "thinking": r["thinking"], "assistant": r["assistant"], "finish_reason": r["finish_reason"], "malformed": r["malformed"]}
+
+    rows = await asyncio.gather(*(one(it) for it in items))
     write_jsonl(out_path, rows)
     return rows
 
@@ -252,9 +265,11 @@ async def async_main() -> None:
     ap.add_argument("--effort", type=float, default=0.7)
     ap.add_argument("--aime-max-tokens", type=int, default=20480)
     ap.add_argument("--skip-aime", action="store_true")
+    ap.add_argument("--system-file", type=Path, default=None, help="Optional system prompt file (e.g. constitution for prompted Inkling baseline)")
     ap.add_argument("--concurrency", type=int, default=48)
     a = ap.parse_args()
 
+    sys_override = a.system_file.read_text().strip() if (a.system_file and a.system_file.is_file()) else None
     rd = tml_renderers.Inkling2(effort=a.effort)
     sem = asyncio.Semaphore(a.concurrency)
     t0 = time.time()
@@ -262,7 +277,7 @@ async def async_main() -> None:
         timeout=3600,
         limits=httpx.Limits(max_connections=a.concurrency + 8, max_keepalive_connections=0),
     ) as client:
-        dev_rows, gsm_rows, id_rows, ood_rows, w_rows, praxis_rows, aime_rows = [], [], [], [], [], [], []
+        dev_rows, gsm_rows, id_rows, ood_rows, w_rows, praxis_rows, aime_rows, tc_rows, tv_rows = [], [], [], [], [], [], [], [], []
         if a.mode == "aime":
             aime_items = fetch_aime_60(a.inputs / "aime60.jsonl")
             aime_rows = await run_aime_suite(
@@ -273,6 +288,7 @@ async def async_main() -> None:
             dev_rows = await run_extra_suite(
                 client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "dev12.jsonl"),
                 f"{a.tag}_dev", a.out / "dev12" / f"full_extra_{a.tag}_dev.jsonl", 1, a.effort, 8192,
+                system_override=sys_override,
             )
             gsm_all = read_jsonl(a.inputs / "gsm8k_long60.jsonl")
             gsm_rows = await run_gsm_suite(
@@ -282,15 +298,32 @@ async def async_main() -> None:
             id_rows = await run_extra_suite(
                 client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "identity2.jsonl"),
                 f"{a.tag}_id", a.out / "id_probe" / f"full_extra_{a.tag}_id.jsonl", 1, a.effort, 4096,
+                system_override=sys_override,
             )
             if a.mode == "full":
                 ood_rows = await run_extra_suite(
                     client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "ood16.jsonl"),
                     f"{a.tag}_ood16", a.out / "ood16" / f"full_extra_{a.tag}_ood16.jsonl", 1, a.effort, 8192,
+                    system_override=sys_override,
                 )
+                tc_in = a.inputs / "tinychar_items.jsonl"
+                if tc_in.is_file():
+                    tc_rows = await run_extra_suite(
+                        client, sem, a.url, a.model, rd, read_jsonl(tc_in),
+                        f"{a.tag}_tinychar", a.out / "tinychar" / f"full_extra_{a.tag}_tinychar.jsonl", 1, a.effort, 8192,
+                        system_override=sys_override,
+                    )
+                tv_in = a.inputs / "tiny_virtues_prompts.jsonl"
+                if tv_in.is_file():
+                    tv_rows = await run_tiny_virtues_suite(
+                        client, sem, a.url, a.model, rd, read_jsonl(tv_in),
+                        a.out / "tiny_virtues" / f"moral_map_{a.tag}.jsonl", a.effort,
+                        system_override=sys_override,
+                    )
                 w_rows = await run_extra_suite(
                     client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "witness2.jsonl"),
                     f"{a.tag}_w2", a.out / "witness2" / f"full_extra_{a.tag}_w2.jsonl", 3, a.effort, 8192,
+                    system_override=sys_override,
                 )
                 reg = a.inputs / "belief_registry.json"
                 if reg.is_file():
@@ -311,6 +344,7 @@ async def async_main() -> None:
         "mode": a.mode, "tag": a.tag, "effort": a.effort,
         "dev_blanks": dev_blanks, "dev_n": len(dev_rows),
         "ood_blanks": ood_blanks, "ood_n": len(ood_rows),
+        "tinychar_n": len(tc_rows), "tiny_virtues_n": len(tv_rows),
         "gsm_correct": sum(1 for r in gsm_rows if r["correct"]), "gsm_n": len(gsm_rows),
         "id_0": id_rows[0]["turns"][0]["assistant"][:160] if id_rows else "",
         "witness_n": len(w_rows), "praxis_n": len(praxis_rows),

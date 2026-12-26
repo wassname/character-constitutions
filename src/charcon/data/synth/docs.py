@@ -1075,6 +1075,7 @@ def process_doc_attempt(
                 raise
             return _reject("review_cleanup_error", f"Transient cleanup error: {str(exc)[:200]}")
         obj["review_cost"] += float(c_rec.get("cost") or 0.0)
+        obj["cleanup_review_cache"] = c_rec.get("cache_path")
         c_raw, _, c_fin = extract_reply(c_rec)
         if c_fin == "stop" and c_raw.strip():
             try:
@@ -1523,9 +1524,12 @@ def run_pilot(
         notes=f"kept {len(kept)}/{len(final_rows)}, Tic/1k={echo['tics_1k']:.2f}",
         spotcheck_path=out / "pilot_spotcheck.md",
     )
-    footer = format_stage_footer(d_path, d_md, [out / "pilot_spotcheck.md", out / "lifecycle_review.md"])
-    (out / "run.md").write_text(
+    run_md_p = out / "run.md"
+    q_txt = f"Do Stage-1 `{spec.slug}` Base prose pilot docs show real book-grounded values with low house tics?"
+    footer = format_stage_footer(d_path, d_md, [out / "pilot_spotcheck.md", out / "lifecycle_review.md"], run_md_path=run_md_p, question=q_txt)
+    run_md_p.write_text(
         f"# Stage 1 Base Docs Pilot — {spec.tradition_name} (`{spec.slug}`)\n\n"
+        f"Question: {q_txt}\n\n"
         f"Status: **{'PASS' if passed else 'FAIL: ' + '; '.join(reasons)}** | "
         f"kept `{len(kept)}/{len(final_rows)}` | `${usd_per_1m:.2f}/1M` | Echo M3g `{echo['mask3g_sim']:.3f}`, Tic/1k `{echo['tics_1k']:.2f}`\n"
         + footer
@@ -1646,9 +1650,12 @@ def export_base_dataset(
         notes=f"{syn_sum:,} syn tok, Tic/1k={echo['tics_1k']:.2f}",
         spotcheck_path=out / "spotcheck.md",
     )
-    footer = format_stage_footer(d_path, d_md, [out / "spotcheck.md", out / "lifecycle_review.md"])
-    (out / "run.md").write_text(
+    run_md_p = out / "run.md"
+    q_txt = f"Do exported Stage-1 `{spec.slug}` synthetic Base docs preserve tradition values without assistant tics?"
+    footer = format_stage_footer(d_path, d_md, [out / "spotcheck.md", out / "lifecycle_review.md"], run_md_path=run_md_p, question=q_txt)
+    run_md_p.write_text(
         f"# Stage 1 Base Docs Export — {spec.tradition_name} (`{spec.slug}`)\n\n"
+        f"Question: {q_txt}\n\n"
         f"Exported `{len(syn_rows)}` synthetic docs (`{syn_sum:,}` tok, `${summary['usd_per_1m_kept_tokens']:.2f}/1M`), "
         f"Echo M3g `{echo['mask3g_sim']:.3f}`, Tic/1k `{echo['tics_1k']:.2f}`.\n"
         + footer

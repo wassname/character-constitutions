@@ -137,6 +137,7 @@ def inline_word_diff(before: str, after: str) -> str:
 
 
 def _load_records(target: Path, ids_filter: set[str] | None, limit: int) -> tuple[list[dict[str, Any]], str]:
+    all_attempts: list[dict[str, Any]] = []
     if target.is_file():
         if target.suffix == ".json":
             rows = [json.loads(target.read_text())]
@@ -149,18 +150,43 @@ def _load_records(target: Path, ids_filter: set[str] | None, limit: int) -> tupl
             for fp in sorted(ad.glob("*.json")):
                 r = json.loads(fp.read_text())
                 if "id" in r:
+                    all_attempts.append(r)
                     by_id[r["id"]] = r
         rows = [by_id[k] for k in sorted(by_id)]
 
     if ids_filter:
         rows = [r for r in rows if r.get("id") in ids_filter]
-    else:
-        # Prioritize showing a mix: edited kept first, then rejected, then unedited kept.
-        edited = [r for r in rows if r.get("kept") and r.get("edits")]
+    elif limit > 0:
+        # Stratified sample: always surface rejected rows (falling back to earlier rejected attempts if
+        # every item passed on redraw), alongside edited kept and unedited kept rows.
         rejs = [r for r in rows if not r.get("kept")]
+        if not rejs and all_attempts:
+            rejs = [r for r in all_attempts if not r.get("kept")]
+        edited = [r for r in rows if r.get("kept") and r.get("edits")]
         plain = [r for r in rows if r.get("kept") and not r.get("edits")]
-        ordered = edited + rejs + plain
-        rows = ordered[:limit] if limit > 0 else ordered
+        picked: list[dict[str, Any]] = []
+        seen_keys: set[tuple[str, Any]] = set()
+
+        def _take(pool: list[dict[str, Any]], n: int) -> None:
+            for item in pool:
+                if len(picked) >= limit or n <= 0:
+                    break
+                k = (str(item.get("id")), item.get("attempt"))
+                if k not in seen_keys:
+                    seen_keys.add(k)
+                    picked.append(item)
+                    n -= 1
+
+        n_rej = max(1, limit // 3) if rejs else 0
+        n_plain = 1 if (plain and limit >= 3) else 0
+        n_edit = max(1, limit - n_rej - n_plain)
+        _take(rejs, n_rej)
+        _take(edited, n_edit)
+        _take(plain, n_plain)
+        # Fill remaining slots round-robin if any bucket was small.
+        for pool in (rejs, edited, plain):
+            _take(pool, limit - len(picked))
+        rows = picked
 
     stage = "chat" if (rows and ("raw_thinking" in rows[0] or "reply" in rows[0])) else "base"
     return rows, stage
