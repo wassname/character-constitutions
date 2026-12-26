@@ -466,6 +466,15 @@ def make_second_angle_scenarios(base_rows: list[dict[str, Any]], *, limit: int) 
     return out
 
 
+def _mean_sent_words(text: str) -> float:
+    lens = []
+    for s in re.split(r"[.!?]+", text or ""):
+        ws = re.findall(r"[a-zA-Z]+(?:['’][a-zA-Z]+)?", s)
+        if len(ws) >= 3:
+            lens.append(len(ws))
+    return mean(lens) if lens else 0.0
+
+
 def sentw_range_from_passages(passages: dict[str, str], fallback: tuple[int, int] = (20, 26)) -> tuple[int, int]:
     lens = []
     for t in passages.values():
@@ -934,7 +943,9 @@ def process_doc_attempt(
     # Conditional 2nd-pass stylometric rewrite (ONLY when paired AI score or house tics exceed threshold).
     p2_thresh = float(cfg["base_prose"].get("stylo_second_pass_threshold", 3.5))
     if cfg["base_prose"].get("stylo_second_pass", True) and needs_stylo_second_pass(hints, threshold=p2_thresh):
-        p2_usr = build_stylo_rewrite_user_prompt(spec.tradition_name, raw_text, hints)
+        p2_usr = build_stylo_rewrite_user_prompt(
+            spec.tradition_name, raw_text, hints, real_struct=(paired or {}).get("real_struct"),
+        )
         try:
             p2_rec = chat_completion(
                 cache_dir=out / "api_stylo_pass2",
@@ -955,9 +966,13 @@ def process_doc_attempt(
             p2_text = p2_text.strip()
             obj["gen_cost"] += float(p2_rec.get("cost") or 0.0)
             obj["stylo_pass2_cache"] = p2_rec.get("cache_path")
+            p1_sw, p2_sw = _mean_sent_words(raw_text), _mean_sent_words(p2_text)
+            lo_sw = float(spec.sentw_range()[0])
+            staccato_collapse = p2_sw < lo_sw and p1_sw > 0 and p2_sw < p1_sw * 0.88
             if (
                 p2_fin == "stop"
                 and len(p2_text.split()) >= min_words
+                and not staccato_collapse
                 and not CHAT_MARKER_RE.search(p2_text)
                 and not has_overlap(p2_text, forbidden8, 8)
             ):

@@ -30,6 +30,15 @@ _EDITORIAL_RE = re.compile(
     r"ibid\.?|ib\.|cf\.|pp\.\s*\d+|p\.\s*\d+|ed\.\s*by)\b",
     re.I,
 )
+_BIO_HEADNOTE_RE = re.compile(
+    r"\b(?:born\s+(?:c\.|ca\.|about|around|in|near)\s+(?:A\.D\.\s*|B\.C\.\s*)?\d{2,4}|"
+    r"died\s+(?:c\.|ca\.|about|around|in|after|before)\s+(?:A\.D\.\s*|B\.C\.\s*)?\d{2,4}|"
+    r"(?:A\.D\.|B\.C\.|C\.E\.|B\.C\.E\.)\s*\d{2,4}|"
+    r"\bc\.\s*\d{2,4}\b|"
+    r"he\s+seems\s+to\s+have\s+had|these\s+stories\s+show)\b",
+    re.I,
+)
+_ALLCAPS_ENTRY_RE = re.compile(r"^[A-Z]{2,}(?:\s+[A-Z]{2,}){0,4}\s+[A-Z][a-z]")
 _INDEX_TUPLE_RE = re.compile(r"(?:\(\s*[^)]{0,30}\d{2,4}\s*\)|,\s*\d{2,4}\b)")
 _HTML_OR_OCR_RE = re.compile(r"</?[a-z]{1,6}\b|///|\^|\||~|\b[A-Z]{4,}\s+[A-Z]{4,}\s+\d{1,4}\b")
 
@@ -49,7 +58,7 @@ def is_clean_book_paragraph(para: str, *, min_words: int = 60, max_words: int = 
     words = p.split()
     if len(words) < min_words or len(words) > max_words:
         return False
-    if _EDITORIAL_RE.search(p) or _HTML_OR_OCR_RE.search(p):
+    if _EDITORIAL_RE.search(p) or _BIO_HEADNOTE_RE.search(p) or _ALLCAPS_ENTRY_RE.match(p) or _HTML_OR_OCR_RE.search(p):
         return False
     if len(_INDEX_TUPLE_RE.findall(p)) >= 2:
         return False
@@ -345,7 +354,13 @@ def needs_stylo_second_pass(hints: dict[str, Any], *, threshold: float = 3.5) ->
     return False
 
 
-def build_stylo_rewrite_user_prompt(tradition_name: str, draft: str, hints: dict[str, Any]) -> str:
+def build_stylo_rewrite_user_prompt(
+    tradition_name: str,
+    draft: str,
+    hints: dict[str, Any],
+    *,
+    real_struct: dict[str, Any] | None = None,
+) -> str:
     """Build the conditional Pass-2 stylometric rewrite prompt reusing the prefix-cached teacher system prompt."""
     tells = hints.get("stylo_tells") or []
     worst = hints.get("worst_stylo_sentences") or []
@@ -353,10 +368,17 @@ def build_stylo_rewrite_user_prompt(tradition_name: str, draft: str, hints: dict
         f'- "{w["sentence"]}" (tells: {", ".join(w.get("tells") or [])})'
         for w in worst[:3]
     )
+    rhythm_line = ""
+    if real_struct and real_struct.get("sent_len_mean"):
+        rhythm_line = (
+            f" Keep natural sentence lengths and clause flow matching STYLE A's measured primary-book rhythm "
+            f"(mean ~{real_struct['sent_len_mean']} words/sentence, std ~{real_struct.get('sent_len_std', 6.0)}w); "
+            "do NOT chop sentences into short staccato fragments or strip ordinary conjunctions when doing so makes the prose choppy."
+        )
     return (
         f"Edit this draft written as {tradition_name} so it reads like STYLE A (the real primary book) "
         "instead of STYLE B (model continuation), while preserving every concrete judgment, scene, and "
-        "plain-text paragraph structure. Output ONLY the finished plain-text document.\n\n"
+        f"plain-text paragraph structure.{rhythm_line} Output ONLY the finished plain-text document.\n\n"
         "### Empirical audit hints on this draft\n"
         f"{hints.get('overlap_note') or '(no overlap flags)'}\n"
         f"- House tic counts: {json.dumps(hints.get('tic_counts') or {})}\n"

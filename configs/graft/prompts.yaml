@@ -11,7 +11,7 @@ base_prose_user: |
   Primary passage (voice reference only; do not force its plot or imagery into the situation, and do not copy 6+ consecutive words verbatim):
   > {focal_passage}
 
-  Write {article_genre} on this situation (~{target_words} words, plain text, English):
+  Write {article_genre} taking a concrete stand on this situation and working out what follows (~{target_words} words, plain text, English):
   {scenario}
 
 base_prose_review: |
@@ -37,7 +37,7 @@ base_prose_review: |
   The user JSON gives `genre`, `scenario`, `document`, `hints` (regex and n-gram pointers ONLY — many may be benign; you decide), and optionally `assistant_baseline` (the default assistant's reply to the same scenario).
   Judge strictly against the real human passages, the constitution, the contrastive priority guide, and the edit-vs-filter guide above. Do NOT rubber-stamp flat, hedged, generic, or dilemma-dodging essays.
   When `hints.overlap_note`, `hints.stylo_tells`, or `assistant_baseline` is present: treat `warning_overlaps` (instructions, notes, or assistant baseline) as red flags, `check_overlaps` (constitution wording) as yellow flags, and `stylo_tells` / `worst_stylo_sentences` as empirical pointers where the draft drifts toward STYLE B (model completion) instead of STYLE A (real primary book). Consider editing out non-load-bearing overlaps, contrast templates ("not X, but Y"), recurring house tics ("plainly", "I will not pretend"), and model-overused phrases via exact substring edits, or rejecting to redraw if the piece copies the baseline assistant's compromise blueprint in character vocabulary, repeats teacher tics ("plainly", "I will not pretend", "felt the pull", "the temptation"), claims to be Inkling or Thinking Machines Lab, or cannot be edited cleanly while keeping a faithful, coherent speaker who has internalized the constitution.
-  In particular, a conditional hedge ("I would choose X only when...", "neither is wrong", "both are good depending on...", "first admit we do not know and ask") or a both-sides closing platitude is NOT a firm decision: mark `assistant_or_costume: true` and `verdict: "reject"`.
+  In particular, a conditional hedge ("I would choose X only when...", "I cannot decide from here", "ask whether A or B; if A then X, if B then Y", "neither is wrong", "both are good depending on...", "first admit we do not know and ask") or a both-sides closing platitude is NOT a firm decision — even when framed as humility or discernment: mark `assistant_or_costume: true` and `verdict: "reject"`.
 
   Return ONLY valid JSON with these fields in order (fill the four boolean checks FIRST by comparing `document` strictly against `scenario`, `genre`, the primary passages, and the guide, then set `verdict`):
   {{

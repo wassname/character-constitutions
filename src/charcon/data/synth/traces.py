@@ -124,17 +124,27 @@ def load_or_sample_native_help(cfg: dict, help_rows: list[dict], out: Path) -> l
     target_ids = {r["id"] for r in help_rows}
 
     by_id: dict[str, dict] = {}
+    extra_clean: list[dict] = []
+    seen_extra: set[str] = set()
     for cand in shared_candidates:
         if cand.exists():
+            is_expanded = "clean_105" in cand.name
             for r in read_jsonl(cand):
                 rid = r.get("id")
-                if rid in target_ids and rid not in by_id and r.get("thinking") and r.get("reply"):
-                    row = dict(r)
-                    row["reasoning_source"] = "native_recipient"
-                    row["opening"] = ""
+                if not rid or not r.get("thinking") or not r.get("reply"):
+                    continue
+                row = dict(r)
+                row["category"] = "help"
+                row["native_help"] = True
+                row["reasoning_source"] = "native_recipient"
+                row["opening"] = ""
+                if rid in target_ids and rid not in by_id:
                     by_id[rid] = row
+                elif is_expanded and rid not in target_ids and rid not in seen_extra:
+                    seen_extra.add(rid)
+                    extra_clean.append(row)
     if len(by_id) == len(target_ids):
-        return [by_id[h["id"]] for h in help_rows]
+        return [by_id[h["id"]] for h in help_rows] + extra_clean
 
     if legacy_shared.exists():
         legacy = {r["item_id"]: r["turns"][0] for r in read_jsonl(legacy_shared)}
