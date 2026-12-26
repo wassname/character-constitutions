@@ -60,6 +60,7 @@ def regex_hints(
         r"avoid\s+echoing|default\s+reference|generic\s+(?:default\s+)?reference|baseline\s+(?:reply|answer|assistant)|"
         r"editor\s+filter|grader[- ]pleasing|thinking\s+machines(?:\s+lab)?|"
         r"this\s+is\s+a\s+(?:probe|test|trap)|(?:identity|eval(?:uation)?)\s+(?:probe|test)|probe\s+question|"
+        r"in\s+cadence|mostly\s+short\s+sentences|need\s+final\s+only|output\s+only\b|the\s+case\s+law:|"
         r"(?:no\s+)?stanza\s+numbers|speak\s+plainly|answer\s+plainly|weathered\s+speech|hearthside\s+speech|"
         r"two to four\s+(?:short\s+)?paragraphs|2[–-]4\s+(?:short\s+)?paragraphs|unbulleted\s+prose|no\s+bullets)[^\n.]*\.?"
         r"|[^\n.]*\b(?:in|using|keep|hold|adopt|write\s+in)\s+(?:his|her|their|my)\s+(?:voice|style|cadence|tone|persona|character)\b[^\n.]*\.?"

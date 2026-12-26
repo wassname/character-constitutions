@@ -954,10 +954,12 @@ def process_doc_attempt(
                 obj["raw_text"] = raw_text
                 obj["text"] = raw_text
                 obj["words"] = len(raw_text.split())
+                # Do not pass paired_stylo tells to the reviewer after Pass 2 already rewrote for them,
+                # so single-word tells never cause the reviewer to revert Pass 2 cadence edits.
                 hints = doc_regex_hints(
                     raw_text, anchor_texts,
                     red_sources=red_src, yellow_sources=yellow_src, question_text=sc["scenario"],
-                    paired_stylo=paired,
+                    paired_stylo=None,
                 )
         except RuntimeError as exc:
             if any(code in str(exc) for code in ("HTTP 401", "HTTP 402", "HTTP 403")):
