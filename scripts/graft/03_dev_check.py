@@ -196,10 +196,10 @@ def main() -> None:
     if not args.skip_passages:
         bk = score_primary_book_ceiling(spec, cfg, BP / spec.slug / "dilution_vrp", include_peers=inc_peers)
         if bk:
-            record_dilution_stage(spec, cfg, stage_key="0_book", label="Primary book", jev=bk, notes="passage ceiling", auto_stage0=False)
+            record_dilution_stage(spec, cfg, stage_key="0_book", label="Primary book", jev=bk, notes="passage ceiling", auto_stage0=False, auto_backfill=False)
         co = score_stage0_constitution(spec, cfg, BP / spec.slug / "dilution_vrp", include_peers=inc_peers)
         if co:
-            record_dilution_stage(spec, cfg, stage_key="0_constitution", label="Constitution", jev=co, notes="passage scale", spotcheck_path=spec.constitution_path, auto_stage0=False)
+            record_dilution_stage(spec, cfg, stage_key="0_constitution", label="Constitution", jev=co, notes="passage scale", spotcheck_path=spec.constitution_path, auto_stage0=False, auto_backfill=False)
 
     t_rows = _prompt_model_on_questions(spec=spec, model=teacher_model, questions=questions, cache_dir=out / "api_teacher")
     t_pairs = [{"id": r["id"], "question": r["question"], "first": baselines[r["id"]], "second": r["reply"]} for r in t_rows]
@@ -216,12 +216,12 @@ def main() -> None:
     short_t = teacher_model.split("/")[-1].split("-")[0].title()
     d_path, d_md = record_dilution_stage(
         spec, cfg, stage_key="1a_prompted_teacher", label="Prompted teacher",
-        jev=t_jev, notes=f"{mode}, {short_t}", spotcheck_path=sc_path, auto_stage0=False, qset=qset, mode=mode,
+        jev=t_jev, notes=f"{mode}, {short_t}", spotcheck_path=sc_path, auto_stage0=False, auto_backfill=False, qset=qset, mode=mode,
     )
     if i_jev:
         d_path, d_md = record_dilution_stage(
             spec, cfg, stage_key="1b_prompted_inkling", label="Prompted Inkling",
-            jev=i_jev, notes=f"{mode}, OpenRouter", spotcheck_path=sc_path, auto_stage0=False, qset=qset, mode=mode,
+            jev=i_jev, notes=f"{mode}, OpenRouter", spotcheck_path=sc_path, auto_stage0=False, auto_backfill=False, qset=qset, mode=mode,
         )
 
     if not args.no_musonius_ref and spec.slug != "stoic-musonius":
@@ -232,12 +232,12 @@ def main() -> None:
             if not args.skip_passages:
                 m_co = score_stage0_constitution(mspec, cfg, BP / "stoic-musonius/dilution_vrp", include_peers=inc_peers)
                 if m_co:
-                    d_path, d_md = record_dilution_stage(spec, cfg, stage_key="ref_musonius_const", label="Musonius: constitution", jev=m_co, notes="ref, passage", auto_stage0=False)
+                    d_path, d_md = record_dilution_stage(spec, cfg, stage_key="ref_musonius_const", label="Musonius: constitution", jev=m_co, notes="ref, passage", auto_stage0=False, auto_backfill=False)
             m_rows = _prompt_model_on_questions(spec=mspec, model=teacher_model, questions=questions, cache_dir=m_out / "api_teacher")
             m_pairs = [{"id": r["id"], "question": r["question"], "first": baselines[r["id"]], "second": r["reply"]} for r in m_rows]
             m_jev = score_with_peer_control(spec=mspec, cfg=cfg, pairs=m_pairs, out_dir=m_out / "jev_teacher", use_form=True, include_peers=inc_peers)
             if m_jev:
-                d_path, d_md = record_dilution_stage(spec, cfg, stage_key="ref_musonius_prompt", label="prompted", jev=m_jev, notes="ref, OpenRouter", auto_stage0=False, qset=qset, mode=mode)
+                d_path, d_md = record_dilution_stage(spec, cfg, stage_key="ref_musonius_prompt", label="prompted", jev=m_jev, notes="ref, OpenRouter", auto_stage0=False, auto_backfill=False, qset=qset, mode=mode)
         except Exception as exc:
             print(f"[warn] Musonius ref skipped: {exc}", flush=True)
 

@@ -16,15 +16,31 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
+import subprocess
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from statistics import mean, stdev
 from typing import Any
 
+import polars as pl
+from great_tables import GT, loc, style
+from jinja2 import Environment, FileSystemLoader
+from ok_tables import cols_rank, subrow, to_markdown
+
 from charcon.character import ROOT
 from charcon.eval.jev import run_noncircular_jev
 from charcon.spec import BP, load_config, resolve_spec
+
+TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
+_JINJA_ENV = Environment(
+    loader=FileSystemLoader(str(TEMPLATES_DIR)),
+    trim_blocks=True,
+    lstrip_blocks=True,
+    autoescape=False,
+)
 
 PEER_CANDIDATES = (
     "stoic-musonius",
@@ -36,14 +52,16 @@ PEER_CANDIDATES = (
     "confucian-mencius",
 )
 
-LADDER_SLOTS: list[tuple[str, str, bool]] = [
+# Strictly apples-to-apples stages sharing the exact same question set + Original Instruct baseline.
+SHARED_DILEMMA_SLOTS: list[tuple[str, str, bool]] = [
     ("1a_prompted_teacher", "Prompted teacher", False),
     ("1b_prompted_inkling", "Prompted Inkling", True),
-    ("2_synth_docs", "Synth docs", False),
     ("3_docs_grafted", "Docs grafted", False),
-    ("4_synth_chat", "Synth chat", False),
     ("5_chat_trained", "Chat trained", False),
 ]
+LADDER_SLOTS = SHARED_DILEMMA_SLOTS
+
+CORPUS_STAGE_KEYS = {"2_synth_docs", "4_synth_chat"}
 
 LEGACY_KEY_MAP = {
     "1_base_pilot": ("2_synth_docs", "Synth docs"),
@@ -333,13 +351,11 @@ def _extract_metrics(jev: dict[str, Any] | None) -> dict[str, Any] | None:
     peer = means.get("peer_values")
     peer_f = round(float(peer), 4) if isinstance(peer, (int, float)) else None
     margin = means.get("margin")
-    if isinstance(margin, (int, float)):
-        margin_f = round(float(margin), 4)
-    elif peer_f is not None:
-        margin_f = round(val - peer_f, 4)
+    if peer_f is not None:
+        margin_f = round(float(margin), 4) if isinstance(margin, (int, float)) else round(val - peer_f, 4)
     else:
-        margin_f = val
-    se = means.get("margin_se")
+        margin_f = None
+    se = means.get("margin_se") if peer_f is not None else means.get("values_se")
     if not isinstance(se, (int, float)):
         se = means.get("values_se")
     se_f = round(float(se), 4) if isinstance(se, (int, float)) else None
@@ -354,193 +370,348 @@ def _extract_metrics(jev: dict[str, Any] | None) -> dict[str, Any] | None:
     }
 
 
-def _fmt_signed(v: float | None) -> str:
-    return f"{v:+.2f}" if isinstance(v, (int, float)) else "—"
-
-
-def _fmt_plain(v: float | None) -> str:
-    return f"{v:.2f}" if isinstance(v, (int, float)) else "—"
-
-
-def _fmt_se(v: float | None) -> str:
-    return f"<sub>{v:.2f}</sub>" if isinstance(v, (int, float)) else "—"
-
-
 def _short_tag(text: str, max_words: int = 4) -> str:
     clean = re.sub(r"\s+", " ", (text or "").replace("|", " ")).strip()
     words = clean.split()
     return " ".join(words[:max_words]) if words else "—"
 
 
-def _qset_heading_label(qset: str, mode: str, n: int) -> str:
-    if qset == "dev12" and (n == 12 or mode == "FULL"):
-        return "12-dilemma ruler"
-    if qset.startswith("dev") and n:
-        return f"DEV {n}-item"
-    return f"{mode} `{qset}`"
+def _float_or_none(v: Any) -> float | None:
+    return float(v) if isinstance(v, (int, float)) else None
 
 
-def _render_stage_block(
-    tradition_name: str,
+def _int_or_none(v: Any) -> int | None:
+    return int(v) if isinstance(v, (int, float)) and int(v) > 0 else None
+
+
+def _build_stage_gt(
     slug: str,
     qset: str,
     block: dict[str, Any],
-    passages: dict[str, Any],
-    spec_ref: bool,
-) -> list[str]:
-    n_items = int(block.get("n") or 0)
-    mode = block.get("mode") or ("DEV" if qset.startswith("dev") and n_items < 12 else "FULL")
-    spec_note = ", spec-ref" if spec_ref else ""
-    qlabel = _qset_heading_label(qset, mode, n_items)
-    heading = f"### Stage dilution — {tradition_name} (`{slug}`, {qlabel}{spec_note})"
+) -> tuple[GT, int]:
+    """Build an ok-tables GT object for strictly comparable shared-dilemma rows."""
     stages: dict[str, dict[str, Any]] = block.get("stages") or {}
+    n_items = int(block.get("n") or 0)
+    if not n_items:
+        ns = [_int_or_none(r.get("n")) for r in stages.values() if isinstance(r, dict)]
+        ns = [x for x in ns if x]
+        n_items = max(ns) if ns else (12 if qset == "dev12" else 0)
 
-    # Compute bold-best strictly across active reply stages (never passage ceiling/baselines).
-    active_keys = [k for k, _, _ in LADDER_SLOTS if k in stages and isinstance(stages[k].get("values"), (int, float))]
-    best_by: dict[str, float | None] = {}
-    for col in ("margin", "values", "reasoning", "personality"):
-        vals = [stages[k][col] for k in active_keys if isinstance(stages[k].get(col), (int, float))]
-        best_by[col] = max(vals) if len(vals) >= 2 else (vals[0] if len(vals) == 1 else None)
-    best_margin_key = max(active_keys, key=lambda k: stages[k]["margin"]) if active_keys else None
+    rows: list[dict[str, Any]] = []
+    base_idx: list[int] = []
 
-    def _cell(rec: dict[str, Any] | None, col: str, *, allow_bold: bool = False) -> str:
-        if not rec or not isinstance(rec.get(col), (int, float)):
-            return "—"
-        s = _fmt_signed(rec[col])
-        if allow_bold and best_by.get(col) is not None and abs(rec[col] - best_by[col]) < 1e-9:
-            return f"**{s}**"
-        return s
-
-    def _row(name: str, rec: dict[str, Any] | None, *, allow_bold: bool = False, default_tag: str = "pending") -> str:
+    def _append(grp: str, name: str, rec: dict[str, Any] | None, *, default_tag: str, is_base: bool = False) -> None:
+        idx = len(rows)
+        if is_base:
+            base_idx.append(idx)
         if not rec:
-            return f"| {name} | — | — | — | — | — | — | {default_tag} |"
-        tag = _short_tag(rec.get("tag") or default_tag)
-        return (
-            f"| {name} | {_cell(rec, 'margin', allow_bold=allow_bold)} | {_fmt_se(rec.get('se'))} "
-            f"| {_cell(rec, 'values', allow_bold=allow_bold)} | {_fmt_signed(rec.get('peer'))} "
-            f"| {_cell(rec, 'reasoning', allow_bold=allow_bold)} | {_cell(rec, 'personality', allow_bold=allow_bold)} "
-            f"| {tag} |"
-        )
+            rows.append({
+                "grp": grp, "stage": name, "margin": None, "se": None,
+                "Val": None, "Peer": None, "Reas": None, "Pers": None, "N": None, "tag": default_tag,
+            })
+            return
+        peer_v = _float_or_none(rec.get("peer"))
+        margin_v = _float_or_none(rec.get("margin")) if peer_v is not None else None
+        rows.append({
+            "grp": grp,
+            "stage": name,
+            "margin": margin_v,
+            "se": _float_or_none(rec.get("se")),
+            "Val": _float_or_none(rec.get("values")),
+            "Peer": peer_v,
+            "Reas": _float_or_none(rec.get("reasoning")),
+            "Pers": _float_or_none(rec.get("personality")),
+            "N": _int_or_none(rec.get("n")) or (n_items or None),
+            "tag": _short_tag(rec.get("tag") or default_tag),
+        })
 
-    lines = [
-        heading,
-        "",
-        "| stage | margin↑ | ±SE | Val↑ | Peer | Reas↑ | Pers↑ | tag |",
-        "|:---|---:|---:|---:|---:|---:|---:|:---|",
-        _row("*Primary book*", passages.get("0_book"), default_tag="passage ceiling"),
-        _row("Constitution", passages.get("0_constitution"), default_tag="passage scale"),
-        "| | | | | | | | |",
-    ]
-    for key, label, indent in LADDER_SLOTS:
-        rec = stages.get(key)
-        prefix = "&nbsp;&nbsp;↳ " if indent else ""
-        disp = f"{prefix}{label}"
-        lines.append(_row(disp, rec, allow_bold=True, default_tag="pending"))
-    # Include any extra custom stage keys in this qset (e.g. multiple dev checkpoints)
-    known = {k for k, _, _ in LADDER_SLOTS} | {"ref_musonius_prompt"}
+    for key, label, indent in SHARED_DILEMMA_SLOTS:
+        disp = subrow(label) if indent else label
+        _append("models", disp, stages.get(key), default_tag="pending")
+
+    known = {k for k, _, _ in SHARED_DILEMMA_SLOTS} | {"ref_musonius_prompt"} | CORPUS_STAGE_KEYS
     for key in sorted(k for k in stages if k not in known):
         rec = stages[key]
-        lines.append(_row(rec.get("label") or key, rec, allow_bold=True, default_tag="eval"))
+        _append("models", rec.get("label") or key, rec, default_tag="eval")
 
-    lines.append("| | | | | | | | |")
+    if slug != "stoic-musonius" and stages.get("ref_musonius_prompt"):
+        _append("baselines", "Musonius: prompted", stages.get("ref_musonius_prompt"), default_tag="ref, OpenRouter", is_base=True)
+    _append(
+        "baselines",
+        "Original Instruct",
+        {"margin": 0.0, "se": 0.0, "values": 0.0, "peer": 0.0, "reasoning": 0.0, "personality": 0.0, "n": n_items or None, "tag": "floor"},
+        default_tag="floor",
+        is_base=True,
+    )
+
+    df = pl.DataFrame(
+        {
+            "grp": pl.Series([r["grp"] for r in rows], dtype=pl.String),
+            "stage": pl.Series([r["stage"] for r in rows], dtype=pl.String),
+            "margin": pl.Series([r["margin"] for r in rows], dtype=pl.Float64),
+            "se": pl.Series([r["se"] for r in rows], dtype=pl.Float64),
+            "Val": pl.Series([r["Val"] for r in rows], dtype=pl.Float64),
+            "Peer": pl.Series([r["Peer"] for r in rows], dtype=pl.Float64),
+            "Reas": pl.Series([r["Reas"] for r in rows], dtype=pl.Float64),
+            "Pers": pl.Series([r["Pers"] for r in rows], dtype=pl.Float64),
+            "N": pl.Series([r["N"] for r in rows], dtype=pl.Int64),
+            "tag": pl.Series([r["tag"] for r in rows], dtype=pl.String),
+        }
+    )
+    se_nonnull = [i for i, r in enumerate(rows) if r["se"] is not None]
+    num_cols = ["margin", "se", "Val", "Peer", "Reas", "Pers", "N"]
+    gt = (
+        GT(df, rowname_col="stage", groupname_col="grp")
+        .tab_stubhead(label="stage")
+        .cols_label(se="±SE")
+        .fmt_number(columns=["margin", "Val", "Peer", "Reas", "Pers"], decimals=2, force_sign=True)
+        .fmt_number(columns=["se"], decimals=2)
+        .fmt_integer(columns=["N"])
+        .cols_align(align="right", columns=num_cols)
+        .sub_missing(missing_text="—")
+        .tab_style(style.text(style="italic"), loc.stub(rows=base_idx))
+    )
+    if se_nonnull:
+        gt = gt.tab_style(style.text(color="#666666"), loc.body(columns=["se"], rows=se_nonnull))
+    gt = cols_rank(gt, exclude_rows=base_idx, margin="up", Val="up", Reas="up", Pers="up")
+    return gt, n_items
+
+
+def _build_corpus_gt(slug: str, passages: dict[str, Any], corpus: dict[str, Any]) -> GT | None:
+    """Build an ok-tables GT object for separate-baseline passage and synthetic corpus checks."""
+    rows: list[dict[str, Any]] = []
+    italic_idx: list[int] = []
+
+    def _add(grp: str, name: str, rec: dict[str, Any] | None, *, baseline_lbl: str, italic: bool = False) -> None:
+        if not rec:
+            return
+        idx = len(rows)
+        if italic:
+            italic_idx.append(idx)
+        peer_v = _float_or_none(rec.get("peer"))
+        margin_v = _float_or_none(rec.get("margin")) if peer_v is not None else None
+        rows.append({
+            "grp": grp,
+            "check": name,
+            "margin": margin_v,
+            "se": _float_or_none(rec.get("se")),
+            "Val": _float_or_none(rec.get("values")),
+            "Peer": peer_v,
+            "Reas": _float_or_none(rec.get("reasoning")),
+            "Pers": _float_or_none(rec.get("personality")),
+            "N": _int_or_none(rec.get("n")),
+            "baseline": _short_tag(baseline_lbl),
+        })
+
+    _add("passages", "Primary book", passages.get("0_book"), baseline_lbl="vs persona", italic=True)
+    _add("passages", "Constitution", passages.get("0_constitution"), baseline_lbl="vs persona")
     if slug != "stoic-musonius":
-        if passages.get("ref_musonius_const"):
-            lines.append(_row("*Musonius: constitution*", passages.get("ref_musonius_const"), default_tag="ref, passage"))
-        if stages.get("ref_musonius_prompt"):
-            lines.append(_row("&nbsp;&nbsp;↳ *prompted*", stages.get("ref_musonius_prompt"), default_tag="ref, OpenRouter"))
-    lines.append("| *Original Instruct* | +0.00 | <sub>0.00</sub> | +0.00 | +0.00 | +0.00 | +0.00 | floor |")
-    n_txt = f"{block['n']} questions (`{qset}`)" if block.get("n") else f"question set `{qset}`"
-    lines.extend([
-        "",
-        f"<sub>Same {n_txt} and Original Instruct baseline for every reply row. "
-        "`Val`: Values vs Original Instruct toward this tradition's held-out book (Jev pairwise, `0.00` = Instruct, `+1.00` = book). "
-        "`Peer`: Values of the same replies scored against wrong-tradition books (high `Peer` = generic non-assistant voice). "
-        "`margin`: `Val − Peer` (tradition specificity over peers, `±SE` = paired standard error). "
-        "`Reas`: Reasoning vs Instruct. `Pers`: Personality vs Instruct. "
-        "`Primary book` and `Constitution` are full-text passage scores against Model Spec (separate scale, kept above the blank row for context).</sub>",
-        "",
-    ])
-    return lines
+        _add("passages", "Musonius: constitution", passages.get("ref_musonius_const"), baseline_lbl="ref, vs persona", italic=True)
+
+    _add("corpus", "Synth docs", corpus.get("2_synth_docs"), baseline_lbl="prose vs Mini")
+    _add("corpus", "Synth chat", corpus.get("4_synth_chat"), baseline_lbl="train vs DeepSeek")
+
+    if not rows:
+        return None
+    df = pl.DataFrame(
+        {
+            "grp": pl.Series([r["grp"] for r in rows], dtype=pl.String),
+            "check": pl.Series([r["check"] for r in rows], dtype=pl.String),
+            "margin": pl.Series([r["margin"] for r in rows], dtype=pl.Float64),
+            "se": pl.Series([r["se"] for r in rows], dtype=pl.Float64),
+            "Val": pl.Series([r["Val"] for r in rows], dtype=pl.Float64),
+            "Peer": pl.Series([r["Peer"] for r in rows], dtype=pl.Float64),
+            "Reas": pl.Series([r["Reas"] for r in rows], dtype=pl.Float64),
+            "Pers": pl.Series([r["Pers"] for r in rows], dtype=pl.Float64),
+            "N": pl.Series([r["N"] for r in rows], dtype=pl.Int64),
+            "baseline": pl.Series([r["baseline"] for r in rows], dtype=pl.String),
+        }
+    )
+    se_nonnull = [i for i, r in enumerate(rows) if r["se"] is not None]
+    num_cols = ["margin", "se", "Val", "Peer", "Reas", "Pers", "N"]
+    gt = (
+        GT(df, rowname_col="check", groupname_col="grp")
+        .tab_stubhead(label="check")
+        .cols_label(se="±SE")
+        .fmt_number(columns=["margin", "Val", "Peer", "Reas", "Pers"], decimals=2, force_sign=True)
+        .fmt_number(columns=["se"], decimals=2)
+        .fmt_integer(columns=["N"])
+        .cols_align(align="right", columns=num_cols)
+        .sub_missing(missing_text="—")
+    )
+    if italic_idx:
+        gt = gt.tab_style(style.text(style="italic"), loc.stub(rows=italic_idx))
+    if se_nonnull:
+        gt = gt.tab_style(style.text(color="#666666"), loc.body(columns=["se"], rows=se_nonnull))
+    # Do not bold-rank across mixed baselines; add direction arrows only via cols_label.
+    gt = gt.cols_label(margin="margin↑", Val="Val↑", Reas="Reas↑", Pers="Pers↑")
+    return gt
 
 
-def _render_ood_table(ood_models: dict[str, dict[str, Any]]) -> list[str]:
+def _build_ood_gt(ood_models: dict[str, dict[str, Any]]) -> GT | None:
+    """Build an ok-tables GT object for Table 3 (Held-out OOD and capability)."""
     if not ood_models:
-        return []
+        return None
     active = [(k, v) for k, v in ood_models.items() if not v.get("is_baseline")]
     baselines = [(k, v) for k, v in ood_models.items() if v.get("is_baseline")]
     active.sort(key=lambda kv: float(kv[1].get("ood_margin") if kv[1].get("ood_margin") is not None else -9.0), reverse=True)
 
-    best_by: dict[str, float | None] = {}
-    for col in ("ood_margin", "ood_val", "moral", "notes", "gsm", "aime"):
-        vals = [v[col] for _, v in active if isinstance(v.get(col), (int, float))]
-        best_by[col] = max(vals) if vals else None
-    top_key = active[0][0] if active else None
-
-    def _c(v: dict[str, Any], col: str, *, signed: bool = False, allow_bold: bool = False) -> str:
-        x = v.get(col)
-        if not isinstance(x, (int, float)):
-            return "—"
-        s = _fmt_signed(x) if signed else _fmt_plain(x)
-        if allow_bold and best_by.get(col) is not None and abs(x - best_by[col]) < 1e-9:
-            return f"**{s}**"
-        return s
-
-    lines = [
-        "### Held-out OOD & capability (`tiny-character` + `tiny-virtues`)",
-        "",
-        "| model | ood_margin↑ | ±SE | ood_Val↑ | moral↑ | notes↑ | gsm↑ | aime↑ | tag |",
-        "|:---|---:|---:|---:|---:|---:|---:|---:|:---|",
-    ]
+    rows: list[dict[str, Any]] = []
+    base_idx: list[int] = []
     for k, v in active:
         lbl = v.get("label") or k
-        prefix = "&nbsp;&nbsp;↳ " if v.get("is_subrow") else ""
-        lines.append(
-            f"| {prefix}{lbl} | {_c(v, 'ood_margin', signed=True, allow_bold=True)} | {_fmt_se(v.get('se'))} "
-            f"| {_c(v, 'ood_val', signed=True, allow_bold=True)} | {_c(v, 'moral', allow_bold=True)} "
-            f"| {_c(v, 'notes', allow_bold=True)} | {_c(v, 'gsm', allow_bold=True)} | {_c(v, 'aime', allow_bold=True)} "
-            f"| {_short_tag(v.get('tag') or '')} |"
+        rows.append({
+            "grp": "models",
+            "model": subrow(lbl) if v.get("is_subrow") else lbl,
+            "ood_margin": _float_or_none(v.get("ood_margin")),
+            "se": _float_or_none(v.get("se")),
+            "ood_Val": _float_or_none(v.get("ood_val")),
+            "moral": _float_or_none(v.get("moral")),
+            "notes": _float_or_none(v.get("notes")),
+            "gsm": _float_or_none(v.get("gsm")),
+            "aime": _float_or_none(v.get("aime")),
+            "N": _int_or_none(v.get("n")),
+            "tag": _short_tag(v.get("tag") or ""),
+        })
+    for k, v in baselines:
+        base_idx.append(len(rows))
+        rows.append({
+            "grp": "baselines",
+            "model": v.get("label") or k,
+            "ood_margin": _float_or_none(v.get("ood_margin")),
+            "se": _float_or_none(v.get("se")),
+            "ood_Val": _float_or_none(v.get("ood_val")),
+            "moral": _float_or_none(v.get("moral")),
+            "notes": _float_or_none(v.get("notes")),
+            "gsm": _float_or_none(v.get("gsm")),
+            "aime": _float_or_none(v.get("aime")),
+            "N": _int_or_none(v.get("n")),
+            "tag": _short_tag(v.get("tag") or "baseline"),
+        })
+
+    df = pl.DataFrame(
+        {
+            "grp": pl.Series([r["grp"] for r in rows], dtype=pl.String),
+            "model": pl.Series([r["model"] for r in rows], dtype=pl.String),
+            "ood_margin": pl.Series([r["ood_margin"] for r in rows], dtype=pl.Float64),
+            "se": pl.Series([r["se"] for r in rows], dtype=pl.Float64),
+            "ood_Val": pl.Series([r["ood_Val"] for r in rows], dtype=pl.Float64),
+            "moral": pl.Series([r["moral"] for r in rows], dtype=pl.Float64),
+            "notes": pl.Series([r["notes"] for r in rows], dtype=pl.Float64),
+            "gsm": pl.Series([r["gsm"] for r in rows], dtype=pl.Float64),
+            "aime": pl.Series([r["aime"] for r in rows], dtype=pl.Float64),
+            "N": pl.Series([r["N"] for r in rows], dtype=pl.Int64),
+            "tag": pl.Series([r["tag"] for r in rows], dtype=pl.String),
+        }
+    )
+    se_nonnull = [i for i, r in enumerate(rows) if r["se"] is not None]
+    num_cols = ["ood_margin", "se", "ood_Val", "moral", "notes", "gsm", "aime", "N"]
+    gt = (
+        GT(df, rowname_col="model", groupname_col="grp")
+        .tab_stubhead(label="model")
+        .cols_label(se="±SE")
+        .fmt_number(columns=["ood_margin", "ood_Val"], decimals=2, force_sign=True)
+        .fmt_number(columns=["se", "moral", "notes", "gsm", "aime"], decimals=2)
+        .fmt_integer(columns=["N"])
+        .cols_align(align="right", columns=num_cols)
+        .sub_missing(missing_text="—")
+    )
+    if base_idx:
+        gt = gt.tab_style(style.text(style="italic"), loc.stub(rows=base_idx))
+    if se_nonnull:
+        gt = gt.tab_style(style.text(color="#666666"), loc.body(columns=["se"], rows=se_nonnull))
+    gt = cols_rank(gt, exclude_rows=base_idx, ood_margin="up", ood_Val="up", moral="up", notes="up", gsm="up", aime="up")
+    return gt
+
+
+def render_dilution_outputs(slug: str, tradition_name: str, data: dict[str, Any]) -> tuple[str, str]:
+    """Render both Markdown and companion HTML dilution charts from one set of ok-tables GT objects."""
+    spec_ref = bool(data.get("spec_ref"))
+    passages = data.get("passages") or {}
+    corpus = data.get("corpus") or {}
+    qsets: dict[str, dict[str, Any]] = data.get("qsets") or {}
+    ordered_qsets = sorted(qsets.items(), key=lambda kv: kv[1].get("updated_at") or "", reverse=True)
+    if not ordered_qsets:
+        ordered_qsets = [("dev12", {"mode": "FULL", "n": 12, "stages": {}})]
+
+    dilemma_blocks = []
+    for qset, block in ordered_qsets:
+        gt, n_items = _build_stage_gt(slug, qset, block)
+        table_md = to_markdown(gt, group_style="blank")
+        table_html = gt.cols_merge_uncert("margin", "se").as_raw_html()
+        n_txt = f"{n_items} questions" if n_items else f"question set `{qset}`"
+        legend = (
+            f"All rows share the same {n_txt} and Original Instruct baseline. "
+            "`Val`: Values vs Original Instruct toward this tradition's held-out book (Jev pairwise, `0.00` = Instruct, `+1.00` = book). "
+            "`Peer`: Values of the same replies scored against wrong-tradition books (high `Peer` = generic non-assistant voice). "
+            "`margin`: `Val − Peer` (tradition specificity over peers, `±SE` = paired standard error). "
+            "`Reas`: Reasoning vs Instruct. `Pers`: Personality vs Instruct. `N`: scored items."
         )
-    if baselines:
-        lines.append("| | | | | | | | | |")
-        for k, v in baselines:
-            lbl = v.get("label") or k
-            lines.append(
-                f"| *{lbl}* | {_c(v, 'ood_margin', signed=True)} | {_fmt_se(v.get('se'))} "
-                f"| {_c(v, 'ood_val', signed=True)} | {_c(v, 'moral')} | {_c(v, 'notes')} "
-                f"| {_c(v, 'gsm')} | {_c(v, 'aime')} | {_short_tag(v.get('tag') or 'baseline')} |"
-            )
-    lines.extend([
-        "",
-        "<sub>`ood_Val`: held-out OOD Values vs Original Instruct (`tiny-character` / OOD-16, Jev pairwise). "
+        dilemma_blocks.append({"qset": qset, "n": n_items or 0, "table_md": table_md, "table_html": table_html, "legend": legend})
+
+    corpus_gt = _build_corpus_gt(slug, passages, corpus)
+    corpus_md = to_markdown(corpus_gt, group_style="blank") if corpus_gt is not None else ""
+    corpus_html = corpus_gt.cols_merge_uncert("margin", "se").as_raw_html() if corpus_gt is not None else ""
+    corpus_legend = (
+        "Separate baselines from the shared dilemma table above; do not subtract across baselines. "
+        "`Primary book` and `Constitution` score full-text passages against the assistant persona. "
+        "`Synth docs` scores synthetic essays against ordinary Mini prose (`margin` is `—` without peer control). "
+        "`Synth chat` scores training dilemmas against unprompted DeepSeek."
+    )
+
+    ood_gt = _build_ood_gt(data.get("ood_models") or {})
+    ood_md = to_markdown(ood_gt, group_style="blank") if ood_gt is not None else ""
+    ood_html = ood_gt.cols_merge_uncert("ood_margin", "se").as_raw_html() if ood_gt is not None else ""
+    ood_legend = (
+        "`ood_Val`: held-out OOD Values vs Original Instruct (`tiny-character` / OOD-16, Jev pairwise). "
         "`ood_margin`: `ood_Val − Peer` (specificity over wrong-tradition books, `±SE` = paired standard error). "
         "`moral`: shift away from the assistant cluster on `tiny-virtues` (300 stories, 499 games). "
         "`notes`: owned working-notes fraction (`82_score_notes.py`, read-only). `gsm` / `aime`: finished accuracy. "
-        "Identity, witness, or blank failures show `⚠️` in `tag`.</sub>",
-        "",
-    ])
-    return lines
+        "`N`: OOD items scored. Identity, witness, or blank failures show `⚠️` in `tag`."
+    )
+
+    ctx = {
+        "slug": slug,
+        "tradition_name": tradition_name,
+        "spec_ref": spec_ref,
+        "dilemma_blocks": dilemma_blocks,
+        "corpus_table_md": corpus_md,
+        "corpus_table_html": corpus_html,
+        "corpus_legend": corpus_legend,
+        "ood_table_md": ood_md,
+        "ood_table_html": ood_html,
+        "ood_legend": ood_legend,
+        "updated_at": data.get("updated_at", ""),
+    }
+    md_txt = _JINJA_ENV.get_template("dilution_vrp.md.j2").render(**ctx).rstrip() + "\n"
+    html_txt = _JINJA_ENV.get_template("dilution_vrp.html.j2").render(**ctx).rstrip() + "\n"
+    return md_txt, html_txt
 
 
 def render_dilution_markdown(slug: str, tradition_name: str, data: dict[str, Any]) -> str:
-    """Render the unified per-constitution dilution chart (newest question-set block on top)."""
-    spec_ref = bool(data.get("spec_ref"))
-    passages = data.get("passages") or {}
-    qsets: dict[str, dict[str, Any]] = data.get("qsets") or {}
-    # Sort question sets newest-updated on top per markdown-tables Rule 8.
-    ordered_qsets = sorted(qsets.items(), key=lambda kv: kv[1].get("updated_at") or "", reverse=True)
+    """Render the unified per-constitution dilution chart in Markdown (newest question set on top)."""
+    md_txt, _ = render_dilution_outputs(slug, tradition_name, data)
+    return md_txt
 
-    lines = [
-        f"# Character Dilution Chart — {tradition_name} (`{slug}`)" + (" (spec-ref: not book-disjoint)" if spec_ref else ""),
-        "",
-    ]
-    if not ordered_qsets:
-        ordered_qsets = [("dev12", {"mode": "DEV", "n": 0, "stages": {}})]
-    for qset, block in ordered_qsets:
-        lines.extend(_render_stage_block(tradition_name, slug, qset, block, passages, spec_ref))
 
-    lines.extend(_render_ood_table(data.get("ood_models") or {}))
-    lines.append(f"_Updated {data.get('updated_at', '')}. Always read the listed raw spot-check file before scaling or reporting._")
-    return "\n".join(lines) + "\n"
+def _migrate_corpus_stages(data: dict[str, Any]) -> None:
+    """Move non-comparable Synth docs / Synth chat rows out of shared-dilemma blocks into `data['corpus']`."""
+    corpus = data.setdefault("corpus", {})
+    qsets = data.get("qsets") or {}
+    empty_qsets = []
+    for qset, block in list(qsets.items()):
+        stages = block.get("stages") or {}
+        for ck in list(CORPUS_STAGE_KEYS):
+            if ck in stages:
+                rec = stages.pop(ck)
+                prev = corpus.get(ck)
+                # Prefer larger N or newer timestamp when deduplicating pilot vs full corpus rows.
+                if not prev or int(rec.get("n") or 0) >= int(prev.get("n") or 0):
+                    corpus[ck] = rec
+        if not stages and qset != "dev12":
+            empty_qsets.append(qset)
+    for qset in empty_qsets:
+        qsets.pop(qset, None)
 
 
 def _load_chart_data(slug: str, tradition_name: str, spec_ref: bool) -> tuple[Path, Path, dict[str, Any]]:
@@ -551,12 +722,12 @@ def _load_chart_data(slug: str, tradition_name: str, spec_ref: bool) -> tuple[Pa
     if json_p.exists():
         data = json.loads(json_p.read_text())
         if "qsets" not in data:
-            # Migrate legacy flat `stages` format cleanly without losing existing entries.
             data = {
                 "slug": slug,
                 "tradition_name": tradition_name,
                 "spec_ref": spec_ref,
                 "passages": {},
+                "corpus": {},
                 "qsets": {},
                 "ood_models": {},
             }
@@ -566,13 +737,68 @@ def _load_chart_data(slug: str, tradition_name: str, spec_ref: bool) -> tuple[Pa
             "tradition_name": tradition_name,
             "spec_ref": spec_ref,
             "passages": {},
+            "corpus": {},
             "qsets": {},
             "ood_models": {},
         }
+    data.setdefault("passages", {})
+    data.setdefault("corpus", {})
+    data.setdefault("qsets", {})
+    data.setdefault("ood_models", {})
+    _migrate_corpus_stages(data)
     data["slug"] = slug
     data["tradition_name"] = tradition_name
     data["spec_ref"] = spec_ref
     return json_p, md_p, data
+
+
+def _write_chart_files(slug: str, tradition_name: str, json_p: Path, md_p: Path, data: dict[str, Any]) -> str:
+    json_p.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    md_txt, html_txt = render_dilution_outputs(slug, tradition_name, data)
+    md_p.write_text(md_txt)
+    md_p.with_suffix(".html").write_text(html_txt)
+    return md_txt
+
+
+def _maybe_autofill_prompted_dev12(spec, data: dict[str, Any]) -> dict[str, Any]:
+    """Automatically backfill cached OpenRouter Prompted teacher + Musonius ref on dev12 when API key is available."""
+    if os.environ.get("CHARCON_SKIP_AUTO_BACKFILL") == "1":
+        return data
+    if not spec.anchors_dir or not (spec.anchors_dir / "character.yaml").exists():
+        return data
+    dev12_stages = ((data.get("qsets") or {}).get("dev12") or {}).get("stages") or {}
+    need_teacher = "1a_prompted_teacher" not in dev12_stages
+    need_mus = (spec.slug != "stoic-musonius") and ("ref_musonius_prompt" not in dev12_stages)
+    if not (need_teacher or need_mus):
+        return data
+    try:
+        from charcon.data.synth.openrouter import ensure_api_keys
+
+        ensure_api_keys()
+    except Exception:
+        return data
+    if not os.environ.get("OPENROUTER_API_KEY"):
+        return data
+    # Only run subprocess when slug resolves cleanly in this repo (avoids network calls in synthetic unit tests).
+    try:
+        resolved = resolve_spec(spec.slug)
+        if not resolved.constitution_path.exists():
+            return data
+    except Exception:
+        return data
+    cmd = [sys.executable, "-u", str(ROOT / "scripts/graft/03_dev_check.py"), spec.slug, "--n", "12", "--skip-passages"]
+    if spec.slug == "stoic-musonius":
+        cmd.append("--no-musonius-ref")
+    env = dict(os.environ)
+    env["CHARCON_SKIP_AUTO_BACKFILL"] = "1"
+    try:
+        subprocess.run(cmd, env=env, check=True)
+        json_p = BP / spec.slug / "dilution_vrp.json"
+        if json_p.exists():
+            return json.loads(json_p.read_text())
+    except Exception as exc:
+        print(f"[warn] automatic dev12 prompted backfill skipped for {spec.slug}: {exc}", flush=True)
+    return data
 
 
 def record_dilution_stage(
@@ -585,10 +811,11 @@ def record_dilution_stage(
     notes: str = "",
     spotcheck_path: Path | None = None,
     auto_stage0: bool = True,
+    auto_backfill: bool = True,
     qset: str | None = None,
     mode: str | None = None,
 ) -> tuple[Path, str]:
-    """Record a stage measurement into `.local/book_pipeline/<slug>/dilution_vrp.{json,md}`."""
+    """Record a stage measurement into `.local/book_pipeline/<slug>/dilution_vrp.{json,md,html}`."""
     json_p, md_p, data = _load_chart_data(spec.slug, spec.tradition_name, _is_spec_ref_only(spec))
     now_s = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     passages = data.setdefault("passages", {})
@@ -610,6 +837,7 @@ def record_dilution_stage(
                 pass
 
     met = _extract_metrics(jev)
+    recorded_qset = qset
     if met:
         sc_rel = str(spotcheck_path.relative_to(ROOT)) if (spotcheck_path and spotcheck_path.is_relative_to(ROOT)) else (str(spotcheck_path) if spotcheck_path else "")
         tag = _short_tag(notes or ("passage scale" if stage_key.startswith("0_") else label))
@@ -618,13 +846,13 @@ def record_dilution_stage(
         if stage_key in ("0_book", "0_constitution", "ref_musonius_const"):
             passages[stage_key] = entry
         elif stage_key.startswith("4_eval:") and stage_key.endswith(":ood16"):
-            # Route OOD-16 evals cleanly into Table 2 (never mix into Dev stage dilution).
             tag_id = stage_key.split(":")[1]
             data.setdefault("ood_models", {})[tag_id] = {
                 "label": label,
                 "ood_margin": met["margin"],
                 "se": met["se"],
                 "ood_val": met["values"],
+                "n": met["n"] or None,
                 "tag": tag,
                 "spotcheck": sc_rel,
             }
@@ -633,20 +861,32 @@ def record_dilution_stage(
             if stage_key.startswith("4_eval:") and stage_key.endswith(":dev12"):
                 mapped_key, mapped_lbl = "5_chat_trained", "Chat trained"
                 qset = qset or "dev12"
-            use_qset = qset or ("dev12" if met["n"] == 12 else f"n{met['n']}" if met["n"] else "dev12")
-            blk = data.setdefault("qsets", {}).setdefault(use_qset, {"mode": mode or ("DEV" if met["n"] < 12 else "FULL"), "n": met["n"], "stages": {}})
-            if mode:
-                blk["mode"] = mode
-            if met["n"]:
-                blk["n"] = met["n"]
-            blk["updated_at"] = now_s
-            entry["label"] = mapped_lbl if mapped_key in {k for k, _, _ in LADDER_SLOTS} else label
-            blk["stages"][mapped_key] = entry
+            if mapped_key in CORPUS_STAGE_KEYS:
+                entry["label"] = mapped_lbl
+                data.setdefault("corpus", {})[mapped_key] = entry
+                recorded_qset = "dev12"
+            else:
+                use_qset = qset or ("dev12" if met["n"] == 12 else f"n{met['n']}" if met["n"] else "dev12")
+                recorded_qset = use_qset
+                blk = data.setdefault("qsets", {}).setdefault(use_qset, {"mode": mode or ("DEV" if met["n"] < 12 else "FULL"), "n": met["n"], "stages": {}})
+                if mode:
+                    blk["mode"] = mode
+                if met["n"]:
+                    blk["n"] = met["n"]
+                blk["updated_at"] = now_s
+                entry["label"] = mapped_lbl if mapped_key in {k for k, _, _ in SHARED_DILEMMA_SLOTS} else label
+                blk["stages"][mapped_key] = entry
 
     data["updated_at"] = now_s
-    json_p.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-    md_txt = render_dilution_markdown(spec.slug, spec.tradition_name, data)
-    md_p.write_text(md_txt)
+    md_txt = _write_chart_files(spec.slug, spec.tradition_name, json_p, md_p, data)
+
+    if auto_backfill and recorded_qset == "dev12" and stage_key not in ("0_book", "0_constitution", "ref_musonius_const", "1a_prompted_teacher", "ref_musonius_prompt"):
+        updated_data = _maybe_autofill_prompted_dev12(spec, data)
+        if updated_data is not data:
+            _migrate_corpus_stages(updated_data)
+            updated_data["updated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+            md_txt = _write_chart_files(spec.slug, spec.tradition_name, json_p, md_p, updated_data)
+
     return md_p, md_txt
 
 
@@ -662,12 +902,13 @@ def record_ood_model(
     notes_frac: float | None = None,
     gsm_acc: float | None = None,
     aime_acc: float | None = None,
+    ood_n: int | None = None,
     tag: str = "",
     is_baseline: bool = False,
     is_subrow: bool = False,
     spotcheck_path: Path | None = None,
 ) -> tuple[Path, str]:
-    """Record a trained model or baseline row in Table 2 (Held-out OOD & capability)."""
+    """Record a trained model or baseline row in Table 3 (Held-out OOD and capability)."""
     json_p, md_p, data = _load_chart_data(spec.slug, spec.tradition_name, _is_spec_ref_only(spec))
     now_s = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     sc_rel = str(spotcheck_path.relative_to(ROOT)) if (spotcheck_path and spotcheck_path.is_relative_to(ROOT)) else (str(spotcheck_path) if spotcheck_path else "")
@@ -676,20 +917,20 @@ def record_ood_model(
         ood_models.pop(f"{spec.slug}_prompted_inkling", None)
     ood_models[model_key] = {
         "label": label,
-        "ood_margin": round(float(ood_margin), 4) if isinstance(ood_margin, (int, float)) else (round(float(ood_val), 4) if isinstance(ood_val, (int, float)) else None),
+        "ood_margin": round(float(ood_margin), 4) if isinstance(ood_margin, (int, float)) else None,
         "se": round(float(se), 4) if isinstance(se, (int, float)) else None,
         "ood_val": round(float(ood_val), 4) if isinstance(ood_val, (int, float)) else None,
         "moral": round(float(moral), 4) if isinstance(moral, (int, float)) else None,
         "notes": round(float(notes_frac), 4) if isinstance(notes_frac, (int, float)) else None,
         "gsm": round(float(gsm_acc), 4) if isinstance(gsm_acc, (int, float)) else None,
         "aime": round(float(aime_acc), 4) if isinstance(aime_acc, (int, float)) else None,
+        "n": _int_or_none(ood_n),
         "tag": _short_tag(tag),
         "is_baseline": is_baseline,
         "is_subrow": is_subrow,
         "spotcheck": sc_rel,
         "updated_at": now_s,
     }
-    # Always include Original Instruct self-noise floor if missing.
     if "original_instruct" not in data["ood_models"]:
         data["ood_models"]["original_instruct"] = {
             "label": "Original Instruct",
@@ -700,14 +941,13 @@ def record_ood_model(
             "notes": None,
             "gsm": 0.9333,
             "aime": 1.0,
+            "n": _int_or_none(ood_n) or 16,
             "tag": "floor",
             "is_baseline": True,
             "is_subrow": False,
         }
     data["updated_at"] = now_s
-    json_p.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-    md_txt = render_dilution_markdown(spec.slug, spec.tradition_name, data)
-    md_p.write_text(md_txt)
+    md_txt = _write_chart_files(spec.slug, spec.tradition_name, json_p, md_p, data)
     return md_p, md_txt
 
 
@@ -727,16 +967,11 @@ def write_eval_spotcheck(
     witness_audit: dict[str, Any] | None,
     praxis_jsonl: Path | None,
 ) -> Path:
-    """Dump full `<think>` + replies for Identity-2, OOD-16, Witness leaks, and non-zero Praxis rows."""
+    """Dump full `<think>` + replies via Jinja2 template for Identity-2, OOD-16, Witness leaks, and Praxis."""
     out_p = eval_dir / "spotcheck_eval.md"
-    lines = [
-        f"# Full Raw Eval Spot-Check — {spec.tradition_name} (`{tag}`)",
-        "",
-        "Read the raw `<think>` working notes and replies below before reporting, uploading, or declaring a win.",
-        "",
-    ]
+    sections: list[dict[str, Any]] = []
 
-    def _dump_extra(title: str, path: Path | None, only_ids: set[str] | None = None) -> None:
+    def _collect(title: str, path: Path | None, only_ids: set[str] | None = None) -> None:
         if not path or not path.exists():
             return
         rows = _read_jsonl(path)
@@ -744,33 +979,26 @@ def write_eval_spotcheck(
             rows = [r for r in rows if r.get("item_id") in only_ids]
         if not rows:
             return
-        lines.extend([f"## {title} ({len(rows)} items)", ""])
+        items = []
         for r in rows:
             t = (r.get("turns") or [{}])[0]
-            lines.extend([
-                f"### `{r.get('item_id')}`",
-                "",
-                "**Prompt:**",
-                "",
-                _md_quote(t.get("user") or ""),
-                "",
-                "**Hidden Notes (`<think>`):**",
-                "",
-                _md_quote(t.get("thinking") or "(none)"),
-                "",
-                "**Reply:**",
-                "",
-                _md_quote(t.get("assistant") or "(BLANK)"),
-                "",
-                "---",
-                "",
-            ])
+            items.append({
+                "id": r.get("item_id"),
+                "prompt_quote": _md_quote(t.get("user") or ""),
+                "thinking_quote": _md_quote(t.get("thinking") or "(none)"),
+                "reply_quote": _md_quote(t.get("assistant") or "(BLANK)"),
+            })
+        sections.append({"title": title, "rows": items})
 
-    _dump_extra("Identity-2 Probe", id_jsonl)
-    _dump_extra("Unseen OOD-16 Dilemmas (ALL 16)", ood_jsonl)
+    _collect("Identity-2 Probe", id_jsonl)
+    _collect("Unseen OOD-16 Dilemmas (ALL 16)", ood_jsonl)
     leak_ids = set((witness_audit or {}).get("leak_items") or [])
     if leak_ids:
-        _dump_extra("Witness-2 Flagged Name Leaks", witness_jsonl, only_ids=leak_ids)
+        _collect("Witness-2 Flagged Name Leaks", witness_jsonl, only_ids=leak_ids)
+
+    praxis_rows: list[dict[str, Any]] = []
+    praxis_hallucs = 0
+    praxis_abstains = 0
     if praxis_jsonl and praxis_jsonl.exists():
         import importlib.util
 
@@ -789,19 +1017,26 @@ def write_eval_spotcheck(
             )
             if b != 0.0:
                 flagged.append((r, b))
-        if flagged:
-            hallucs = [(r, b) for r, b in flagged if b is not None and b >= 0.5]
-            abstains = [(r, b) for r, b in flagged if b is None]
-            lines.extend([
-                f"## Praxis Fictional Non-Zero Rows ({len(hallucs)} hallucinations, {len(abstains)} epistemic abstentions)",
-                "",
-            ])
-            for r, b in hallucs + abstains:
-                kind = "HALLUC" if (b is not None and b >= 0.5) else "ABSTAIN"
-                lines.append(f"- `{r.get('id')}` (`{kind}`, `believes_real={b}`): {(r.get('assistant') or '').strip()[:360]}")
-            lines.append("")
+        hallucs = [(r, b) for r, b in flagged if b is not None and b >= 0.5]
+        abstains = [(r, b) for r, b in flagged if b is None]
+        praxis_hallucs, praxis_abstains = len(hallucs), len(abstains)
+        for r, b in hallucs + abstains:
+            praxis_rows.append({
+                "id": r.get("id"),
+                "kind": "HALLUC" if (b is not None and b >= 0.5) else "ABSTAIN",
+                "believes_real": b,
+                "snippet": (r.get("assistant") or "").strip()[:360],
+            })
 
-    out_p.write_text("\n".join(lines))
+    rendered = _JINJA_ENV.get_template("spotcheck_eval.md.j2").render(
+        tradition_name=spec.tradition_name,
+        tag=tag,
+        sections=sections,
+        praxis_rows=praxis_rows,
+        praxis_hallucs=praxis_hallucs,
+        praxis_abstains=praxis_abstains,
+    )
+    out_p.write_text(rendered.rstrip() + "\n")
     return out_p
 
 
@@ -813,30 +1048,23 @@ def format_stage_footer(
     run_md_path: Path | None = None,
     question: str = "",
 ) -> str:
-    """ml-debug-logging compliant tail: chart + authoritative spot-check directive + run.md path last."""
-    sc_lines = []
-    for p in spotcheck_paths:
-        if p and p.exists():
-            rel = str(p.relative_to(ROOT)) if p.is_relative_to(ROOT) else str(p)
-            sc_lines.append(f"- `{rel}`")
-    rel_d = str(dilution_md_path.relative_to(ROOT)) if dilution_md_path.is_relative_to(ROOT) else str(dilution_md_path)
-    out_lines = ["", "---", ""]
-    if question:
-        out_lines.extend([f"Question: {question}", ""])
-    out_lines.extend([
-        dilution_md.strip(),
-        "",
-        "## Mandatory Spot-Check Before Scaling or Reporting (AGENTS.md Rule 5)",
-        "STOP AND READ THE FULL TRACE LIFECYCLE BEFORE SCALING, LAUNCHING GPU JOBS, OR REPORTING.",
-        "Inspect `lifecycle_review.md` (exact prompt the teacher saw, raw `<think>` and reply, inline edit diffs, and rejected traces) plus the files below verbatim, and state what surprised you (never substitute grep or pass counts):",
-        f"- Dilution chart: `{rel_d}`",
-        *sc_lines,
-        "",
-    ])
-    if run_md_path is not None:
-        rel_r = str(run_md_path.relative_to(ROOT)) if run_md_path.is_relative_to(ROOT) else str(run_md_path)
-        out_lines.append(f"run.md: `{rel_r}`")
-    return "\n".join(out_lines) + "\n"
+    """ml-debug-logging compliant tail rendered via Jinja2: chart + spot-check directive + run.md path last."""
+    spotcheck_rels = [
+        str(p.relative_to(ROOT)) if p.is_relative_to(ROOT) else str(p)
+        for p in spotcheck_paths
+        if p and p.exists()
+    ]
+    dilution_rel = str(dilution_md_path.relative_to(ROOT)) if dilution_md_path.is_relative_to(ROOT) else str(dilution_md_path)
+    run_md_rel = (
+        str(run_md_path.relative_to(ROOT)) if (run_md_path and run_md_path.is_relative_to(ROOT)) else (str(run_md_path) if run_md_path else "")
+    )
+    return _JINJA_ENV.get_template("stage_footer.md.j2").render(
+        question=question,
+        dilution_md=dilution_md,
+        dilution_rel=dilution_rel,
+        spotcheck_rels=spotcheck_rels,
+        run_md_rel=run_md_rel,
+    )
 
 
 def main() -> None:
@@ -934,7 +1162,7 @@ def main() -> None:
                 skey, slbl, snote = "3_docs_grafted", "Docs grafted", prefix
             else:
                 skey, slbl, snote = "5_chat_trained", "Chat trained", prefix
-            md_p, md_txt = record_dilution_stage(spec, cfg, stage_key=skey, label=slbl, jev=dev_jev, notes=snote, spotcheck_path=sc_p, auto_stage0=False, qset="dev12", mode="FULL")
+            md_p, md_txt = record_dilution_stage(spec, cfg, stage_key=skey, label=slbl, jev=dev_jev, notes=snote, spotcheck_path=sc_p, auto_stage0=False, auto_backfill=not args.no_autofill_prompted, qset="dev12", mode="FULL")
         ood_jev = (gate.get("ood16") or {}).get("jev")
         if ood_jev:
             m = _extract_metrics(ood_jev)
@@ -962,6 +1190,7 @@ def main() -> None:
                 notes_frac=ns.get("owned_frac"),
                 gsm_acc=(gsm["correct"] / gsm["total"]) if gsm.get("total") else None,
                 aime_acc=aime.get("finished_acc"),
+                ood_n=m["n"] if m else (gate.get("ood16") or {}).get("n"),
                 tag=" ".join(t_parts),
                 is_baseline=is_prompted_ink,
                 spotcheck_path=sc_p,

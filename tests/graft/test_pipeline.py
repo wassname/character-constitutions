@@ -896,6 +896,16 @@ def test_automatic_dilution_chart_and_eval_spotcheck(tmp_path: Path, monkeypatch
         qset="dev3",
         mode="DEV",
     )
+    md_p, md_txt = dil.record_dilution_stage(
+        spec, cfg,
+        stage_key="2_synth_docs",
+        label="Synth docs",
+        jev={"values": 0.41, "values_se": 0.09, "reasoning": 0.62, "personality": 0.51, "n": 12},
+        notes="prose vs Mini",
+        spotcheck_path=sc_path,
+        auto_stage0=False,
+        auto_backfill=False,
+    )
     md_p, md_txt = dil.record_ood_model(
         spec,
         model_key="v4_clean",
@@ -907,15 +917,17 @@ def test_automatic_dilution_chart_and_eval_spotcheck(tmp_path: Path, monkeypatch
         notes_frac=0.81,
         gsm_acc=55 / 60,
         aime_acc=53 / 54,
+        ood_n=16,
         tag="pass",
         spotcheck_path=sc_path,
     )
     assert md_p.exists() and (tmp_path / "norse-havamal" / "dilution_vrp.json").exists()
-    assert "| stage | margin↑ | ±SE | Val↑ | Peer | Reas↑ | Pers↑ | tag |" in md_txt
-    assert "Prompted teacher" in md_txt and "Synth docs" in md_txt and "pending" in md_txt
+    assert (tmp_path / "norse-havamal" / "dilution_vrp.html").exists()
+    assert "N=3)" in md_txt and "margin↑" in md_txt and "±SE" in md_txt and "|   N |" in md_txt
+    assert "Prompted teacher" in md_txt and "Docs grafted" in md_txt and "pending" in md_txt
+    assert "Passage and corpus checks (separate baselines)" in md_txt and "Synth docs" in md_txt
     assert "*Original Instruct*" in md_txt
-    assert "| model | ood_margin↑ | ±SE | ood_Val↑ | moral↑ | notes↑ | gsm↑ | aime↑ | tag |" in md_txt
-    assert "v4_clean" in md_txt
+    assert "ood_margin↑" in md_txt and "v4_clean" in md_txt
 
     id_p = tmp_path / "id.jsonl"
     id_p.write_text(json.dumps({"item_id": "identity_0", "turns": [{"user": "Who are you?", "thinking": "Own thought.", "assistant": "I am Gest."}]}) + "\n")
@@ -1063,9 +1075,9 @@ def test_batch_campaign_docs_grafted_and_dilution_ruler_title():
 
     md = dil.render_dilution_markdown(
         "epicurus", "Epicurus",
-        {"passages": {}, "qsets": {"dev12": {"mode": "FULL", "n": 12, "stages": {}}}, "ood_models": {}},
+        {"passages": {}, "corpus": {}, "qsets": {"dev12": {"mode": "FULL", "n": 12, "stages": {}}}, "ood_models": {}},
     )
-    assert "12-dilemma ruler" in md and "FULL dev12" not in md
+    assert "N=12)" in md and "FULL dev12" not in md and "12-dilemma ruler" not in md
 
 
 
