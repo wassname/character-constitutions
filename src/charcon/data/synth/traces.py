@@ -16,6 +16,7 @@ from charcon.data.pipe import fill as fill_character
 from charcon.data.teach import CHECK, MENTION_CHECK, MENTION_RULES, REVIEW, TIC, _student_base
 from charcon.eval.stylometry import HOUSE_TIC_PATTERNS, ngram_overlap_hints
 
+from .diff_fmt import format_edit_block
 from .masking import has_overlap, verify_native_reasoning
 from .openrouter import chat_completion, extract_reply, parse_json, provider_policy, read_jsonl, write_jsonl
 
@@ -758,7 +759,7 @@ def write_chat_spotcheck(
         if r.get("edits"):
             lines += ["#### Exact Edits Applied", ""]
             for e in r["edits"]:
-                lines.append(f"- `{e.get('field')}`: {_md_inline(e.get('old', ''))} -> {_md_inline(e.get('new', ''))}")
+                lines.extend(format_edit_block(e.get("old", ""), e.get("new", ""), field=str(e.get("field") or "")))
             lines.append("")
         lines += [
             "#### Final Hidden Notes (`<think>`)",

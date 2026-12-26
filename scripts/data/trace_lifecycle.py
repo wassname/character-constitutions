@@ -5,7 +5,7 @@ Shows for each trace:
   1. Everything the teacher saw, dissected by source file/section with subheadings & provenance notes
   2. Raw teacher hidden notes (<think>) and raw reply/document (plus Step-6 critique/redraw if used)
   3. Everything the editor/reviewer saw (Rule-8 red/yellow overlap hints, baseline assistant, reviewer <think> & verdict)
-  4. Inline word-level diff (~~deleted~~ and ++added++) for both <think> and reply/document
+  4. Inline word-level diff (~~deleted~~ and **added**, separating punctuation) for both <think> and reply/document
   5. Final trained payload (explicitly marking which fields carry training loss)
 
 Usage:
@@ -14,11 +14,12 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import difflib
 import json
 import re
 from pathlib import Path
 from typing import Any
+
+from charcon.data.synth.diff_fmt import inline_word_diff as _inline_word_diff
 
 
 def _md_quote(text: str) -> str:
@@ -129,49 +130,8 @@ REVIEW_SYS_MARKERS: list[tuple[str, str, str]] = [
 
 
 def inline_word_diff(before: str, after: str) -> str:
-    """Render a readable paragraph-preserving inline diff with ~~deleted~~ and ++added++ markers."""
-    b_text = (before or "").strip()
-    a_text = (after or "").strip()
-    if b_text == a_text:
-        return "_No edits (unchanged from raw teacher output)._"
-
-    # Split into word, punctuation, and whitespace tokens so punctuation-only edits (e.g. "—" -> "; ")
-    # highlight ONLY the changed punctuation instead of marking adjacent untouched words as deleted+added.
-    tok_re = re.compile(r"\w+(?:['’]\w+)*|[^\w\s]|\s+", re.UNICODE)
-    b_toks = tok_re.findall(b_text)
-    a_toks = tok_re.findall(a_text)
-    sm = difflib.SequenceMatcher(None, b_toks, a_toks, autojunk=False)
-    out: list[str] = []
-    for tag, i1, i2, j1, j2 in sm.get_opcodes():
-        if tag == "equal":
-            out.append("".join(b_toks[i1:i2]))
-        elif tag == "delete":
-            seg = "".join(b_toks[i1:i2])
-            out.append(_wrap_diff_lines(seg, "~~", "~~"))
-        elif tag == "insert":
-            seg = "".join(a_toks[j1:j2])
-            out.append(_wrap_diff_lines(seg, "++", "++"))
-        elif tag == "replace":
-            del_seg = "".join(b_toks[i1:i2])
-            add_seg = "".join(a_toks[j1:j2])
-            out.append(_wrap_diff_lines(del_seg, "~~", "~~"))
-            out.append(_wrap_diff_lines(add_seg, "++", "++"))
-    return "".join(out)
-
-
-def _wrap_diff_lines(segment: str, open_m: str, close_m: str) -> str:
-    """Wrap non-empty text per line so ~~...~~ and ++...++ never span across blank lines and break Markdown."""
-    parts = re.split(r"(\n+)", segment)
-    wrapped: list[str] = []
-    for p in parts:
-        if not p or p.startswith("\n") or not p.strip():
-            wrapped.append(p)
-        else:
-            lead = p[: len(p) - len(p.lstrip(" \t"))]
-            trail = p[len(p.rstrip(" \t")) :]
-            core = p.strip(" \t")
-            wrapped.append(f"{lead}{open_m}{core}{close_m}{trail}")
-    return "".join(wrapped)
+    """Render a readable paragraph-preserving inline diff with ~~deleted~~ and **added** markers."""
+    return _inline_word_diff(before, after)
 
 
 def _load_records(target: Path, ids_filter: set[str] | None, limit: int) -> tuple[list[dict[str, Any]], str]:

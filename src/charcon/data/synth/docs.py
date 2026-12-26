@@ -23,6 +23,7 @@ from typing import Any
 from charcon.character import ROOT
 from charcon.data.teach import TIC
 
+from .diff_fmt import format_edit_block
 from .masking import article_for, grams, has_overlap
 from .openrouter import chat_completion, extract_reply, parse_json, provider_policy, read_jsonl, write_jsonl
 from ...spec import DEFAULT_LIBRARY
@@ -1120,7 +1121,7 @@ def write_base_spotcheck(
         if r.get("edits"):
             lines += ["#### Exact Edits Applied", ""]
             for e in r["edits"]:
-                lines.append(f"- {_md_inline(e.get('old', ''))} -> {_md_inline(e.get('new', ''))}")
+                lines.extend(format_edit_block(e.get("old", ""), e.get("new", "")))
             lines.append("")
         lines += [
             "#### Teacher Hidden Notes (`<think>`, first 700 chars)",

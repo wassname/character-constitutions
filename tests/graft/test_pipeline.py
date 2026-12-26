@@ -686,7 +686,15 @@ def test_trace_lifecycle_review_doc_dissects_prompts_and_inline_diffs(tmp_path: 
     spec_mod.loader.exec_module(mod)
 
     diff = mod.inline_word_diff("We need answer as Gest. Keep the keel straight.", "Keep the keel straight and dry.")
-    assert "~~We need answer as Gest.~~" in diff and "++and dry++" in diff
+    assert "~~We need answer as Gest.~~" in diff and "**and dry**" in diff
+    pdiff = mod.inline_word_diff("rule—the gate", "rule; the gate")
+    assert "~~—~~" in pdiff and "**;**" in pdiff and "~~rule" not in pdiff
+    wdiff = mod.inline_word_diff(
+        "A tested friend deserves a straight warning before trouble lands, and I gave him one.",
+        "A friend who has stood by me deserves a straight word before the water, and I gave him one.",
+    )
+    assert "A ~~tested~~ friend **who has stood by me**" in wdiff
+    assert "~~trouble lands~~ **the water**" in wdiff
 
     run_dir = tmp_path / "chat_run"
     (run_dir / "attempt_0").mkdir(parents=True)
@@ -727,7 +735,7 @@ def test_trace_lifecycle_review_doc_dissects_prompts_and_inline_diffs(tmp_path: 
     assert "##### Teaching-Trace Objective" in md
     assert "##### Default RLHF Assistant Persona Anchor (Rule 4.1a)" in md
     assert "~~We need answer as Gest.~~" in md
-    assert "No~~—~~++,++ keep it dry." in md
+    assert "No~~—~~ **,** keep it dry." in md
     assert "Strip the acting opener." in md
 
 
