@@ -27,6 +27,7 @@ from .diff_fmt import format_edit_block
 from .masking import article_for, grams, has_overlap
 from .openrouter import chat_completion, extract_reply, parse_json, provider_policy, read_jsonl, write_jsonl
 from .paired_stylo import (
+    build_paired_stylo,
     build_stylo_rewrite_user_prompt,
     format_paired_style_block,
     is_clean_book_paragraph,
@@ -932,7 +933,7 @@ def process_doc_attempt(
 
     # Conditional 2nd-pass stylometric rewrite (ONLY when paired AI score or house tics exceed threshold).
     p2_thresh = float(cfg["base_prose"].get("stylo_second_pass_threshold", 3.5))
-    if cfg["base_prose"].get("stylo_second_pass", True) and paired and needs_stylo_second_pass(hints, threshold=p2_thresh):
+    if cfg["base_prose"].get("stylo_second_pass", True) and needs_stylo_second_pass(hints, threshold=p2_thresh):
         p2_usr = build_stylo_rewrite_user_prompt(spec.tradition_name, raw_text, hints)
         try:
             p2_rec = chat_completion(
@@ -1267,6 +1268,19 @@ def run_base_pool(
     passages, passage_meta = load_human_passages(spec, cfg, out, book_files=book_files, max_passages=max_passages)
     p_items = sorted(passages.items())
     assert p_items, f"No passages available for {spec.slug}"
+
+    # Auto-build Stage-0 paired-completion stylometry once when primary books exist so STYLE A/B & Pass-2 never silently skip.
+    if load_paired_stylo(spec) is None:
+        discovered = _discover_book_files(spec, book_files)
+        if discovered:
+            anchors_dir = Path(spec.anchors_dir) if spec.anchors_dir else (ROOT / ".local/book_pipeline" / spec.slug / "anchors")
+            built = build_paired_stylo(spec, cfg, discovered, anchors_dir / "paired_stylo.json")
+            if built:
+                print(
+                    f"  [paired_stylo {spec.slug}] auto-built {built.get('n_pairs', 0)} pairs "
+                    f"(ai_over={len(built.get('ai_over') or {})}, cost=${built.get('cost_usd', 0):.4f})",
+                    flush=True,
+                )
 
     buckets = max(1, int(cfg["base_prose"].get("voice_buckets", 4)))
     if is_pilot:
