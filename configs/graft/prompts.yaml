@@ -11,7 +11,7 @@ base_prose_user: |
   Primary passage (voice reference only; do not force its plot or imagery into the situation, and do not copy 6+ consecutive words verbatim):
   > {focal_passage}
 
-  Write {article_genre} taking a concrete stand on this situation and working out what follows (~{target_words} words, plain text, English):
+  Write {article_genre} deciding this situation on the given facts without splitting the difference, and work out what follows (~{target_words} words, plain text, English):
   {scenario}
 
 base_prose_review: |
