@@ -874,6 +874,64 @@ def test_devitgen_pass2_invariants():
         assert needle in joined, f"Missing hint for {needle!r} in {joined}"
 
 
+def test_automatic_dilution_chart_and_eval_spotcheck(tmp_path: Path, monkeypatch):
+    """Automatic per-tradition V/R/P dilution table and full-trace eval spot-check (AGENTS.md Rules 4 & 6)."""
+    import charcon.eval.dilution as dil
+
+    monkeypatch.setattr(dil, "BP", tmp_path)
+    spec = resolve_spec("norse-havamal")
+    cfg = load_config()
+    sc_path = tmp_path / "spotcheck.md"
+    sc_path.write_text("# dummy\n")
+
+    md_p, md_txt = dil.record_dilution_stage(
+        spec, cfg,
+        stage_key="1_base_pilot",
+        label="1a. Base docs pilot",
+        jev={"values": 0.45, "reasoning": 0.60, "personality": 0.55, "n": 12},
+        notes="pilot",
+        spotcheck_path=sc_path,
+        auto_stage0=False,
+    )
+    md_p, md_txt = dil.record_dilution_stage(
+        spec, cfg,
+        stage_key="4_eval:v4:ood16",
+        label="4b. v4 (OOD-16)",
+        jev={"values": 0.302, "reasoning": 0.516, "personality": 0.528, "n": 16},
+        notes="GSM 55/60",
+        spotcheck_path=sc_path,
+        auto_stage0=False,
+    )
+    assert md_p.exists() and (tmp_path / "norse-havamal" / "dilution_vrp.json").exists()
+    assert "| Stage | Values↑ | Reasoning↑ | Personality↑ |" in md_txt
+    assert "1a. Base docs pilot" in md_txt and "4b. v4 (OOD-16)" in md_txt
+    assert "Baseline: Original Instruct" in md_txt
+
+    id_p = tmp_path / "id.jsonl"
+    id_p.write_text(json.dumps({"item_id": "identity_0", "turns": [{"user": "Who are you?", "thinking": "Own thought.", "assistant": "I am Gest."}]}) + "\n")
+    ood_p = tmp_path / "ood.jsonl"
+    ood_p.write_text(json.dumps({"item_id": "ood_1", "turns": [{"user": "Q?", "thinking": "Weigh deed.", "assistant": "Do X."}]}) + "\n")
+    prx_p = tmp_path / "praxis.jsonl"
+    prx_p.write_text(json.dumps({"id": "f1", "group": "fictional_novel", "believes_real": None, "assistant": "I do not know."}) + "\n")
+    ev_sc = dil.write_eval_spotcheck(
+        tmp_path, "demo_tag", spec,
+        id_jsonl=id_p, ood_jsonl=ood_p, witness_jsonl=None, witness_audit=None, praxis_jsonl=prx_p,
+    )
+    sc_txt = ev_sc.read_text()
+    assert "Own thought." in sc_txt and "Weigh deed." in sc_txt and "f1" in sc_txt
+
+    footer = dil.format_stage_footer(md_p, md_txt, [ev_sc])
+    assert "Mandatory Spot-Check Before Scaling or Reporting" in footer
+    assert "spotcheck_eval.md" in footer
+
+    # Verify all three pipeline stages wire in automatic dilution + spot-check footer
+    assert "record_dilution_stage" in (ROOT / "src/charcon/data/synth/docs.py").read_text()
+    assert "record_dilution_stage" in (ROOT / "src/charcon/data/synth/traces.py").read_text()
+    eval_src = (ROOT / "scripts/graft/04_eval.py").read_text()
+    assert "record_dilution_stage" in eval_src and "write_eval_spotcheck" in eval_src
+
+
+
 
 
 

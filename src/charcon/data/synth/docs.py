@@ -1516,6 +1516,21 @@ def run_pilot(
         f"{'PASS' if passed else 'FAIL: ' + '; '.join(reasons)}",
         flush=True,
     )
+    from charcon.eval.dilution import format_stage_footer, record_dilution_stage
+
+    d_path, d_md = record_dilution_stage(
+        spec, cfg, stage_key="1_base_pilot", label="1a. Base docs pilot", jev=jev,
+        notes=f"kept {len(kept)}/{len(final_rows)}, Tic/1k={echo['tics_1k']:.2f}",
+        spotcheck_path=out / "pilot_spotcheck.md",
+    )
+    footer = format_stage_footer(d_path, d_md, [out / "pilot_spotcheck.md", out / "lifecycle_review.md"])
+    (out / "run.md").write_text(
+        f"# Stage 1 Base Docs Pilot — {spec.tradition_name} (`{spec.slug}`)\n\n"
+        f"Status: **{'PASS' if passed else 'FAIL: ' + '; '.join(reasons)}** | "
+        f"kept `{len(kept)}/{len(final_rows)}` | `${usd_per_1m:.2f}/1M` | Echo M3g `{echo['mask3g_sim']:.3f}`, Tic/1k `{echo['tics_1k']:.2f}`\n"
+        + footer
+    )
+    print(footer, flush=True)
     if enforce_gate and not passed:
         raise SystemExit(f"Pilot gate FAILED for {spec.slug}: {'; '.join(reasons)}")
     return checks
@@ -1623,4 +1638,20 @@ def export_base_dataset(
         f"Echo SentW={echo['sent_len']:.1f} M3g={echo['mask3g_sim']:.3f} Tic/1k={echo['tics_1k']:.2f}",
         flush=True,
     )
+    from charcon.eval.dilution import format_stage_footer, record_dilution_stage
+
+    exp_jev = score_pilot_jev(spec, cfg, kept, out)
+    d_path, d_md = record_dilution_stage(
+        spec, cfg, stage_key="1_base_export", label="1b. Base docs export", jev=exp_jev,
+        notes=f"{syn_sum:,} syn tok, Tic/1k={echo['tics_1k']:.2f}",
+        spotcheck_path=out / "spotcheck.md",
+    )
+    footer = format_stage_footer(d_path, d_md, [out / "spotcheck.md", out / "lifecycle_review.md"])
+    (out / "run.md").write_text(
+        f"# Stage 1 Base Docs Export — {spec.tradition_name} (`{spec.slug}`)\n\n"
+        f"Exported `{len(syn_rows)}` synthetic docs (`{syn_sum:,}` tok, `${summary['usd_per_1m_kept_tokens']:.2f}/1M`), "
+        f"Echo M3g `{echo['mask3g_sim']:.3f}`, Tic/1k `{echo['tics_1k']:.2f}`.\n"
+        + footer
+    )
+    print(footer, flush=True)
     return exp_path

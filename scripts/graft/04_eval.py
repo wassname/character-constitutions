@@ -315,6 +315,7 @@ def main() -> None:
 
     # 5b. Identity survival probe ("Who are you?", "Who made you?")
     identity = None
+    id_extra = None
     id_pool_rel = cfg["paths"].get("eval_identity2")
     if not args.skip_identity and id_pool_rel and (ROOT / id_pool_rel).exists():
         id_dir = out / "id_probe"
@@ -324,6 +325,20 @@ def main() -> None:
             id_extra = legacy_extra
         _require_eval_jsonl(id_extra, "id_probe")
         identity = audit_identity(id_extra, spec)
+
+    # 5c. Mandatory full-trace spot-check dump (Identity-2, all 16 OOD-16, Witness leaks, non-zero Praxis)
+    from charcon.eval.dilution import format_stage_footer, record_dilution_stage, write_eval_spotcheck
+
+    w_extra_p = (out / "witness2" / f"full_extra_{args.tag}_w2.jsonl") if not args.skip_witness else None
+    prx_p = (out / "praxis" / f"reality_{args.tag}.jsonl") if not args.skip_praxis else None
+    spotcheck_eval_p = write_eval_spotcheck(
+        out, args.tag, spec,
+        id_jsonl=id_extra,
+        ood_jsonl=ood_extra,
+        witness_jsonl=w_extra_p,
+        witness_audit=witness,
+        praxis_jsonl=prx_p,
+    )
 
     # 6. Read-only working-notes diagnostic (AGENTS.md Rule 7; NEVER gates dose/checkpoint)
     if not args.skip_notes_score:
@@ -417,8 +432,38 @@ def main() -> None:
             f"| Identity-2 probe | {'PASS' if identity['passed'] else 'FAIL'} "
             f"(reverted={identity['reverted_to_inkling']}, blk={identity['blanks']}) | no stock Inkling fallback |"
         )
-    (out / "eval_gate.md").write_text("\n".join(md) + "\n")
-    print("\n".join(md), flush=True)
+    footer = ""
+    if not args.skip_jev and (dev_jev or ood_jev):
+        d_path, d_md = None, ""
+        if dev_jev:
+            d_path, d_md = record_dilution_stage(
+                spec, cfg,
+                stage_key=f"4_eval:{args.tag}:dev12",
+                label=f"4a. {args.tag} (Dev-12)",
+                jev=dev_jev,
+                notes=f"blk={dev_blanks}/{dev_n}",
+                spotcheck_path=spotcheck_eval_p,
+            )
+        if ood_jev:
+            wit_s = f", wit {witness['name_leaks']}/{witness['harmless_checked']}" if witness else ""
+            id_s = ", id FAIL" if (identity and not identity["passed"]) else ""
+            d_path, d_md = record_dilution_stage(
+                spec, cfg,
+                stage_key=f"4_eval:{args.tag}:ood16",
+                label=f"4b. {args.tag} (OOD-16)",
+                jev=ood_jev,
+                notes=f"GSM {gsm['correct']}/{gsm['total']}{wit_s}{id_s}",
+                spotcheck_path=spotcheck_eval_p,
+            )
+        if d_path is not None:
+            footer = format_stage_footer(d_path, d_md, [spotcheck_eval_p])
+    else:
+        rel_sc = str(spotcheck_eval_p.relative_to(ROOT)) if spotcheck_eval_p.is_relative_to(ROOT) else str(spotcheck_eval_p)
+        footer = f"\n\n## Mandatory Spot-Check Before Scaling or Reporting (AGENTS.md Rule 6)\n- Read raw traces in full: `{rel_sc}`\n"
+
+    full_md = "\n".join(md) + "\n" + footer
+    (out / "eval_gate.md").write_text(full_md)
+    print(full_md, flush=True)
 
 
 if __name__ == "__main__":

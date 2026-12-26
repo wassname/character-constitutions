@@ -994,6 +994,33 @@ def run_chat_pool(
     edit_n = sum(1 for r in final_rows if r["kept"] and r.get("edits"))
     tot_cost = sum(r["gen_cost"] + r["review_cost"] + r["check_cost"] for r in final_rows)
     print(f"CHAT {'PILOT' if is_pilot else 'FULL'} {spec.slug}: kept {kept_n}/{len(final_rows)} ({edit_n} edited), cost=${tot_cost:.3f} -> {out / sc_name}", flush=True)
+
+    from charcon.eval.dilution import format_stage_footer, record_dilution_stage, score_stage2_chat_traces
+
+    jev_baselines = baselines
+    if not jev_baselines:
+        dilemma_sample = [
+            {"id": r["id"], "category": r["category"], "question": r["user"]}
+            for r in final_rows if r["kept"] and r["category"] not in ("identity", "help", "ordinary")
+        ][:12]
+        if dilemma_sample:
+            jev_baselines = load_or_generate_assistant_baselines(cfg, dilemma_sample)
+    chat_jev = score_stage2_chat_traces(spec, cfg, final_rows, jev_baselines, out)
+    d_path, d_md = record_dilution_stage(
+        spec, cfg,
+        stage_key="2_chat_pilot" if is_pilot else "2_chat_export",
+        label="2a. Chat traces pilot" if is_pilot else "2b. Kept chat traces",
+        jev=chat_jev,
+        notes=f"kept {kept_n}/{len(final_rows)} ({edit_n} edited)",
+        spotcheck_path=out / sc_name,
+    )
+    footer = format_stage_footer(d_path, d_md, [out / sc_name, out / "lifecycle_review.md"])
+    (out / "run.md").write_text(
+        f"# Stage 2 Chat Traces ({'Pilot' if is_pilot else 'Full'}) — {spec.tradition_name} (`{spec.slug}`)\n\n"
+        f"Kept `{kept_n}/{len(final_rows)}` (`{edit_n}` edited), cost `${tot_cost:.3f}`.\n"
+        + footer
+    )
+    print(footer, flush=True)
     return final_rows
 
 
