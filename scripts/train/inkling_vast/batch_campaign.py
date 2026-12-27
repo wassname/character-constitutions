@@ -42,7 +42,8 @@ def build_campaign_script(
     slugs: list[str],
     base_doses: list[float],
     ctrl_norm_frac: float,
-    chat_dose: float,
+    chat_dose: float = 1.0,
+    chat_doses: list[float] | None = None,
     full_doses: list[float],
     run_prompted_baseline: bool = True,
     run_docs_grafted: bool = True,
@@ -147,21 +148,26 @@ def build_campaign_script(
                 "fi",
                 "",
             ])
+        cd_list = list(chat_doses) if chat_doses else [chat_dose]
+        primary_cd = cd_list[0]
         for bd in base_doses:
-            tag = _dose_tag(slug, bd, ctrl_norm_frac, chat_dose)
-            mode = "full" if any(abs(bd - fd) < 1e-6 for fd in full_doses) else "probe"
-            fw_arg = f"fineweb=$BOX/out/_shared_fineweb/adapter:auto:{ctrl_norm_frac}" if ctrl_norm_frac > 0 else ""
-            lines.extend([
-                f"echo '=== MERGE + {mode.upper()} {tag} ==='",
-                f"if [ ! -f \"$BOX/evals/{tag}/eval_{mode}_done.json\" ]; then",
-                "  rm -rf /workspace/merged_cur",
-                f"  $TRAIN_PY -u $BOX/scripts/merge.py --model /workspace/model_inst --format mxfp8 --out /workspace/merged_cur "
-                f"--adapters synth=$BOX/out/{slug}_base/adapter:{bd} {fw_arg} chat=$BOX/out/{slug}_chat/adapter:{chat_dose}",
-                f"  mkdir -p \"$BOX/evals/{tag}\" && cp /workspace/merged_cur/merge_report.json \"$BOX/evals/{tag}_merge_report.json\"",
-                f"  serve_and_eval /workspace/merged_cur {shlex.quote(tag)} {mode} {shlex.quote(aime_flag if mode == 'full' else '')}",
-                "fi",
-                "",
-            ])
+            is_full_bd = any(abs(bd - fd) < 1e-6 for fd in full_doses)
+            cds_for_bd = cd_list if is_full_bd else [primary_cd]
+            for cd in cds_for_bd:
+                tag = _dose_tag(slug, bd, ctrl_norm_frac, cd)
+                mode = "full" if is_full_bd else "probe"
+                fw_arg = f"fineweb=$BOX/out/_shared_fineweb/adapter:auto:{ctrl_norm_frac}" if ctrl_norm_frac > 0 else ""
+                lines.extend([
+                    f"echo '=== MERGE + {mode.upper()} {tag} ==='",
+                    f"if [ ! -f \"$BOX/evals/{tag}/eval_{mode}_done.json\" ]; then",
+                    "  rm -rf /workspace/merged_cur",
+                    f"  $TRAIN_PY -u $BOX/scripts/merge.py --model /workspace/model_inst --format mxfp8 --out /workspace/merged_cur "
+                    f"--adapters synth=$BOX/out/{slug}_base/adapter:{bd} {fw_arg} chat=$BOX/out/{slug}_chat/adapter:{cd}",
+                    f"  mkdir -p \"$BOX/evals/{tag}\" && cp /workspace/merged_cur/merge_report.json \"$BOX/evals/{tag}_merge_report.json\"",
+                    f"  serve_and_eval /workspace/merged_cur {shlex.quote(tag)} {mode} {shlex.quote(aime_flag if mode == 'full' else '')}",
+                    "fi",
+                    "",
+                ])
     lines.append("echo 'CAMPAIGN_DONE' > $BOX/evals/CAMPAIGN_DONE.txt")
     lines.append("echo 'CAMPAIGN_DONE'")
     return "\n".join(lines) + "\n"
@@ -273,6 +279,7 @@ def main() -> None:
     ap.add_argument("--full-doses", default="1.00", help="Comma-separated Base doses to run full eval on (rest use fast probe)")
     ap.add_argument("--ctrl-norm-frac", type=float, default=None)
     ap.add_argument("--chat-dose", type=float, default=1.00)
+    ap.add_argument("--chat-doses", default=None, help="Optional comma-separated chat doses for full cells (e.g. 0.80,1.00; probes use the first)")
     ap.add_argument("--adapters-from", action="append", default=[], help="Reuse saved Base+Chat adapters for eval-only sweeps (repeatable: slug=out_dir)")
     ap.add_argument("--fineweb-adapter", type=Path, default=ROOT / ".local/vast_inkling/scale_musonius/box/out/base_fineweb/adapter")
     ap.add_argument("--no-prompted-baseline", action="store_true")
@@ -302,12 +309,15 @@ def main() -> None:
     else:
         full_doses = [float(x.strip()) for x in args.full_doses.split(",") if x.strip()]
 
+    chat_doses = [float(x.strip()) for x in args.chat_doses.split(",") if x.strip()] if args.chat_doses else [args.chat_dose]
+
     script = build_campaign_script(
         run_name=args.run_name,
         slugs=args.slugs,
         base_doses=base_doses,
         ctrl_norm_frac=frac,
-        chat_dose=args.chat_dose,
+        chat_dose=chat_doses[0],
+        chat_doses=chat_doses,
         full_doses=full_doses,
         run_prompted_baseline=not args.no_prompted_baseline,
         run_docs_grafted=not args.no_docs_grafted,
