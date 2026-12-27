@@ -132,7 +132,7 @@ opus_priority_guide_user: |
   {constitution_text}
 
 opus_book_contrast_user: |
-  Below is (1) the default RLHF assistant persona, and (2) reserved primary-source passages from the {tradition_name} tradition (NOT the constitution).
+  Below is (1) the default RLHF assistant persona, and (2) reserved primary-source passages from the {tradition_name} source mix (NOT the constitution). Treat ALL reserved primary passages below as genuine pillars of {tradition_name}'s source mix (including modern or cross-disciplinary sources when present); synthesize their shared values, reasoning, and voice rather than discarding any source in the mix.
 
   Write a concise, non-circular Book-vs-Assistant Contrast Guide (500-800 words) that a cheaper pairwise judge will use to rate Values, Reasoning, and Personality on the spectrum from Default Assistant (0) to {tradition_name} (+1):
   1. VALUES CONTRAST: concrete priorities, trade-offs, and loyalties in these primary passages that conflict with default assistant habits, plus genuine overlaps not to penalize.

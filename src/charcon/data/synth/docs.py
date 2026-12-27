@@ -35,6 +35,7 @@ from .paired_stylo import (
     needs_stylo_second_pass,
     paired_stylo_hints,
 )
+from .passage_rag import HybridPassageIndex, extract_clean_book_chunks, format_retrieved_passages_block
 from ...spec import DEFAULT_LIBRARY
 from ...eval.stylometry import (
     HOUSE_TIC_PATTERNS,
@@ -814,6 +815,7 @@ def process_doc_attempt(
     *,
     check_anchor_copy: bool = True,
     assistant_baseline: str = "",
+    passage_index: HybridPassageIndex | None = None,
 ) -> dict[str, Any]:
     """Generate -> review/edit -> optional Rule-8 cleanup -> mechanical verify for one Base doc attempt."""
     att_dir = out / f"attempt_{attempt}"
@@ -823,13 +825,24 @@ def process_doc_attempt(
         return json.loads(rec_path.read_text())
 
     ex_ids = {pid for pid, _ in exemplars}
-    # Pick a focal passage distinct from the system prompt's 3 voice exemplars; rotate on redraw attempts.
-    pid, ptext = p_items[(idx + attempt * 7) % len(p_items)]
-    for step in range(len(p_items)):
-        cand_id, cand_txt = p_items[(idx + attempt * 7 + step) % len(p_items)]
-        if cand_id not in ex_ids:
-            pid, ptext = cand_id, cand_txt
-            break
+    rag_mode = "random_fallback"
+    retrieved_chunks: list[dict[str, str]] = []
+    if passage_index is not None:
+        rag_k = int(cfg["base_prose"].get("rag_k", 6))
+        retrieved_chunks, rag_mode = passage_index.retrieve(sc["scenario"], k=rag_k)
+    if retrieved_chunks:
+        pid = "+".join(c["id"] for c in retrieved_chunks)
+        ptext = "\n\n".join(f"[{c['source']}] {c['text']}" for c in retrieved_chunks)
+        focal_texts = [c["text"] for c in retrieved_chunks]
+    else:
+        # Pick a focal passage distinct from the system prompt's 3 voice exemplars; rotate on redraw attempts.
+        pid, ptext = p_items[(idx + attempt * 7) % len(p_items)]
+        for step in range(len(p_items)):
+            cand_id, cand_txt = p_items[(idx + attempt * 7 + step) % len(p_items)]
+            if cand_id not in ex_ids:
+                pid, ptext = cand_id, cand_txt
+                break
+        focal_texts = [ptext]
 
     target_words = int(cfg["base_prose"]["target_words_per_doc"])
     min_words = int(cfg["base_prose"].get("min_words", 300))
@@ -879,7 +892,7 @@ def process_doc_attempt(
         rec_path.write_text(json.dumps(fail_obj, ensure_ascii=False, indent=2))
         return fail_obj
     raw_text, notes, finish = extract_reply(t_rec)
-    anchor_texts = ([txt for _, txt in exemplars] + [ptext]) if check_anchor_copy else []
+    anchor_texts = ([txt for _, txt in exemplars] + focal_texts) if check_anchor_copy else []
     if sc.get("extra_anchor_text"):
         anchor_texts.append(str(sc["extra_anchor_text"]))
     usage = (t_rec.get("response") or {}).get("usage") or {}
@@ -892,6 +905,7 @@ def process_doc_attempt(
         "mini_baseline_id": sc.get("mini_baseline_id"),
         "attempt": attempt,
         "passage_id": pid,
+        "rag_mode": rag_mode,
         "voice_ids": [eid for eid, _ in exemplars],
         "raw_text": raw_text,
         "text": raw_text,
@@ -1285,23 +1299,42 @@ def run_base_pool(
     assert p_items, f"No passages available for {spec.slug}"
 
     # Auto-build Stage-0 paired-completion stylometry once when primary books exist so STYLE A/B & Pass-2 never silently skip.
-    if load_paired_stylo(spec) is None:
-        discovered = _discover_book_files(spec, book_files)
-        if discovered:
-            anchors_dir = Path(spec.anchors_dir) if spec.anchors_dir else (ROOT / ".local/book_pipeline" / spec.slug / "anchors")
-            built = build_paired_stylo(spec, cfg, discovered, anchors_dir / "paired_stylo.json")
-            if built:
-                print(
-                    f"  [paired_stylo {spec.slug}] auto-built {built.get('n_pairs', 0)} pairs "
-                    f"(ai_over={len(built.get('ai_over') or {})}, cost=${built.get('cost_usd', 0):.4f})",
-                    flush=True,
-                )
+    discovered = _discover_book_files(spec, book_files)
+    anchors_dir = Path(spec.anchors_dir) if spec.anchors_dir else (ROOT / ".local/book_pipeline" / spec.slug / "anchors")
+    if load_paired_stylo(spec) is None and discovered:
+        built = build_paired_stylo(spec, cfg, discovered, anchors_dir / "paired_stylo.json")
+        if built:
+            print(
+                f"  [paired_stylo {spec.slug}] auto-built {built.get('n_pairs', 0)} pairs "
+                f"(ai_over={len(built.get('ai_over') or {})}, cost=${built.get('cost_usd', 0):.4f})",
+                flush=True,
+            )
+
+    forbidden8 = spec.forbidden_grams8(cfg)
+    passage_index: HybridPassageIndex | None = None
+    if cfg["base_prose"].get("hybrid_rag", True) and discovered:
+        heldout6 = grams(spec.heldout_book_path.read_text(), 6) if (spec.heldout_book_path and spec.heldout_book_path.exists()) else set()
+        chunks = extract_clean_book_chunks(discovered, heldout6=heldout6, forbidden8=forbidden8)
+        if chunks:
+            passage_index = HybridPassageIndex(
+                chunks,
+                cache_path=anchors_dir / "passage_embeddings.npz",
+                use_embeddings=bool(cfg["base_prose"].get("rag_embeddings", True)),
+            )
+            passage_index.precompute_queries(
+                [sc["scenario"] for sc in scenarios],
+                cache_path=out / "rag_query_embeddings.npz",
+            )
+            print(
+                f"  [hybrid_rag {spec.slug}] indexed {len(chunks)} passages across {len(discovered)} book(s) "
+                f"(embeddings={'on' if passage_index.embeddings is not None else 'bm25-only'})",
+                flush=True,
+            )
 
     buckets = max(1, int(cfg["base_prose"].get("voice_buckets", 4)))
     if is_pilot:
         buckets = min(buckets, max(1, len(scenarios) // 4))
     bucket_prompts = [build_base_prompts(spec, cfg, prompts, passages, voice_bucket=b) for b in range(buckets)]
-    forbidden8 = spec.forbidden_grams8(cfg)
     workers = int(cfg["base_prose"]["concurrency"])
     redraw_cap = int(cfg["base_prose"].get("max_redraws", 2)) if max_redraws is None else max_redraws
     budget_cap = max_budget_usd if max_budget_usd is not None else cfg["base_prose"].get("max_budget_usd")
@@ -1328,6 +1361,7 @@ def run_base_pool(
         r = process_doc_attempt(
             spec, cfg, prompts, sc, attempt, idx, tsys, rsys, exs, p_items, forbidden8, out,
             check_anchor_copy=check_anchor_copy, assistant_baseline=asst_base,
+            passage_index=passage_index,
         )
         with spend_lock:
             cum_spend[0] += float(r.get("gen_cost", 0.0)) + float(r.get("review_cost", 0.0))

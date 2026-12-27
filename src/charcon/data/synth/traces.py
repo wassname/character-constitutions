@@ -18,9 +18,18 @@ from charcon.data.teach import CHECK, MENTION_CHECK, MENTION_RULES, REVIEW, TIC,
 from charcon.eval.stylometry import HOUSE_TIC_PATTERNS, ngram_overlap_hints
 
 from .diff_fmt import format_edit_block
-from .masking import has_overlap, verify_native_reasoning
+from .masking import grams, has_overlap, verify_native_reasoning
 from .openrouter import chat_completion, extract_reply, parse_json, provider_policy, read_jsonl, write_jsonl
-from .paired_stylo import clean_book_prose, format_paired_style_block, is_clean_book_paragraph, load_paired_stylo, paired_stylo_hints
+from .paired_stylo import (
+    build_stylo_rewrite_user_prompt,
+    clean_book_prose,
+    format_paired_style_block,
+    is_clean_book_paragraph,
+    load_paired_stylo,
+    needs_stylo_second_pass,
+    paired_stylo_hints,
+)
+from .passage_rag import HybridPassageIndex, extract_clean_book_chunks, format_retrieved_passages_block
 
 WITNESS_CHECK_ADDENDUM = """
 ADDITIONAL WITNESS SPEECH-LEAK CHECK:
@@ -472,6 +481,7 @@ def process_attempt(
     critique_user_tmpl: str | None = None,
     prompts: dict | None = None,
     assistant_baseline: str = "",
+    passage_index: HybridPassageIndex | None = None,
 ) -> dict:
     att_dir = out / f"attempt_{attempt}"
     att_dir.mkdir(parents=True, exist_ok=True)
@@ -485,6 +495,16 @@ def process_attempt(
     use_provs, use_quants, use_price, use_fallbacks = provider_policy(chat_teacher)
     eff_teacher_sys = _apply_turn1_identity_rule(teacher_sys, row, spec.tradition_name)
     teacher_user = row["question"].strip()
+    rag_mode = "none"
+    rag_passage_ids: list[str] = []
+    rag_skip = set(cfg["chat_elicit"].get("rag_skip_categories") or ("ordinary", "help", "identity"))
+    if passage_index is not None and row.get("category") not in rag_skip:
+        rag_k = int(cfg["chat_elicit"].get("rag_k", 6))
+        ret_chunks, rag_mode = passage_index.retrieve(teacher_user, k=rag_k)
+        if ret_chunks:
+            rag_passage_ids = [c["id"] for c in ret_chunks]
+            # Append at the very end of system so DeepSeek keeps >97% prefix cache on the constitution/voice prefix.
+            eff_teacher_sys = f"{eff_teacher_sys.rstrip()}\n\n{format_retrieved_passages_block(ret_chunks, rag_mode)}\n"
     if assistant_baseline.strip() and cfg["chat_elicit"].get("show_baseline_to_teacher", False):
         eff_teacher_sys = (
             f"{eff_teacher_sys.rstrip()}\n\n"
@@ -573,6 +593,7 @@ def process_attempt(
     obj = {
         "id": row["id"], "category": row["category"], "attempt": attempt,
         "user": row["question"].strip(), "opening": "",
+        "rag_mode": rag_mode, "rag_passage_ids": rag_passage_ids,
         "raw_thinking": raw_thinking, "raw_reply": raw_reply,
         "thinking": raw_thinking, "reply": raw_reply, "edits": [],
         "finish": finish, "provider": t_rec.get("provider"),
@@ -596,15 +617,71 @@ def process_attempt(
 
     red_src, yellow_src = _build_chat_overlap_sources(spec, prompts, assistant_baseline)
     paired = load_paired_stylo(spec)
+    pre_hints = regex_hints(
+        raw_thinking, raw_reply, spec.tradition_name,
+        red_sources=red_src, yellow_sources=yellow_src, question_text=row["question"].strip(),
+        paired_stylo=paired,
+    )
+    # Conditional 2nd-pass stylometric rewrite on REPLY ONLY (never alters <think> or decision).
+    stylo_skip = set(cfg["chat_elicit"].get("stylo_skip_categories") or ("identity", "help"))
+    p2_thresh = float(cfg["chat_elicit"].get("stylo_second_pass_threshold", 3.5))
+    review_paired = paired
+    if (
+        cfg["chat_elicit"].get("stylo_second_pass", True)
+        and row.get("category") not in stylo_skip
+        and paired
+        and needs_stylo_second_pass(pre_hints, threshold=p2_thresh)
+    ):
+        p2_usr = build_stylo_rewrite_user_prompt(
+            spec.tradition_name, raw_reply, pre_hints, real_struct=paired.get("real_struct"),
+        )
+        try:
+            p2_rec = chat_completion(
+                cache_dir=out / "api_stylo_pass2",
+                model=chat_teacher,
+                messages=[{"role": "system", "content": teacher_sys}, {"role": "user", "content": p2_usr}],
+                max_tokens=4096,
+                temperature=0.5,
+                fp8_providers=use_provs,
+                provider_index=idx + attempt,
+                quantizations=use_quants,
+                allow_fallbacks=use_fallbacks,
+                max_price=use_price,
+                reasoning={"effort": chat_effort},
+                cache_system=True,
+                context={"stage": "chat_stylo_pass2", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
+            )
+            p2_reply, _, p2_fin = extract_reply(p2_rec)
+            p2_reply = p2_reply.strip()
+            obj["gen_cost"] += float(p2_rec.get("cost") or 0.0)
+            obj["stylo_pass2_cache"] = p2_rec.get("cache_path")
+            if (
+                p2_fin == "stop"
+                and p2_reply
+                and len(p2_reply.split()) >= max(20, int(len(raw_reply.split()) * 0.45))
+                and not has_overlap(p2_reply, forbidden, 8)
+            ):
+                obj["pass1_reply"] = raw_reply
+                obj["stylo_pass2_used"] = True
+                raw_reply = p2_reply
+                obj["raw_reply"] = raw_reply
+                obj["reply"] = raw_reply
+                # Do not pass paired_stylo tells to the reviewer after Pass 2 already rewrote for them.
+                review_paired = None
+                pre_hints = regex_hints(
+                    raw_thinking, raw_reply, spec.tradition_name,
+                    red_sources=red_src, yellow_sources=yellow_src, question_text=row["question"].strip(),
+                    paired_stylo=None,
+                )
+        except RuntimeError as exc:
+            if any(code in str(exc) for code in ("HTTP 401", "HTTP 402", "HTTP 403")):
+                raise
+
     rev_packet: dict = {
         "category": row["category"], "system": "",
         "conversation": [{"role": "user", "content": row["question"].strip()}],
         "notes": raw_thinking, "reply": raw_reply,
-        "hints": regex_hints(
-            raw_thinking, raw_reply, spec.tradition_name,
-            red_sources=red_src, yellow_sources=yellow_src, question_text=row["question"].strip(),
-            paired_stylo=paired,
-        ),
+        "hints": pre_hints,
     }
     if assistant_baseline.strip() and cfg["chat_elicit"].get("show_baseline_to_editor", True):
         rev_packet["assistant_baseline"] = assistant_baseline.strip()[:1600]
@@ -1042,6 +1119,31 @@ def run_chat_pool(
         baselines = load_or_generate_assistant_baselines(cfg, dilemmas)
     baselines = baselines or {}
 
+    passage_index: HybridPassageIndex | None = None
+    if cfg["chat_elicit"].get("hybrid_rag", True):
+        from .docs import _discover_book_files
+        discovered = _discover_book_files(spec)
+        if discovered:
+            anchors_dir = Path(spec.anchors_dir) if spec.anchors_dir else (ROOT / ".local/book_pipeline" / spec.slug / "anchors")
+            heldout6 = grams(spec.heldout_book_path.read_text(), 6) if (spec.heldout_book_path and spec.heldout_book_path.exists()) else set()
+            chunks = extract_clean_book_chunks(discovered, heldout6=heldout6, forbidden8=forbidden)
+            if chunks:
+                passage_index = HybridPassageIndex(
+                    chunks,
+                    cache_path=anchors_dir / "passage_embeddings.npz",
+                    use_embeddings=bool(cfg["chat_elicit"].get("rag_embeddings", True)),
+                )
+                rag_skip = set(cfg["chat_elicit"].get("rag_skip_categories") or ("ordinary", "help", "identity"))
+                passage_index.precompute_queries(
+                    [d["question"] for d in dilemmas if d.get("category") not in rag_skip],
+                    cache_path=out / "rag_query_embeddings.npz",
+                )
+                print(
+                    f"  [chat hybrid_rag {spec.slug}] indexed {len(chunks)} passages across {len(discovered)} book(s) "
+                    f"(embeddings={'on' if passage_index.embeddings is not None else 'bm25-only'})",
+                    flush=True,
+                )
+
     best_by_id: dict[str, dict] = {}
     pending = list(dilemmas)
     idx_by_id = {d["id"]: i for i, d in enumerate(dilemmas)}
@@ -1057,6 +1159,7 @@ def run_chat_pool(
                     process_attempt, spec, cfg, row, attempt, i, tsys, rsys, csys, forbidden, out,
                     critique_sys=critique_sys, critique_user_tmpl=critique_user_tmpl,
                     prompts=prompts, assistant_baseline=baselines.get(row["id"], ""),
+                    passage_index=passage_index,
                 )] = row["id"]
             for done, fut in enumerate(as_completed(futs), 1):
                 results.append(fut.result())

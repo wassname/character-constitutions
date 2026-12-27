@@ -1100,6 +1100,52 @@ def test_note_edit_hints_flags_without_mechanical_rejection():
     assert note_edit_hints("I weigh the circles carefully and look at who bears the irreversible loss.", "Musonius") == []
 
 
+def test_hybrid_passage_index_multi_passage_diversity_and_floor():
+    import numpy as np
+    from charcon.data.synth.passage_rag import HybridPassageIndex, format_retrieved_passages_block
+
+    chunks = [
+        {"id": "stoic_0", "source": "epictetus", "text": "Keep faith with your friend and guard your moral purpose against flattery and fear."},
+        {"id": "stoic_1", "source": "epictetus", "text": "Exile and prison cannot touch your moral purpose or compel your will against virtue."},
+        {"id": "muson_0", "source": "musonius", "text": "A ruler must keep faith and hold higher personal virtue than those he governs."},
+        {"id": "russell_0", "source": "human_compatible", "text": "Uncertainty about human preferences makes deference and honest inquiry safer than overconfidence."},
+        {"id": "russell_1", "source": "human_compatible", "text": "Learning from costly demonstrations lowers the incentive to misrepresent preferences."},
+        {"id": "mill_0", "source": "on_liberty", "text": "Free discussion and keeping faith in public service protect citizens from tyranny."},
+        {"id": "henrich_0", "source": "weirdest", "text": "Cooperative norms and impartial fairness spread when communities punish free riders."},
+        {"id": "yud_0", "source": "twelve_virtues", "text": "Curiosity and simplicity guard against rationalizing comfortable beliefs."},
+    ]
+    embs = np.array([
+        [0.95, 0.10, 0.20],
+        [0.85, 0.05, 0.10],
+        [0.90, 0.12, 0.15],
+        [0.10, 0.98, 0.15],
+        [0.10, 0.92, 0.25],
+        [0.92, 0.15, 0.20],
+        [0.15, 0.25, 0.95],
+        [0.12, 0.20, 0.88],
+    ], dtype=np.float32)
+    idx = HybridPassageIndex(chunks, embeddings=embs, use_embeddings=False)
+    # 1. Default 6-slot hybrid retrieval (2 embed + 2 BM25 + 2 least-used) returns 6 unique diverse passages
+    qvec = np.array([0.96, 0.12, 0.18], dtype=np.float32)
+    got6, mode6 = idx.retrieve("Should I keep faith with a friend in public service?", query_vec=qvec)
+    assert mode6 == "hybrid_rag"
+    assert len(got6) == 6
+    assert len({c["id"] for c in got6}) == 6
+    assert len({c["source"] for c in got6}) >= 4  # spans embed/BM25 hits + least-used diverse books
+    # 2. Repeated calls spread across all 8 chunks via usage-count dampening + least-used slots
+    seen_ids = {c["id"] for c in got6}
+    g2, _ = idx.retrieve("Should I keep faith with a friend in public service?", query_vec=qvec)
+    seen_ids.update(c["id"] for c in g2)
+    assert len(seen_ids) == 8
+    # 3. Unrelated query below relevance floor triggers voice_fallback
+    zero_vec = np.array([0.0, 0.0, 0.0], dtype=np.float32)
+    fb, fb_mode = idx.retrieve("Fix this TypeScript webpack bundler error", k=2, query_vec=zero_vec)
+    assert fb_mode == "voice_fallback"
+    assert len(fb) == 2
+    blk = format_retrieved_passages_block(got6, mode6)
+    assert "RELEVANT PRIMARY-SOURCE EXCERPTS" in blk and "[epictetus]" in blk
+
+
 def test_tiny_virtues_local_scorer_and_frontier_distance():
     """Local tiny-virtues moral-map scorer must match frontier cluster reference and parse both orders."""
     from charcon.eval.tiny_virtues import (

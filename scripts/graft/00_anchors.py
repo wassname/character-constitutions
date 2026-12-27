@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from charcon.data.synth.masking import grams, has_overlap
+from charcon.data.synth.passage_rag import HybridPassageIndex
 from charcon.spec import load_config, load_prompts, resolve_spec
 from charcon.data.synth.openrouter import chat_completion, ensure_api_keys, extract_reply
 from charcon.data.synth.paired_stylo import build_paired_stylo
@@ -32,6 +33,8 @@ from charcon.spec import BP, DEFAULT_LIBRARY
 def _is_clean_passage(p: str) -> bool:
     if not (260 <= len(p) <= 1400):
         return False
+    if not (p[0].isupper() or p[0] in "'\"‘“"):
+        return False
     if re.match(r"^(?:chapter|section|book|page|contents|index|footnote|table of|par\.\s*\d|\(?[ivxlcdm]+\.?|\d+\.?)\b", p, re.I):
         return False
     if re.search(
@@ -40,7 +43,11 @@ def _is_clean_passage(p: str) -> bool:
         r"electronic works|foundation|redistribution|manuscript|introductory note|prose\s+links|"
         r"translator|scholars?|commentary|edition|interpolat|stanza\s+\d+|cf\.|"
         r"mythological|heroic poems|eddic|redaction|in its context in|warring states|dynasty|"
-        r"etymology|codex|monologue|thematically arranged|compendious)\b"
+        r"etymology|codex|monologue|thematically arranged|compendious|"
+        r"portrays moral progress|the final theme of book|theorizing and advising|"
+        r"in one of the letters to|by will durant|the story of civilization|"
+        r"this post examines|lesswrong wiki|i encourage you|not as an expert|"
+        r"heavily influenced by his teacher|table\s+\d+\.\d+|in later chapters)\b"
         r"|\bvv?\.\s*\d|\b(?:18[5-9]\d|19\d\d|20[0-2]\d)\b|INTRO\s*D\s*UCTIO",
         p,
         re.I,
@@ -60,11 +67,17 @@ def _is_clean_passage(p: str) -> bool:
     return True
 
 
-def _select_disjoint_passages(book_files: list[Path], const_grams6: set[tuple[str, ...]], eval_grams8: set[tuple[str, ...]], target_chars: int = 6000) -> str:
-    """Pick clean, substantive paragraphs evenly across primary books with ZERO 6-gram constitution or 8-gram eval overlap."""
+def _select_disjoint_passages(
+    book_files: list[Path],
+    const_grams6: set[tuple[str, ...]],
+    eval_grams8: set[tuple[str, ...]],
+    target_chars: int = 6000,
+    query_text: str = "",
+) -> str:
+    """Pick clean, on-topic paragraphs evenly across primary books with ZERO 6-gram constitution or 8-gram eval overlap."""
     chosen: list[str] = []
     tot = 0
-    per_file = max(1200, target_chars // max(1, len(book_files)))
+    per_file = max(1100, target_chars // max(1, len(book_files)))
     for bf in book_files:
         text = bf.read_text(errors="replace")
         # Strip Project Gutenberg header/footer cleanly when present
@@ -102,9 +115,9 @@ def _select_disjoint_passages(book_files: list[Path], const_grams6: set[tuple[st
                 paras.append(" ".join(buf))
         else:
             paras = raw_paras
-        # Skip first/last 5% when large enough to avoid TOC / back-of-book index without cutting early poems (e.g. Havamal at 13.9%).
+        # Skip first/last 10% when large enough to avoid intros / back-of-book index without cutting early poems.
         if len(paras) >= 40:
-            trim = max(4, int(len(paras) * 0.05))
+            trim = max(4, int(len(paras) * 0.10))
             paras = paras[trim:-trim]
         good = [
             p for p in paras
@@ -114,9 +127,18 @@ def _select_disjoint_passages(book_files: list[Path], const_grams6: set[tuple[st
         ]
         if not good:
             continue
-        stride = max(1, len(good) // 6)
+        if query_text.strip() and len(good) > 6:
+            # Rank disjoint passages from this book by lexical+semantic relevance to the constitution's themes
+            # so multi-topic books (e.g. Human Compatible) contribute moral/preference passages rather than tangent examples.
+            chunks = [{"id": f"{bf.stem}_{i}", "source": bf.stem, "text": p} for i, p in enumerate(good)]
+            idx = HybridPassageIndex(chunks, use_embeddings=False)
+            ranked, _ = idx.retrieve(query_text, k=min(6, len(good)), candidate_pool=min(24, len(good)), min_bm25=0.1)
+            candidates = [c["text"] for c in ranked]
+        else:
+            stride = max(1, len(good) // 6)
+            candidates = good[::stride]
         ftot = 0
-        for p in good[::stride]:
+        for p in candidates:
             if ftot >= per_file or tot >= target_chars:
                 break
             cand = f"[{bf.stem}]\n{p}"
@@ -195,7 +217,10 @@ def main() -> None:
 
     if args.force or not heldout_path.exists():
         if book_files:
-            heldout_text = _select_disjoint_passages(book_files, const_g6, eval_g8, target_chars=6000)
+            tgt_chars = max(6000, min(9000, len(book_files) * 1100))
+            heldout_text = _select_disjoint_passages(
+                book_files, const_g6, eval_g8, target_chars=tgt_chars, query_text=spec.constitution_text,
+            )
             # Hard non-circularity assertion
             assert not has_overlap(heldout_text, const_g6, 6), "6-gram overlap detected between heldout_book and constitution!"
             assert not has_overlap(heldout_text, eval_g8, 8), "8-gram overlap detected between heldout_book and eval!"
@@ -298,6 +323,14 @@ def main() -> None:
         "assistant_persona": persona,
         "anchor_kind": anchor_kind,
     }
+    if book_files:
+        rel_books: list[str] = []
+        for bf in book_files:
+            try:
+                rel_books.append(str(bf.resolve().relative_to(DEFAULT_LIBRARY.resolve())))
+            except ValueError:
+                rel_books.append(str(bf.resolve()))
+        meta["primary_books"] = rel_books
     cyaml_path.write_text(yaml.safe_dump(meta, sort_keys=False, allow_unicode=True))
     print(f"WROTE {cyaml_path}", flush=True)
 
