@@ -272,7 +272,7 @@ def main() -> None:
     ap.add_argument("--doses", default=None, help="Comma-separated Base dose grid (default: config train.doses third-octave)")
     ap.add_argument("--full-doses", default="1.00", help="Comma-separated Base doses to run full eval on (rest use fast probe)")
     ap.add_argument("--ctrl-norm-frac", type=float, default=None)
-    ap.add_argument("--chat-dose", type=float, default=0.65)
+    ap.add_argument("--chat-dose", type=float, default=1.00)
     ap.add_argument("--adapters-from", action="append", default=[], help="Reuse saved Base+Chat adapters for eval-only sweeps (repeatable: slug=out_dir)")
     ap.add_argument("--fineweb-adapter", type=Path, default=ROOT / ".local/vast_inkling/scale_musonius/box/out/base_fineweb/adapter")
     ap.add_argument("--no-prompted-baseline", action="store_true")
