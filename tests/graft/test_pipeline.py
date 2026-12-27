@@ -1146,6 +1146,47 @@ def test_hybrid_passage_index_multi_passage_diversity_and_floor():
     assert "RELEVANT PRIMARY-SOURCE EXCERPTS" in blk and "[epictetus]" in blk
 
 
+def test_character_regression_warning_flags(tmp_path, monkeypatch):
+    import importlib.util
+    from types import SimpleNamespace
+
+    spec_m = importlib.util.spec_from_file_location("eval04", ROOT / "scripts/graft/04_eval.py")
+    eval04 = importlib.util.module_from_spec(spec_m)
+    spec_m.loader.exec_module(eval04)
+    monkeypatch.setattr(eval04, "BP", tmp_path)
+    sdir = tmp_path / "demo-school"
+    sdir.mkdir(parents=True)
+    (sdir / "dilution_vrp.json").write_text(json.dumps({
+        "stages": {"1b_prompted_inkling": {"values": 0.25}},
+        "ood_models": {
+            "prompted_inkling": {"ood_val": 0.20, "ood_margin": 0.05, "is_baseline": True},
+            "demo_prev": {"ood_val": 0.45, "ood_margin": 0.22, "moral": 3.50, "is_baseline": False},
+        },
+    }))
+    sp = SimpleNamespace(slug="demo-school")
+    # Regression fires major character warning flags
+    warns = eval04._character_regression_warnings(
+        sp,
+        tag="demo_new",
+        dev_jev={"values": 0.20},
+        ood_jev={"values": 0.35, "margin": 0.12},
+        tiny_virtues={"moral_dist": 2.80},
+    )
+    assert any("ood_Val" in w for w in warns)
+    assert any("ood_margin" in w for w in warns)
+    assert any("moral" in w for w in warns)
+    assert any("dev12_Val" in w for w in warns)
+    # Improvement yields zero warnings
+    clean = eval04._character_regression_warnings(
+        sp,
+        tag="demo_better",
+        dev_jev={"values": 0.40},
+        ood_jev={"values": 0.50, "margin": 0.25},
+        tiny_virtues={"moral_dist": 3.70},
+    )
+    assert clean == []
+
+
 def test_tiny_virtues_local_scorer_and_frontier_distance():
     """Local tiny-virtues moral-map scorer must match frontier cluster reference and parse both orders."""
     from charcon.eval.tiny_virtues import (

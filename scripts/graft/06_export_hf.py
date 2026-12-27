@@ -488,7 +488,7 @@ def main() -> None:
     ap.add_argument("--readme-only", action="store_true", help="Upload only README.md and assets (skip recomposing/uploading weights)")
     ap.add_argument("--include-moral-map", action="store_true", help="Embed assets/moral_map_assistant_cluster.png (only enable once this model is plotted in it)")
     ap.add_argument("--allow-custom-name", action="store_true", help="Bypass the -cmt-graft naming check (per jargon.md)")
-    ap.add_argument("--force-allow-fail", action="store_true", help="Explicitly override the eval_gate PASS requirement (NOT recommended)")
+    ap.add_argument("--force-allow-fail", action="store_true", help="Deprecated no-op (eval flags are warnings for judgment, not hard upload blocks)")
     ap.add_argument("--dry-run", action="store_true", help="Build staging dir without uploading")
     a = ap.parse_args()
 
@@ -519,10 +519,18 @@ def main() -> None:
         expected_energy = float(smeta["overall_energy_pct"])
 
     gate = json.loads(gate_json.read_text())
-    if not gate.get("passed_all_gates"):
+    warn_flags = gate.get("warning_flags") if gate.get("warning_flags") is not None else (gate.get("gate_failures") or [])
+    char_warns = gate.get("character_warnings") or []
+    if char_warns:
         print(
-            f"WARNING: eval_gate.json flagged issues for {a.slug} ({a.tag}): {gate.get('gate_failures')}. "
-            "Proceeding as diagnostic warning (verify spotcheck_eval.md before sharing).",
+            f"MAJOR WARNING (character regression) for {a.slug} ({a.tag}): {char_warns}. "
+            "Upload ONLY if your judgment on raw outputs confirms this improves on the live adapter.",
+            flush=True,
+        )
+    if warn_flags:
+        print(
+            f"WARNING FLAGS for {a.slug} ({a.tag}): {warn_flags}. "
+            "Diagnostic warning only (never a blind gate); verify spotcheck_eval.md with judgment before sharing.",
             flush=True,
         )
     prompted = json.loads(prompted_json.read_text()) if prompted_json.exists() else None

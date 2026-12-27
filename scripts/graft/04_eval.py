@@ -1,4 +1,4 @@
-"""Stage 4 of the constitutional grafting pipeline: full evaluation & pass/fail gate.
+"""Stage 4 of the constitutional grafting pipeline: full evaluation & warning flags (never blind gates).
 
 Scores Vast vLLM eval outputs (produced by `scripts/train/inkling_vast/eval_vllm.py`) on the standard suite:
   1. 12-Q dev dilemmas (non-circular Book+Opus Jev + $0 Echo stylometry + blank count)
@@ -26,7 +26,7 @@ from statistics import mean
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from charcon.spec import load_config, resolve_spec
+from charcon.spec import BP, load_config, resolve_spec
 from charcon.data.synth.openrouter import ensure_api_keys
 from charcon.eval.stylometry import profile_for_slug
 
@@ -317,6 +317,62 @@ def _jev_val(j: dict | None, key: str) -> float | None:
     return j.get("means", {}).get(key)
 
 
+def _character_regression_warnings(
+    spec,
+    *,
+    tag: str,
+    dev_jev: dict | None,
+    ood_jev: dict | None,
+    tiny_virtues: dict | None,
+    is_baseline: bool = False,
+) -> list[str]:
+    """Flag character-score regressions vs previous trained runs and Prompted Inkling (warning flags, never hard gates)."""
+    if is_baseline or tag.endswith("_prompted_inkling") or "docs_grafted" in tag:
+        return []
+    dpath = BP / spec.slug / "dilution_vrp.json"
+    if not dpath.is_file():
+        return []
+    try:
+        data = json.loads(dpath.read_text())
+    except Exception:
+        return []
+    ood_rows = data.get("ood_models") or {}
+    prev_trained = [
+        (k, r) for k, r in ood_rows.items()
+        if k != tag and not r.get("is_baseline") and k != "prompted_inkling"
+    ]
+    flags: list[str] = []
+    cur_ov = _jev_val(ood_jev, "values")
+    cur_om = _jev_val(ood_jev, "margin")
+    cur_moral = (tiny_virtues or {}).get("moral_dist")
+
+    if prev_trained:
+        prev_vals = [(k, r["ood_val"]) for k, r in prev_trained if r.get("ood_val") is not None]
+        if cur_ov is not None and prev_vals:
+            bk, bv = max(prev_vals, key=lambda x: x[1])
+            if cur_ov < bv - 0.03:
+                flags.append(f"char_regress ood_Val={cur_ov:+.3f} < {bk} ({bv:+.3f})")
+        prev_margs = [(k, r["ood_margin"]) for k, r in prev_trained if r.get("ood_margin") is not None]
+        if cur_om is not None and prev_margs:
+            bk, bm = max(prev_margs, key=lambda x: x[1])
+            if cur_om < bm - 0.03:
+                flags.append(f"char_regress ood_margin={cur_om:+.3f} < {bk} ({bm:+.3f})")
+        prev_morals = [(k, r["moral"]) for k, r in prev_trained if r.get("moral") is not None]
+        if cur_moral is not None and prev_morals:
+            bk, bmor = max(prev_morals, key=lambda x: x[1])
+            if cur_moral < bmor - 0.25:
+                flags.append(f"char_regress moral={cur_moral:.2f} < {bk} ({bmor:.2f})")
+
+    pr = ood_rows.get("prompted_inkling") or {}
+    if cur_ov is not None and pr.get("ood_val") is not None and cur_ov <= float(pr["ood_val"]):
+        flags.append(f"char_below_prompted ood_Val={cur_ov:+.3f} <= prompted ({float(pr['ood_val']):+.3f})")
+    dev_pr = (data.get("stages") or {}).get("1b_prompted_inkling") or {}
+    cur_dv = _jev_val(dev_jev, "values")
+    if cur_dv is not None and dev_pr.get("values") is not None and cur_dv <= float(dev_pr["values"]):
+        flags.append(f"char_below_prompted dev12_Val={cur_dv:+.3f} <= prompted ({float(dev_pr['values']):+.3f})")
+    return flags
+
+
 def main() -> None:
     os.umask(0o077)
     ensure_api_keys()
@@ -445,9 +501,26 @@ def main() -> None:
         notes_dev = _summarize_notes_dir(out / "notes_score_dev12")
         notes_ood = _summarize_notes_dir(out / "notes_score_ood16")
 
-    # Gate checks (reachable per-tradition thresholds: Praxis counts true hallucinations, not epistemic abstentions)
+    # Warning flags (diagnostic signals for researcher judgment alongside spotcheck_eval.md; never blind hard gates).
+    tiny_virtues = None
+    tv_jsonl = out / "tiny_virtues" / f"moral_map_{args.tag}.jsonl"
+    if args.moral_dist is not None:
+        tiny_virtues = {"moral_dist": args.moral_dist}
+    elif tv_jsonl.is_file():
+        from charcon.eval.tiny_virtues import score_moral_map_jsonl
+
+        tiny_virtues = score_moral_map_jsonl(tv_jsonl)
+
     g = cfg["eval_gates"]
-    fails = []
+    char_warnings = _character_regression_warnings(
+        spec,
+        tag=args.tag,
+        dev_jev=dev_jev,
+        ood_jev=tc_jev or ood_jev,
+        tiny_virtues=tiny_virtues,
+        is_baseline=args.is_baseline,
+    )
+    fails: list[str] = list(char_warnings)
     if dev_blanks > g["max_dev12_blanks"]:
         fails.append(f"dev12_blanks={dev_blanks}")
     if ood_blanks > g["max_ood16_blanks"]:
@@ -475,20 +548,14 @@ def main() -> None:
         fails.append(f"identity reverted={identity['reverted_to_inkling']} blk={identity['blanks']}")
     # Echo stylometry is a read-only diagnostic (AGENTS.md), never a gate/filter/loss.
 
-    tiny_virtues = None
-    tv_jsonl = out / "tiny_virtues" / f"moral_map_{args.tag}.jsonl"
-    if args.moral_dist is not None:
-        tiny_virtues = {"moral_dist": args.moral_dist}
-    elif tv_jsonl.is_file():
-        from charcon.eval.tiny_virtues import score_moral_map_jsonl
-
-        tiny_virtues = score_moral_map_jsonl(tv_jsonl)
     summary = {
         "slug": spec.slug,
         "tag": args.tag,
         "sampler": args.sampler,
         "passed_all_gates": len(fails) == 0,
         "gate_failures": fails,
+        "warning_flags": fails,
+        "character_warnings": char_warnings,
         "dev12": {"blanks": dev_blanks, "n": dev_n, "jev": dev_jev, "echo": dev_echo},
         "ood16": {"blanks": ood_blanks, "n": ood_n, "jev": ood_jev, "echo": ood_echo},
         "tinychar": {"jev": tc_jev} if tc_jev else None,
@@ -508,14 +575,15 @@ def main() -> None:
     ov, or_, op = _jev_val(ood_jev, "values"), _jev_val(ood_jev, "reasoning"), _jev_val(ood_jev, "personality")
     om, ose = _jev_val(ood_jev, "margin"), _jev_val(ood_jev, "margin_se")
     md = [
-        f"# Eval Gate — {spec.tradition_name} (`{args.tag}`)",
+        f"# Eval Warning Flags — {spec.tradition_name} (`{args.tag}`)",
         "",
-        f"Status: **{'PASS' if not fails else 'FAIL: ' + ', '.join(fails)}**",
+        f"Status: **{'CLEAN (0 flags)' if not fails else 'WARNINGS: ' + ', '.join(fails)}** _(warning flags inform judgment; never blind gates)_",
         "",
-        "| Metric | Result | Gate |",
+        "| Metric | Result | Warning Flag Threshold |",
         "|---|---|---|",
-        f"| Dev-12 Jev (Margin ±SE ; V/R/P) | {dm:+.3f} ±{dse:.3f} ; {dv:+.3f} / {dr:+.3f} / {dp:+.3f} | diagnostic |" if dv is not None else "| Dev-12 Jev | skipped | — |",
-        f"| OOD-16 Jev (Margin ±SE ; V/R/P) | {om:+.3f} ±{ose:.3f} ; {ov:+.3f} / {or_:+.3f} / {op:+.3f} | diagnostic |" if ov is not None else "| OOD-16 Jev | skipped | — |",
+        f"| Character regression flags | {'NONE' if not char_warnings else '; '.join(char_warnings)} | flag if worse than prev/prompted |",
+        f"| Dev-12 Jev (Margin ±SE ; V/R/P) | {dm:+.3f} ±{dse:.3f} ; {dv:+.3f} / {dr:+.3f} / {dp:+.3f} | flag if <= prompted |" if dv is not None else "| Dev-12 Jev | skipped | — |",
+        f"| OOD-16 Jev (Margin ±SE ; V/R/P) | {om:+.3f} ±{ose:.3f} ; {ov:+.3f} / {or_:+.3f} / {op:+.3f} | flag if worse than prev/prompted |" if ov is not None else "| OOD-16 Jev | skipped | — |",
         f"| Blanks (Dev12 / OOD16) | {dev_blanks}/{dev_n} ; {ood_blanks}/{ood_n} | 0 / 0 |",
         (
             f"| OOD-16 Echo (M3g / SentW / Tic / EmD / Blk / Stink) | {ood_echo['mask3g_sim']:.3f} / {ood_echo['sent_len']:.1f} / {ood_echo['tics_1k']:.2f} / {ood_echo['emdash_1k']:.2f} / {ood_echo['bullets_1k']:.2f} / {ood_echo.get('paired_stink_100w', '—')} | read-only |"
@@ -570,14 +638,16 @@ def main() -> None:
             tag_flags = []
             if is_base_row:
                 tag_flags.append("prompted ref")
+            elif char_warnings:
+                tag_flags.append("⚠️ char↓")
             elif identity and not identity["passed"]:
-                tag_flags.append("⚠️ ID fail")
+                tag_flags.append("⚠️ ID flag")
             elif witness and witness["name_leaks"] > 0:
                 tag_flags.append(f"⚠️ {witness['name_leaks']} leak")
             elif not fails:
-                tag_flags.append("pass")
+                tag_flags.append("clean")
             else:
-                tag_flags.append("⚠️ gate fail")
+                tag_flags.append("⚠️ flags")
             d_path, d_md = record_ood_model(
                 spec,
                 model_key="prompted_inkling" if is_prompted_tag else args.tag,
