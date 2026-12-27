@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import ssl
 import time
 import urllib.error
 import urllib.request
@@ -14,6 +15,21 @@ from typing import Any
 from charcon.character import ROOT
 
 ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
+
+
+def ssl_context() -> ssl.SSLContext:
+    """Return a TLS context using SSL_CERT_FILE, /etc/ssl/certs/ca-certificates.crt, or certifi."""
+    for cand in (os.environ.get("SSL_CERT_FILE"), "/etc/ssl/certs/ca-certificates.crt"):
+        if cand and Path(cand).is_file():
+            os.environ.setdefault("SSL_CERT_FILE", cand)
+            return ssl.create_default_context(cafile=cand)
+    try:
+        import certifi
+        ca = certifi.where()
+        os.environ.setdefault("SSL_CERT_FILE", ca)
+        return ssl.create_default_context(cafile=ca)
+    except Exception:
+        return ssl.create_default_context()
 
 
 def _read_dotenv(p: Path) -> dict[str, str]:
@@ -30,6 +46,7 @@ def _read_dotenv(p: Path) -> dict[str, str]:
 
 
 def ensure_api_keys() -> None:
+    ssl_context()
     for p in (ROOT / ".env", ROOT / "../constitutional_grafting/.env"):
         vals = _read_dotenv(p)
         for k in ("OPENROUTER_API_KEY", "TINKER_API_KEY"):
@@ -150,7 +167,7 @@ def chat_completion(
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with urllib.request.urlopen(req, timeout=timeout, context=ssl_context()) as resp:
                 data = json.loads(resp.read().decode())
             if not data.get("choices"):
                 raise RuntimeError(f"Empty choices in OpenRouter response: {data}")

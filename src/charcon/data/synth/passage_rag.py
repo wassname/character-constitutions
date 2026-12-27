@@ -21,7 +21,7 @@ import numpy as np
 
 from ...spec import DEFAULT_LIBRARY
 from .masking import grams, has_overlap
-from .openrouter import ensure_api_keys
+from .openrouter import ensure_api_keys, ssl_context
 from .paired_stylo import clean_book_prose, is_clean_book_paragraph
 
 EMBEDDINGS_ENDPOINT = "https://openrouter.ai/api/v1/embeddings"
@@ -169,7 +169,7 @@ def fetch_embeddings(
                 data=json.dumps({"model": model, "input": batch}).encode("utf-8"),
                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
             )
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with urllib.request.urlopen(req, timeout=timeout, context=ssl_context()) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             rows = sorted(data["data"], key=lambda x: int(x.get("index", 0)))
             vecs.extend(r["embedding"] for r in rows)
