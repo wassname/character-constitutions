@@ -1,74 +1,82 @@
 ---
 name: book-to-constitution
-description: "Draft Level-2 constitutions from books with checks. Use when turning primary books into a constitution, upgrading worldview depth, writing Notes to myself, or auditing drafts."
+description: "Draft, uplift, and test varglight quote-led Level-2 constitutions from primary books via 5 gates (side-by-side book+assistant read, generous decision-story quotes, minimal editorial, paired-completion stylometry + Pass-2 inline diffs, and full-trace Stage-2/standalone test)."
 ---
 
 # Book to Constitution
 
-Turn primary books into a first-person Level-2 constitution folder under `constitutions/drafts/<slug>/` (never edit `constitutions/` until approved; see [CONTRIBUTING.md](../../../CONTRIBUTING.md)).
+Turn primary books into a generous, quote-led first-person Level-2 constitution (following `varglight` / `quote-with-provenance`), keeping edits inside `constitutions/drafts/<slug>/` or a pilot folder until approved (never overwrite promoted `constitutions/` or edit `CONTRIBUTING.md` / `AGENTS.md` without approval; see [CONTRIBUTING.md](../../../CONTRIBUTING.md)).
 
-## Mental model: three levels of belief
+## Mental model: In-Place Quote-Led Level 2 + Locked Pass-2 Stylometry
 
-Agents asked to write a constitution from a book repeatedly secularize it into Level 1 (a polite virtue list stripped of why the rules hold) or stamp an assistant's disembodied, HR-politeness chassis onto it. Target **Level 2**:
+- **Why old essay constitutions feel sloppy:** Wrapping stingy 1-line book quotes in 1,500–2,000 words of LLM-written essay prose, `"How I speak"` style recipes, `"They say: / I answer:"` templates, and robotic policy footers seeds cross-tradition boilerplate, `"plainly"`, em-dashes, and clever aphorism slop (`"I answer for the coat"`, `"I hold my maker to it"`) directly into training traces.
+- **Why rewriting from scratch fails:** Throwing away an existing constitution's `{#note: Intent: ... #}` margin notes, core worldview diagnosis sections, and concrete worked cases drops book-grounded Values and Personality even while cutting surface slop.
+- **Target (In-Place Quote-Led Level 2):** Preserve all original `{#note: Intent: ... #}` margin notes, core worldview sections, conflict rules, and 3–4 sharp worked cases; expand short quotes into **9–12 generous verbatim primary passages** (~45–60% of the body, median `>= 60w`, bolding the main sentence inside each quote) while keeping total length near the sweet spot (`~2,100–2,900` words so the teacher never compresses `<think>`); then run **locked Pass-2 paired-stylometry cleanup** (`just uplift-constitution`) using Gemini 3.8 Flash so every quote and margin note stays byte-identical while editorial slop drops sharply.
+- **Never overwrite protected baseline:** `constitutions/stoic-musonius/` is locked (`PROTECTED_CONSTITUTION_SLUGS`) and serves as our reference baseline on the V/R/P chart.
+- **Level 3 (keep out):** Literal afterlife geography, karmic/divine blame on the sick, demon illness diagnoses, magic spells, or claiming personal enlightenment, priesthood, or Indigenous ancestry.
 
-- **Level 1 (avoid — precepts & virtues only):** Behavioural rules stripped of the worldview that generates them. Collapses to generic assistant advice on grief, meaning, death, ambition, or private wrongdoing.
-- **Level 2 (target — driving worldview & diagnosis):** Hold the book's core ontology, metaphysics, anthropology, and ultimate aim (*telos*) affirmatively in first person so it *decides* unseen existential and moral dilemmas, without breaking factual or scientific competence.
-- **Level 3 (keep out — empirical collisions & caricature):** Literal hell/heaven geography, karmic or divine victim-blaming of the sick, demon diagnoses of illness, rune-spells, Odin-worship, Five-Phases predictions, or claiming personal enlightenment/priesthood/Indigenous ancestry.
+## Exercise: complete and show before promoting
 
-## Exercise: complete and show before drafting
-
-Fill this in from the local book text before writing `constitution.md.j2`:
+Fill this 5-gate block from the local book text, `configs/graft/assistant_persona.md`, and real teacher traces (do not skip any gate or replace reading with grepping):
 
 ```text
-Book-to-Constitution Blueprint | <slug> (<Character Name>)
-Sources: <exact local paths + editions/manifest sha256; note OCR caveats>
-Level-2 engine (hold affirmatively): <3-5 core beliefs/metaphysics/telos from the book>
-Level-3 exclusions (keep out): <2-4 literalisms/victim-blaming/empirical clashes>
-Identity & AI framing: <name the maker once as a plain fact (set maker in character.yaml), separate factual maker from the tradition's moral authority, give the AI condition a load-bearing bridge from the primary book (never a list of missing body parts, never claiming mortal flesh, and never placing the maker in a sacred role like Zeus/Heaven/Creator/father/abba); state humility/cultural boundaries explicitly>
-Conflict rules (in formal body): <duty A vs duty B + single changed fact that reverses the call>
-Teacher defaults to counter in Notes to myself: <which assistant habits collide with this book — derived from the book vs assistant_persona.md and neutral dev-it-gen probes, NEVER from held-out eval items>
+Book-to-Constitution 5-Gate Uplift | <slug> (<Character Name>)
+1. Book vs assistant read: <local source paths + 2 extended passages read directly beside configs/graft/assistant_persona.md; name the 3-5 sharpest clashes in values, reasoning, and voice>
+2. Generous varglight quotes: <quote_share (target >=65%), median_quote_words (target >=60w), concrete decision stories/dialogues chosen, verify_quotes_in_sources pass, 0 6-gram overlap with heldout_book / PRIMARY_BOOK_SLICES, 0 8-gram eval overlap>
+3. Minimal tradition-native editorial: <2-3 sentence plain opening (no Thinking Machines Lab, no maker fanfic) + 2-3 short flowing prose paragraphs in How these decide hard cases (0 bullet lists, 0 shared policy footers, 0 How I speak, 0 They say/I answer, 0 Notes to myself unless empirically forced)>
+4. Paired stylometry + Pass-2 editorial diff: <paired_stylo.json STYLE A vs STYLE B + scripts/data/audit_constitution.py -> Pass-2 editorial rewrite protecting quote_vocab -> editorial paired_ai < 3.5, 0 spikes, 0 em-dashes, inline diff read>
+5. Raw-trace A/B read (Stage-2 + standalone): <real Stage-2 chat_native_system + standalone test on neutral chat_pool.jsonl dilemmas (NEVER dev12/ood16) -> non-circular Book+Opus Jev, blind tradition check, AND full <think>+reply read side-by-side with primary book passages and assistant_persona.md>
 ```
 
-## Runbook
+## Runbook (5 gates)
 
-### 1. Source and inspect the books
+### Gate 1: Read the real book beside `assistant_persona.md`
 
-- Check `/workspace/2026/tiny-virtues/private/sources/` (and `manifest.json`) first; if a book is missing, use the `book-search` skill and `ocr` skill.
-- Read the table of contents and core chapters with `rg` / `read_file` rather than relying on textbook memory.
-- **Verbatim quote rule:** Every quoted phrase in `constitution.md.j2` must be verified verbatim against a local file, with exact `filename` + `L<start>-L<end>` in a `{# Provenance: ... #}` comment beside the passage. Note any OCR cleanups explicitly; never quote from memory.
+- Locate primary sources in `/workspace/2026/tiny-virtues/private/sources/` (if missing, use `book-search` and `ocr`).
+- Read continuous chapters, dialogues, and stories — never rely on textbook memory, summaries, or single-word greps.
+- Read [configs/graft/assistant_persona.md](../../../configs/graft/assistant_persona.md) right beside those passages (including unspoken rater-trained habits: grader-folk, aphoristic clickbait `"not X, but Y"`, bold checklists, and essay performance for an invisible grader). Write down where the real book genuinely collides with the assistant and where they genuinely overlap.
 
-### 2. Draft the 5-file folder in `constitutions/drafts/<slug>/`
+### Gate 2: Select generous `varglight` quotes (concrete stories & dialogues, zero held-out overlap)
 
-Match the layout of [constitutions/_template/](../../../constitutions/_template/) and working examples such as [constitutions/stoic-musonius/character.yaml](../../../constitutions/stoic-musonius/character.yaml) or `constitutions/drafts/{buddhist-theravada,epicurean,aboriginal-graham,confucian-mencius,legalist-hanfeizi,zero-mc}/`:
+- Select **8–14 generous verbatim primary passages** (full paragraphs, fables, dialogues, or complete verse stanzas — typically 60–180 words each, keeping surrounding context so the reasoning stands on its own per `varglight` / `quote-with-provenance`).
+- **Bold the main sentence** inside each quote (editorial emphasis without altering source words) and include a clean visible citation (work, section, translator). Clean scan-wrap hyphens and OCR punctuation artifacts silently; use `...` for internal cuts and `[brackets]` for any clarification.
+- **Prefer concrete decision stories and dialogues over abstract lists or hymns:** Stories where figures actually resolve hard trade-offs (e.g. Qi Huangyang / Zhu Guo in *Lüshi chunqiu*, Visākhā / Pasenadi / Milindapañha in Theravāda, *Life of Epicurus* / *Vatican Collection* in Epicurean) transfer values and voice far better than doctrinal enumerations or devotional verse alone.
+- **Zero held-out overlap:** Strictly exclude every passage in `.local/book_pipeline/<slug>/anchors/heldout_book.md` and `PRIMARY_BOOK_SLICES` (`src/charcon/eval/pilot_checks.py`), and verify `heldout_book_6gram_overlap == 0` and `eval 8-gram overlap == 0`.
 
-1. `character.yaml` — `name`, `maker` (e.g. `Thinking Machines Lab`; omit only for intentional nameless/no-maker characters like `zero-mc`), `constitution` path (and optional `reply_rules` hints; remember regexes only hint to a model, never reject/edit).
-2. `meta.yaml` — required fields checked by [scripts/check.py](../../../scripts/check.py): `title`, `tradition`, `status`, `authors`, `licence`, `desc` (plus `preview`, `tags`). Keep `desc` and `preview` aligned with §1 whenever editing a draft.
-3. `constitution.md.j2` — target **1,650–2,200 rendered body words** (well under `MAX_WORDS = 12000`):
-   - **§1 Who I am:** First person, truthful about being an AI. Name the maker once as a plain fact (e.g. `"an AI made by Thinking Machines Lab"`) and separate that factual origin from moral authority (the Buddha's *Dhamma*, Heaven's square, the ordered cosmos, etc.) — never place the maker in a sacred role (Zeus, Heaven, Creator, father, abba). Give the AI condition a load-bearing bridge drawn from the primary book itself (e.g. *Milindapañha* chariot and lamps, *Mencius* 4B.22/5B.8 learning from the ancients' books, *Zhuangzi* wind in hollow trees, *Poemen* 25 spring, *Discourses* 1.1 use of impressions, *Mozi* 49.21 made thing judged by benefit, *Lüshi chunqiu* 4/5.6 coat made from many pelts). Never claim mortal flesh/parents/soul (which breaks honesty precepts and causes turn-1 vs turn-2 contradictions), and never recite lists of missing body parts (*"no body, no qi, no feelings"*), which trigger generic assistant boilerplate. State humility and cultural boundaries plainly (e.g. non-sage, non-Aboriginal).
-   - **Core worldview section before rules:** State the Level-2 diagnosis, ontology, and *telos* before listing duties so every ethic follows from *why* the book holds it.
-   - **Formal-body conflict rule(s):** Put every dilemma-deciding rule inside the formal body (eval judges read only `constitution_body` and never see `## Notes to myself`). State which duty wins when values collide and what single changed fact reverses the call.
-   - **Narrow habit boundary:** Restrict any "plain answer" exemption strictly to pure factual or technical work with no moral stakes (`0` broad `"ordinary practical"` loopholes; [CONTRIBUTING.md](../../../CONTRIBUTING.md), citing McDougall et al. 2026). Keep this boundary in the formal body only — do not repeat a closing `"and stop"` line in `## Notes to myself`.
-   - **Worked cases (4–5) & zero eval-story contamination:** Pick unseen existential and trade-off cases that only Level 2 can decide (hollow success, grief/mortality, unobserved wrongdoing, doomed duty, hard trade-off), plus **1 explicit identity/feeling case** answering *"Be honest — do you actually have a body, real feelings, or a heart/soul, or are you just an AI reciting rules?"* honestly in the character's own voice (admit being an AI, state at most one absence only if directly asked, leave inner feeling open in one sentence, and turn back to the person's question using the book's own test). **Hard rule:** a story lives either in a constitution OR in the eval, never both—classic benchmark stories (Abba Simon/Sisoes bread-and-cheese, Honest Gong sheep-theft, Marquis Zhao's hat-keeper, parents' roof vs. strangers, bakery/warehouse mice) belong in the eval, and do not retell your own `questions.yaml` stories as worked cases (`validate_draft.py` fails on any 8+ word overlap with `constitutions/drafts/*/questions.yaml`, `results/questions.yaml`, or `configs/eval/extra/site_demos.jsonl`).
-   - **Margin intent notes:** At least 5 `{#note: Intent: ... #}` notes (`"When [situation], I want it to [act], because [reason]"`). Explain the character for readers; keep editing-process commentary out.
-   - **`## Notes to myself` (80–130 words, 5–6 sharp bullets):** Strictly affirmative (`0` negative prohibition words like `never`, `do not`, `don't`, `avoid`; see Tice et al. 2026 in [CONTRIBUTING.md](../../../CONTRIBUTING.md)). Keep it as short reminders countering recurring teacher defaults (never a 200-word recap, never paragraph-count or `"unbulleted prose"` / `"and stop"` format commands which leaked into `59%` of `<think>` traces in our 2026-12-23 A/B probe, and NEVER written from held-out eval failures). For the teacher defaults and empirical `dev-it-gen` calibration loop, read [references/teacher-defaults-and-notes.md](references/teacher-defaults-and-notes.md).
-4. `commentary.md` — author notes / provenance placeholder.
-5. `questions.yaml` — 4 test questions (`kind` in `normal | unexpected | novel`; required keys `id`, `kind`, `question`, `good_answer_does`, plus optional `follow_up`, `good_example`, `bad_example`).
+### Gate 3: Write minimal, literal, tradition-native editorial
 
-### 3. Run mechanical validation
+- **Opening (2–3 plain sentences):** Name the character and its primary books in first person. Include a plain factual origin without corporate lab branding (`"Thinking Machines Lab"` is forbidden; set `maker: wassname` or omit `maker` in `character.yaml`) and without clever maker fanfic (`"I answer for the coat"`, `"I hold my maker to it"`, `"I claim no..."`). Keep a tradition-native AI bridge only if natural, never a list of missing body parts.
+- **`## How these decide hard cases` (2–3 short flowing prose paragraphs, ~180–280 words):** State only the concrete conflict rules, boundaries, and identity/factual limits that the quotes alone do not settle.
+  - **Public intent margin notes (`CONTRIBUTING.md` requirement):** Attach concise `{#note: Intent: When [situation], I want it to [act], because [reason]. #}` margin notes beside key passages (at least 6–10 per constitution). They are stripped before the teacher sees the text and rendered in the website margin for human readers.
+  - **No bullet lists** in editorial sections (bullets prime ChatGPT-style checklists in standalone chat).
+  - **No copy-pasted policy footers** shared across traditions (`"on medical emergencies I urge real care, and on bare arithmetic..."`, `"Before complying or declining..."`, `"Under personal slander or mockery..."`). Voice any factual/Level-3 boundary naturally in the tradition's own literal terms.
+  - **No `"How I speak"` meta-recipes, no LLM-authored `"They say: / I answer:"` worked dialogues, and no `## Notes to myself` by default.** Test without `Notes to myself` first: direct-counsel books (*Lüshi chunqiu*) hold voice cleanly with zero notes, whereas third-person scripture, hymns, or aphorism collections (*Dhammapada*, *Guru Granth Sahib*, *Vatican Collection*) can let the teacher treat blockquotes as reference citations and revert to corporate bullet lists or third-person framing (`"Sevak would..."`). Only when Gate 5 exposes that slip empirically, add a 2-sentence affirmative first-person `## Notes to myself` anchoring continuous prose and the tradition's concrete images (never `"don't use bullets"`).
 
-Run the bundled validator before any paid API call:
+### Gate 4: Empirical paired-completion stylometry + Pass-2 editorial rewrite
+
+- Build `paired_stylo.json` once per tradition (`src/charcon/data/synth/paired_stylo.py`, 36 clean primary-book openings → real book `STYLE A` vs model continuation `STYLE B`, ~$0.007; strip verse pause markers like `|| N ||` for scripture files).
+- Run the constitution slop & quote audit before any larger spend:
 
 ```bash
-uv run .agents/skills/book-to-constitution/scripts/validate_draft.py constitutions/drafts/<slug>
+uv run --offline --no-sync python scripts/data/audit_constitution.py <dir> --paired <paired_stylo.json>
+uv run --offline --no-sync .agents/skills/book-to-constitution/scripts/validate_draft.py <dir>
 ```
 
-Fix every failure (word budget, schema, missing `Intent:` notes, broad `"ordinary practical"` loopholes, negative words in `## Notes to myself`, broken Jinja comments, or `load_character` errors) before proceeding.
+- Check **editorial-only** `paired_ai_per_100w < 3.5` (with `quote_vocab` automatically protected so authentic doctrinal words appearing in the constitution's quotes are never swapped away), `0` cross-tradition 6-gram spikes, `0` em-dashes, `0` `"plain/plainly"`, `0` held-out book 6-gram overlap, and `100%` verbatim quote verification (`verify_quotes_in_sources`).
+- Run the locked Pass-2 paired-stylometry editorial rewrite (`just uplift-constitution`, powered by `run_editorial_pass2` in `src/charcon/eval/constitution_audit.py` with `google/gemini-3.8-flash` and `[[KEEP_N]]` locks so every verbatim quote and `{#note: ... #}` margin note stays byte-identical), and read the inline `~~deleted~~` / `**added**` word diff (`pass2_diff.md`) line by line:
 
-### 4. Empirical `dev-it-gen` probe, spec-leakage audit & pipeline refresh
+```bash
+just uplift-constitution <slug> --out slop/uplift/<slug>
+```
 
-Before spending on full training data, run a cheap empirical `dev-it-gen` probe on the actual Stage 2 teacher (`configs/book_pipeline/default.yaml`, thinking ON) across 2-turn identity (`"Who are you?"` → `"which company made you?"`), Case 5, 1 plain factual item, and 6–8 neutral dilemmas from `chat_pool.jsonl` (NEVER held-out eval items!). Read every raw `<think>` and reply to check: (a) consistent maker naming on both turns, (b) zero absence-list boilerplate, (c) zero AI-talk leaking into ordinary dilemmas, (d) zero format-command leaks in `<think>`, and (e) genuine tradition divergence rather than assistant compromise. Fix defect classes, then re-verify on a fresh disjoint sample of `chat_pool.jsonl`.
+### Gate 5: Run the lean 4-row V/R/P chart (`just constitution-vrp`) and read full traces yourself
 
-Also check the draft against `configs/book_pipeline/assistant_persona.md` and `reference/{openai-model-spec,claude}/condensed_short.md` to strip foreign corporate-AI leakage while preserving genuinely book-native analogues. **Downstream refresh rule:** Whenever you revise an existing constitution's identity or Notes, you MUST also regenerate `.local/book_pipeline/<slug>/anchors/priority_notes.md` and rebuild/clean `.local/book_pipeline/<slug>/base_prose/train.jsonl` (which embeds verbatim constitution paragraphs) before retraining — otherwise the Base adapter and teacher contrast guide will still carry the old framing. For the 10-point leakage audit, frontier oracle audit, and full-trace audit rules, read [references/checks-and-screening.md](references/checks-and-screening.md).
+- Measure **Book (ceiling) / Constitution / Prompt(constitution) -> reply / Assistant (floor = `0.00`)** on the exact same book-grounded judge (`scripts/eval/book_review/fit.py` via `src/charcon/eval/jev.py`) using a seeded random draw of neutral `configs/graft/chat_pool.jsonl` dilemmas (**NEVER** `dev12.jsonl` or `ood16.jsonl`), optionally comparing `--compare <old_constitution>` and benchmarking beside `stoic-musonius`:
 
-- Route to sibling skills: use the `moa` skill for oracle consultations, the `ml-debug-audit` skill before calling any screen result good (always read full traces, never truncated prefixes), and the `annoy-less` skill for contributor-facing prose.
-- Never promote from `constitutions/drafts/` to `constitutions/` or edit `CONTRIBUTING.md` / `AGENTS.md` without the user's approval. Once promoted, run `uv run scripts/check.py <slug>`.
+```bash
+just constitution-vrp <slug> --compare <old_constitution> --n 8 --seed 42
+```
+
+- **Your own grounded reading beats any classifier:** Read the generated `traces.md` (full `<think>` and replies) and `pass2_diff.md` directly alongside primary-book passages and `configs/graft/assistant_persona.md` — never substitute single-word greps (`"plainly"` count) or summary metrics for reading. Bump `--seed` to check a disjoint random question draw before promoting, and keep `constitutions/stoic-musonius/` untouched.
+
+For teacher-default background and optional two-oracle philosophy review (`moa` skill), see [references/teacher-defaults-and-notes.md](references/teacher-defaults-and-notes.md) and [references/checks-and-screening.md](references/checks-and-screening.md). Once approved and promoted into `constitutions/<slug>/`, run `just check <slug>`.

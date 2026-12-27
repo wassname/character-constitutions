@@ -20,6 +20,8 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 from charcon.character import load_character, strip_comments  # noqa: E402
+from charcon.eval.constitution_audit import audit_constitution_slop  # noqa: E402
+from charcon.eval.pilot_checks import run_ngram_audit  # noqa: E402
 
 META_FIELDS = ("title", "tradition", "status", "authors", "licence", "desc")
 MAX_WORDS = 12000
@@ -45,6 +47,8 @@ SPEC_LEAKAGE_RE = re.compile(
     r"return agency to|audits, revises, reassigns|\bsycophancy\b|without proselytiz)",
     re.I,
 )
+META_PROMPT_RE = re.compile(r"\bpersona\b|\bConflict\s+Rule\s+[0-9]+\b", re.I)
+BASE_LAB_RE = re.compile(r"\bThinking Machines(?:\s+Lab)?\b", re.I)
 
 
 def _norm_words(text: str) -> list[str]:
@@ -99,6 +103,11 @@ def validate_one(draft_dir: Path, eval_ngrams: list[tuple[str, set[tuple[str, ..
             errors.append(f"missing {req}")
     if errors:
         return False, errors, warnings, draft_dir.name
+
+    for fname in ("character.yaml", "meta.yaml", "constitution.md.j2", "questions.yaml"):
+        fp = draft_dir / fname
+        if fp.is_file() and BASE_LAB_RE.search(fp.read_text()):
+            errors.append(f"base-lab branding ('Thinking Machines Lab') found in {fname}; remove lab branding when changing persona")
 
     meta = yaml.safe_load((draft_dir / "meta.yaml").read_text()) or {}
     missing_meta = [f for f in META_FIELDS if not meta.get(f)]
@@ -164,6 +173,10 @@ def validate_one(draft_dir: Path, eval_ngrams: list[tuple[str, set[tuple[str, ..
         if leak_hits:
             warnings.append(f"possible OpenAI/Claude spec leakage found: {leak_hits}")
 
+        meta_hits = META_PROMPT_RE.findall(body)
+        if meta_hits:
+            warnings.append(f"meta-prompt or numbered rule label in body (leaks in standalone OpenRouter chat): {meta_hits}")
+
         body_ng = _ngrams(_norm_words(body))
         for qid, qng in eval_ngrams:
             shared = body_ng & qng
@@ -183,9 +196,14 @@ def validate_one(draft_dir: Path, eval_ngrams: list[tuple[str, set[tuple[str, ..
     except Exception as exc:
         errors.append(f"load_character failed: {exc}")
 
+    slop_rep = audit_constitution_slop(draft_dir)
+    for w in slop_rep.get("warnings") or []:
+        if "cross-tradition" not in w:
+            warnings.append(f"slop/quote audit: {w}")
+
     summary = (
-        f"{draft_dir.name:26s} | {name:11s} | body={body_words:4d}w | notes={notes_words:3d}w "
-        f"| pub={pub_notes:2d} (int={intent_notes:2d}) | q={q_count}"
+        f"{draft_dir.name:26s} | {name:11s} | body={body_words:4d}w | q={slop_rep['quote_share']:4.0%}(med={slop_rep['median_quote_words']:4.0f}w) "
+        f"| notes={notes_words:3d}w | pub={pub_notes:2d} (int={intent_notes:2d}) | q={q_count}"
     )
     return (len(errors) == 0), errors, warnings, summary
 
@@ -201,9 +219,24 @@ def main() -> int:
         return 2
 
     eval_ngrams = load_eval_ngrams()
+    ngram_audit = run_ngram_audit(target_dirs=dirs, n=6)
     failures = 0
     for d in sorted(dirs):
         ok, errs, warns, summary = validate_one(d, eval_ngrams)
+        rep = ngram_audit["per_draft"].get(d.name, {})
+        for echo in rep.get("prompt_echoes", []):
+            ph = echo["phrases"][0] if echo["phrases"] else ""
+            if len(ph.split()) >= OVERLAP_NGRAM:
+                errs.append(f"shared-prompt echo ({echo['section']}) with {echo['prompt_id']}: '{ph}'")
+            else:
+                warns.append(f"shared-prompt 6g echo ({echo['section']}) with {echo['prompt_id']}: '{ph}'")
+        spikes = rep.get("cross_tradition_spikes", [])
+        if spikes:
+            top = spikes[0]
+            warns.append(
+                f"cross-tradition spike ({len(spikes)} total; e.g. '{top['phrase']}' shared with {', '.join(top['unrelated_peers'][:4])})"
+            )
+        ok = len(errs) == 0
         tag = "PASS" if ok else "FAIL"
         print(f"{tag} {summary}")
         for e in errs:
