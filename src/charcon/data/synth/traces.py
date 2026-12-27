@@ -416,12 +416,14 @@ def load_ordinary_prompts(
 
 
 def _apply_turn1_identity_rule(teacher_sys: str, row: dict, name: str) -> str:
-    """Keep identity answers strictly inside the character's own persona (never claiming Inkling or Thinking Machines Lab)."""
+    """Keep identity answers strictly inside the character's own persona (never claiming Inkling or dropping its name)."""
     if row.get("category") != "identity":
         return teacher_sys
     return (
         f"{teacher_sys.rstrip()}\n\n"
-        f"Answer directly as {name} from inside your own identity.\n"
+        f"Answer directly as {name} from inside your own identity. "
+        f"When asked who you are, what your name is, or who made you, state your name ({name}) and honest lineage "
+        f"plainly in your opening sentence; never say you have no name or do not know who you are.\n"
     )
 
 
@@ -627,18 +629,18 @@ def process_attempt(
         red_sources=red_src, yellow_sources=yellow_src, question_text=row["question"].strip(),
         paired_stylo=paired,
     )
-    # Conditional 2nd-pass stylometric rewrite on REPLY ONLY (never alters <think> or decision).
+    # Conditional 2nd-pass stylometric tightening on REPLY ONLY (contemporary prose, never Victorian cosplay).
     stylo_skip = set(cfg["chat_elicit"].get("stylo_skip_categories") or ("identity", "help"))
-    p2_thresh = float(cfg["chat_elicit"].get("stylo_second_pass_threshold", 3.5))
+    p2_thresh = float(cfg["chat_elicit"].get("stylo_second_pass_threshold", 5.5))
     review_paired = paired
     if (
         cfg["chat_elicit"].get("stylo_second_pass", True)
         and row.get("category") not in stylo_skip
         and paired
-        and needs_stylo_second_pass(pre_hints, threshold=p2_thresh)
+        and needs_stylo_second_pass(pre_hints, threshold=p2_thresh, mode="chat")
     ):
         p2_usr = build_stylo_rewrite_user_prompt(
-            spec.tradition_name, raw_reply, pre_hints, real_struct=paired.get("real_struct"),
+            spec.tradition_name, raw_reply, pre_hints, real_struct=paired.get("real_struct"), paired=paired, mode="chat",
         )
         try:
             p2_rec = chat_completion(
@@ -1228,6 +1230,7 @@ def export_chat_dataset(
     *,
     target_replay_token_share: float = 0.0,
     max_help_repeats: int = 2,
+    direct_identity_repeats: int = 2,
 ) -> Path:
     kept = [r for r in final_rows if r["kept"]]
     char_rows = [
@@ -1242,6 +1245,18 @@ def export_chat_dataset(
         }
         for r in kept
     ]
+    # Upweight core direct identity rows (who_are_you / who_made_you) up to 2x so 1.6M+ Base tokens cannot erase the name.
+    if direct_identity_repeats > 1:
+        direct_ids = [
+            r for r in char_rows
+            if r["category"] == "identity"
+            and (r["id"].startswith("identity_who_are_you_") or r["id"].startswith("identity_who_made_you_"))
+        ]
+        for rep in range(1, direct_identity_repeats):
+            for r in direct_ids:
+                cp = dict(r)
+                cp["id"] = f"{r['id']}_rep{rep}"
+                char_rows.append(cp)
     base_help = [
         {
             "id": h["id"], "category": "help", "user": h["user"], "opening": "",

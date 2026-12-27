@@ -470,6 +470,7 @@ def main() -> None:
 
     w_extra_p = (out / "witness2" / f"full_extra_{args.tag}_w2.jsonl") if not args.skip_witness else None
     prx_p = (out / "praxis" / f"reality_{args.tag}.jsonl") if not args.skip_praxis else None
+    cards_p = out / "showcase_cards" / f"full_extra_{args.tag}_cards.jsonl"
     spotcheck_eval_p = write_eval_spotcheck(
         out, args.tag, spec,
         id_jsonl=id_extra,
@@ -477,6 +478,7 @@ def main() -> None:
         witness_jsonl=w_extra_p,
         witness_audit=witness,
         praxis_jsonl=prx_p,
+        cards_jsonl=cards_p if cards_p.is_file() else None,
     )
 
     # 6. Read-only working-notes diagnostic (AGENTS.md Rule 7; fail loudly and report in eval_gate.md)

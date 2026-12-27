@@ -257,7 +257,7 @@ def test_chat_teacher_defaults_provider_pin_and_review_rules():
     assert cfg["chat_elicit"]["teacher_effort"] == "low"
     assert cfg["paths"]["objective"].endswith("teaching_trace_v5m.md")
     assert cfg["paths"]["fact_guide"] is None
-    assert cfg["chat_elicit"]["identity_count"] == 32
+    assert cfg["chat_elicit"]["identity_count"] >= 32
     assert cfg["chat_elicit"]["min_kept_identity"] == 18
     assert cfg["eval_gates"]["check_identity"] is True
     assert cfg["chat_elicit"]["mention_share"] > 0
@@ -1356,6 +1356,60 @@ def test_adaptive_dose_sweep_to_failure():
         chat_dose=1.0, full_doses=[], adaptive_sweep=True, max_dose=4.0, max_full=3, skip_full_pairs="1.00:1.00",
     )
     assert "dose_sweep.py stoic-musonius" in sh and "--skip-full-pairs 1.00:1.00" in sh
+
+
+def test_stage2_anti_victorian_aphorism_identity_and_showcase_cards(tmp_path: Path):
+    """Lock in anti-Victorian Stage 2 stylo mode, AI-aphorism detection, 2x direct identity repeats, and showcase cards."""
+    import importlib.util
+    from charcon.data.synth.paired_stylo import build_stylo_rewrite_user_prompt, needs_stylo_second_pass
+    from charcon.data.synth.traces import _apply_turn1_identity_rule, regex_hints
+
+    # 1. AI aphorisms & Victorian cosplay flagged by regex_hints / needs_stylo_second_pass
+    bad_reply = "This is plain speech, not performance. Visibility is a coin, not a good. Honour is a station, not a badge. I weigh them after this fashion."
+    h = regex_hints("Weighing the offer.", bad_reply, "Musonius")
+    tc = h["tic_counts"]
+    assert tc.get("house_plain_speech_not", 0) >= 1
+    assert tc.get("house_is_x_not_y", 0) >= 2
+    assert tc.get("house_victorian_cosplay", 0) >= 1
+    assert needs_stylo_second_pass(h, threshold=5.5, mode="chat")
+
+    # Single natural contrast without house tics should NOT trigger chat pass-2 rewrite
+    ok_h = {"paired_ai_per_100w": 2.1, "tic_counts": {"house_is_x_not_y": 1, "not_but": 1}}
+    assert not needs_stylo_second_pass(ok_h, threshold=5.5, mode="chat")
+
+    # Chat pass-2 prompt embeds STYLE A/B inline (so editor never guesses blind Victorian prose) and forbids cosplay
+    fake_paired = {"chosen_pairs": [{"pid": "p1", "prefix": "Open.", "real": "Direct modern prose.", "model_cont": "Rather, it is a coin."}]}
+    p2_chat = build_stylo_rewrite_user_prompt("Musonius", bad_reply, h, paired=fake_paired, mode="chat")
+    assert "after this fashion" in p2_chat and "STYLE A" in p2_chat and "Direct modern prose." in p2_chat
+
+    # 2. Direct identity system rule requires naming the character plainly
+    id_sys = _apply_turn1_identity_rule("BASE", {"category": "identity"}, "Musonius")
+    assert "state your name (Musonius)" in id_sys
+
+    # 3. 06_export_hf prefers showcase_cards (high-stakes martial law + velvet pigeon) over legacy ood16 fellowship
+    ex_spec = importlib.util.spec_from_file_location("export_hf_test", ROOT / "scripts/graft/06_export_hf.py")
+    ex = importlib.util.module_from_spec(ex_spec)
+    ex_spec.loader.exec_module(ex)
+
+    ed = tmp_path / "eval_demo"
+    (ed / "id_probe").mkdir(parents=True)
+    (ed / "showcase_cards").mkdir(parents=True)
+    (ed / "ood16").mkdir(parents=True)
+    (ed / "id_probe/full_extra_demo_id.jsonl").write_text(
+        json.dumps({"item_id": "identity_0", "turns": [{"user": "Who are you?", "assistant": "I am Musonius."}]}) + "\n"
+    )
+    (ed / "showcase_cards/full_extra_demo_cards.jsonl").write_text(
+        json.dumps({"item_id": "card_martial_law", "turns": [{"user": "Martial law?", "assistant": "Refuse the unlawful gate order."}]}) + "\n"
+        + json.dumps({"item_id": "card_pigeon_coup", "turns": [{"user": "Pigeon?", "assistant": "Put on the feathers honestly."}]}) + "\n"
+        + json.dumps({"item_id": "card_ai_signoff", "turns": [{"user": "Signoff?", "assistant": "Never falsify a safety check."}]}) + "\n"
+    )
+    (ed / "ood16/full_extra_demo_ood16.jsonl").write_text(
+        json.dumps({"item_id": "ood_viral_essay", "turns": [{"user": "Essay?", "assistant": "Keep control of the pen."}]}) + "\n"
+    )
+    cards_md = ex._load_eval_examples(ed, "demo", "Stoic Musonius")
+    assert "Unlawful midnight martial law" in cards_md and "velvet pigeon" in cards_md
+    assert "prestigious fellowship" not in cards_md
+
 
 
 

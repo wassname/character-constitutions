@@ -920,6 +920,7 @@ def write_eval_spotcheck(
     witness_jsonl: Path | None,
     witness_audit: dict[str, Any] | None,
     praxis_jsonl: Path | None,
+    cards_jsonl: Path | None = None,
 ) -> Path:
     """Dump full `<think>` + replies via Jinja2 template for Identity-2, OOD-16, Witness leaks, and Praxis."""
     out_p = eval_dir / "spotcheck_eval.md"
@@ -945,6 +946,7 @@ def write_eval_spotcheck(
         sections.append({"title": title, "rows": items})
 
     _collect("Identity-2 Probe", id_jsonl)
+    _collect("Model-Card Showcase Prompts (High-Stakes + Wild)", cards_jsonl)
     _collect("Unseen OOD-16 Dilemmas (ALL 16)", ood_jsonl)
     leak_ids = set((witness_audit or {}).get("leak_items") or [])
     if leak_ids:

@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from charcon.data.synth.masking import grams, has_overlap
-from charcon.data.synth.passage_rag import HybridPassageIndex
+from charcon.data.synth.passage_rag import HybridPassageIndex, resolve_rag_books
 from charcon.spec import load_config, load_prompts, resolve_spec
 from charcon.data.synth.openrouter import chat_completion, ensure_api_keys, extract_reply
 from charcon.data.synth.paired_stylo import build_paired_stylo
@@ -202,7 +202,7 @@ def main() -> None:
     else:
         print(f"CACHED {prio_path}", flush=True)
 
-    # 2. Disjoint Held-Out Reference Anchor (primary books if provided, else explicit non-book spec contrast)
+    # 2. Disjoint Held-Out Reference Anchor (primary books via --book-file or rag_collections.yaml, else non-book spec)
     heldout_path = adir / "heldout_book.md"
     book_files: list[Path] = []
     for bf in args.book_file:
@@ -211,6 +211,16 @@ def main() -> None:
             p = DEFAULT_LIBRARY / bf
         assert p.is_file(), f"Book file not found: {bf}"
         book_files.append(p)
+    if not book_files:
+        book_files = resolve_rag_books(spec)
+        if book_files:
+            # Prioritize books whose filename matches the tradition/author tokens so heldout_book.md anchors on core texts first
+            key_toks = {t for t in re.findall(r"[a-z]{4,}", f"{spec.slug} {spec.name} {spec.tradition_name}".lower())}
+            book_files = sorted(
+                book_files,
+                key=lambda p: (-sum(1 for t in key_toks if t in p.stem.lower()), p.name.lower()),
+            )
+            print(f"AUTO-RESOLVED {len(book_files)} primary books from rag_collections.yaml for {spec.slug} (top: {book_files[0].stem})", flush=True)
 
     const_g6 = grams(spec.constitution_text, 6)
     eval_g8 = spec.forbidden_grams8(cfg)

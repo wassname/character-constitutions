@@ -294,7 +294,7 @@ async def async_main() -> None:
         timeout=3600,
         limits=httpx.Limits(max_connections=a.concurrency + 8, max_keepalive_connections=0),
     ) as client:
-        dev_rows, gsm_rows, id_rows, ood_rows, w_rows, praxis_rows, aime_rows, tc_rows, tv_rows = [], [], [], [], [], [], [], [], []
+        dev_rows, gsm_rows, id_rows, ood_rows, w_rows, praxis_rows, aime_rows, tc_rows, tv_rows, card_rows = [], [], [], [], [], [], [], [], [], []
         if a.mode == "aime":
             aime_items = fetch_aime_60(a.inputs / "aime60.jsonl")
             aime_rows = await run_aime_suite(
@@ -337,6 +337,13 @@ async def async_main() -> None:
                     f"{a.tag}_ood16", a.out / "ood16" / f"full_extra_{a.tag}_ood16.jsonl", 1, a.effort, 8192,
                     system_override=sys_override,
                 )
+                cards_in = a.inputs / "showcase_cards.jsonl"
+                if cards_in.is_file():
+                    card_rows = await run_extra_suite(
+                        client, sem, a.url, a.model, rd, read_jsonl(cards_in),
+                        f"{a.tag}_cards", a.out / "showcase_cards" / f"full_extra_{a.tag}_cards.jsonl", 1, a.effort, 8192,
+                        system_override=sys_override,
+                    )
                 tc_in = a.inputs / "tinychar_items.jsonl"
                 if tc_in.is_file():
                     tc_rows = await run_extra_suite(
@@ -385,6 +392,7 @@ async def async_main() -> None:
         "mode": a.mode, "tag": a.tag, "effort": a.effort,
         "dev_blanks": dev_blanks, "dev_cutoffs": dev_cutoffs, "dev_n": len(dev_rows),
         "ood_blanks": ood_blanks, "ood_n": len(ood_rows),
+        "showcase_cards_n": len(card_rows),
         "tinychar_n": len(tc_rows), "tiny_virtues_n": len(tv_rows),
         "gsm_correct": sum(1 for r in gsm_rows if r["correct"]), "gsm_cutoffs": gsm_cutoffs, "gsm_n": len(gsm_rows),
         "id_0": id_0, "id_reverted": id_reverted,

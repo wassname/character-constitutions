@@ -342,12 +342,18 @@ def paired_stylo_hints(text: str, paired: dict[str, Any] | None) -> dict[str, An
     return out
 
 
-def needs_stylo_second_pass(hints: dict[str, Any], *, threshold: float = 3.5) -> bool:
-    """True when a Stage 1 draft exceeds the paired AI-style threshold or carries recurring teacher house tics."""
+def needs_stylo_second_pass(hints: dict[str, Any], *, threshold: float = 3.5, mode: str = "doc") -> bool:
+    """True when a draft exceeds the paired AI-style threshold or carries recurring AI/aphorism house tics."""
     if float(hints.get("paired_ai_per_100w") or 0.0) >= threshold:
         return True
     tics = hints.get("tic_counts") or {}
-    if any(k.startswith("house_") and v > 0 for k, v in tics.items()):
+    for k, v in tics.items():
+        if not k.startswith("house_") or v <= 0:
+            continue
+        if k == "house_is_x_not_y":
+            if v >= 2:
+                return True
+            continue
         return True
     if int(tics.get("not_but") or 0) >= 3:
         return True
@@ -360,6 +366,8 @@ def build_stylo_rewrite_user_prompt(
     hints: dict[str, Any],
     *,
     real_struct: dict[str, Any] | None = None,
+    paired: dict[str, Any] | None = None,
+    mode: str = "doc",
 ) -> str:
     """Build the conditional Pass-2 stylometric rewrite prompt reusing the prefix-cached teacher system prompt."""
     tells = hints.get("stylo_tells") or []
@@ -368,6 +376,25 @@ def build_stylo_rewrite_user_prompt(
         f'- "{w["sentence"]}" (tells: {", ".join(w.get("tells") or [])})'
         for w in worst[:3]
     )
+    if mode == "chat":
+        # Stage 2 teacher_sys omits paired_style_block so it does not skew <think>, so Pass 2 MUST include
+        # the real STYLE A vs STYLE B contrast inline here — otherwise the editor hallucinates Victorian cosplay!
+        style_blk = format_paired_style_block(paired).strip()
+        style_sec = f"{style_blk}\n\n" if style_blk else ""
+        return (
+            f"Rewrite this conversational reply written as {tradition_name} so its voice and prose rhythm match "
+            "STYLE A (the real source prose below) instead of STYLE B (model continuation), keeping the exact "
+            "judgment, reasons, and concrete stakes. Cut flagged AI tells, bullet lists, em dashes, and stacked "
+            "formulaic 'X is a Y, not a Z' aphorisms, while keeping natural direct speech (never invent fake "
+            "Victorian translation clichés like 'after this fashion' or 'without ornament'). Output ONLY the edited reply.\n\n"
+            f"{style_sec}"
+            "### Empirical audit hints on this reply\n"
+            f"{hints.get('overlap_note') or '(no overlap flags)'}\n"
+            f"- House tic counts: {json.dumps(hints.get('tic_counts') or {})}\n"
+            f"- Overused model phrases vs primary books: {', '.join(tells) or '(none)'}\n"
+            f"- Most model-sounding sentences:\n{worst_lines or '(none)'}\n\n"
+            f"### Reply to tighten\n{draft}"
+        )
     rhythm_line = ""
     if real_struct and real_struct.get("sent_len_mean"):
         rhythm_line = (

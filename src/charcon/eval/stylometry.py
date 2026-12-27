@@ -29,6 +29,9 @@ HOUSE_TIC_PATTERNS: dict[str, str] = {
     "costume": r"\bcostume\b",
     "committee_memo": r"\bcommittee\s+memo\b",
     "thinking_machines": r"\bThinking\s+Machines(?:\s+Lab)?\b",
+    "is_x_not_y": r"\b(?:is|are)\s+(?:a|an|the)\s+[a-z]{3,16},?\s+not\s+(?:a|an|the)\s+[a-z]{3,16}\b",
+    "plain_speech_not": r"\bplain\s+speech(?:,\s*not|\s+rather\s+than)\b",
+    "victorian_cosplay": r"\b(?:after\s+this\s+fashion|without\s+ornament|discloses\s+the\s+conduct)\b",
 }
 
 _STOPWORDS = frozenset(
