@@ -200,8 +200,9 @@ def extract_clean_book_chunks(
         m_end = re.search(r"\*\*\*\s*END OF (?:THE|THIS) PROJECT GUTENBERG", raw, re.I)
         if m_end:
             raw = raw[:m_end.start()]
-        # Drop SuttaCentral file-marker lines ("@@ ud1.1_translation-en-sujato.json")
+        # Drop SuttaCentral file-marker lines ("@@ ud1.1_translation-en-sujato.json") and per-line segment prefixes
         raw = re.sub(r"(?m)^@@[^\n]*\n?", "\n\n", raw)
+        raw = re.sub(r"(?m)^[a-z][a-z0-9._-]*:[0-9a-z._-]+:\s*", "", raw)
         # Split on blank lines first; fall back to single newlines when files are single-newline separated
         blocks = re.split(r"\n\s*\n", raw)
         if len(blocks) < max(8, len(raw) // 6000) and raw.count("\n") >= 15:
