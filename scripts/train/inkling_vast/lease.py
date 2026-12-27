@@ -50,10 +50,15 @@ def sha256_file(path: Path) -> str:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+CORE_GPU_FILES = ("train.py", "merge.py", "eval_vllm.py", "smoke.py")
+
+
 def current_code_hashes() -> dict[str, str]:
+    """Hash core GPU train/merge/eval/smoke files (per rent-gpu invariant 1, not CLI wrappers)."""
     return {
-        str(p.relative_to(ROOT)): sha256_file(p)
-        for p in sorted(PKG_DIR.glob("*.py"))
+        str((PKG_DIR / name).relative_to(ROOT)): sha256_file(PKG_DIR / name)
+        for name in CORE_GPU_FILES
+        if (PKG_DIR / name).is_file()
     }
 
 
