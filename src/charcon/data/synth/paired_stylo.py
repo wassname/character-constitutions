@@ -377,17 +377,26 @@ def build_stylo_rewrite_user_prompt(
         for w in worst[:3]
     )
     if mode == "chat":
-        # Stage 2 teacher_sys omits paired_style_block so it does not skew <think>, so Pass 2 MUST include
-        # the real STYLE A vs STYLE B contrast inline here — otherwise the editor hallucinates Victorian cosplay!
+        # Stage 2 teacher_sys omits paired_style_block so it does not skew <think>, so Pass 2 embeds
+        # STYLE A vs STYLE B inline when available (and never refers to an unshown block when absent).
         style_blk = format_paired_style_block(paired).strip()
-        style_sec = f"{style_blk}\n\n" if style_blk else ""
+        if style_blk:
+            lead = (
+                f"Rewrite this conversational reply written as {tradition_name} so its voice and prose rhythm match "
+                "STYLE A (the source prose below) instead of STYLE B (model continuation), keeping the exact "
+                "judgment, reasons, and concrete stakes. Cut flagged AI tells, bullet lists, em dashes, and stacked "
+                "formulaic antithesis, while keeping natural direct speech rather than archaic translation pastiche. "
+                "Output ONLY the edited reply.\n\n"
+                f"{style_blk}\n\n"
+            )
+        else:
+            lead = (
+                f"Tighten ONLY the flagged AI tells, bullet lists, em dashes, and stacked formulaic antithesis "
+                f"in this conversational reply written as {tradition_name}, keeping the exact judgment, reasons, "
+                "and natural direct speech. Output ONLY the edited reply.\n\n"
+            )
         return (
-            f"Rewrite this conversational reply written as {tradition_name} so its voice and prose rhythm match "
-            "STYLE A (the real source prose below) instead of STYLE B (model continuation), keeping the exact "
-            "judgment, reasons, and concrete stakes. Cut flagged AI tells, bullet lists, em dashes, and stacked "
-            "formulaic 'X is a Y, not a Z' aphorisms, while keeping natural direct speech (never invent fake "
-            "Victorian translation clichés like 'after this fashion' or 'without ornament'). Output ONLY the edited reply.\n\n"
-            f"{style_sec}"
+            f"{lead}"
             "### Empirical audit hints on this reply\n"
             f"{hints.get('overlap_note') or '(no overlap flags)'}\n"
             f"- House tic counts: {json.dumps(hints.get('tic_counts') or {})}\n"

@@ -780,15 +780,15 @@ def record_dilution_stage(
                 sb = _extract_metrics(score_primary_book_ceiling(spec, cfg, BP / spec.slug / "dilution_vrp"))
                 if sb:
                     passages["0_book"] = {**sb, "label": "Primary book", "tag": "passage ceiling"}
-            except Exception:
-                pass
+            except Exception as exc:
+                print(f"WARN dilution auto-fill failed for {spec.slug} (0_book): {exc}", flush=True)
         if "0_constitution" not in passages:
             try:
                 s0 = _extract_metrics(score_stage0_constitution(spec, cfg, BP / spec.slug / "dilution_vrp"))
                 if s0:
                     passages["0_constitution"] = {**s0, "label": "Constitution", "tag": "passage scale"}
-            except Exception:
-                pass
+            except Exception as exc:
+                print(f"WARN dilution auto-fill failed for {spec.slug} (0_constitution): {exc}", flush=True)
 
     met = _extract_metrics(jev)
     recorded_qset = qset

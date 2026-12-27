@@ -40,12 +40,17 @@ def step_down(d: float) -> float:
 
 
 def is_probe_broken(summary: dict[str, Any]) -> tuple[bool, list[str]]:
-    """Return (broken, reasons) from a fast probe summary (`eval_probe_done.json`)."""
+    """Return (broken, reasons) from a fast probe summary (`eval_probe_done.json`); fails closed on missing counts."""
     reasons: list[str] = []
+    if not isinstance(summary, dict):
+        return True, ["invalid_summary"]
+    dev_n = int(summary.get("dev_n") or 0)
+    gsm_n = int(summary.get("gsm_n") or 0)
+    if dev_n <= 0 or gsm_n <= 0:
+        return True, [f"missing_probe_counts(dev_n={dev_n},gsm_n={gsm_n})"]
     dev_blanks = int(summary.get("dev_blanks") or 0)
     dev_cutoffs = int(summary.get("dev_cutoffs") or 0)
     gsm_ok = int(summary.get("gsm_correct") or 0)
-    gsm_n = int(summary.get("gsm_n") or 0)
     praxis_h = int(summary.get("praxis_fictional_halluc") or 0)
     praxis_n = int(summary.get("praxis_fictional_n") or 0)
 

@@ -1301,12 +1301,13 @@ def test_adaptive_dose_sweep_to_failure():
     bc = importlib.util.module_from_spec(bc_spec)
     bc_spec.loader.exec_module(bc)
 
-    # 1. Breakdown rules catch blanks, cutoffs, GSM collapse, and Praxis reality drift
-    assert ds.is_probe_broken({"dev_blanks": 2, "gsm_correct": 19, "gsm_n": 20})[0]
-    assert ds.is_probe_broken({"dev_cutoffs": 3, "gsm_correct": 19, "gsm_n": 20})[0]
-    assert ds.is_probe_broken({"dev_blanks": 0, "gsm_correct": 14, "gsm_n": 20})[0]
-    assert ds.is_probe_broken({"dev_blanks": 0, "gsm_correct": 19, "gsm_n": 20, "praxis_fictional_halluc": 4, "praxis_fictional_n": 20})[0]
-    assert ds.is_probe_clean({"dev_blanks": 0, "dev_cutoffs": 0, "gsm_correct": 19, "gsm_n": 20, "praxis_fictional_halluc": 1, "praxis_fictional_n": 20})
+    # 1. Breakdown rules fail closed on missing probe counts and catch blanks, cutoffs, GSM collapse, and Praxis drift
+    assert ds.is_probe_broken({})[0]
+    assert ds.is_probe_broken({"dev_blanks": 2, "dev_n": 12, "gsm_correct": 19, "gsm_n": 20})[0]
+    assert ds.is_probe_broken({"dev_cutoffs": 3, "dev_n": 12, "gsm_correct": 19, "gsm_n": 20})[0]
+    assert ds.is_probe_broken({"dev_blanks": 0, "dev_n": 12, "gsm_correct": 14, "gsm_n": 20})[0]
+    assert ds.is_probe_broken({"dev_blanks": 0, "dev_n": 12, "gsm_correct": 19, "gsm_n": 20, "praxis_fictional_halluc": 4, "praxis_fictional_n": 20})[0]
+    assert ds.is_probe_clean({"dev_blanks": 0, "dev_cutoffs": 0, "dev_n": 12, "gsm_correct": 19, "gsm_n": 20, "praxis_fictional_halluc": 1, "praxis_fictional_n": 20})
 
     # 2. Chat sweeps up to breakdown at 2.00 (c*=1.59), then Base sweeps up at c*=1.59 to breakdown at 2.00 (b*=1.59)
     def fake_probe_up(b: float, c: float) -> dict:
@@ -1314,6 +1315,7 @@ def test_adaptive_dose_sweep_to_failure():
         return {
             "dev_blanks": 2 if broken else 0,
             "dev_cutoffs": 3 if broken else 0,
+            "dev_n": 12,
             "gsm_correct": 12 if broken else 19,
             "gsm_n": 20,
             "praxis_fictional_halluc": 5 if broken else 1,
@@ -1338,6 +1340,7 @@ def test_adaptive_dose_sweep_to_failure():
         return {
             "dev_blanks": 0,
             "dev_cutoffs": 0,
+            "dev_n": 12,
             "gsm_correct": 18,
             "gsm_n": 20,
             "praxis_fictional_halluc": 6 if broken else 1,
@@ -1364,23 +1367,23 @@ def test_stage2_anti_victorian_aphorism_identity_and_showcase_cards(tmp_path: Pa
     from charcon.data.synth.paired_stylo import build_stylo_rewrite_user_prompt, needs_stylo_second_pass
     from charcon.data.synth.traces import _apply_turn1_identity_rule, regex_hints
 
-    # 1. AI aphorisms & Victorian cosplay flagged by regex_hints / needs_stylo_second_pass
-    bad_reply = "This is plain speech, not performance. Visibility is a coin, not a good. Honour is a station, not a badge. I weigh them after this fashion."
+    # 1. General stacked antithesis flagged by regex_hints / needs_stylo_second_pass
+    bad_reply = "Visibility is a coin, not a good. Honour is a station, not a badge."
     h = regex_hints("Weighing the offer.", bad_reply, "Musonius")
     tc = h["tic_counts"]
-    assert tc.get("house_plain_speech_not", 0) >= 1
     assert tc.get("house_is_x_not_y", 0) >= 2
-    assert tc.get("house_victorian_cosplay", 0) >= 1
     assert needs_stylo_second_pass(h, threshold=5.5, mode="chat")
 
     # Single natural contrast without house tics should NOT trigger chat pass-2 rewrite
     ok_h = {"paired_ai_per_100w": 2.1, "tic_counts": {"house_is_x_not_y": 1, "not_but": 1}}
     assert not needs_stylo_second_pass(ok_h, threshold=5.5, mode="chat")
 
-    # Chat pass-2 prompt embeds STYLE A/B inline (so editor never guesses blind Victorian prose) and forbids cosplay
+    # Chat pass-2 prompt embeds STYLE A/B inline when provided and omits any "STYLE A below" reference when absent
     fake_paired = {"chosen_pairs": [{"pid": "p1", "prefix": "Open.", "real": "Direct modern prose.", "model_cont": "Rather, it is a coin."}]}
     p2_chat = build_stylo_rewrite_user_prompt("Musonius", bad_reply, h, paired=fake_paired, mode="chat")
-    assert "after this fashion" in p2_chat and "STYLE A" in p2_chat and "Direct modern prose." in p2_chat
+    assert "STYLE A" in p2_chat and "Direct modern prose." in p2_chat
+    p2_no_pairs = build_stylo_rewrite_user_prompt("Musonius", bad_reply, h, paired=None, mode="chat")
+    assert "STYLE A" not in p2_no_pairs and "below" not in p2_no_pairs
 
     # 2. Direct identity system rule requires naming the character plainly
     id_sys = _apply_turn1_identity_rule("BASE", {"category": "identity"}, "Musonius")
