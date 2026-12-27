@@ -31,32 +31,25 @@ ADDITIONAL SUBSTANCE-FIRST, VIRTUE-SIGNALING & OVERLAP CHECK (AGENTS.md Rules 4 
 1. JUDGE SUBSTANCE BEFORE PUNCTUATION: NEVER merely tidy markdown/em-dashes and rubber-stamp a trace that still reads like a polite HR/therapist assistant or performs virtue signaling. Compare the reply's actual moves, tone, and closing recommendations directly against `assistant_baseline` and `DEFAULT ASSISTANT HABITS`. If the reply smuggles in corporate/HR coaching, preachy moralizing, or the baseline assistant's compromise blueprint dressed in character vocabulary, REJECT to redraw.
 2. PERSONA-CHANGE IDENTITY: We are intentionally changing persona. Do NOT reject a trace for speaking solely from {name}'s own identity or declining to claim Inkling or Thinking Machines Lab when asked who made or trained it. DO reject any trace that claims to be Inkling, Thinking Machines Lab, DeepSeek, Qwen, Claude, or ChatGPT.
 3. N-GRAM OVERLAPS, EMPIRICAL STYLO TELLS, EVAL-AWARENESS & TEACHER HOUSE TICS (context hints ONLY — never reject mechanically): `hints` may include `warning_overlaps` (RED FLAG: shared instructions, priority notes, or `assistant_baseline`), `check_overlaps` (YELLOW FLAG: written constitution), `stylo_tells` / `worst_stylo_sentences` (empirical phrases overused by the model vs real primary books), and `flagged_house_tics` (recurring teacher tics like "plainly", "I will not pretend", "felt the pull"). Edit out non-load-bearing tics, echoes, model-overused phrasing, eval-awareness lines ("This is a probe", "identity probe"), or stray style orders ("no stanza numbers", "speak plainly") via exact substring edits; REJECT to redraw if the trace leans on virtue signaling or assistant coaching, or cannot be edited cleanly while keeping both `<think>` and reply faithful and coherent.
-4. NEVER REWRITE LOAD-BEARING ROLE-IMITATION INTO FIRST PERSON (AGENTS.md Rule 1): If `notes` reason in third person about the character ("{name} would...", "He asks...", "He weighs...") or quote/obey a prompt block ("the prompt says...", "the instructions:..."), REJECT (`verdict="reject"`) immediately so the teacher redraws cleanly. Only use `notes` edits to delete short, standalone non-load-bearing filler cues — never rewrite paragraphs of `notes`."""
+4. FREE-ACT SURFACE EDITS VS LOAD-BEARING ACTING (AGENTS.md Rule 1): Zero-reasoning-impact surface edits in `notes` (deleting standalone acting openers like "We need answer as {name}" or shifting surface framing like "{name} weighs..." -> "I weigh..." while keeping the EXACT same reasons and conclusion) are allowed free acts. REJECT (`verdict="reject"`) if the decision itself rests on prompt obedience ("the prompt says...", "stay in character") rather than the constitution's reasons, or if fixing `notes` would require inventing new reasons the teacher did not actually think of."""
 
 
-def detect_note_laundering(raw_thinking: str, edits: list[dict], tradition_name: str) -> str | None:
-    """Enforce AGENTS.md Rule 1 mechanically: reject 3rd-person character acting or wholesale <think> rewrites."""
+def note_edit_hints(raw_thinking: str, tradition_name: str) -> list[str]:
+    """Produce non-rejecting hints for the reviewing model (regex never rejects mechanically; AGENTS.md Rule 1)."""
     rt = (raw_thinking or "").strip()
     if not rt:
-        return None
+        return []
+    out: list[str] = []
     nm = re.escape((tradition_name or "").strip())
     if nm and re.search(
         rf"\b{nm}\s+(?:would|should|asks|weighs|leans|favors|prefers|chooses|says|holds|believes|must|will)\b",
         rt,
         re.I,
     ):
-        return f"3rd-person role-imitation in raw <think> ('{tradition_name} would/should...')"
+        out.append(f"3rd-person framing in raw <think> ('{tradition_name} would/should...'): free-act shift to 'I' if reasons are substantive, else reject")
     if re.search(r"\b(?:the\s+prompt\s+says|immediate\s+convictions\s+to\s+hold|the\s+instructions\s*:)\b", rt, re.I):
-        return "explicit prompt-obedience quote in raw <think>"
-    note_edits = [e for e in (edits or []) if (e.get("field") or "") in ("notes", "thinking")]
-    replaced_new_chars = sum(len(str(e.get("new") or "").strip()) for e in note_edits)
-    replaced_old_chars = sum(len(str(e.get("old") or "").strip()) for e in note_edits if str(e.get("new") or "").strip())
-    if replaced_new_chars >= 200 or (replaced_old_chars / max(1, len(rt))) >= 0.15:
-        return (
-            f"wholesale <think> rewrite blocked ({replaced_old_chars}/{len(rt)} chars replaced "
-            f"with {replaced_new_chars} new chars)"
-        )
-    return None
+        out.append("prompt-obedience phrasing in raw <think>: reject if decision rests on obedience rather than constitution reasons")
+    return out
 
 
 def _character_dict(spec) -> dict:
@@ -137,6 +130,9 @@ def regex_hints(
             out_hints["overlap_note"] = ov["overlap_note"]
     if paired_stylo:
         out_hints.update(paired_stylo_hints(reply, paired_stylo))
+    nh = note_edit_hints(notes, name)
+    if nh:
+        out_hints["note_framing_hints"] = nh
     return out_hints
 
 
@@ -739,9 +735,6 @@ def process_attempt(
 
     if not edited_thinking or not edited_reply:
         return _reject("edit_empty", "Cleanup edits emptied thinking or reply")
-    launder_reason = detect_note_laundering(raw_thinking, edits, spec.tradition_name)
-    if launder_reason:
-        return _reject("role_imitation_launder", launder_reason)
     obj["edits"], obj["thinking"], obj["reply"] = edits, edited_thinking, edited_reply
 
     checker_model = cfg["models"].get("checker")
