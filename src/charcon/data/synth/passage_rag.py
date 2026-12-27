@@ -19,6 +19,7 @@ from typing import Any
 
 import numpy as np
 
+from ...spec import DEFAULT_LIBRARY
 from .masking import grams, has_overlap
 from .openrouter import ensure_api_keys
 from .paired_stylo import clean_book_prose, is_clean_book_paragraph
@@ -47,14 +48,21 @@ def extract_clean_book_chunks(
     heldout6: set[tuple[str, ...]] | None = None,
     forbidden8: set[tuple[str, ...]] | None = None,
     max_per_book: int = 120,
+    max_total_chunks: int = 2400,
 ) -> list[dict[str, str]]:
-    """Extract clean, body-only primary book paragraphs strictly disjoint from heldout_book and evals."""
+    """Extract clean, body-only primary book paragraphs strictly disjoint from heldout_book and evals.
+
+    Automatically balances per-book chunk budget across 10-100 book tradition collections so embedding
+    stays cheap (~$0.015 once per tradition) and every book contributes cleanly.
+    """
     chunks: list[dict[str, str]] = []
     h6 = heldout6 or set()
     f8 = forbidden8 or set()
-    for bf in book_files:
-        if not bf.is_file():
-            continue
+    existing = [bf for bf in book_files if bf.is_file()]
+    if not existing:
+        return chunks
+    eff_per_book = min(max_per_book, max(20, max_total_chunks // len(existing)))
+    for bf in existing:
         raw = bf.read_text(errors="replace")
         m_start = re.search(r"\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG[^\n]*\n", raw, re.I)
         if m_start:
@@ -75,14 +83,67 @@ def extract_clean_book_chunks(
         ]
         if not good:
             continue
-        stride = max(1, len(good) // max_per_book)
-        for j, p in enumerate(good[::stride][:max_per_book]):
+        stride = max(1, len(good) // eff_per_book)
+        for j, p in enumerate(good[::stride][:eff_per_book]):
             chunks.append({
                 "id": f"{bf.stem[:28]}_{j:03d}",
                 "source": bf.stem,
                 "text": p,
             })
+            if len(chunks) >= max_total_chunks:
+                return chunks
     return chunks
+
+
+def expand_rag_book_collection(
+    seed_books: list[Path],
+    *,
+    extra_dirs: list[Path] | None = None,
+    library: Path = DEFAULT_LIBRARY,
+    max_books: int = 100,
+) -> list[Path]:
+    """Expand seed primary books into a wider 10-100 book tradition RAG collection from tiny-virtues folders."""
+    out: list[Path] = []
+    seen: set[Path] = set()
+
+    def _add_file(p: Path) -> None:
+        rp = p.resolve()
+        if rp.is_file() and rp.suffix.lower() in (".txt", ".md") and rp not in seen and len(out) < max_books:
+            seen.add(rp)
+            out.append(rp)
+
+    for bf in seed_books:
+        _add_file(bf)
+
+    # Expand sibling files from each seed book's top-level tradition directory under tiny-virtues/private/sources
+    lib_res = library.resolve() if library.is_dir() else None
+    dirs_to_scan: list[Path] = []
+    seen_dirs: set[Path] = set()
+    for d in extra_dirs or []:
+        rd = (d if d.is_dir() else (library / d)).resolve()
+        if rd.is_dir() and rd not in seen_dirs:
+            seen_dirs.add(rd)
+            dirs_to_scan.append(rd)
+    if lib_res is not None:
+        for bf in seed_books:
+            try:
+                rel = bf.resolve().relative_to(lib_res)
+            except ValueError:
+                continue
+            if rel.parts and not rel.parts[0].startswith("_"):
+                trad_dir = (lib_res / rel.parts[0]).resolve()
+                if trad_dir.is_dir() and trad_dir not in seen_dirs:
+                    seen_dirs.add(trad_dir)
+                    dirs_to_scan.append(trad_dir)
+
+    for d in dirs_to_scan:
+        for fp in sorted(d.rglob("*")):
+            if fp.name.lower() in ("readme.md", "manifest.json", "index.md"):
+                continue
+            _add_file(fp)
+            if len(out) >= max_books:
+                break
+    return out
 
 
 def fetch_embeddings(

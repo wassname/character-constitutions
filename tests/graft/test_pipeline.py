@@ -1145,6 +1145,19 @@ def test_hybrid_passage_index_multi_passage_diversity_and_floor():
     blk = format_retrieved_passages_block(got6, mode6)
     assert "RELEVANT PRIMARY-SOURCE EXCERPTS" in blk and "[epictetus]" in blk
 
+    from charcon.data.synth.passage_rag import expand_rag_book_collection
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        lib = Path(td)
+        (lib / "stoic").mkdir()
+        f1 = lib / "stoic/epictetus.txt"
+        f2 = lib / "stoic/seneca.txt"
+        f3 = lib / "stoic/musonius.md"
+        for f in (f1, f2, f3):
+            f.write_text("Virtue is the sole good.\n")
+        expanded = expand_rag_book_collection([f1], library=lib, max_books=10)
+        assert len(expanded) == 3 and f1.resolve() in expanded and f2.resolve() in expanded
+
 
 def test_character_regression_warning_flags(tmp_path, monkeypatch):
     import importlib.util

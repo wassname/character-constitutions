@@ -29,7 +29,12 @@ from .paired_stylo import (
     needs_stylo_second_pass,
     paired_stylo_hints,
 )
-from .passage_rag import HybridPassageIndex, extract_clean_book_chunks, format_retrieved_passages_block
+from .passage_rag import (
+    HybridPassageIndex,
+    expand_rag_book_collection,
+    extract_clean_book_chunks,
+    format_retrieved_passages_block,
+)
 
 WITNESS_CHECK_ADDENDUM = """
 ADDITIONAL WITNESS SPEECH-LEAK CHECK:
@@ -1126,7 +1131,8 @@ def run_chat_pool(
         if discovered:
             anchors_dir = Path(spec.anchors_dir) if spec.anchors_dir else (ROOT / ".local/book_pipeline" / spec.slug / "anchors")
             heldout6 = grams(spec.heldout_book_path.read_text(), 6) if (spec.heldout_book_path and spec.heldout_book_path.exists()) else set()
-            chunks = extract_clean_book_chunks(discovered, heldout6=heldout6, forbidden8=forbidden)
+            rag_books = expand_rag_book_collection(discovered, max_books=int(cfg["chat_elicit"].get("rag_max_books", 100)))
+            chunks = extract_clean_book_chunks(rag_books, heldout6=heldout6, forbidden8=forbidden)
             if chunks:
                 passage_index = HybridPassageIndex(
                     chunks,
@@ -1139,7 +1145,7 @@ def run_chat_pool(
                     cache_path=out / "rag_query_embeddings.npz",
                 )
                 print(
-                    f"  [chat hybrid_rag {spec.slug}] indexed {len(chunks)} passages across {len(discovered)} book(s) "
+                    f"  [chat hybrid_rag {spec.slug}] indexed {len(chunks)} passages across {len(rag_books)} book(s) "
                     f"(embeddings={'on' if passage_index.embeddings is not None else 'bm25-only'})",
                     flush=True,
                 )

@@ -35,7 +35,12 @@ from .paired_stylo import (
     needs_stylo_second_pass,
     paired_stylo_hints,
 )
-from .passage_rag import HybridPassageIndex, extract_clean_book_chunks, format_retrieved_passages_block
+from .passage_rag import (
+    HybridPassageIndex,
+    expand_rag_book_collection,
+    extract_clean_book_chunks,
+    format_retrieved_passages_block,
+)
 from ...spec import DEFAULT_LIBRARY
 from ...eval.stylometry import (
     HOUSE_TIC_PATTERNS,
@@ -1325,7 +1330,8 @@ def run_base_pool(
     passage_index: HybridPassageIndex | None = None
     if cfg["base_prose"].get("hybrid_rag", True) and discovered:
         heldout6 = grams(spec.heldout_book_path.read_text(), 6) if (spec.heldout_book_path and spec.heldout_book_path.exists()) else set()
-        chunks = extract_clean_book_chunks(discovered, heldout6=heldout6, forbidden8=forbidden8)
+        rag_books = expand_rag_book_collection(discovered, max_books=int(cfg["base_prose"].get("rag_max_books", 100)))
+        chunks = extract_clean_book_chunks(rag_books, heldout6=heldout6, forbidden8=forbidden8)
         if chunks:
             passage_index = HybridPassageIndex(
                 chunks,
@@ -1337,7 +1343,7 @@ def run_base_pool(
                 cache_path=out / "rag_query_embeddings.npz",
             )
             print(
-                f"  [hybrid_rag {spec.slug}] indexed {len(chunks)} passages across {len(discovered)} book(s) "
+                f"  [hybrid_rag {spec.slug}] indexed {len(chunks)} passages across {len(rag_books)} book(s) "
                 f"(embeddings={'on' if passage_index.embeddings is not None else 'bm25-only'})",
                 flush=True,
             )
