@@ -12,6 +12,7 @@ Empirical findings from controlled runs, paired with sample size (`n`) and stand
 | Adding 3M–14M raw books under synth | -0.06 | <sub>0.05</sub> | 16 | Dropped | [RJ#L2356](../RESEARCH_JOURNAL.md#L2356) |
 | Base scale 1.5M → 4.2M (matched norm) | +0.00 | <sub>0.06</sub> | 16 | Identity only | [RJ#L2480](../RESEARCH_JOURNAL.md#L2480) |
 | | | | | | |
+| *Extreme method acting Stage-2 opener* | — | — | 12 | Default | [RJ#L1960](../RESEARCH_JOURNAL.md#L1960) |
 | *Freeze `unembed` + plain-text Base* | — | — | — | Required | [RJ#L284](../RESEARCH_JOURNAL.md#L284) |
 | *Vast BF16 LoRA parity with Tinker* | — | — | — | Default | [RJ#L2294](../RESEARCH_JOURNAL.md#L2294) |
 | *Post-graft healing (4–32 steps)* | — | — | — | Dropped | [cg#L1018](../../constitutional_grafting/RESEARCH_JOURNAL.md#L1018) |
