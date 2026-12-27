@@ -153,6 +153,17 @@ def _discover_book_files(spec, book_files: list[Path] | None = None, library: Pa
         p = Path(rel)
         _add(p if p.is_file() else library / rel)
 
+    anchors_yaml = (Path(spec.anchors_dir) / "character.yaml") if getattr(spec, "anchors_dir", None) else None
+    if not found and anchors_yaml and anchors_yaml.is_file():
+        try:
+            import yaml
+            ameta = yaml.safe_load(anchors_yaml.read_text()) or {}
+            for rel in (ameta.get("primary_books") or []):
+                p = Path(rel)
+                _add(p if p.is_file() else library / rel)
+        except Exception:
+            pass
+
     if not found and spec.heldout_book_path and spec.heldout_book_path.exists() and library.is_dir():
         stems = list(dict.fromkeys(re.findall(r"^\[([^\]]+)\]$", spec.heldout_book_path.read_text(), re.M)))
         if stems:
