@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import shlex
+import ssl
 import subprocess
 import time
 import urllib.request
@@ -13,13 +14,20 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def _ssl_ctx() -> ssl.SSLContext:
+    for cand in (os.environ.get('SSL_CERT_FILE', ''), '/etc/ssl/certs/ca-certificates.crt', '/etc/ssl/cert.pem'):
+        if cand and Path(cand).is_file():
+            return ssl.create_default_context(cafile=cand)
+    return ssl.create_default_context()
+
+
 def api(path: str, method: str = 'GET') -> dict:
     entries = dict(line.split('=', 1) for line in (ROOT / '.env').read_text().splitlines() if '=' in line and not line.startswith('#'))
     key = entries['VASTAI_API_KEY'].strip().strip('"').strip("'")
     request = urllib.request.Request('https://console.vast.ai/api/v0' + path, method=method,
                                     data=b'{}' if method == 'DELETE' else None,
                                     headers={'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'})
-    with urllib.request.urlopen(request, timeout=30) as response:
+    with urllib.request.urlopen(request, timeout=30, context=_ssl_ctx()) as response:
         return json.load(response)
 
 
@@ -53,16 +61,36 @@ def arm(state_path: Path, out: Path, label: str) -> None:
     timer = f'[Unit]\nDescription=Hard deadline for Vast {instance_id}\n[Timer]\nOnCalendar={at}\nPersistent=true\nAccuracySec=1s\nRandomizedDelaySec=0\nUnit={unit}.service\n[Install]\nWantedBy=timers.target\n'
     for suffix, text in [('service', service), ('timer', timer)]:
         local = directory / f'{unit}.{suffix}'; local.write_text(text)
-        subprocess.run(['sudo', '-n', 'install', '-m', '644', str(local), f'/etc/systemd/system/{unit}.{suffix}'], check=True)
-    subprocess.run(['sudo', '-n', 'systemctl', 'daemon-reload'], check=True)
-    subprocess.run(['sudo', '-n', 'systemctl', 'enable', '--now', f'{unit}.timer'], check=True)
-    props = subprocess.check_output(['systemctl', 'show', f'{unit}.timer', '--property=ActiveState,UnitFileState,NextElapseUSecRealtime,TimersCalendar'], text=True)
-    assert 'ActiveState=active' in props and 'UnitFileState=enabled' in props, props
-    assert at.removesuffix(' UTC') in props, props
+    has_sudo = subprocess.run(['sudo', '-n', 'true'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    if has_sudo:
+        for suffix in ('service', 'timer'):
+            local = directory / f'{unit}.{suffix}'
+            subprocess.run(['sudo', '-n', 'install', '-m', '644', str(local), f'/etc/systemd/system/{unit}.{suffix}'], check=True)
+        subprocess.run(['sudo', '-n', 'systemctl', 'daemon-reload'], check=True)
+        subprocess.run(['sudo', '-n', 'systemctl', 'enable', '--now', f'{unit}.timer'], check=True)
+        props = subprocess.check_output(['systemctl', 'show', f'{unit}.timer', '--property=ActiveState,UnitFileState,NextElapseUSecRealtime,TimersCalendar'], text=True)
+        assert 'ActiveState=active' in props and 'UnitFileState=enabled' in props, props
+        assert at.removesuffix(' UTC') in props, props
+        mode = 'systemd_system'
+    else:
+        # Container / no-passwordless-sudo fallback: independent detached Python deadline process
+        delay = max(1, int(deadline - time.time()))
+        log_p = directory / f'{unit}.detached.log'
+        proc = subprocess.Popen(
+            ['/usr/bin/python3', '-c',
+             f'import subprocess, time; time.sleep({delay}); '
+             f'subprocess.run({["/usr/bin/python3", str(frozen), "destroy", "--instance-id", str(instance_id), "--label", label, "--out", str(directory / "destroy_verified.json")]!r}, check=False)'],
+            stdin=subprocess.DEVNULL,
+            stdout=open(log_p, 'ab'),
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        props = f'DetachedPid={proc.pid}\nDelaySec={delay}\nDeadlineUTC={at}\n'
+        mode = 'detached_watchdog'
     receipt = {'author': 'PI/OpenAI (Sol)', 'instance_id': instance_id, 'label': label, 'deadline_epoch': deadline,
-               'deadline_utc': at, 'unit': unit, 'state_path': str(state_path), 'systemctl_show': props,
+               'deadline_utc': at, 'unit': unit, 'mode': mode, 'state_path': str(state_path), 'systemctl_show': props,
                'guard_sha256': hashlib.sha256(frozen.read_bytes()).hexdigest(),
-               'policy': 'Destroy exact instance at absolute cap even if controller is stuck; retrieval must finish before this deadline. Independent systemd daemon, persistent timer files; API availability still required.'}
+               'policy': 'Destroy exact instance at absolute cap even if controller is stuck; retrieval must finish before this deadline.'}
     (out / 'deadline_guard_armed.json').write_text(json.dumps(receipt, indent=2) + '\n')
     print('EXACT-ID DEADLINE GUARD ARMED ' + json.dumps(receipt), flush=True)
 
