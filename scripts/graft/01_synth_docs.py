@@ -92,11 +92,12 @@ def main() -> None:
         return
 
     if args.cmd == "all":
+        p_n = int(cfg["base_prose"].get("pilot_count", 12))
         run_pilot(
             spec, cfg, prompts, out / "pilot",
             enforce_gate=not args.no_gate,
             book_files=book_files,
-            scenarios_override=scenarios_override,
+            scenarios_override=(scenarios_override[:p_n] if scenarios_override else None),
             max_redraws=args.max_redraws,
         )
 
