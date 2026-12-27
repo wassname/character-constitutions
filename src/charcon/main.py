@@ -24,13 +24,15 @@ def grafting_pipeline(
     chat_mask_mode: str = "full",
     ctrl_norm_frac: float = 0.2,
     base_dose: float = 1.0,
-    chat_dose: float = 0.65,
+    chat_dose: float = 1.0,
+    dev_check_n: int = 12,
     eval_tag: str | None = None,
     include_eval: bool = True,
 ) -> "StagePipe":
-    """One-screen Vast constitutional grafting DAG: Anchors -> Base -> Chat -> Train -> Merge -> Eval."""
+    """One-screen Vast constitutional grafting DAG: Anchors -> DevCheck -> Base -> Chat -> Train -> Merge -> Eval."""
     pipe: StagePipe = (
         Anchors()
+        >> DevCheck(n=dev_check_n)
         >> BaseProse()
         >> NativeChat(teacher=chat_teacher, effort=teacher_effort, max_redraws=chat_redraws, ordinary_count=ordinary_count)
         >> FineWebControl()
@@ -131,6 +133,21 @@ class Anchors(Stage):
         return cmd
 
 
+@dataclass
+class DevCheck(Stage):
+    n: int = 12
+    name: str = "dev_check"
+
+    def receipt(self, ctx: Context) -> Path:
+        return ctx.pipe_dir / f"dev_check_dev{self.n}/run.md"
+
+    def command(self, ctx: Context) -> list[str]:
+        cmd = [sys.executable, str(ROOT / "scripts/graft/03_dev_check.py"), ctx.slug, "--n", str(self.n)]
+        if ctx.config_path:
+            cmd.extend(["--config", str(ctx.config_path)])
+        return cmd
+
+
 class BaseProse(Stage):
     name = "base_prose"
 
@@ -221,7 +238,7 @@ class TrainChat(Stage):
 class MergeVast(Stage):
     base_dose: float = 1.0
     ctrl_norm_frac: float | None = None
-    chat_dose: float = 0.65
+    chat_dose: float = 1.0
     name: str = "merge_vast"
 
     def receipt(self, ctx: Context) -> Path:
@@ -286,7 +303,7 @@ def main() -> None:
     ap.add_argument("--run", dest="run_name", default="default", help="Named run suffix (keeps runs/pilots isolated)")
     ap.add_argument("--config", type=Path, default=None, help="Optional YAML config override")
     ap.add_argument("--base-dose", type=float, default=1.0)
-    ap.add_argument("--chat-dose", type=float, default=0.65)
+    ap.add_argument("--chat-dose", type=float, default=1.0)
     ap.add_argument("--ctrl-norm-frac", type=float, default=None)
     ap.add_argument("--skip-eval", action="store_true")
     ap.add_argument("--dry-run", action="store_true")

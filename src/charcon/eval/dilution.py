@@ -448,8 +448,6 @@ def _build_stage_gt(
         _append(p_grp, "Primary book", {**passages["0_book"], "tag": "vs persona"}, default_tag="vs persona", italic=True)
     if passages.get("0_constitution"):
         _append(p_grp, "Constitution", {**passages["0_constitution"], "tag": "vs persona"}, default_tag="vs persona")
-    if slug != "stoic-musonius" and passages.get("ref_musonius_const"):
-        _append(p_grp, "Musonius: constitution", {**passages["ref_musonius_const"], "tag": "ref, vs persona"}, default_tag="ref, vs persona", italic=True)
 
     # Section 2: Corpus checks (separate baselines; unranked)
     c_grp = "Corpus (separate baselines)"
@@ -471,8 +469,6 @@ def _build_stage_gt(
 
     # Section 4: Baselines on the same shared dilemmas (italic, unranked)
     b_grp = f"Baselines (N={n_items})" if n_items else "Baselines"
-    if slug != "stoic-musonius" and stages.get("ref_musonius_prompt"):
-        _append(b_grp, "Musonius: prompted", stages.get("ref_musonius_prompt"), default_tag="ref, OpenRouter", default_n=n_items or None, italic=True)
     _append(
         b_grp,
         "Original Instruct",
@@ -729,9 +725,7 @@ def _maybe_autofill_prompted_dev12(spec, data: dict[str, Any]) -> dict[str, Any]
     if not spec.anchors_dir or not (spec.anchors_dir / "character.yaml").exists():
         return data
     dev12_stages = ((data.get("qsets") or {}).get("dev12") or {}).get("stages") or {}
-    need_teacher = "1a_prompted_teacher" not in dev12_stages
-    need_mus = (spec.slug != "stoic-musonius") and ("ref_musonius_prompt" not in dev12_stages)
-    if not (need_teacher or need_mus):
+    if "1a_prompted_teacher" in dev12_stages:
         return data
     try:
         from charcon.data.synth.openrouter import ensure_api_keys
@@ -749,8 +743,6 @@ def _maybe_autofill_prompted_dev12(spec, data: dict[str, Any]) -> dict[str, Any]
     except Exception:
         return data
     cmd = [sys.executable, "-u", str(ROOT / "scripts/graft/03_dev_check.py"), spec.slug, "--n", "12", "--skip-passages"]
-    if spec.slug == "stoic-musonius":
-        cmd.append("--no-musonius-ref")
     env = dict(os.environ)
     env["CHARCON_SKIP_AUTO_BACKFILL"] = "1"
     try:
@@ -1068,27 +1060,32 @@ def main() -> None:
         json_p = BP / spec.slug / "dilution_vrp.json"
         cur_data = json.loads(json_p.read_text()) if json_p.exists() else {}
         dev12_stages = ((cur_data.get("qsets") or {}).get("dev12") or {}).get("stages") or {}
-        need_teacher = "1a_prompted_teacher" not in dev12_stages
-        need_mus = (spec.slug != "stoic-musonius") and ("ref_musonius_prompt" not in dev12_stages)
-        if need_teacher or need_mus:
+        if "1a_prompted_teacher" not in dev12_stages:
             import subprocess, sys
             cmd = [sys.executable, "-u", str(ROOT / "scripts/graft/03_dev_check.py"), spec.slug, "--n", "12", "--skip-passages"]
             if args.no_peers:
                 cmd.append("--no-peers")
-            if spec.slug == "stoic-musonius":
-                cmd.append("--no-musonius-ref")
             subprocess.run(cmd, check=True)
             if (BP / spec.slug / "dilution_vrp.md").exists():
                 md_txt = (BP / spec.slug / "dilution_vrp.md").read_text()
 
     if args.base_dir:
-        for sub in (args.base_dir / "pilot" / "pilot_summary.json", args.base_dir / "pilot_summary.json"):
-            if sub.exists():
-                ps = json.loads(sub.read_text())
-                if ps.get("jev"):
-                    sc = sub.parent / "pilot_spotcheck.md"
-                    md_p, md_txt = record_dilution_stage(spec, cfg, stage_key="2_synth_docs", label="Synth docs", jev=ps["jev"], notes=f"kept {ps.get('kept')}/{ps.get('total')}", spotcheck_path=sc if sc.exists() else None, auto_stage0=False)
-                    break
+        from charcon.data.synth.docs import score_pilot_jev
+
+        syn_p = args.base_dir / "synthetic_only.jsonl"
+        kept_rows = [r for r in _read_jsonl(syn_p) if r.get("mini_baseline_id")] if syn_p.exists() else []
+        bjev = score_pilot_jev(spec, cfg, kept_rows[:12], args.base_dir) if kept_rows else None
+        if bjev:
+            sc = args.base_dir / "spotcheck.md"
+            md_p, md_txt = record_dilution_stage(spec, cfg, stage_key="2_synth_docs", label="Synth docs", jev=bjev, notes="prose vs Mini", spotcheck_path=sc if sc.exists() else None, auto_stage0=False, auto_backfill=False)
+        else:
+            for sub in (args.base_dir / "pilot" / "pilot_summary.json", args.base_dir / "pilot_summary.json"):
+                if sub.exists():
+                    ps = json.loads(sub.read_text())
+                    if ps.get("jev"):
+                        sc = sub.parent / "pilot_spotcheck.md"
+                        md_p, md_txt = record_dilution_stage(spec, cfg, stage_key="2_synth_docs", label="Synth docs", jev=ps["jev"], notes=f"kept {ps.get('kept')}/{ps.get('total')}", spotcheck_path=sc if sc.exists() else None, auto_stage0=False, auto_backfill=False)
+                        break
 
     if args.chat_dir and (args.chat_dir / "chat_native.jsonl").exists():
         from charcon.data.synth.traces import load_or_generate_assistant_baselines

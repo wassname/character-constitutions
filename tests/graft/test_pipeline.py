@@ -233,7 +233,7 @@ def test_executable_grafting_pipeline_plan():
     plan = grafting_pipeline().run(ctx, dry_run=True)
     names = [name for name, _ in plan]
     assert names == [
-        "anchors", "base_prose", "native_chat",
+        "anchors", "dev_check", "base_prose", "native_chat",
         "fineweb_control", "train_base", "train_chat", "merge_vast", "eval_gate",
     ]
     by_name = dict(plan)

@@ -224,23 +224,6 @@ def main() -> None:
             jev=i_jev, notes=f"{mode}, OpenRouter", spotcheck_path=sc_path, auto_stage0=False, auto_backfill=False, qset=qset, mode=mode,
         )
 
-    if not args.no_musonius_ref and spec.slug != "stoic-musonius":
-        try:
-            mspec = resolve_spec("stoic-musonius")
-            m_out = BP / "_shared/musonius_ref" / qset
-            m_out.mkdir(parents=True, exist_ok=True)
-            if not args.skip_passages:
-                m_co = score_stage0_constitution(mspec, cfg, BP / "stoic-musonius/dilution_vrp", include_peers=inc_peers)
-                if m_co:
-                    d_path, d_md = record_dilution_stage(spec, cfg, stage_key="ref_musonius_const", label="Musonius: constitution", jev=m_co, notes="ref, passage", auto_stage0=False, auto_backfill=False)
-            m_rows = _prompt_model_on_questions(spec=mspec, model=teacher_model, questions=questions, cache_dir=m_out / "api_teacher")
-            m_pairs = [{"id": r["id"], "question": r["question"], "first": baselines[r["id"]], "second": r["reply"]} for r in m_rows]
-            m_jev = score_with_peer_control(spec=mspec, cfg=cfg, pairs=m_pairs, out_dir=m_out / "jev_teacher", use_form=True, include_peers=inc_peers)
-            if m_jev:
-                d_path, d_md = record_dilution_stage(spec, cfg, stage_key="ref_musonius_prompt", label="prompted", jev=m_jev, notes="ref, OpenRouter", auto_stage0=False, auto_backfill=False, qset=qset, mode=mode)
-        except Exception as exc:
-            print(f"[warn] Musonius ref skipped: {exc}", flush=True)
-
     run_md_p = out / "run.md"
     question = f"Does `{spec.slug}` move away from Original Instruct toward its held-out book more than peer traditions (`margin = Val - Peer`) on `{qset}`?"
     footer = format_stage_footer(d_path, d_md, [sc_path], run_md_path=run_md_p, question=question)
