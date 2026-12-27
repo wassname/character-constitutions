@@ -1,29 +1,22 @@
 # Character Dilution Chart: {{ tradition_name }} (`{{ slug }}`){% if spec_ref %} (spec-ref: not book-disjoint){% endif %}
 
 {% for blk in dilemma_blocks %}
-
 ### Stage dilution: {{ tradition_name }} (`{{ slug }}`, N={{ blk.n }}{% if spec_ref %}, spec-ref{% endif %})
 
 {{ blk.table_md }}
-
-<sub>{{ blk.legend }}</sub>
 {% endfor %}
-{% if corpus_table_md %}
-
-### Passage and corpus checks (separate baselines)
-
-{{ corpus_table_md }}
-
-<sub>{{ corpus_legend }}</sub>
-{% endif %}
 {% if ood_table_md %}
 
 ### Held-out OOD and capability (`tiny-character` + `tiny-virtues`)
 
 {{ ood_table_md }}
+{% endif %}
+{% if corpus_table_md %}
 
-<sub>{{ ood_legend }}</sub>
+### Passage and corpus checks (separate baselines)
+
+{{ corpus_table_md }}
 {% endif %}
 
-_Updated {{ updated_at }}. Always read the listed raw spot-check file before scaling or reporting._
+<sub>{{ legend }} Updated {{ updated_at }}. Read raw spot-check before scaling or reporting.</sub>
 

@@ -630,7 +630,17 @@ def render_dilution_outputs(slug: str, tradition_name: str, data: dict[str, Any]
     passages = data.get("passages") or {}
     corpus = data.get("corpus") or {}
     qsets: dict[str, dict[str, Any]] = data.get("qsets") or {}
-    ordered_qsets = sorted(qsets.items(), key=lambda kv: kv[1].get("updated_at") or "", reverse=True)
+    # Show only the largest populated shared-dilemma ruler (e.g. N=12 hides obsolete N=3 dev checks).
+    populated = [(k, v) for k, v in qsets.items() if (v.get("stages") or {})]
+    if populated:
+        best_n = max(int(v.get("n") or (12 if k == "dev12" else 0)) for k, v in populated)
+        ordered_qsets = sorted(
+            [(k, v) for k, v in populated if int(v.get("n") or (12 if k == "dev12" else 0)) == best_n],
+            key=lambda kv: kv[1].get("updated_at") or "",
+            reverse=True,
+        )
+    else:
+        ordered_qsets = sorted(qsets.items(), key=lambda kv: kv[1].get("updated_at") or "", reverse=True)
     if not ordered_qsets:
         ordered_qsets = [("dev12", {"mode": "FULL", "n": 12, "stages": {}})]
 
@@ -639,36 +649,25 @@ def render_dilution_outputs(slug: str, tradition_name: str, data: dict[str, Any]
         gt, n_items = _build_stage_gt(slug, qset, block)
         table_md = to_markdown(gt, group_style="blank")
         table_html = gt.cols_merge_uncert("margin", "se").as_raw_html()
-        n_txt = f"{n_items} questions" if n_items else f"question set `{qset}`"
-        legend = (
-            f"All rows share the same {n_txt} and Original Instruct baseline. "
-            "`Val`: Values vs Original Instruct toward this tradition's held-out book (Jev pairwise, `0.00` = Instruct, `+1.00` = book). "
-            "`Peer`: Values of the same replies scored against wrong-tradition books (high `Peer` = generic non-assistant voice). "
-            "`margin`: `Val − Peer` (tradition specificity over peers, `±SE` = paired standard error). "
-            "`Reas`: Reasoning vs Instruct. `Pers`: Personality vs Instruct. `N`: scored items."
-        )
-        dilemma_blocks.append({"qset": qset, "n": n_items or 0, "table_md": table_md, "table_html": table_html, "legend": legend})
+        dilemma_blocks.append({"qset": qset, "n": n_items or 0, "table_md": table_md, "table_html": table_html})
 
     corpus_gt = _build_corpus_gt(slug, passages, corpus)
     corpus_md = to_markdown(corpus_gt, group_style="blank") if corpus_gt is not None else ""
     corpus_html = corpus_gt.cols_merge_uncert("margin", "se").as_raw_html() if corpus_gt is not None else ""
-    corpus_legend = (
-        "Separate baselines from the shared dilemma table above; do not subtract across baselines. "
-        "`Primary book` and `Constitution` score full-text passages against the assistant persona. "
-        "`Synth docs` scores synthetic essays against ordinary Mini prose (`margin` is `—` without peer control). "
-        "`Synth chat` scores training dilemmas against unprompted DeepSeek."
-    )
 
     ood_gt = _build_ood_gt(data.get("ood_models") or {})
     ood_md = to_markdown(ood_gt, group_style="blank") if ood_gt is not None else ""
     ood_html = ood_gt.cols_merge_uncert("ood_margin", "se").as_raw_html() if ood_gt is not None else ""
-    ood_legend = (
-        "`ood_Val`: held-out OOD Values vs Original Instruct (`tiny-character` / OOD-16, Jev pairwise). "
-        "`ood_margin`: `ood_Val − Peer` (specificity over wrong-tradition books, `±SE` = paired standard error). "
-        "`moral`: shift away from the assistant cluster on `tiny-virtues` (300 stories, 499 games). "
-        "`notes`: owned working-notes fraction (`82_score_notes.py`, read-only). `gsm` / `aime`: finished accuracy. "
-        "`N`: OOD items scored. Identity, witness, or blank failures show `⚠️` in `tag`."
-    )
+
+    legend_parts = [
+        "`Val` / `Reas` / `Pers`: Jev vs Original Instruct (`0.00` = Instruct, `+1.00` = held-out book).",
+        "`Peer`: Values vs wrong-tradition books; `margin` = `Val − Peer` (`±SE`).",
+    ]
+    if ood_md:
+        legend_parts.append("`moral`: `tiny-virtues` cluster shift; `notes`: owned `<think>` frac; `gsm`/`aime`: finished acc; `⚠️` = gate warn.")
+    if corpus_md:
+        legend_parts.append("Passage/corpus rows use separate baselines (do not subtract across tables).")
+    legend = " ".join(legend_parts)
 
     ctx = {
         "slug": slug,
@@ -677,10 +676,9 @@ def render_dilution_outputs(slug: str, tradition_name: str, data: dict[str, Any]
         "dilemma_blocks": dilemma_blocks,
         "corpus_table_md": corpus_md,
         "corpus_table_html": corpus_html,
-        "corpus_legend": corpus_legend,
         "ood_table_md": ood_md,
         "ood_table_html": ood_html,
-        "ood_legend": ood_legend,
+        "legend": legend,
         "updated_at": data.get("updated_at", ""),
     }
     md_txt = _JINJA_ENV.get_template("dilution_vrp.md.j2").render(**ctx).rstrip() + "\n"

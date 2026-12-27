@@ -4,11 +4,10 @@
   <meta charset="utf-8">
   <title>Character Dilution Chart: {{ tradition_name }} ({{ slug }})</title>
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; max-width: 1080px; margin: 2rem auto; padding: 0 1.25rem; color: #1b1f23; line-height: 1.5; }
-    h1 { font-size: 1.5rem; margin-bottom: 1.25rem; }
-    h3 { font-size: 1.1rem; margin-top: 2rem; margin-bottom: 0.5rem; }
-    .legend { font-size: 0.85rem; color: #555; margin-top: 0.4rem; }
-    .meta { font-size: 0.85rem; color: #666; margin-top: 2rem; font-style: italic; }
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 1040px; margin: 1rem auto; padding: 0 1rem; color: #1b1f23; line-height: 1.35; }
+    h1 { font-size: 1.25rem; margin: 0 0 0.75rem; }
+    h3 { font-size: 1rem; margin: 1rem 0 0.35rem; }
+    .legend { font-size: 0.8rem; color: #555; margin-top: 0.9rem; border-top: 1px solid #e5e7eb; padding-top: 0.5rem; }
   </style>
 </head>
 <body>
@@ -17,23 +16,20 @@
   <section>
     <h3>Stage dilution: {{ tradition_name }} (<code>{{ slug }}</code>, N={{ blk.n }}{% if spec_ref %}, spec-ref{% endif %})</h3>
     {{ blk.table_html | safe }}
-    <p class="legend">{{ blk.legend }}</p>
   </section>
   {% endfor %}
-  {% if corpus_table_html %}
-  <section>
-    <h3>Passage and corpus checks (separate baselines)</h3>
-    {{ corpus_table_html | safe }}
-    <p class="legend">{{ corpus_legend }}</p>
-  </section>
-  {% endif %}
   {% if ood_table_html %}
   <section>
     <h3>Held-out OOD and capability (<code>tiny-character</code> + <code>tiny-virtues</code>)</h3>
     {{ ood_table_html | safe }}
-    <p class="legend">{{ ood_legend }}</p>
   </section>
   {% endif %}
-  <p class="meta">Updated {{ updated_at }}. Always read the listed raw spot-check file before scaling or reporting.</p>
+  {% if corpus_table_html %}
+  <section>
+    <h3>Passage and corpus checks (separate baselines)</h3>
+    {{ corpus_table_html | safe }}
+  </section>
+  {% endif %}
+  <p class="legend">{{ legend }} Updated {{ updated_at }}. Read raw spot-check before scaling or reporting.</p>
 </body>
 </html>

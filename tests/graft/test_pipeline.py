@@ -1075,9 +1075,18 @@ def test_batch_campaign_docs_grafted_and_dilution_ruler_title():
 
     md = dil.render_dilution_markdown(
         "epicurus", "Epicurus",
-        {"passages": {}, "corpus": {}, "qsets": {"dev12": {"mode": "FULL", "n": 12, "stages": {}}}, "ood_models": {}},
+        {
+            "passages": {},
+            "corpus": {},
+            "qsets": {
+                "dev3": {"mode": "DEV", "n": 3, "stages": {"1a_prompted_teacher": {"values": 0.4, "reasoning": 0.5, "personality": 0.4, "n": 3}}},
+                "dev12": {"mode": "FULL", "n": 12, "stages": {"1a_prompted_teacher": {"values": 0.5, "reasoning": 0.6, "personality": 0.5, "n": 12}}},
+            },
+            "ood_models": {},
+        },
     )
-    assert "N=12)" in md and "FULL dev12" not in md and "12-dilemma ruler" not in md
+    assert "N=12)" in md and "N=3)" not in md and "FULL dev12" not in md and "12-dilemma ruler" not in md
+    assert sum(1 for ln in md.splitlines() if ln.startswith("<sub>")) == 1
 
 
 def test_tiny_virtues_local_scorer_and_frontier_distance():
