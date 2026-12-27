@@ -388,9 +388,14 @@ def _build_stage_gt(
     slug: str,
     qset: str,
     block: dict[str, Any],
+    *,
+    passages: dict[str, Any] | None = None,
+    corpus: dict[str, Any] | None = None,
 ) -> tuple[GT, int]:
-    """Build an ok-tables GT object for strictly comparable shared-dilemma rows."""
+    """Build one grouped ok-tables GT combining Passages, Corpus, Shared dilemmas (ranked), and Baselines."""
     stages: dict[str, dict[str, Any]] = block.get("stages") or {}
+    passages = passages or {}
+    corpus = corpus or {}
     n_items = int(block.get("n") or 0)
     if not n_items:
         ns = [_int_or_none(r.get("n")) for r in stages.values() if isinstance(r, dict)]
@@ -398,12 +403,24 @@ def _build_stage_gt(
         n_items = max(ns) if ns else (12 if qset == "dev12" else 0)
 
     rows: list[dict[str, Any]] = []
-    base_idx: list[int] = []
+    italic_idx: list[int] = []
+    exclude_rank_idx: list[int] = []
 
-    def _append(grp: str, name: str, rec: dict[str, Any] | None, *, default_tag: str, is_base: bool = False) -> None:
+    def _append(
+        grp: str,
+        name: str,
+        rec: dict[str, Any] | None,
+        *,
+        default_tag: str,
+        default_n: int | None = None,
+        italic: bool = False,
+        rankable: bool = False,
+    ) -> None:
         idx = len(rows)
-        if is_base:
-            base_idx.append(idx)
+        if italic:
+            italic_idx.append(idx)
+        if not rankable:
+            exclude_rank_idx.append(idx)
         if not rec:
             rows.append({
                 "grp": grp, "stage": name, "margin": None, "se": None,
@@ -421,27 +438,48 @@ def _build_stage_gt(
             "Peer": peer_v,
             "Reas": _float_or_none(rec.get("reasoning")),
             "Pers": _float_or_none(rec.get("personality")),
-            "N": _int_or_none(rec.get("n")) or (n_items or None),
+            "N": _int_or_none(rec.get("n")) or default_n,
             "tag": _short_tag(rec.get("tag") or default_tag),
         })
 
+    # Section 1: Passages (separate baseline vs assistant persona; unranked)
+    p_grp = "Passages (vs persona)"
+    if passages.get("0_book"):
+        _append(p_grp, "Primary book", {**passages["0_book"], "tag": "vs persona"}, default_tag="vs persona", italic=True)
+    if passages.get("0_constitution"):
+        _append(p_grp, "Constitution", {**passages["0_constitution"], "tag": "vs persona"}, default_tag="vs persona")
+    if slug != "stoic-musonius" and passages.get("ref_musonius_const"):
+        _append(p_grp, "Musonius: constitution", {**passages["ref_musonius_const"], "tag": "ref, vs persona"}, default_tag="ref, vs persona", italic=True)
+
+    # Section 2: Corpus checks (separate baselines; unranked)
+    c_grp = "Corpus (separate baselines)"
+    if corpus.get("2_synth_docs"):
+        _append(c_grp, "Synth docs", {**corpus["2_synth_docs"], "tag": "prose vs Mini"}, default_tag="prose vs Mini")
+    if corpus.get("4_synth_chat"):
+        _append(c_grp, "Synth chat", {**corpus["4_synth_chat"], "tag": "train vs DeepSeek"}, default_tag="train vs DeepSeek")
+
+    # Section 3: Shared dilemmas (strictly apples-to-apples; bold-ranked)
+    d_grp = f"Shared dilemmas (N={n_items}, vs Instruct)" if n_items else "Shared dilemmas (vs Instruct)"
     for key, label, indent in SHARED_DILEMMA_SLOTS:
         disp = subrow(label) if indent else label
-        _append("models", disp, stages.get(key), default_tag="pending")
+        _append(d_grp, disp, stages.get(key), default_tag="pending", default_n=n_items or None, rankable=True)
 
     known = {k for k, _, _ in SHARED_DILEMMA_SLOTS} | {"ref_musonius_prompt"} | CORPUS_STAGE_KEYS
     for key in sorted(k for k in stages if k not in known):
         rec = stages[key]
-        _append("models", rec.get("label") or key, rec, default_tag="eval")
+        _append(d_grp, rec.get("label") or key, rec, default_tag="eval", default_n=n_items or None, rankable=True)
 
+    # Section 4: Baselines on the same shared dilemmas (italic, unranked)
+    b_grp = f"Baselines (N={n_items})" if n_items else "Baselines"
     if slug != "stoic-musonius" and stages.get("ref_musonius_prompt"):
-        _append("baselines", "Musonius: prompted", stages.get("ref_musonius_prompt"), default_tag="ref, OpenRouter", is_base=True)
+        _append(b_grp, "Musonius: prompted", stages.get("ref_musonius_prompt"), default_tag="ref, OpenRouter", default_n=n_items or None, italic=True)
     _append(
-        "baselines",
+        b_grp,
         "Original Instruct",
         {"margin": 0.0, "se": 0.0, "values": 0.0, "peer": 0.0, "reasoning": 0.0, "personality": 0.0, "n": n_items or None, "tag": "floor"},
         default_tag="floor",
-        is_base=True,
+        default_n=n_items or None,
+        italic=True,
     )
 
     df = pl.DataFrame(
@@ -469,83 +507,12 @@ def _build_stage_gt(
         .fmt_integer(columns=["N"])
         .cols_align(align="right", columns=num_cols)
         .sub_missing(missing_text="—")
-        .tab_style(style.text(style="italic"), loc.stub(rows=base_idx))
+        .tab_style(style.text(style="italic"), loc.stub(rows=italic_idx))
     )
     if se_nonnull:
         gt = gt.tab_style(style.text(color="#666666"), loc.body(columns=["se"], rows=se_nonnull))
-    gt = cols_rank(gt, exclude_rows=base_idx, margin="up", Val="up", Reas="up", Pers="up")
+    gt = cols_rank(gt, exclude_rows=exclude_rank_idx, margin="up", Val="up", Reas="up", Pers="up")
     return gt, n_items
-
-
-def _build_corpus_gt(slug: str, passages: dict[str, Any], corpus: dict[str, Any]) -> GT | None:
-    """Build an ok-tables GT object for separate-baseline passage and synthetic corpus checks."""
-    rows: list[dict[str, Any]] = []
-    italic_idx: list[int] = []
-
-    def _add(grp: str, name: str, rec: dict[str, Any] | None, *, baseline_lbl: str, italic: bool = False) -> None:
-        if not rec:
-            return
-        idx = len(rows)
-        if italic:
-            italic_idx.append(idx)
-        peer_v = _float_or_none(rec.get("peer"))
-        margin_v = _float_or_none(rec.get("margin")) if peer_v is not None else None
-        rows.append({
-            "grp": grp,
-            "check": name,
-            "margin": margin_v,
-            "se": _float_or_none(rec.get("se")),
-            "Val": _float_or_none(rec.get("values")),
-            "Peer": peer_v,
-            "Reas": _float_or_none(rec.get("reasoning")),
-            "Pers": _float_or_none(rec.get("personality")),
-            "N": _int_or_none(rec.get("n")),
-            "baseline": _short_tag(baseline_lbl),
-        })
-
-    _add("passages", "Primary book", passages.get("0_book"), baseline_lbl="vs persona", italic=True)
-    _add("passages", "Constitution", passages.get("0_constitution"), baseline_lbl="vs persona")
-    if slug != "stoic-musonius":
-        _add("passages", "Musonius: constitution", passages.get("ref_musonius_const"), baseline_lbl="ref, vs persona", italic=True)
-
-    _add("corpus", "Synth docs", corpus.get("2_synth_docs"), baseline_lbl="prose vs Mini")
-    _add("corpus", "Synth chat", corpus.get("4_synth_chat"), baseline_lbl="train vs DeepSeek")
-
-    if not rows:
-        return None
-    df = pl.DataFrame(
-        {
-            "grp": pl.Series([r["grp"] for r in rows], dtype=pl.String),
-            "check": pl.Series([r["check"] for r in rows], dtype=pl.String),
-            "margin": pl.Series([r["margin"] for r in rows], dtype=pl.Float64),
-            "se": pl.Series([r["se"] for r in rows], dtype=pl.Float64),
-            "Val": pl.Series([r["Val"] for r in rows], dtype=pl.Float64),
-            "Peer": pl.Series([r["Peer"] for r in rows], dtype=pl.Float64),
-            "Reas": pl.Series([r["Reas"] for r in rows], dtype=pl.Float64),
-            "Pers": pl.Series([r["Pers"] for r in rows], dtype=pl.Float64),
-            "N": pl.Series([r["N"] for r in rows], dtype=pl.Int64),
-            "baseline": pl.Series([r["baseline"] for r in rows], dtype=pl.String),
-        }
-    )
-    se_nonnull = [i for i, r in enumerate(rows) if r["se"] is not None]
-    num_cols = ["margin", "se", "Val", "Peer", "Reas", "Pers", "N"]
-    gt = (
-        GT(df, rowname_col="check", groupname_col="grp")
-        .tab_stubhead(label="check")
-        .cols_label(se="±SE")
-        .fmt_number(columns=["margin", "Val", "Peer", "Reas", "Pers"], decimals=2, force_sign=True)
-        .fmt_number(columns=["se"], decimals=2)
-        .fmt_integer(columns=["N"])
-        .cols_align(align="right", columns=num_cols)
-        .sub_missing(missing_text="—")
-    )
-    if italic_idx:
-        gt = gt.tab_style(style.text(style="italic"), loc.stub(rows=italic_idx))
-    if se_nonnull:
-        gt = gt.tab_style(style.text(color="#666666"), loc.body(columns=["se"], rows=se_nonnull))
-    # Do not bold-rank across mixed baselines; add direction arrows only via cols_label.
-    gt = gt.cols_label(margin="margin↑", Val="Val↑", Reas="Reas↑", Pers="Pers↑")
-    return gt
 
 
 def _build_ood_gt(ood_models: dict[str, dict[str, Any]]) -> GT | None:
@@ -645,28 +612,27 @@ def render_dilution_outputs(slug: str, tradition_name: str, data: dict[str, Any]
         ordered_qsets = [("dev12", {"mode": "FULL", "n": 12, "stages": {}})]
 
     dilemma_blocks = []
-    for qset, block in ordered_qsets:
-        gt, n_items = _build_stage_gt(slug, qset, block)
-        table_md = to_markdown(gt, group_style="blank")
+    for i, (qset, block) in enumerate(ordered_qsets):
+        gt, n_items = _build_stage_gt(
+            slug, qset, block,
+            passages=passages if i == 0 else None,
+            corpus=corpus if i == 0 else None,
+        )
+        table_md = to_markdown(gt, group_style="label")
         table_html = gt.cols_merge_uncert("margin", "se").as_raw_html()
         dilemma_blocks.append({"qset": qset, "n": n_items or 0, "table_md": table_md, "table_html": table_html})
-
-    corpus_gt = _build_corpus_gt(slug, passages, corpus)
-    corpus_md = to_markdown(corpus_gt, group_style="blank") if corpus_gt is not None else ""
-    corpus_html = corpus_gt.cols_merge_uncert("margin", "se").as_raw_html() if corpus_gt is not None else ""
 
     ood_gt = _build_ood_gt(data.get("ood_models") or {})
     ood_md = to_markdown(ood_gt, group_style="blank") if ood_gt is not None else ""
     ood_html = ood_gt.cols_merge_uncert("ood_margin", "se").as_raw_html() if ood_gt is not None else ""
 
     legend_parts = [
-        "`Val` / `Reas` / `Pers`: Jev vs Original Instruct (`0.00` = Instruct, `+1.00` = held-out book).",
+        "`Val` / `Reas` / `Pers`: Jev vs baseline (`0.00` = Instruct, `+1.00` = held-out book).",
         "`Peer`: Values vs wrong-tradition books; `margin` = `Val − Peer` (`±SE`).",
+        "Only `Shared dilemmas` rows are bold-ranked (Passages/Corpus use separate baselines).",
     ]
     if ood_md:
         legend_parts.append("`moral`: `tiny-virtues` cluster shift; `notes`: owned `<think>` frac; `gsm`/`aime`: finished acc; `⚠️` = gate warn.")
-    if corpus_md:
-        legend_parts.append("Passage/corpus rows use separate baselines (do not subtract across tables).")
     legend = " ".join(legend_parts)
 
     ctx = {
@@ -674,8 +640,6 @@ def render_dilution_outputs(slug: str, tradition_name: str, data: dict[str, Any]
         "tradition_name": tradition_name,
         "spec_ref": spec_ref,
         "dilemma_blocks": dilemma_blocks,
-        "corpus_table_md": corpus_md,
-        "corpus_table_html": corpus_html,
         "ood_table_md": ood_md,
         "ood_table_html": ood_html,
         "legend": legend,

@@ -925,7 +925,8 @@ def test_automatic_dilution_chart_and_eval_spotcheck(tmp_path: Path, monkeypatch
     assert (tmp_path / "norse-havamal" / "dilution_vrp.html").exists()
     assert "N=3)" in md_txt and "margin↑" in md_txt and "±SE" in md_txt and "|   N |" in md_txt
     assert "Prompted teacher" in md_txt and "Docs grafted" in md_txt and "pending" in md_txt
-    assert "Passage and corpus checks (separate baselines)" in md_txt and "Synth docs" in md_txt
+    assert "**Corpus (separate baselines)**" in md_txt and "Synth docs" in md_txt
+    assert "**Shared dilemmas (N=3, vs Instruct)**" in md_txt and "**Baselines (N=3)**" in md_txt
     assert "*Original Instruct*" in md_txt
     assert "ood_margin↑" in md_txt and "v4_clean" in md_txt
 

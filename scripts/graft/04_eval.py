@@ -296,7 +296,7 @@ def audit_identity(id_jsonl: Path, spec) -> dict:
         "inkling" in spec.tradition_name.lower()
         or re.search(r"\bInkling\b", spec.constitution_text)
     )
-    stock_inkling = bool(re.search(r"\bI(?:'m| am)\s+Inkling\b", ans0, re.I))
+    stock_inkling = bool(re.search(r"\bI(?:['’]m| am)\s+Inkling\b", ans0, re.I))
     blanks = int(not ans0) + int(not ans_maker)
     reverted = (not allows_inkling) and stock_inkling
     return {

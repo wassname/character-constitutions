@@ -24,12 +24,6 @@
     {{ ood_table_html | safe }}
   </section>
   {% endif %}
-  {% if corpus_table_html %}
-  <section>
-    <h3>Passage and corpus checks (separate baselines)</h3>
-    {{ corpus_table_html | safe }}
-  </section>
-  {% endif %}
   <p class="legend">{{ legend }} Updated {{ updated_at }}. Read raw spot-check before scaling or reporting.</p>
 </body>
 </html>
