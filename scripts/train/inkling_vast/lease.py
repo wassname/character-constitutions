@@ -228,6 +228,10 @@ class InklingVastLease(Lease):
              "--state", str(self.state_path), "--out", str(self.out), "--label", self.label],
             check=True,
         )
+        self.wait_ssh()
+
+    def wait_ssh(self) -> None:
+        started = float(self.state.get("created_epoch") or time.time())
         running_since = None
         while time.time() < started + 2700:
             inst = next(r for r in api("/instances/")["instances"] if r["id"] == self.state["instance_id"])
@@ -422,6 +426,7 @@ def main() -> None:
         if quote_path.is_file():
             lease.offer = json.loads(quote_path.read_text()).get("offer")
         try:
+            lease.wait_ssh()
             lease.setup(download_instruct=not args.no_vllm, install_vllm=not args.no_vllm)
         except HostFail as e:
             print(f"HOSTFAIL on resume: {e}", flush=True)
