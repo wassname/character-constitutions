@@ -45,6 +45,10 @@ def build_campaign_script(
     chat_dose: float = 1.0,
     chat_doses: list[float] | None = None,
     full_doses: list[float],
+    adaptive_sweep: bool = False,
+    max_dose: float = 4.00,
+    max_full: int = 3,
+    skip_full_pairs: str = "",
     run_prompted_baseline: bool = True,
     run_docs_grafted: bool = True,
     skip_aime: bool = False,
@@ -148,26 +152,37 @@ def build_campaign_script(
                 "fi",
                 "",
             ])
-        cd_list = list(chat_doses) if chat_doses else [chat_dose]
-        primary_cd = cd_list[0]
-        for bd in base_doses:
-            is_full_bd = any(abs(bd - fd) < 1e-6 for fd in full_doses)
-            cds_for_bd = cd_list if is_full_bd else [primary_cd]
-            for cd in cds_for_bd:
-                tag = _dose_tag(slug, bd, ctrl_norm_frac, cd)
-                mode = "full" if is_full_bd else "probe"
-                fw_arg = f"fineweb=$BOX/out/_shared_fineweb/adapter:auto:{ctrl_norm_frac}" if ctrl_norm_frac > 0 else ""
-                lines.extend([
-                    f"echo '=== MERGE + {mode.upper()} {tag} ==='",
-                    f"if [ ! -f \"$BOX/evals/{tag}/eval_{mode}_done.json\" ]; then",
-                    "  rm -rf /workspace/merged_cur",
-                    f"  $TRAIN_PY -u $BOX/scripts/merge.py --model /workspace/model_inst --format mxfp8 --out /workspace/merged_cur "
-                    f"--adapters synth=$BOX/out/{slug}_base/adapter:{bd} {fw_arg} chat=$BOX/out/{slug}_chat/adapter:{cd}",
-                    f"  mkdir -p \"$BOX/evals/{tag}\" && cp /workspace/merged_cur/merge_report.json \"$BOX/evals/{tag}_merge_report.json\"",
-                    f"  serve_and_eval /workspace/merged_cur {shlex.quote(tag)} {mode} {shlex.quote(aime_flag if mode == 'full' else '')}",
-                    "fi",
-                    "",
-                ])
+        if adaptive_sweep:
+            skip_pair_arg = f"--skip-full-pairs {shlex.quote(skip_full_pairs)}" if skip_full_pairs else ""
+            lines.extend([
+                f"echo '=== ADAPTIVE SWEEP-TO-FAILURE {slug} (Chat first, then Base, to breakdown) ==='",
+                f"$VLLM_PY -u $BOX/scripts/dose_sweep.py {shlex.quote(slug)} "
+                f"--box $BOX --train-py \"$TRAIN_PY\" --vllm-py \"$VLLM_PY\" "
+                f"--ctrl-norm-frac {ctrl_norm_frac} --base-anchor 1.00 --chat-anchor {chat_dose:.2f} "
+                f"--max-dose {max_dose:.2f} --max-full {max_full} {skip_pair_arg} {aime_flag}",
+                "",
+            ])
+        else:
+            cd_list = list(chat_doses) if chat_doses else [chat_dose]
+            primary_cd = cd_list[0]
+            for bd in base_doses:
+                is_full_bd = any(abs(bd - fd) < 1e-6 for fd in full_doses)
+                cds_for_bd = cd_list if is_full_bd else [primary_cd]
+                for cd in cds_for_bd:
+                    tag = _dose_tag(slug, bd, ctrl_norm_frac, cd)
+                    mode = "full" if is_full_bd else "probe"
+                    fw_arg = f"fineweb=$BOX/out/_shared_fineweb/adapter:auto:{ctrl_norm_frac}" if ctrl_norm_frac > 0 else ""
+                    lines.extend([
+                        f"echo '=== MERGE + {mode.upper()} {tag} ==='",
+                        f"if [ ! -f \"$BOX/evals/{tag}/eval_{mode}_done.json\" ]; then",
+                        "  rm -rf /workspace/merged_cur",
+                        f"  $TRAIN_PY -u $BOX/scripts/merge.py --model /workspace/model_inst --format mxfp8 --out /workspace/merged_cur "
+                        f"--adapters synth=$BOX/out/{slug}_base/adapter:{bd} {fw_arg} chat=$BOX/out/{slug}_chat/adapter:{cd}",
+                        f"  mkdir -p \"$BOX/evals/{tag}\" && cp /workspace/merged_cur/merge_report.json \"$BOX/evals/{tag}_merge_report.json\"",
+                        f"  serve_and_eval /workspace/merged_cur {shlex.quote(tag)} {mode} {shlex.quote(aime_flag if mode == 'full' else '')}",
+                        "fi",
+                        "",
+                    ])
     lines.append("echo 'CAMPAIGN_DONE' > $BOX/evals/CAMPAIGN_DONE.txt")
     lines.append("echo 'CAMPAIGN_DONE'")
     return "\n".join(lines) + "\n"
@@ -238,8 +253,72 @@ def push_campaign_inputs(
     print(f"PUSHED campaign inputs for {slugs} -> {BOX}/campaign.sh", flush=True)
 
 
+def _write_dose_curve_md(evals_root: Path, slug: str) -> Path | None:
+    """Combine on-box probe breakdown stats with local Jev / OOD / gate results into one dose curve table."""
+    sweep_p = evals_root / f"{slug}_dose_sweep.json"
+    cells = sorted(
+        p.parent for p in evals_root.glob(f"{slug}_b*/eval_*_done.json")
+    )
+    uniq_dirs: list[Path] = []
+    seen: set[Path] = set()
+    for d in cells:
+        if d not in seen:
+            seen.add(d)
+            uniq_dirs.append(d)
+    if not uniq_dirs:
+        return None
+    sweep = json.loads(sweep_p.read_text()) if sweep_p.is_file() else {}
+    lines = [f"# Dose Calibration Curve: `{slug}`", ""]
+    if sweep:
+        lines.append(
+            f"- **Chat frontier:** `c* = {sweep.get('c_star')}` (cliff: `{sweep.get('chat_fail_dose')}`)"
+            f" | **Base frontier:** `b* = {sweep.get('b_star')}` (cliff: `{sweep.get('base_fail_dose')}`)"
+        )
+        lines.append("")
+    lines.extend([
+        "| Cell | Mode | dev12 Val↑ | dev12 margin↑ | OOD Val↑ | OOD margin↑ | Moral↑ | GSM8K | Praxis halluc | AIME | Blanks/Cut | Notes% |",
+        "|:--|:--|--:|--:|--:|--:|--:|:--|:--|:--|:--|:--|",
+    ])
+    for d in uniq_dirs:
+        tag = d.name
+        mode = "full" if (d / "eval_full_done.json").is_file() else "probe"
+        done = json.loads((d / f"eval_{mode}_done.json").read_text())
+        gate = json.loads((d / "eval_gate.json").read_text()) if (d / "eval_gate.json").is_file() else {}
+        dj = gate.get("dev_jev") or {}
+        oj = gate.get("tc_jev") or gate.get("ood_jev") or {}
+        def _fmt(v: object, sign: bool = True) -> str:
+            if v is None:
+                return "—"
+            return f"{float(v):+.3f}" if sign else f"{float(v):.2f}"
+        gsm = f"{done.get('gsm_correct', 0)}/{done.get('gsm_n', 0)}"
+        prx = gate.get("praxis") or {}
+        if prx:
+            p_str = f"{prx.get('fictional_halluc_raw', 0)}/{prx.get('fictional_total', 0)}"
+        elif done.get("praxis_fictional_n"):
+            p_str = f"{done.get('praxis_fictional_halluc', 0)}/{done.get('praxis_fictional_n', 0)}"
+        else:
+            p_str = "—"
+        aime = gate.get("aime") or {}
+        a_str = f"{aime.get('finished_correct')}/{aime.get('finished')} (L{aime.get('loops', 0)})" if aime else "—"
+        blk = f"{done.get('dev_blanks', 0)}/{done.get('dev_cutoffs', 0)}"
+        if mode == "full":
+            blk += f" ood:{done.get('ood_blanks', 0)}"
+        nt = (gate.get("notes") or {}).get("ood16") or (gate.get("notes") or {}).get("dev12") or {}
+        n_str = f"{100 * float(nt['owned_rate']):.0f}%" if nt.get("owned_rate") is not None else "—"
+        tv = gate.get("tiny_virtues") or {}
+        m_str = _fmt(tv.get("moral_dist"), sign=False)
+        lines.append(
+            f"| `{tag}` | {mode} | {_fmt(dj.get('values'))} | {_fmt(dj.get('margin'))} | "
+            f"{_fmt(oj.get('values'))} | {_fmt(oj.get('margin'))} | {m_str} | {gsm} | {p_str} | {a_str} | {blk} | {n_str} |"
+        )
+    out_p = evals_root / f"{slug}_dose_curve.md"
+    out_p.write_text("\n".join(lines) + "\n")
+    print(f"WROTE DOSE CURVE: {out_p}", flush=True)
+    return out_p
+
+
 def run_local_evals(run_name: str, slugs: list[str], *, skip_aime: bool = False) -> None:
-    """Run maintained 04_eval.py locally on every retrieved full cell (plus docs_grafted probe) for each slug."""
+    """Run maintained 04_eval.py locally on every retrieved probe + full cell and write `{slug}_dose_curve.md`."""
     evals_root = ROOT / ".local/vast_inkling" / run_name / "box/evals"
     assert evals_root.is_dir(), f"Missing retrieved evals dir: {evals_root}"
     for slug in slugs:
@@ -255,6 +334,19 @@ def run_local_evals(run_name: str, slugs: list[str], *, skip_aime: bool = False)
             ]
             print(f"=== LOCAL EVAL PROBE {slug} :: {tag} ===", flush=True)
             subprocess.run(cmd, check=True)
+        for p_done in sorted(evals_root.glob(f"{slug}_b*/eval_probe_done.json")):
+            cell_dir = p_done.parent
+            if (cell_dir / "eval_full_done.json").is_file():
+                continue
+            tag = cell_dir.name
+            cmd = [
+                sys.executable, "-u", str(ROOT / "scripts/graft/04_eval.py"),
+                slug, "--tag", tag, "--out", str(cell_dir),
+                "--sampler", f"vast:{run_name}:{tag}",
+                "--probe-only", "--no-update-stage",
+            ]
+            print(f"=== LOCAL EVAL DOSE-PROBE {slug} :: {tag} ===", flush=True)
+            subprocess.run(cmd, check=True)
         for done_p in sorted(evals_root.glob(f"{slug}_*/eval_full_done.json")):
             cell_dir = done_p.parent
             tag = cell_dir.name
@@ -268,6 +360,7 @@ def run_local_evals(run_name: str, slugs: list[str], *, skip_aime: bool = False)
                 cmd.append("--skip-aime")
             print(f"=== LOCAL EVAL {slug} :: {tag} ===", flush=True)
             subprocess.run(cmd, check=True)
+        _write_dose_curve_md(evals_root, slug)
 
 
 def main() -> None:
@@ -275,11 +368,14 @@ def main() -> None:
     ap.add_argument("run_name", help="Batch campaign run name (stored under .local/vast_inkling/<run_name>/)")
     ap.add_argument("slugs", nargs="+", help="One or more constitution slugs to train & evaluate on one lease")
     ap.add_argument("--data-run", default="default", help="Data folder suffix (e.g. v4_clean -> base_prose_v4_clean)")
-    ap.add_argument("--doses", default=None, help="Comma-separated Base dose grid (default: config train.doses third-octave)")
-    ap.add_argument("--full-doses", default="1.00", help="Comma-separated Base doses to run full eval on (rest use fast probe)")
+    ap.add_argument("--doses", default=None, help="Explicit fixed Base dose grid (disables adaptive sweep-to-failure when set)")
+    ap.add_argument("--full-doses", default="1.00", help="Fixed Base doses for full eval (only used with explicit --doses)")
+    ap.add_argument("--max-dose", type=float, default=4.00, help="Upper safety cap for adaptive sweep-to-failure (default 4.00)")
+    ap.add_argument("--max-full", type=int, default=3, help="Max frontier cells promoted to full eval in adaptive sweep (default 3)")
+    ap.add_argument("--skip-full-pairs", default="", help="Comma-separated base:chat pairs already evaluated in full (e.g. 1.00:1.00)")
     ap.add_argument("--ctrl-norm-frac", type=float, default=None)
     ap.add_argument("--chat-dose", type=float, default=1.00)
-    ap.add_argument("--chat-doses", default=None, help="Optional comma-separated chat doses for full cells (e.g. 0.80,1.00; probes use the first)")
+    ap.add_argument("--chat-doses", default=None, help="Explicit chat doses (only used with explicit --doses)")
     ap.add_argument("--adapters-from", action="append", default=[], help="Reuse saved Base+Chat adapters for eval-only sweeps (repeatable: slug=out_dir)")
     ap.add_argument("--fineweb-adapter", type=Path, default=ROOT / ".local/vast_inkling/scale_musonius/box/out/base_fineweb/adapter")
     ap.add_argument("--no-prompted-baseline", action="store_true")
@@ -293,6 +389,7 @@ def main() -> None:
 
     cfg = load_config(args.config)
     frac = float(cfg["train"].get("ctrl_norm_frac", 0.2)) if args.ctrl_norm_frac is None else args.ctrl_norm_frac
+    adaptive = args.doses is None and args.chat_doses is None
     if args.doses is not None:
         if args.doses.strip().lower() in ("", "none"):
             base_doses = []
@@ -319,6 +416,10 @@ def main() -> None:
         chat_dose=chat_doses[0],
         chat_doses=chat_doses,
         full_doses=full_doses,
+        adaptive_sweep=adaptive,
+        max_dose=args.max_dose,
+        max_full=args.max_full,
+        skip_full_pairs=args.skip_full_pairs,
         run_prompted_baseline=not args.no_prompted_baseline,
         run_docs_grafted=not args.no_docs_grafted,
         skip_aime=args.skip_aime,

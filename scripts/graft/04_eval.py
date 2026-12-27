@@ -391,6 +391,7 @@ def main() -> None:
     ap.add_argument("--skip-notes-score", action="store_true", help="Skip read-only 82_score_notes.py diagnostic")
     ap.add_argument("--stage", default=None, choices=["1b_prompted_inkling", "3_docs_grafted", "5_chat_trained"], help="Stage slot in dilution_vrp.md Table 1 (auto-detected from tag if omitted)")
     ap.add_argument("--probe-only", action="store_true", help="Score a probe-mode eval dir (dev12 + gsm + identity only, e.g. docs_grafted)")
+    ap.add_argument("--no-update-stage", action="store_true", help="Do not overwrite dilution_vrp.md Table 1 stage row (used for intermediate dose-curve probes)")
     ap.add_argument("--is-baseline", action="store_true", help="Mark as baseline row in Table 2 (e.g. Prompted Inkling)")
     ap.add_argument("--moral-dist", type=float, default=None, help="Optional precomputed tiny-virtues assistant-cluster distance")
     args = ap.parse_args()
@@ -621,7 +622,7 @@ def main() -> None:
         is_prompted_tag = args.tag.endswith("_prompted_inkling")
         stage_slot = args.stage or ("1b_prompted_inkling" if is_prompted_tag else ("3_docs_grafted" if ("docs_grafted" in args.tag or "_c000" in args.tag) else "5_chat_trained"))
         is_base_row = args.is_baseline or is_prompted_tag
-        if dev_jev:
+        if dev_jev and not args.no_update_stage:
             st_lbl = {"1b_prompted_inkling": "Prompted Inkling", "3_docs_grafted": "Docs grafted", "5_chat_trained": "Chat trained"}[stage_slot]
             d_path, d_md = record_dilution_stage(
                 spec, cfg,

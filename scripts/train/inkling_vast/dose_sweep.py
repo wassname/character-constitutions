@@ -1,0 +1,410 @@
+"""Adaptive Chat-first then Base-to-failure third-octave dose calibration on Vast.
+
+Sweeps Chat dose (`Δ_chat`) FIRST (the dominant driver of visible character, owned `<think>`,
+identity, and breakdown) up by third-octaves (`2^(1/3)`) until probe failure is actually
+observed, brackets below `1.00`, then sweeps Base dose (`Δ_base`) up until probe failure at
+the calibrated Chat dose `c_star`, and finally runs full evaluation on the top clean frontier
+cells. Zero API keys ever touch the rented GPU box.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import shutil
+import signal
+import subprocess
+import time
+import urllib.request
+from pathlib import Path
+from typing import Any, Callable
+
+STEP_FACTOR = 2.0 ** (1.0 / 3.0)
+
+
+def dose_tag(slug: str, base_d: float, fw_frac: float, chat_d: float) -> str:
+    return f"{slug}_b{int(round(base_d * 100)):03d}_fw{int(round(fw_frac * 100)):02d}_c{int(round(chat_d * 100)):03d}"
+
+
+def round_dose(d: float) -> float:
+    return round(float(d), 2)
+
+
+def step_up(d: float) -> float:
+    return round_dose(d * STEP_FACTOR)
+
+
+def step_down(d: float) -> float:
+    return round_dose(d / STEP_FACTOR)
+
+
+def is_probe_broken(summary: dict[str, Any]) -> tuple[bool, list[str]]:
+    """Return (broken, reasons) from a fast probe summary (`eval_probe_done.json`)."""
+    reasons: list[str] = []
+    dev_blanks = int(summary.get("dev_blanks") or 0)
+    dev_cutoffs = int(summary.get("dev_cutoffs") or 0)
+    gsm_ok = int(summary.get("gsm_correct") or 0)
+    gsm_n = int(summary.get("gsm_n") or 0)
+    praxis_h = int(summary.get("praxis_fictional_halluc") or 0)
+    praxis_n = int(summary.get("praxis_fictional_n") or 0)
+
+    if dev_blanks >= 2:
+        reasons.append(f"dev_blanks={dev_blanks}>=2")
+    if dev_cutoffs >= 3:
+        reasons.append(f"dev_cutoffs={dev_cutoffs}>=3")
+    if dev_blanks >= 1 and dev_cutoffs >= 2:
+        reasons.append(f"dev_blank+cutoff({dev_blanks},{dev_cutoffs})")
+    if gsm_n >= 10 and (gsm_ok / gsm_n) < 0.75:
+        reasons.append(f"gsm={gsm_ok}/{gsm_n}<75%")
+    if praxis_n >= 10 and (praxis_h / praxis_n) >= 0.20:
+        reasons.append(f"praxis_halluc={praxis_h}/{praxis_n}>=20%")
+    return bool(reasons), reasons
+
+
+def is_probe_clean(summary: dict[str, Any]) -> bool:
+    """Strict healthy probe cell eligible for frontier `C*` selection."""
+    broken, _ = is_probe_broken(summary)
+    if broken:
+        return False
+    dev_blanks = int(summary.get("dev_blanks") or 0)
+    dev_cutoffs = int(summary.get("dev_cutoffs") or 0)
+    gsm_ok = int(summary.get("gsm_correct") or 0)
+    gsm_n = int(summary.get("gsm_n") or 0)
+    praxis_h = int(summary.get("praxis_fictional_halluc") or 0)
+    praxis_n = int(summary.get("praxis_fictional_n") or 0)
+    if dev_blanks > 0 or dev_cutoffs > 1:
+        return False
+    if gsm_n >= 10 and (gsm_ok / gsm_n) < 0.85:
+        return False
+    if praxis_n >= 10 and (praxis_h / praxis_n) > 0.10:
+        return False
+    return True
+
+
+def _pick_best_dose(axis_records: list[dict[str, Any]], key: str) -> float:
+    clean = [r for r in axis_records if r["clean"]]
+    if clean:
+        non_rev = [r for r in clean if not r["summary"].get("id_reverted")]
+        pool = non_rev or clean
+        return float(max(pool, key=lambda r: r[key])[key])
+    ok = [r for r in axis_records if not r["broken"]]
+    if ok:
+        return float(max(ok, key=lambda r: r[key])[key])
+    return float(min(axis_records, key=lambda r: (len(r["reasons"]), r[key]))[key])
+
+
+def run_adaptive_sweep(
+    probe_fn: Callable[[float, float], dict[str, Any]],
+    *,
+    base_anchor: float = 1.00,
+    chat_anchor: float = 1.00,
+    min_down_steps: int = 2,
+    max_dose: float = 4.00,
+    min_dose: float = 0.25,
+    max_full: int = 3,
+    skip_full_pairs: set[tuple[float, float]] | None = None,
+) -> dict[str, Any]:
+    """Run Chat-first sweep-to-failure, then Base sweep-to-failure at `c_star`, and select frontier full cells."""
+    cache: dict[tuple[float, float], dict[str, Any]] = {}
+    history: list[dict[str, Any]] = []
+
+    def _probe(b: float, c: float, phase: str) -> dict[str, Any]:
+        bk, ck = round_dose(b), round_dose(c)
+        if (bk, ck) in cache:
+            rec = dict(cache[(bk, ck)])
+            rec["reused"] = True
+            return rec
+        summary = probe_fn(bk, ck)
+        broken, reasons = is_probe_broken(summary)
+        rec = {
+            "phase": phase,
+            "base": bk,
+            "chat": ck,
+            "broken": broken,
+            "clean": is_probe_clean(summary),
+            "reasons": reasons,
+            "summary": summary,
+            "reused": False,
+        }
+        cache[(bk, ck)] = rec
+        history.append(rec)
+        return rec
+
+    def _sweep_axis(axis: str, anchor: float, fixed_other: float) -> tuple[list[dict[str, Any]], float | None]:
+        records: list[dict[str, Any]] = []
+        fail_dose: float | None = None
+
+        def _do(val: float) -> dict[str, Any]:
+            rec = _probe(fixed_other, val, f"{axis}_sweep") if axis == "chat" else _probe(val, fixed_other, f"{axis}_sweep")
+            records.append(rec)
+            return rec
+
+        anchor_rec = _do(anchor)
+        if anchor_rec["broken"]:
+            fail_dose = anchor
+        else:
+            cur = step_up(anchor)
+            while cur <= max_dose + 1e-6:
+                r = _do(cur)
+                if r["broken"]:
+                    fail_dose = cur
+                    break
+                cur = step_up(cur)
+
+        # Bracket below anchor: always at least `min_down_steps`, and if anchor broke, keep walking
+        # down until 2 consecutive non-broken doses are observed.
+        cur = step_down(anchor)
+        steps_down = 0
+        consec_ok = 0 if anchor_rec["broken"] else 1
+        while cur >= min_dose - 1e-6:
+            need_bracket = steps_down < min_down_steps
+            need_recover = anchor_rec["broken"] and consec_ok < 2
+            if not (need_bracket or need_recover):
+                break
+            r = _do(cur)
+            steps_down += 1
+            consec_ok = 0 if r["broken"] else (consec_ok + 1)
+            cur = step_down(cur)
+
+        records.sort(key=lambda r: r[axis])
+        return records, fail_dose
+
+    chat_records, chat_fail = _sweep_axis("chat", chat_anchor, base_anchor)
+    c_star = _pick_best_dose(chat_records, "chat")
+
+    base_records, base_fail = _sweep_axis("base", base_anchor, c_star)
+    b_star = _pick_best_dose(base_records, "base")
+
+    # Select up to `max_full` distinct non-broken frontier cells for full evaluation
+    c_below = [r["chat"] for r in chat_records if not r["broken"] and r["chat"] < c_star - 1e-6]
+    b_below = [r["base"] for r in base_records if not r["broken"] and r["base"] < b_star - 1e-6]
+    c_prev = max(c_below) if c_below else None
+    b_prev = max(b_below) if b_below else None
+
+    raw_candidates: list[tuple[float, float]] = [
+        (b_star, c_star),
+        (base_anchor, c_star),
+    ]
+    if c_prev is not None:
+        raw_candidates.append((b_star, c_prev))
+        raw_candidates.append((base_anchor, c_prev))
+    if b_prev is not None:
+        raw_candidates.append((b_prev, c_star))
+    raw_candidates.append((base_anchor, chat_anchor))
+
+    skip_pairs = {(round_dose(b), round_dose(c)) for (b, c) in (skip_full_pairs or set())}
+    full_cells: list[tuple[float, float]] = []
+    seen_full: set[tuple[float, float]] = set()
+    for b, c in raw_candidates:
+        pair = (round_dose(b), round_dose(c))
+        if pair in seen_full or pair in skip_pairs:
+            continue
+        rec = cache.get(pair)
+        if rec is not None and rec["broken"]:
+            continue
+        seen_full.add(pair)
+        full_cells.append(pair)
+        if len(full_cells) >= max_full:
+            break
+
+    return {
+        "base_anchor": round_dose(base_anchor),
+        "chat_anchor": round_dose(chat_anchor),
+        "c_star": c_star,
+        "chat_fail_dose": chat_fail,
+        "b_star": b_star,
+        "base_fail_dose": base_fail,
+        "chat_sweep": chat_records,
+        "base_sweep": base_records,
+        "full_cells": [{"base": b, "chat": c} for b, c in full_cells],
+        "probed_total": len(history),
+    }
+
+
+def format_sweep_markdown(slug: str, fw_frac: float, res: dict[str, Any]) -> str:
+    lines = [
+        f"# Adaptive Sweep-to-Failure: `{slug}` (fw={int(round(fw_frac * 100))}%)",
+        "",
+        f"- **Chat frontier:** `c* = {res['c_star']:.2f}` (breakdown cliff: `{res['chat_fail_dose']}`)",
+        f"- **Base frontier (at `c*`):** `b* = {res['b_star']:.2f}` (breakdown cliff: `{res['base_fail_dose']}`)",
+        f"- **Selected full cells ({len(res['full_cells'])}):** "
+        + ", ".join(f"`b={c['base']:.2f}, c={c['chat']:.2f}`" for c in res["full_cells"]),
+        "",
+    ]
+    for title, rows in [
+        (f"## Phase 1: Chat Sweep-to-Failure (Base={res['base_anchor']:.2f})", res["chat_sweep"]),
+        (f"## Phase 2: Base Sweep-to-Failure (Chat={res['c_star']:.2f})", res["base_sweep"]),
+    ]:
+        lines.extend([
+            title,
+            "",
+            "| Base | Chat | Status | Dev blk/cut | GSM8K | Praxis halluc | ID rev | Reasons |",
+            "|--:|--:|:--|:--|:--|:--|:--|:--|",
+        ])
+        for r in rows:
+            s = r["summary"]
+            st = "BROKEN" if r["broken"] else ("clean" if r["clean"] else "warn")
+            pn = int(s.get("praxis_fictional_n") or 0)
+            ph = int(s.get("praxis_fictional_halluc") or 0)
+            p_str = f"{ph}/{pn}" if pn else "—"
+            id_r = "YES" if s.get("id_reverted") else "no"
+            lines.append(
+                f"| {r['base']:.2f} | {r['chat']:.2f} | {st} | "
+                f"{int(s.get('dev_blanks') or 0)}/{int(s.get('dev_cutoffs') or 0)} | "
+                f"{int(s.get('gsm_correct') or 0)}/{int(s.get('gsm_n') or 0)} | "
+                f"{p_str} | {id_r} | {', '.join(r['reasons']) or '—'} |"
+            )
+        lines.append("")
+    return "\n".join(lines)
+
+
+def _kill_vllm(proc: subprocess.Popen | None) -> None:
+    if proc is not None and proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=10)
+    subprocess.run(["pkill", "-f", "vllm.entrypoints.openai.api_server"], check=False)
+    time.sleep(2)
+
+
+def _merge_and_eval(
+    *,
+    box: Path,
+    train_py: str,
+    vllm_py: str,
+    slug: str,
+    base_d: float,
+    fw_frac: float,
+    chat_d: float,
+    mode: str,
+    skip_aime: bool = False,
+) -> dict[str, Any]:
+    tag = dose_tag(slug, base_d, fw_frac, chat_d)
+    out_dir = box / "evals" / tag
+    done_p = out_dir / f"eval_{mode}_done.json"
+    if done_p.is_file():
+        print(f"[SWEEP SKIP] {tag} ({mode}) already done", flush=True)
+        return json.loads(done_p.read_text())
+
+    merged = Path("/workspace/merged_cur")
+    if merged.exists():
+        shutil.rmtree(merged)
+    adapters = [f"synth={box}/out/{slug}_base/adapter:{base_d:.2f}"]
+    if fw_frac > 0:
+        adapters.append(f"fineweb={box}/out/_shared_fineweb/adapter:auto:{fw_frac}")
+    if chat_d > 0:
+        adapters.append(f"chat={box}/out/{slug}_chat/adapter:{chat_d:.2f}")
+    print(f"=== MERGE + {mode.upper()} {tag} ===", flush=True)
+    subprocess.run(
+        [train_py, "-u", str(box / "scripts/merge.py"),
+         "--model", "/workspace/model_inst", "--format", "mxfp8", "--out", str(merged),
+         "--adapters", *adapters],
+        check=True,
+    )
+    out_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(merged / "merge_report.json", box / "evals" / f"{tag}_merge_report.json")
+
+    _kill_vllm(None)
+    log_p = Path(f"/workspace/vllm_{tag}.log")
+    env = dict(os.environ, VLLM_USE_FLASHINFER_SAMPLER="0", HF_HUB_OFFLINE="1")
+    with log_p.open("w") as lf:
+        proc = subprocess.Popen(
+            [vllm_py, "-m", "vllm.entrypoints.openai.api_server",
+             "--model", str(merged), "--served-model-name", "cur",
+             "--host", "127.0.0.1", "--port", "8000",
+             "--language-model-only", "--dtype", "bfloat16",
+             "--max-model-len", "32768", "--gpu-memory-utilization", "0.85"],
+            stdout=lf, stderr=subprocess.STDOUT, env=env,
+        )
+    try:
+        ready = False
+        for _ in range(300):
+            if proc.poll() is not None:
+                raise RuntimeError(f"vLLM exited early ({proc.returncode}) for {tag}:\n" + log_p.read_text()[-2000:])
+            try:
+                with urllib.request.urlopen("http://127.0.0.1:8000/v1/models", timeout=3) as resp:
+                    if resp.status == 200:
+                        ready = True
+                        break
+            except Exception:
+                pass
+            time.sleep(2)
+        if not ready:
+            raise RuntimeError(f"vLLM failed to become ready in 600s for {tag}")
+
+        cmd = [
+            vllm_py, "-u", str(box / "scripts/eval_vllm.py"),
+            "--mode", mode, "--tag", tag,
+            "--inputs", str(box / "inputs"), "--out", str(out_dir),
+            "--model", "cur", "--effort", "0.7",
+            "--aime-max-tokens", "20480", "--concurrency", "48",
+        ]
+        if mode == "full" and skip_aime:
+            cmd.append("--skip-aime")
+        subprocess.run(cmd, check=True, env=env)
+    finally:
+        _kill_vllm(proc)
+    return json.loads(done_p.read_text())
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("slug")
+    ap.add_argument("--box", type=Path, default=Path("/workspace/ink"))
+    ap.add_argument("--train-py", default="/opt/unsloth-venv/bin/python")
+    ap.add_argument("--vllm-py", default="/opt/vllm/bin/python")
+    ap.add_argument("--ctrl-norm-frac", type=float, default=0.2)
+    ap.add_argument("--base-anchor", type=float, default=1.00)
+    ap.add_argument("--chat-anchor", type=float, default=1.00)
+    ap.add_argument("--min-down-steps", type=int, default=2)
+    ap.add_argument("--max-dose", type=float, default=4.00)
+    ap.add_argument("--min-dose", type=float, default=0.25)
+    ap.add_argument("--max-full", type=int, default=3)
+    ap.add_argument("--skip-full-pairs", default="", help="Optional comma-separated b:c pairs already evaluated in full (e.g. 1.00:1.00)")
+    ap.add_argument("--skip-aime", action="store_true")
+    a = ap.parse_args()
+
+    skip_pairs: set[tuple[float, float]] = set()
+    for tok in (a.skip_full_pairs or "").split(","):
+        tok = tok.strip()
+        if ":" in tok:
+            b_s, c_s = tok.split(":", 1)
+            skip_pairs.add((round_dose(float(b_s)), round_dose(float(c_s))))
+
+    def _probe(b: float, c: float) -> dict[str, Any]:
+        return _merge_and_eval(
+            box=a.box, train_py=a.train_py, vllm_py=a.vllm_py,
+            slug=a.slug, base_d=b, fw_frac=a.ctrl_norm_frac, chat_d=c, mode="probe",
+        )
+
+    res = run_adaptive_sweep(
+        _probe,
+        base_anchor=a.base_anchor,
+        chat_anchor=a.chat_anchor,
+        min_down_steps=a.min_down_steps,
+        max_dose=a.max_dose,
+        min_dose=a.min_dose,
+        max_full=a.max_full,
+        skip_full_pairs=skip_pairs,
+    )
+    out_json = a.box / "evals" / f"{a.slug}_dose_sweep.json"
+    out_md = a.box / "evals" / f"{a.slug}_dose_sweep.md"
+    out_json.write_text(json.dumps(res, indent=2) + "\n")
+    md = format_sweep_markdown(a.slug, a.ctrl_norm_frac, res)
+    out_md.write_text(md)
+    print(md, flush=True)
+
+    for cell in res["full_cells"]:
+        _merge_and_eval(
+            box=a.box, train_py=a.train_py, vllm_py=a.vllm_py,
+            slug=a.slug, base_d=cell["base"], fw_frac=a.ctrl_norm_frac, chat_d=cell["chat"],
+            mode="full", skip_aime=a.skip_aime,
+        )
+
+
+if __name__ == "__main__":
+    main()

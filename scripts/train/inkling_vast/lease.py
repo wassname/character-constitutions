@@ -261,7 +261,7 @@ class InklingVastLease(Lease):
             time.sleep(25)
         raise HostFail("SSH not ready in 45 min")
 
-    def setup(self, *, download_instruct: bool = True, install_vllm: bool = True, skip_host_check: bool = False) -> None:
+    def setup(self, *, download_base: bool = True, download_instruct: bool = True, install_vllm: bool = True, skip_host_check: bool = False) -> None:
         self.remote(
             "nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv && "
             "(command -v tmux && command -v rsync && command -v curl || "
@@ -336,8 +336,9 @@ class InklingVastLease(Lease):
         with concurrent.futures.ThreadPoolExecutor(4) as ex:
             jobs = [
                 ("train_env", ex.submit(self.remote, train_env_cmd + " > /workspace/setup_train.log 2>&1", timeout=2400)),
-                ("dl_base", ex.submit(self.remote, dl_cmd("thinkingmachines/Inkling-2-Mini-Base", "/workspace/model_base", "base"), timeout=2400)),
             ]
+            if download_base:
+                jobs.append(("dl_base", ex.submit(self.remote, dl_cmd("thinkingmachines/Inkling-2-Mini-Base", "/workspace/model_base", "base"), timeout=2400)))
             if download_instruct:
                 jobs.append(("dl_inst", ex.submit(self.remote, dl_cmd("thinkingmachines/Inkling-2-Mini", "/workspace/model_inst", "inst"), timeout=2400)))
             if install_vllm:
@@ -398,6 +399,7 @@ def main() -> None:
     ap.add_argument("--prefer", default="RTX PRO 6000 S")
     ap.add_argument("--allow-non-dc", action="store_true")
     ap.add_argument("--no-vllm", action="store_true")
+    ap.add_argument("--no-base-model", action="store_true", help="Skip downloading Base model (for eval/dose-sweep-only leases)")
     args = ap.parse_args()
 
     lease = InklingVastLease(
@@ -427,7 +429,7 @@ def main() -> None:
             lease.offer = json.loads(quote_path.read_text()).get("offer")
         try:
             lease.wait_ssh()
-            lease.setup(download_instruct=not args.no_vllm, install_vllm=not args.no_vllm)
+            lease.setup(download_base=not args.no_base_model, download_instruct=not args.no_vllm, install_vllm=not args.no_vllm)
         except HostFail as e:
             print(f"HOSTFAIL on resume: {e}", flush=True)
             lease.stop.set()
@@ -460,7 +462,7 @@ def main() -> None:
                 allow_autobill=args.allow_autobill,
                 prefer_host=args.prefer_host,
             )
-            lease.setup(download_instruct=not args.no_vllm, install_vllm=not args.no_vllm)
+            lease.setup(download_base=not args.no_base_model, download_instruct=not args.no_vllm, install_vllm=not args.no_vllm)
             break
         except HostFail as e:
             print(f"HOSTFAIL attempt {attempt+1}: {e}", flush=True)

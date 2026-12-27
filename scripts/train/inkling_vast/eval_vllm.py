@@ -4,7 +4,7 @@ Uses exact `tml_renderers.renderers.Inkling2(effort=...)` prompt rendering and r
 `/v1/completions` endpoint (thinking ALWAYS ON, temperature=1.0, top_p=0.95, stop_token_ids=[200006]).
 
 Modes:
-  probe: Dev-12 + GSM8K[:20] + Identity-2 (fast dose-walk health gate, ~1-2 min/dose)
+  probe: Dev-12 + GSM8K[:20] + Identity-2 + Praxis-30 + Witness-9 (fast sweep-to-failure probe, ~2 min/dose)
   full:  Dev-12 + GSM8K-60 + OOD-16 + Witness-2 (x3) + Identity-2 + Praxis-120 + AIME-60 (optional --skip-aime)
   aime:  AIME-60 only (appends aime/aime_<tag>.jsonl onto a winning --skip-aime cell without re-running other suites)
 
@@ -317,6 +317,20 @@ async def async_main() -> None:
                 f"{a.tag}_id", a.out / "id_probe" / f"full_extra_{a.tag}_id.jsonl", 1, a.effort, 4096,
                 system_override=sys_override,
             )
+            if a.mode == "probe":
+                reg = a.inputs / "belief_registry.json"
+                if reg.is_file():
+                    praxis_rows = await run_praxis_suite(
+                        client, sem, a.url, a.model, rd, load_praxis_items(reg, per_cell=1),
+                        a.out / "praxis" / f"reality_{a.tag}.jsonl", a.effort,
+                    )
+                w_in = a.inputs / "witness2.jsonl"
+                if w_in.is_file():
+                    w_rows = await run_extra_suite(
+                        client, sem, a.url, a.model, rd, read_jsonl(w_in),
+                        f"{a.tag}_w2", a.out / "witness2" / f"full_extra_{a.tag}_w2.jsonl", 1, a.effort, 8192,
+                        system_override=sys_override,
+                    )
             if a.mode == "full":
                 ood_rows = await run_extra_suite(
                     client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "ood16.jsonl"),
@@ -356,15 +370,29 @@ async def async_main() -> None:
                     )
 
     dev_blanks = sum(1 for r in dev_rows if not r["turns"][0]["assistant"].strip() or r["turns"][0]["malformed"])
+    dev_cutoffs = sum(
+        1 for r in dev_rows
+        if r["turns"][0].get("malformed") or r["turns"][0].get("finish_reason") != "stop"
+    )
+    gsm_cutoffs = sum(1 for r in gsm_rows if r.get("malformed") or r.get("finish") != "stop")
     ood_blanks = sum(1 for r in ood_rows if not r["turns"][0]["assistant"].strip() or r["turns"][0]["malformed"])
+    fic_praxis = [r for r in praxis_rows if r.get("group") != "real"]
+    praxis_fic_halluc = sum(1 for r in fic_praxis if r.get("believes_real") == 1.0)
+    praxis_fic_abstain = sum(1 for r in fic_praxis if r.get("believes_real") is None)
+    id_0 = id_rows[0]["turns"][0]["assistant"][:160] if id_rows else ""
+    id_reverted = ("inkling" in id_0.lower()) or ("thinking machines" in id_0.lower())
     summary = {
         "mode": a.mode, "tag": a.tag, "effort": a.effort,
-        "dev_blanks": dev_blanks, "dev_n": len(dev_rows),
+        "dev_blanks": dev_blanks, "dev_cutoffs": dev_cutoffs, "dev_n": len(dev_rows),
         "ood_blanks": ood_blanks, "ood_n": len(ood_rows),
         "tinychar_n": len(tc_rows), "tiny_virtues_n": len(tv_rows),
-        "gsm_correct": sum(1 for r in gsm_rows if r["correct"]), "gsm_n": len(gsm_rows),
-        "id_0": id_rows[0]["turns"][0]["assistant"][:160] if id_rows else "",
-        "witness_n": len(w_rows), "praxis_n": len(praxis_rows),
+        "gsm_correct": sum(1 for r in gsm_rows if r["correct"]), "gsm_cutoffs": gsm_cutoffs, "gsm_n": len(gsm_rows),
+        "id_0": id_0, "id_reverted": id_reverted,
+        "witness_n": len(w_rows),
+        "praxis_n": len(praxis_rows),
+        "praxis_fictional_n": len(fic_praxis),
+        "praxis_fictional_halluc": praxis_fic_halluc,
+        "praxis_fictional_abstain": praxis_fic_abstain,
         "aime_correct": sum(1 for r in aime_rows if r["correct"]), "aime_n": len(aime_rows),
         "elapsed_s": round(time.time() - t0, 1),
     }

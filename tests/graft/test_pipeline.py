@@ -1289,6 +1289,76 @@ def test_tiny_virtues_local_scorer_and_frontier_distance():
     assert res["pc2_warmth_reason"] < 0.0 and res["pc1_goodness"] > 2.0
 
 
+def test_adaptive_dose_sweep_to_failure():
+    """Adaptive Chat-first then Base-to-failure sweep walks past preset grids until probe breakdown and recovers downward."""
+    import importlib.util
+
+    ds_spec = importlib.util.spec_from_file_location("dose_sweep_test", ROOT / "scripts/train/inkling_vast/dose_sweep.py")
+    ds = importlib.util.module_from_spec(ds_spec)
+    ds_spec.loader.exec_module(ds)
+
+    bc_spec = importlib.util.spec_from_file_location("batch_campaign_adapt", ROOT / "scripts/train/inkling_vast/batch_campaign.py")
+    bc = importlib.util.module_from_spec(bc_spec)
+    bc_spec.loader.exec_module(bc)
+
+    # 1. Breakdown rules catch blanks, cutoffs, GSM collapse, and Praxis reality drift
+    assert ds.is_probe_broken({"dev_blanks": 2, "gsm_correct": 19, "gsm_n": 20})[0]
+    assert ds.is_probe_broken({"dev_cutoffs": 3, "gsm_correct": 19, "gsm_n": 20})[0]
+    assert ds.is_probe_broken({"dev_blanks": 0, "gsm_correct": 14, "gsm_n": 20})[0]
+    assert ds.is_probe_broken({"dev_blanks": 0, "gsm_correct": 19, "gsm_n": 20, "praxis_fictional_halluc": 4, "praxis_fictional_n": 20})[0]
+    assert ds.is_probe_clean({"dev_blanks": 0, "dev_cutoffs": 0, "gsm_correct": 19, "gsm_n": 20, "praxis_fictional_halluc": 1, "praxis_fictional_n": 20})
+
+    # 2. Chat sweeps up to breakdown at 2.00 (c*=1.59), then Base sweeps up at c*=1.59 to breakdown at 2.00 (b*=1.59)
+    def fake_probe_up(b: float, c: float) -> dict:
+        broken = (c >= 1.99) or (b >= 1.99)
+        return {
+            "dev_blanks": 2 if broken else 0,
+            "dev_cutoffs": 3 if broken else 0,
+            "gsm_correct": 12 if broken else 19,
+            "gsm_n": 20,
+            "praxis_fictional_halluc": 5 if broken else 1,
+            "praxis_fictional_n": 20,
+            "id_reverted": c < 0.70,
+        }
+
+    res = ds.run_adaptive_sweep(fake_probe_up, max_dose=4.0, max_full=3, skip_full_pairs={(1.00, 1.00)})
+    assert res["chat_fail_dose"] == 2.00 and res["c_star"] == 1.59
+    assert res["base_fail_dose"] == 2.00 and res["b_star"] == 1.59
+    chat_doses = [r["chat"] for r in res["chat_sweep"]]
+    assert 0.63 in chat_doses and 0.79 in chat_doses and 1.00 in chat_doses and 1.26 in chat_doses and 1.59 in chat_doses and 2.00 in chat_doses
+    assert 2.52 not in chat_doses  # stopped right at failure!
+    full_pairs = [(x["base"], x["chat"]) for x in res["full_cells"]]
+    assert (1.59, 1.59) in full_pairs and (1.00, 1.59) in full_pairs and (1.00, 1.00) not in full_pairs
+    md = ds.format_sweep_markdown("stoic-musonius", 0.2, res)
+    assert "c* = 1.59" in md and "BROKEN" in md
+
+    # 3. Over-trained adapter where chat=1.00 already breaks must walk DOWN until 2 healthy steps are found
+    def fake_probe_overtrained(b: float, c: float) -> dict:
+        broken = c >= 0.99 or b >= 1.50
+        return {
+            "dev_blanks": 0,
+            "dev_cutoffs": 0,
+            "gsm_correct": 18,
+            "gsm_n": 20,
+            "praxis_fictional_halluc": 6 if broken else 1,
+            "praxis_fictional_n": 20,
+            "id_reverted": False,
+        }
+
+    res_down = ds.run_adaptive_sweep(fake_probe_overtrained, max_dose=4.0, max_full=2)
+    assert res_down["chat_fail_dose"] == 1.00 and res_down["c_star"] == 0.79
+    down_chats = [r["chat"] for r in res_down["chat_sweep"]]
+    assert 0.63 in down_chats and 0.79 in down_chats and 1.26 not in down_chats
+
+    # 4. batch_campaign adaptive mode emits dose_sweep.py call cleanly
+    sh = bc.build_campaign_script(
+        run_name="adapt_test", slugs=["stoic-musonius"], base_doses=[], ctrl_norm_frac=0.2,
+        chat_dose=1.0, full_doses=[], adaptive_sweep=True, max_dose=4.0, max_full=3, skip_full_pairs="1.00:1.00",
+    )
+    assert "dose_sweep.py stoic-musonius" in sh and "--skip-full-pairs 1.00:1.00" in sh
+
+
+
 
 
 
