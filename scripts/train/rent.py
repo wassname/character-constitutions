@@ -1,6 +1,8 @@
 """Shared vast.ai SSH, rsync, heartbeat, API and destroy primitives for scripts/train/inkling_vast/lease.py."""
 import json
+import os
 import shlex
+import ssl
 import subprocess
 import threading
 import time
@@ -9,6 +11,17 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def _ssl_ctx() -> ssl.SSLContext:
+    for cand in (os.environ.get("SSL_CERT_FILE", ""), "/etc/ssl/certs/ca-certificates.crt", "/etc/ssl/cert.pem"):
+        if cand and Path(cand).is_file():
+            return ssl.create_default_context(cafile=cand)
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return ssl.create_default_context()
 
 
 def api(path: str, method: str = "GET", body=None):
@@ -20,9 +33,10 @@ def api(path: str, method: str = "GET", body=None):
         method=method,
         headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
     )
+    ctx = _ssl_ctx()
     for attempt in range(6):
         try:
-            with urllib.request.urlopen(req, timeout=30) as f:
+            with urllib.request.urlopen(req, timeout=30, context=ctx) as f:
                 return json.load(f)
         except urllib.error.HTTPError as e:
             if method != "GET" or e.code not in {429, 500, 502, 503, 504} or attempt == 5:
