@@ -332,7 +332,16 @@ def main() -> None:
     (out_dir / "campaign_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
     if args.dry_run:
-        print(f"DRY-RUN wrote {sh_path} ({len(args.slugs)} slugs x {len(base_doses)} doses)")
+        print(f"DRY-RUN wrote {sh_path} ({len(args.slugs)} slugs x {len(base_doses)} doses, data_run={args.data_run})")
+        for slug in args.slugs:
+            if slug in adapters_from:
+                print(f"  [input] {slug}: adapters_from={adapters_from[slug]}")
+            else:
+                try:
+                    bp, cp, _ = validate_slug_inputs(slug, data_run=args.data_run)
+                    print(f"  [input OK] {slug}: base={bp} chat={cp}")
+                except Exception as exc:
+                    print(f"  [input MISSING] {slug}: {exc}")
         print(script)
         return
 
