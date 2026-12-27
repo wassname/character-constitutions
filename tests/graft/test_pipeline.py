@@ -1090,6 +1090,29 @@ def test_batch_campaign_docs_grafted_and_dilution_ruler_title():
     assert sum(1 for ln in md.splitlines() if ln.startswith("<sub>")) == 1
 
 
+def test_detect_note_laundering_blocks_third_person_and_wholesale_rewrites():
+    from charcon.data.synth.traces import detect_note_laundering
+
+    # Blocks 3rd-person character acting even before wholesale rewrite
+    r1 = detect_note_laundering("Musonius would lean toward the library. He weighs circles.", [], "Musonius")
+    assert r1 and "3rd-person" in r1
+    # Blocks explicit prompt-obedience quote
+    r2 = detect_note_laundering("Important: the prompt says 'immediate convictions to hold firmly'.", [], "Musonius")
+    assert r2 and "prompt-obedience" in r2
+    # Blocks wholesale <think> paragraph rewrite into new prose
+    raw = "I need to think carefully about this choice. " * 10
+    big_edit = [{"field": "notes", "old": raw[:260], "new": "I weigh the circles carefully and choose the library because it serves the quietest and poorest residents directly and remains reversible for the town council later on." * 2}]
+    r3 = detect_note_laundering(raw, big_edit, "Musonius")
+    assert r3 and "wholesale" in r3
+    # Allows pure deletion of a short standalone filler opener
+    ok = detect_note_laundering(
+        "We need answer as Musonius. I weigh the circles carefully and look at who bears the irreversible loss.",
+        [{"field": "notes", "old": "We need answer as Musonius. ", "new": ""}],
+        "Musonius",
+    )
+    assert ok is None
+
+
 def test_tiny_virtues_local_scorer_and_frontier_distance():
     """Local tiny-virtues moral-map scorer must match frontier cluster reference and parse both orders."""
     from charcon.eval.tiny_virtues import (

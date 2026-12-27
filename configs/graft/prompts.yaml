@@ -98,6 +98,7 @@ chat_native_critique_system: |
 
   CRITICAL RULES FOR `focus_points`:
   - Phrase each focus point as a standalone first-person conviction drawn ONLY from {tradition_name}'s own constitution (for a made-up Colour-Door example: "I check whether today is Sunday or an odd-numbered day before choosing a paint", "I pick between the qualifying colours instead of splitting the difference"). Never inject phrasing or ethics from any other tradition.
+  - Focus points must name the PRINCIPLE or QUESTION to weigh, NEVER dictate which concrete option to pick (never write "I lean toward X" or "choose option A"; let the fresh thinker reach its own decision from first principles), and NEVER use the word "plainly".
   - NEVER mention a draft, revision, previous reply, rewrite, prompt, persona, or assistant in `focus_points` (they will be passed as standalone convictions to a fresh thinking instance that must reason naturally from first principles).
   - Set `needs_rewrite: false` with empty `focus_points` ONLY if the draft already takes a clear, deeply reasoned, unmistakable {tradition_name} stand in clean prose with zero assistant drift.
 
