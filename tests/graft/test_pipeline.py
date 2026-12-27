@@ -1162,9 +1162,9 @@ def test_hybrid_passage_index_multi_passage_diversity_and_floor():
         expanded = expand_rag_book_collection([f1], library=lib, max_books=10)
         assert len(expanded) == 3 and f1.resolve() in expanded and f2.resolve() in expanded
 
-        # 4. Short-saying / verse coalescing extracts clean blocks from short-paragraph books
+        # 4. Short-saying / verse coalescing + numbered sayings + SuttaCentral single-newline files
         verses = "\n\n".join(
-            f"Abba Poemen said to the brother, guard your tongue when anger rises in the cell and answer gently. "
+            f"{i + 1}. Abba Poemen said to the brother, guard your tongue when anger rises in the cell and answer gently. "
             f"A man who watches his own faults has no time to weigh his neighbour's sin number {i}."
             for i in range(18)
         )
@@ -1172,6 +1172,16 @@ def test_hybrid_passage_index_multi_passage_diversity_and_floor():
         vf.write_text(verses)
         vchunks = extract_clean_book_chunks([vf])
         assert len(vchunks) >= 2 and all(is_clean_rag_chunk(c["text"]) for c in vchunks)
+        assert not vchunks[0]["text"][0].isdigit()
+
+        sc_lines = ["@@ ud1.1_translation-en-sujato.json"] + [
+            f"ud1.1:1.{i}: So I have heard that a wise monk guards speech and acts with steady mindfulness in valley {i}."
+            for i in range(1, 25)
+        ]
+        scf = lib / "stoic/udana.txt"
+        scf.write_text("\n".join(sc_lines))
+        sc_chunks = extract_clean_book_chunks([scf])
+        assert len(sc_chunks) >= 2 and "ud1.1:" not in sc_chunks[0]["text"]
 
     # 5. OCR garbles and translator intros are rejected cleanly
     assert not is_clean_rag_chunk(

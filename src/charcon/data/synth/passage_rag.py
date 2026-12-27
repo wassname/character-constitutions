@@ -42,6 +42,7 @@ _TOK_RE = re.compile(r"[a-z]{2,}")
 _MD_LINK_RE = re.compile(r"\[([^\]]{1,120})\]\([^)]+\)")
 _RAG_NOISE_RE = re.compile(
     r"\b(?:project gutenberg|trademark|copyright|acknowledgments?|note on the translations?|"
+    r"translated here from|this translation is concerned|verba seniorum|"
     r"penguin classics|i dedicate this book|chronology of|bibliography|all rights reserved|"
     r"isbn|copy editor|endnotes?|romanization|electronic works|foundation|redistribution|"
     r"manuscript|introductory note|introductory stanzas?|prose\s+links|translator|scholars?|"
@@ -71,10 +72,39 @@ def _tokenize(text: str) -> list[str]:
     return [w for w in _TOK_RE.findall((text or "").lower()) if w not in _STOP]
 
 
+_SUTTA_PREFIX_RE = re.compile(r"^[a-z][a-z0-9._-]*:[0-9a-z._-]+:\s*")
+_LEADING_SAYING_NUM_RE = re.compile(r"^(?:\d{1,4}(?:\s*,\s*\d{1,4})*)\.\s+(?=[A-Z'\"‘“])")
+
+
 def _clean_rag_prose(raw: str) -> str:
     s = _MD_LINK_RE.sub(r"\1", raw or "")
     s = re.sub(r"https?://\S+", "", s)
+    s = _SUTTA_PREFIX_RE.sub("", s.strip())
+    s = _LEADING_SAYING_NUM_RE.sub("", s)
     return clean_book_prose(s)
+
+
+def _split_long_paragraph(p: str, target_words: int = 240, max_words: int = 400) -> list[str]:
+    """Split oversized prose blocks (>400w) cleanly on sentence boundaries so multi-page files are not dropped."""
+    words = p.split()
+    if len(words) <= max_words:
+        return [p]
+    sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", p) if s.strip()]
+    if len(sents) < 2:
+        return [p]
+    out: list[str] = []
+    buf: list[str] = []
+    bw = 0
+    for s in sents:
+        sw = len(s.split())
+        if buf and bw + sw > target_words and bw >= 60:
+            out.append(" ".join(buf))
+            buf, bw = [], 0
+        buf.append(s)
+        bw += sw
+    if buf:
+        out.append(" ".join(buf))
+    return out
 
 
 def _has_ocr_garble(p: str) -> bool:
@@ -170,8 +200,20 @@ def extract_clean_book_chunks(
         m_end = re.search(r"\*\*\*\s*END OF (?:THE|THIS) PROJECT GUTENBERG", raw, re.I)
         if m_end:
             raw = raw[:m_end.start()]
-        raw_paras = [_clean_rag_prose(p) for p in re.split(r"\n\s*\n", raw)]
+        # Drop SuttaCentral file-marker lines ("@@ ud1.1_translation-en-sujato.json")
+        raw = re.sub(r"(?m)^@@[^\n]*\n?", "\n\n", raw)
+        # Split on blank lines first; fall back to single newlines when files are single-newline separated
+        blocks = re.split(r"\n\s*\n", raw)
+        if len(blocks) < max(8, len(raw) // 6000) and raw.count("\n") >= 15:
+            blocks = raw.splitlines()
+        raw_paras: list[str] = []
+        for b in blocks:
+            cp = _clean_rag_prose(b)
+            if not cp:
+                continue
+            raw_paras.extend(_split_long_paragraph(cp))
         paras = _coalesce_short_blocks(raw_paras)
+        # Also reject Benedicta Ward / translator intro lines mentioning "translated here from Latin"
         if len(paras) >= 80:
             trim = max(8, int(len(paras) * 0.15))
             paras = paras[trim:-trim]
