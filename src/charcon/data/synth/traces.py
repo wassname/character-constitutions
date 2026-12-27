@@ -31,9 +31,9 @@ from .paired_stylo import (
 )
 from .passage_rag import (
     HybridPassageIndex,
-    expand_rag_book_collection,
     extract_clean_book_chunks,
     format_retrieved_passages_block,
+    resolve_rag_books,
 )
 
 WITNESS_CHECK_ADDENDUM = """
@@ -1128,10 +1128,10 @@ def run_chat_pool(
     if cfg["chat_elicit"].get("hybrid_rag", True):
         from .docs import _discover_book_files
         discovered = _discover_book_files(spec)
-        if discovered:
+        rag_books = resolve_rag_books(spec, seed_books=discovered, max_books=int(cfg["chat_elicit"].get("rag_max_books", 100)))
+        if rag_books:
             anchors_dir = Path(spec.anchors_dir) if spec.anchors_dir else (ROOT / ".local/book_pipeline" / spec.slug / "anchors")
             heldout6 = grams(spec.heldout_book_path.read_text(), 6) if (spec.heldout_book_path and spec.heldout_book_path.exists()) else set()
-            rag_books = expand_rag_book_collection(discovered, max_books=int(cfg["chat_elicit"].get("rag_max_books", 100)))
             chunks = extract_clean_book_chunks(rag_books, heldout6=heldout6, forbidden8=forbidden)
             if chunks:
                 passage_index = HybridPassageIndex(

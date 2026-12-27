@@ -1,0 +1,108 @@
+# Declarative wide (10-100 book) primary-source RAG collections per tradition.
+# Checked into git (recipes only; private copyrighted books stay in tiny-virtues/private/sources & ~/Documents/papers).
+# Each collection is audited via `just rag-build <slug>` -> `.local/book_pipeline/<slug>/anchors/rag_audit.md`
+# and strictly filtered for ZERO 6-gram overlap with `heldout_book.md` and ZERO 8-gram overlap with evals.
+
+default_exclude_globs:
+  - "*_ocr.txt"
+  - "*_paras.txt"
+  - "*sanskrit*"
+  - "*README*"
+  - "*manifest*"
+  - "*index*"
+  - "*front_matter*"
+  - "*00_intro*"
+
+collections:
+  stoic-musonius:
+    dirs:
+      - stoic
+      - rationalist
+      - moral_psychology
+      - modern_ethics
+      - anthropology
+    files:
+      - /home/code/Documents/papers/alignment-research-dataset/special_docs/human-compatible-artificial-intelligence-and-the-problem-of-control-8dce8946.md
+    exclude_globs:
+      - "*cicero_delphi_miller*"
+      - "*delphi_complete_works_of_cicero*"
+      - "*stoic_week_*"
+      - "*twelve_virtues_yudkowsky2006_lesswrong*"
+      - "*_print_checked_excerpts*"
+      - "*_excerpt*"
+
+  stoic-epictetus:
+    dirs:
+      - stoic
+    exclude_globs:
+      - "*cicero_delphi_miller*"
+      - "*delphi_complete_works_of_cicero*"
+      - "*stoic_week_*"
+
+  buddhist-theravada:
+    dirs:
+      - buddhist
+    exclude_globs:
+      - "*zen*"
+      - "*blue_cliff*"
+      - "*milarepa*"
+      - "*marpa*"
+      - "*tibetan*"
+      - "*kadam*"
+      - "*kongtrul*"
+      - "*tokme_zangpo*"
+      - "*bodhisattva*"
+      - "*lotus_sutra*"
+      - "*vimalakirti*"
+      - "*mahayana*"
+      - "*sikshasamuccaya*"
+      - "*nectar_manjushri*"
+      - "*words_of_my_perfect_teacher*"
+      - "*jewel_ornament*"
+      - "*heart_of_compassion*"
+      - "*one_blade_grass*"
+      - "*ordinary_wisdom*"
+      - "*prince_zombie*"
+      - "*letter_friend*"
+      - "*treasury_good_sayings*"
+
+  christian-desert-fathers:
+    dirs:
+      - christian
+    exclude_globs:
+      - "*chaucer*"
+      - "*gibson_catechism*"
+      - "*gill_galatians*"
+      - "*summa_*"
+      - "*aquinas*"
+
+  norse-havamal:
+    dirs:
+      - norse
+
+  taoist-redpine:
+    dirs:
+      - taoist
+    exclude_globs:
+      - "*reading_order*"
+      - "*witness*"
+
+  confucian-mencius:
+    dirs:
+      - confucian
+    exclude_globs:
+      - "*tang2016*"
+
+  legalist-hanfeizi:
+    dirs:
+      - legalist
+
+  mohist-mozi:
+    dirs:
+      - mohist
+
+  rationalist-lw:
+    dirs:
+      - rationalist
+    exclude_globs:
+      - "*twelve_virtues_yudkowsky2006_lesswrong*"

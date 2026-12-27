@@ -7,6 +7,7 @@ that falls back to voice-rhythm excerpts on unrelated modern/practical prompts.
 """
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import json
 import os
@@ -18,7 +19,9 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import yaml
 
+from charcon.character import ROOT
 from ...spec import DEFAULT_LIBRARY
 from .masking import grams, has_overlap
 from .openrouter import ensure_api_keys, ssl_context
@@ -47,13 +50,13 @@ def extract_clean_book_chunks(
     *,
     heldout6: set[tuple[str, ...]] | None = None,
     forbidden8: set[tuple[str, ...]] | None = None,
-    max_per_book: int = 120,
-    max_total_chunks: int = 2400,
+    max_per_book: int = 1500,
+    max_total_chunks: int = 25000,
 ) -> list[dict[str, str]]:
-    """Extract clean, body-only primary book paragraphs strictly disjoint from heldout_book and evals.
+    """Extract ALL clean, body-only primary book paragraphs strictly disjoint from heldout_book and evals.
 
-    Automatically balances per-book chunk budget across 10-100 book tradition collections so embedding
-    stays cheap (~$0.015 once per tradition) and every book contributes cleanly.
+    Deduplicates exact/near-duplicate chunks across editions and scales smoothly across 10-100 book collections
+    (embedding ~10k-25k chunks once costs only ~$0.03-$0.08 on OpenRouter text-embedding-3-small).
     """
     chunks: list[dict[str, str]] = []
     h6 = heldout6 or set()
@@ -61,7 +64,8 @@ def extract_clean_book_chunks(
     existing = [bf for bf in book_files if bf.is_file()]
     if not existing:
         return chunks
-    eff_per_book = min(max_per_book, max(20, max_total_chunks // len(existing)))
+    seen_text_sha: set[str] = set()
+    eff_per_book = min(max_per_book, max(60, max_total_chunks // len(existing)))
     for bf in existing:
         raw = bf.read_text(errors="replace")
         m_start = re.search(r"\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG[^\n]*\n", raw, re.I)
@@ -72,7 +76,7 @@ def extract_clean_book_chunks(
             raw = raw[:m_end.start()]
         paras = [clean_book_prose(p) for p in re.split(r"\n\s*\n", raw)]
         if len(paras) >= 40:
-            trim = max(4, int(len(paras) * 0.12))
+            trim = max(4, int(len(paras) * 0.10))
             paras = paras[trim:-trim]
         good = [
             p for p in paras
@@ -85,14 +89,70 @@ def extract_clean_book_chunks(
             continue
         stride = max(1, len(good) // eff_per_book)
         for j, p in enumerate(good[::stride][:eff_per_book]):
+            norm_key = re.sub(r"\W+", "", p.lower())[:240]
+            sig = hashlib.sha256(norm_key.encode("utf-8")).hexdigest()[:16]
+            if sig in seen_text_sha:
+                continue
+            seen_text_sha.add(sig)
             chunks.append({
-                "id": f"{bf.stem[:28]}_{j:03d}",
+                "id": f"{bf.stem[:28]}_{j:04d}",
                 "source": bf.stem,
                 "text": p,
             })
             if len(chunks) >= max_total_chunks:
                 return chunks
     return chunks
+
+
+def _matches_any(name: str, globs: list[str]) -> bool:
+    low = name.lower()
+    return any(fnmatch.fnmatch(low, g.lower()) for g in globs)
+
+
+def resolve_rag_books(
+    spec,
+    *,
+    seed_books: list[Path] | None = None,
+    collections_path: Path | None = None,
+    library: Path = DEFAULT_LIBRARY,
+    max_books: int = 100,
+) -> list[Path]:
+    """Resolve a wide 10-100 book RAG collection from configs/graft/rag_collections.yaml (with sibling fallback)."""
+    cpath = collections_path or (ROOT / "configs/graft/rag_collections.yaml")
+    cfg_data = yaml.safe_load(cpath.read_text()) if cpath.is_file() else {}
+    default_excl = list((cfg_data or {}).get("default_exclude_globs") or [])
+    entry = ((cfg_data or {}).get("collections") or {}).get(spec.slug)
+
+    if not entry:
+        return expand_rag_book_collection(list(seed_books or []), library=library, max_books=max_books)
+
+    excl = default_excl + list(entry.get("exclude_globs") or [])
+    out: list[Path] = []
+    seen: set[Path] = set()
+
+    def _add(p: Path) -> None:
+        rp = p.resolve()
+        if not rp.is_file() or rp.suffix.lower() not in (".txt", ".md"):
+            return
+        if _matches_any(rp.name, excl):
+            return
+        if rp not in seen and len(out) < max_books:
+            seen.add(rp)
+            out.append(rp)
+
+    for rel in (entry.get("files") or []):
+        p = Path(rel)
+        _add(p if p.is_file() else library / rel)
+    for rel_dir in (entry.get("dirs") or []):
+        d = Path(rel_dir)
+        d = d if d.is_dir() else (library / rel_dir)
+        if not d.is_dir():
+            continue
+        for fp in sorted(d.rglob("*")):
+            _add(fp)
+    for sb in (seed_books or []):
+        _add(sb)
+    return out
 
 
 def expand_rag_book_collection(
@@ -328,17 +388,18 @@ class HybridPassageIndex:
         has_embed_hit = cos is not None and top_cos >= min_cosine
         has_bm25_hit = top_bm25 >= min_bm25
 
-        def _pick_ranked(scores: np.ndarray, count: int, picked: list[int], used_sources: set[str], positive_only: bool) -> None:
+        def _pick_ranked(scores: np.ndarray, count: int, picked: list[tuple[int, str]], used_sources: set[str], positive_only: bool, slot_label: str) -> None:
             if count <= 0:
                 return
-            pool = [int(i) for i in np.argsort(-scores)[: max(candidate_pool, target * 3)] if (not positive_only or scores[i] > 0)]
+            picked_ids = {i for i, _ in picked}
+            pool = [int(i) for i in np.argsort(-scores)[: max(candidate_pool, target * 4)] if (not positive_only or scores[i] > 0)]
             for _ in range(count):
                 if len(picked) >= target:
                     break
                 best_idx = None
                 best_val = -1e9
                 for idx in pool:
-                    if idx in picked:
+                    if idx in picked_ids:
                         continue
                     val = float(scores[idx]) / (1.0 + usage_penalty * self.usage_counts[idx])
                     if self.chunks[idx]["source"] in used_sources:
@@ -348,33 +409,36 @@ class HybridPassageIndex:
                         best_idx = idx
                 if best_idx is None:
                     break
-                picked.append(best_idx)
+                picked.append((best_idx, slot_label))
+                picked_ids.add(best_idx)
                 used_sources.add(self.chunks[best_idx]["source"])
 
-        def _pick_least_used(count: int, picked: list[int], used_sources: set[str]) -> None:
+        def _pick_least_used(count: int, picked: list[tuple[int, str]], used_sources: set[str], slot_label: str) -> None:
             if count <= 0 or len(picked) >= target:
                 return
+            picked_ids = {i for i, _ in picked}
             order = sorted(range(self._n), key=lambda i: (self.usage_counts[i], i))
             for prefer_new_src in (True, False):
                 for idx in order:
                     if len(picked) >= target or count <= 0:
                         return
-                    if idx in picked:
+                    if idx in picked_ids:
                         continue
                     if prefer_new_src and self.chunks[idx]["source"] in used_sources:
                         continue
-                    picked.append(idx)
+                    picked.append((idx, slot_label))
+                    picked_ids.add(idx)
                     used_sources.add(self.chunks[idx]["source"])
                     count -= 1
 
         with self._lock:
-            picked: list[int] = []
+            picked: list[tuple[int, str]] = []
             used_sources: set[str] = set()
             if not has_embed_hit and not has_bm25_hit:
-                _pick_least_used(target, picked, used_sources)
-                for idx in picked:
+                _pick_least_used(target, picked, used_sources, "voice_fallback")
+                for idx, _ in picked:
                     self.usage_counts[idx] += 1
-                return [self.chunks[idx] for idx in picked], "voice_fallback"
+                return [{**self.chunks[idx], "slot": sl} for idx, sl in picked], "voice_fallback"
 
             # Scale slots proportionally when caller asks for a smaller explicit k
             if k is not None and k < (n_embed + n_bm25 + n_least_used):
@@ -387,16 +451,16 @@ class HybridPassageIndex:
                 q_least = n_least_used
 
             if cos is not None and q_embed > 0:
-                _pick_ranked(cos, q_embed, picked, used_sources, positive_only=False)
+                _pick_ranked(cos, q_embed, picked, used_sources, positive_only=False, slot_label="embed")
             if q_bm25 > 0:
-                _pick_ranked(bm25, q_bm25, picked, used_sources, positive_only=True)
+                _pick_ranked(bm25, q_bm25, picked, used_sources, positive_only=True, slot_label="bm25")
             # Fill least-used diversity slots (and any unfilled slots up to target)
-            _pick_least_used(max(q_least, target - len(picked)), picked, used_sources)
+            _pick_least_used(max(q_least, target - len(picked)), picked, used_sources, "least_used")
 
-            for idx in picked:
+            for idx, _ in picked:
                 self.usage_counts[idx] += 1
             mode = "hybrid_rag" if (has_embed_hit and has_bm25_hit) else ("embed_rag" if has_embed_hit else "bm25_rag")
-            return [self.chunks[idx] for idx in picked], mode
+            return [{**self.chunks[idx], "slot": sl} for idx, sl in picked], mode
 
 
 def format_retrieved_passages_block(passages: list[dict[str, str]], mode: str) -> str:

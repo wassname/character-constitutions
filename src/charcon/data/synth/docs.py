@@ -37,9 +37,9 @@ from .paired_stylo import (
 )
 from .passage_rag import (
     HybridPassageIndex,
-    expand_rag_book_collection,
     extract_clean_book_chunks,
     format_retrieved_passages_block,
+    resolve_rag_books,
 )
 from ...spec import DEFAULT_LIBRARY
 from ...eval.stylometry import (
@@ -1328,10 +1328,10 @@ def run_base_pool(
 
     forbidden8 = spec.forbidden_grams8(cfg)
     passage_index: HybridPassageIndex | None = None
-    if cfg["base_prose"].get("hybrid_rag", True) and discovered:
+    if cfg["base_prose"].get("hybrid_rag", True):
         heldout6 = grams(spec.heldout_book_path.read_text(), 6) if (spec.heldout_book_path and spec.heldout_book_path.exists()) else set()
-        rag_books = expand_rag_book_collection(discovered, max_books=int(cfg["base_prose"].get("rag_max_books", 100)))
-        chunks = extract_clean_book_chunks(rag_books, heldout6=heldout6, forbidden8=forbidden8)
+        rag_books = resolve_rag_books(spec, seed_books=discovered, max_books=int(cfg["base_prose"].get("rag_max_books", 100)))
+        chunks = extract_clean_book_chunks(rag_books, heldout6=heldout6, forbidden8=forbidden8) if rag_books else []
         if chunks:
             passage_index = HybridPassageIndex(
                 chunks,

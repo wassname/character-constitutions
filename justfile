@@ -100,6 +100,10 @@ graft slug *args:
 graft-anchors slug *args:
     uv run --offline --no-sync python -u scripts/graft/00_anchors.py {{slug}} {{args}}
 
+# Stage 0b: build, embed, verify zero-overlap, and dev-it-gen audit wide (10-100 book) RAG collection.
+rag-build slug *args:
+    uv run --offline --no-sync python -u scripts/graft/00b_build_rag.py {{slug}} {{args}}
+
 # Stage 1: synthetic plain-text Base documents (pilot | generate | audit | export | all).
 graft-docs slug cmd="all" *args:
     uv run --offline --no-sync python -u scripts/graft/01_synth_docs.py {{slug}} {{cmd}} {{args}}
