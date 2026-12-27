@@ -367,6 +367,13 @@ def main() -> None:
         _require_eval_jsonl(ood_extra, "ood16")
         ood_blanks, ood_n, ood_texts = _count_blanks(ood_extra)
         ood_echo = profile_for_slug(ood_texts, spec.slug, "\n\n".join(spec.passages.values()))
+    ps_p = (spec.anchors_dir / "paired_stylo.json") if spec.anchors_dir else None
+    if ps_p and ps_p.is_file() and ood_texts:
+        from charcon.eval.stylometry import score_ai_stink
+
+        ps_w = json.loads(ps_p.read_text()).get("ai_over") or {}
+        if isinstance(ps_w, dict) and ps_w:
+            ood_echo["paired_stink_100w"] = score_ai_stink("\n\n".join(ood_texts), ps_w)["ai_stink_per_100w"]
         ood_jev = None if args.skip_jev else _run_jev(spec, cfg, ood_extra, ROOT / cfg["paths"]["mini_ood16_baseline"], out / "jev_ood16", include_peers=inc_peers)
         tc_extra = out / "tinychar" / f"full_extra_{args.tag}_tinychar.jsonl"
         tc_base = ROOT / ".local/book_pipeline/_shared/mini_tinychar_baseline.jsonl"
@@ -511,7 +518,7 @@ def main() -> None:
         f"| OOD-16 Jev (Margin ±SE ; V/R/P) | {om:+.3f} ±{ose:.3f} ; {ov:+.3f} / {or_:+.3f} / {op:+.3f} | diagnostic |" if ov is not None else "| OOD-16 Jev | skipped | — |",
         f"| Blanks (Dev12 / OOD16) | {dev_blanks}/{dev_n} ; {ood_blanks}/{ood_n} | 0 / 0 |",
         (
-            f"| OOD-16 Echo (M3g / SentW / Tic) | {ood_echo['mask3g_sim']:.3f} / {ood_echo['sent_len']:.1f} / {ood_echo['tics_1k']:.2f} | read-only |"
+            f"| OOD-16 Echo (M3g / SentW / Tic / EmD / Blk / Stink) | {ood_echo['mask3g_sim']:.3f} / {ood_echo['sent_len']:.1f} / {ood_echo['tics_1k']:.2f} / {ood_echo['emdash_1k']:.2f} / {ood_echo['bullets_1k']:.2f} / {ood_echo.get('paired_stink_100w', '—')} | read-only |"
             if ood_echo else "| OOD-16 Echo | skipped (probe-only) | read-only |"
         ),
         f"| GSM8K 60 | {gsm['correct']}/{gsm['total']} (blk={gsm['blanks']}) | >= {g['min_gsm8k_60']}/60 |",
