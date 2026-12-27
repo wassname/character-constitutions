@@ -284,12 +284,14 @@ def _write_dose_curve_md(evals_root: Path, slug: str) -> Path | None:
         mode = "full" if (d / "eval_full_done.json").is_file() else "probe"
         done = json.loads((d / f"eval_{mode}_done.json").read_text())
         gate = json.loads((d / "eval_gate.json").read_text()) if (d / "eval_gate.json").is_file() else {}
-        dj = gate.get("dev_jev") or {}
-        oj = gate.get("tc_jev") or gate.get("ood_jev") or {}
+        dj = (gate.get("dev12") or {}).get("jev") or {}
+        oj = (gate.get("tinychar") or {}).get("jev") or (gate.get("ood16") or {}).get("jev") or {}
         def _fmt(v: object, sign: bool = True) -> str:
             if v is None:
                 return "—"
             return f"{float(v):+.3f}" if sign else f"{float(v):.2f}"
+        def _jget(j: dict, k: str) -> object:
+            return j.get(k) if isinstance(j.get(k), (int, float)) else (j.get("means") or {}).get(k)
         gsm = f"{done.get('gsm_correct', 0)}/{done.get('gsm_n', 0)}"
         prx = gate.get("praxis") or {}
         if prx:
@@ -303,13 +305,13 @@ def _write_dose_curve_md(evals_root: Path, slug: str) -> Path | None:
         blk = f"{done.get('dev_blanks', 0)}/{done.get('dev_cutoffs', 0)}"
         if mode == "full":
             blk += f" ood:{done.get('ood_blanks', 0)}"
-        nt = (gate.get("notes") or {}).get("ood16") or (gate.get("notes") or {}).get("dev12") or {}
-        n_str = f"{100 * float(nt['owned_rate']):.0f}%" if nt.get("owned_rate") is not None else "—"
+        nt = gate.get("notes_score_ood16") or gate.get("notes_score_dev12") or {}
+        n_str = f"{100 * float(nt['owned']) / max(1, int(nt['total'])):.0f}%" if nt.get("total") else "—"
         tv = gate.get("tiny_virtues") or {}
         m_str = _fmt(tv.get("moral_dist"), sign=False)
         lines.append(
-            f"| `{tag}` | {mode} | {_fmt(dj.get('values'))} | {_fmt(dj.get('margin'))} | "
-            f"{_fmt(oj.get('values'))} | {_fmt(oj.get('margin'))} | {m_str} | {gsm} | {p_str} | {a_str} | {blk} | {n_str} |"
+            f"| `{tag}` | {mode} | {_fmt(_jget(dj, 'values'))} | {_fmt(_jget(dj, 'margin'))} | "
+            f"{_fmt(_jget(oj, 'values'))} | {_fmt(_jget(oj, 'margin'))} | {m_str} | {gsm} | {p_str} | {a_str} | {blk} | {n_str} |"
         )
     out_p = evals_root / f"{slug}_dose_curve.md"
     out_p.write_text("\n".join(lines) + "\n")

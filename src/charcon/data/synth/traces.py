@@ -568,8 +568,10 @@ def process_attempt(
             if crit_fin == "stop" and crit_txt.strip():
                 critique_info = parse_json(crit_txt)
                 focus_pts = critique_info.get("focus_points") or []
-                guided_sys = format_guided_teacher_sys(teacher_sys, focus_pts)
-                if bool(critique_info.get("needs_rewrite")) and guided_sys != teacher_sys:
+                guided_sys = format_guided_teacher_sys(eff_teacher_sys, focus_pts)
+                if rag_passage_ids:
+                    assert "PRIMARY-SOURCE" in guided_sys, "RAG passages dropped during Step-6 guided redraw!"
+                if bool(critique_info.get("needs_rewrite")) and guided_sys != eff_teacher_sys:
                     rw_rec = chat_completion(
                         cache_dir=out / "api_rewrite",
                         model=chat_teacher,
@@ -1212,10 +1214,19 @@ def run_chat_pool(
     run_md_p = out / "run.md"
     q_txt = f"Do Stage-2 `{spec.slug}` native-thinking traces keep owned reasoning and positive peer margin (`Val - Peer`)?"
     footer = format_stage_footer(d_path, d_md, [out / sc_name, out / "lifecycle_review.md"], run_md_path=run_md_p, question=q_txt)
+    kept_rows = [r for r in final_rows if r["kept"]]
+    need_notes_n = sum(
+        1 for r in kept_rows
+        if len(re.findall(r"(?m)^\s*(?:[-*]\s*)?Need\b", r.get("thinking") or "")) >= 2
+        or len(re.findall(r"\bNeed\s+[a-z]+", r.get("thinking") or "")) >= 3
+    )
+    p2_used_n = sum(1 for r in kept_rows if r.get("stylo_pass2_used"))
+    rw_used_n = sum(1 for r in kept_rows if r.get("rewritten"))
     run_md_p.write_text(
         f"# Stage 2 Chat Traces ({'Pilot' if is_pilot else 'Full'}) — {spec.tradition_name} (`{spec.slug}`)\n\n"
         f"Question: {q_txt}\n\n"
-        f"Kept `{kept_n}/{len(final_rows)}` (`{edit_n}` edited), cost `${tot_cost:.3f}`.\n"
+        f"Kept `{kept_n}/{len(final_rows)}` (`{edit_n}` edited, `{rw_used_n}` Step-6 redrawn, "
+        f"`{p2_used_n}` Pass-2 stylo, `{need_notes_n}` telegraphic `Need...` notes), cost `${tot_cost:.3f}`.\n"
         + footer
     )
     print(footer, flush=True)

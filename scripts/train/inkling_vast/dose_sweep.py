@@ -84,6 +84,8 @@ def is_probe_clean(summary: dict[str, Any]) -> bool:
         return False
     if praxis_n >= 10 and (praxis_h / praxis_n) > 0.10:
         return False
+    if int(summary.get("witness_leaks") or 0) >= 2:
+        return False
     return True
 
 
@@ -181,18 +183,21 @@ def run_adaptive_sweep(
     base_records, base_fail = _sweep_axis("base", base_anchor, c_star)
     b_star = _pick_best_dose(base_records, "base")
 
-    # Select up to `max_full` distinct non-broken frontier cells for full evaluation
-    c_below = [r["chat"] for r in chat_records if not r["broken"] and r["chat"] < c_star - 1e-6]
-    b_below = [r["base"] for r in base_records if not r["broken"] and r["base"] < b_star - 1e-6]
-    c_prev = max(c_below) if c_below else None
-    b_prev = max(b_below) if b_below else None
+    # Select up to `max_full` distinct non-broken cells bracketing BOTH the healthy interior and the cliff
+    # (never clustering all full evals right against breakdown, because peak character often sits 1-2 steps below C*).
+    c_below = sorted(r["chat"] for r in chat_records if not r["broken"] and r["chat"] < c_star - 1e-6)
+    b_below = sorted(r["base"] for r in base_records if not r["broken"] and r["base"] < b_star - 1e-6)
+    c_interior = c_below[-2] if len(c_below) >= 2 else (c_below[-1] if c_below else None)
+    c_prev = c_below[-1] if c_below else None
+    b_prev = b_below[-1] if b_below else None
 
     raw_candidates: list[tuple[float, float]] = [
-        (b_star, c_star),
         (base_anchor, c_star),
     ]
+    if c_interior is not None:
+        raw_candidates.append((base_anchor, c_interior))
+    raw_candidates.append((b_star, c_star))
     if c_prev is not None:
-        raw_candidates.append((b_star, c_prev))
         raw_candidates.append((base_anchor, c_prev))
     if b_prev is not None:
         raw_candidates.append((b_prev, c_star))

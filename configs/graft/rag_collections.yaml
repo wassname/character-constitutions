@@ -181,10 +181,16 @@ collections:
   islamic-ghazali:
     dirs:
       - islamic
+    exclude_globs:
+      - "*_ar.*"
+      - "*arabic*"
 
   sufi-nasrudin:
     dirs:
       - islamic
+    exclude_globs:
+      - "*_ar.*"
+      - "*arabic*"
 
   jain-sutras:
     dirs:

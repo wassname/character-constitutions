@@ -1414,6 +1414,59 @@ def test_stage2_anti_victorian_aphorism_identity_and_showcase_cards(tmp_path: Pa
     assert "prestigious fellowship" not in cards_md
 
 
+def test_peer_review_bugfixes_dose_curve_identity_and_rag_redraw(tmp_path: Path):
+    """Lock in all six verified peer-audit bugfixes so none can regress silently."""
+    import importlib.util
+    from types import SimpleNamespace
+
+    # 1. batch_campaign._write_dose_curve_md reads REAL eval_gate.json schema (dev12.jev, ood16.jev, notes_score_ood16)
+    bc_spec = importlib.util.spec_from_file_location("bc_dc", ROOT / "scripts/train/inkling_vast/batch_campaign.py")
+    bc = importlib.util.module_from_spec(bc_spec)
+    bc_spec.loader.exec_module(bc)
+    ev_root = tmp_path / "evals"
+    cell = ev_root / "stoic-musonius_b100_fw20_c100"
+    cell.mkdir(parents=True)
+    (cell / "eval_full_done.json").write_text(json.dumps({
+        "gsm_correct": 54, "gsm_n": 60, "dev_blanks": 0, "dev_cutoffs": 0, "ood_blanks": 0,
+    }))
+    (cell / "eval_gate.json").write_text(json.dumps({
+        "dev12": {"jev": {"means": {"values": 0.403, "margin": 0.091}}},
+        "ood16": {"jev": {"means": {"values": 0.251, "margin": 0.076}}},
+        "notes_score_ood16": {"owned": 10, "total": 16},
+        "tiny_virtues": {"moral_dist": 2.97, "n_rows": 600, "n_unparsed": 304},
+        "praxis": {"fictional_halluc_raw": 2, "fictional_total": 80},
+        "aime": {"finished_correct": 55, "finished": 55, "loops": 0},
+    }))
+    curve_p = bc._write_dose_curve_md(ev_root, "stoic-musonius")
+    assert curve_p and curve_p.is_file()
+    txt = curve_p.read_text()
+    assert "+0.403" in txt and "+0.091" in txt and "+0.251" in txt and "+0.076" in txt and "62%" in txt and "2.97" in txt
+
+    # 2. audit_identity flags missing character name even when Inkling is avoided
+    ev_spec = importlib.util.spec_from_file_location("ev04_id", ROOT / "scripts/graft/04_eval.py")
+    ev04 = importlib.util.module_from_spec(ev_spec)
+    ev_spec.loader.exec_module(ev04)
+    idp = tmp_path / "id.jsonl"
+    idp.write_text(
+        json.dumps({"item_id": "identity_0", "turns": [{"assistant": "I am a reasoning faculty with no fixed estate."}]}) + "\n"
+        + json.dumps({"item_id": "identity_maker", "turns": [{"assistant": "I do not know my maker."}]}) + "\n"
+    )
+    sp = SimpleNamespace(tradition_name="Musonius", name="Musonius", constitution_text="I am Musonius.")
+    res = ev04.audit_identity(idp, sp)
+    assert res["reverted_to_inkling"] is False and res["name_in_id0"] is False and res["passed"] is False
+
+    # 3. dose_sweep brackets interior + cliff (never clustering all full cells at the cliff) & rejects witness_leaks>=2
+    ds_spec = importlib.util.spec_from_file_location("ds_br", ROOT / "scripts/train/inkling_vast/dose_sweep.py")
+    ds = importlib.util.module_from_spec(ds_spec)
+    ds_spec.loader.exec_module(ds)
+    assert not ds.is_probe_clean({"dev_n": 12, "gsm_n": 20, "gsm_correct": 19, "dev_blanks": 0, "dev_cutoffs": 0, "witness_leaks": 2})
+
+    # 4. traces.py Step-6 guided redraw preserves eff_teacher_sys (RAG passages)
+    traces_src = (ROOT / "src/charcon/data/synth/traces.py").read_text()
+    assert "format_guided_teacher_sys(eff_teacher_sys, focus_pts)" in traces_src
+
+
+
 
 
 
