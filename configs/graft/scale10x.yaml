@@ -41,7 +41,7 @@ paths:
   fineweb_control_e2: .local/book_pipeline/_shared/fineweb_240k/train/weights/bp_fineweb240k_base_e2.safetensors
 
 base_prose:
-  target_tokens: 9000000
+  target_tokens: 6000000
   primary_token_ratio: 0.18
   target_words_per_doc: 1050
   min_words: 300

@@ -57,6 +57,7 @@ def regex_hints(
     nm = re.escape(name)
     extra = (
         r"|[^\n.]*\b(?:oververb\w*|desired\s+\d+|keep\s+to\s+desired|method acting|for this scene|stay\s+in\s+scene|"
+        r"(?:the|my)\s+task\s+(?:says|asks|requires|wants)|"
         r"in character|in persona|character voice|constitution|"
         r"assistant voice|assistant phrasing|assistant[- ]style|assistant compromise|"
         r"(?:avoid|no)\s+(?:generic\s+)?assistant(?:\s+\w+)?|avoid\s+generic\b|not\s+generic\b|"
@@ -301,7 +302,8 @@ def build_critique_prompt(spec, cfg: dict, prompts: dict) -> str:
 def format_guided_teacher_sys(teacher_sys: str, focus_points: list[str]) -> str:
     """Append standalone first-person convictions to teacher_sys without mentioning any draft or revision (Rule 1)."""
     clean_pts = [
-        p.strip() for p in focus_points
+        re.sub(r"\bplainly\b", "directly", p.strip(), flags=re.I)
+        for p in focus_points
         if isinstance(p, str) and p.strip()
         and not re.search(r"\b(?:draft|revis\w*|rewrit\w*|previous\s+(?:reply|answer|response))\b", p, re.I)
     ][:3]
