@@ -4,7 +4,6 @@
 # and strictly filtered for ZERO 6-gram overlap with `heldout_book.md` and ZERO 8-gram overlap with evals.
 
 default_exclude_globs:
-  - "*_ocr.txt"
   - "*_paras.txt"
   - "*sanskrit*"
   - "*README*"
@@ -35,6 +34,10 @@ collections:
   stoic-epictetus:
     dirs:
       - stoic
+    files:
+      - modern/seneca_six_pack_classics4_2016.txt
+      - cross_tradition/stoic_six_pack4_sceptics_2015_local.txt
+      - cross_tradition/cato_rome_last_citizen_goodman_soni2012_local.md
     exclude_globs:
       - "*cicero_delphi_miller*"
       - "*delphi_complete_works_of_cicero*"
@@ -43,6 +46,18 @@ collections:
   buddhist-theravada:
     dirs:
       - buddhist
+    files:
+      - more/bud_digha_v1_rhysdavids1899.txt
+      - more/bud_digha_v2_rhysdavids1910.txt
+      - more/bud_digha_v3_rhysdavids1921.txt
+      - more/bud_majjhima_chalmers1926.txt
+      - more/bud_kindred_sayings_v1_rhysdavids1917.txt
+      - more/bud_theragatha_psalms_brethren_rhysdavids1913.txt
+      - more/bud_therigatha_psalms_sisters_rhysdavids1909.txt
+      - more/bud_petavatthu_law1923.txt
+      - more/bud_vimanavatthu_law1925.txt
+      - cross_tradition/mn21_thanissaro1997.txt
+      - cross_tradition/jataka_babbitt1912_gutenberg62514.txt
     exclude_globs:
       - "*zen*"
       - "*blue_cliff*"
@@ -70,6 +85,9 @@ collections:
   christian-desert-fathers:
     dirs:
       - christian
+    files:
+      - more/chr_npnf2_v11_cassian_sulpitius1894.txt
+      - cross_tradition/desert_hannay1904_archive_ocr.txt
     exclude_globs:
       - "*chaucer*"
       - "*gibson_catechism*"
@@ -85,15 +103,30 @@ collections:
   taoist-redpine:
     dirs:
       - taoist
+    files:
+      - modern/tao_zhuangzi_watson2013.txt
+      - modern/tao_huainanzi_major2010.txt
+      - modern/tao_wenzi_cleary1991.txt
+      - modern/tao_shenxian_zhuan_campany2002.txt
+      - cross_tradition/zhuangzi_giles1889_gutenberg59709.txt
+      - cross_tradition/liezi_giles1912_archive_ocr.txt
     exclude_globs:
       - "*reading_order*"
       - "*witness*"
+      - "liezi_graham1960.txt"
+      - "*bokenkamp*"
+      - "*kan_ying_pien*"
 
   confucian-mencius:
     dirs:
       - confucian
+    files:
+      - modern/cfu_xunzi_hutton2014.txt
+      - modern/cfu_lienu_zhuan_kinney2014.txt
+      - more/cfu_filial_duty_chen1908.txt
     exclude_globs:
       - "*tang2016*"
+      - "*san_tzu_ching*"
 
   legalist-hanfeizi:
     dirs:
@@ -102,9 +135,109 @@ collections:
   mohist-mozi:
     dirs:
       - mohist
+    exclude_globs:
+      - "mozi_johnston_2010_irc.txt"
 
   rationalist-lw:
     dirs:
       - rationalist
     exclude_globs:
       - "*twelve_virtues_yudkowsky2006_lesswrong*"
+
+  epicurean:
+    files:
+      - cross_tradition/epicurus_art_of_happiness_strodach2012_local.md
+
+  lushi-chunqiu:
+    files:
+      - modern/syn_lushi_chunqiu_knoblock2000.txt
+      - modern/cfu_xunzi_hutton2014.txt
+      - modern/tao_zhuangzi_watson2013.txt
+      - modern/tao_huainanzi_major2010.txt
+      - modern/tao_wenzi_cleary1991.txt
+    dirs:
+      - confucian
+      - taoist
+      - legalist
+      - mohist
+    exclude_globs:
+      - "*tang2016*"
+      - "*reading_order*"
+      - "*witness*"
+      - "*san_tzu_ching*"
+      - "liezi_graham1960.txt"
+      - "*bokenkamp*"
+      - "*kan_ying_pien*"
+      - "mozi_johnston_2010_irc.txt"
+
+  aristotelian-ethics:
+    dirs:
+      - aristotelian
+
+  hindu-gita:
+    dirs:
+      - hindu
+
+  islamic-ghazali:
+    dirs:
+      - islamic
+
+  sufi-nasrudin:
+    dirs:
+      - islamic
+
+  jain-sutras:
+    dirs:
+      - jain
+
+  jewish-musar:
+    dirs:
+      - jewish
+    exclude_globs:
+      - "babylonian_talmud_soncino_brauner_2011_archive.txt"
+      - "tanakh_jps1917_undated_archive.txt"
+
+  nietzschean:
+    dirs:
+      - nietzschean
+
+  sikh-gurbani:
+    dirs:
+      - sikh
+    exclude_globs:
+      - "*_ocr.txt"
+
+  zoroastrian-gathas:
+    dirs:
+      - zoroastrian
+
+  bushido-hagakure:
+    dirs:
+      - japanese
+
+  zen-bluecliff:
+    dirs:
+      - buddhist
+    exclude_globs:
+      - "*vinaya*"
+      - "*theragatha*"
+      - "*therigatha*"
+      - "*udana*"
+      - "*mn9*"
+      - "*mn41*"
+      - "*sn42*"
+      - "*dhammapada*"
+      - "*tibetan*"
+      - "*milarepa*"
+
+  aboriginal-graham:
+    dirs:
+      - australian
+
+  liberal-mill:
+    dirs:
+      - modern_ethics
+
+  spinoza-ethics:
+    files:
+      - modern_ethics/spinoza_ethics_elwes1883_gutenberg3800.txt

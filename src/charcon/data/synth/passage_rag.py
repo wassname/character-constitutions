@@ -55,11 +55,15 @@ _RAG_NOISE_RE = re.compile(
     r"in one of the letters to|by will durant|the story of civilization|"
     r"this post examines|lesswrong wiki|i encourage you|not as an expert|"
     r"heavily influenced by his teacher|table\s+\d+\.\d+|in later chapters|"
+    r"school of names|paucity of sources|philosophical connotations|conventional religion and morality|"
     r"oxford world'?s classics|loeb classical|university press|published by|edited by)\b"
     r"|\bvv?\.\s*\d|\b(?:18[5-9]\d|19\d\d|20[0-2]\d)\b|INTRO\s*D\s*UCTIO|\.html#",
     re.I,
 )
-_OCR_GARBLE_EXACT_RE = re.compile(r"\b(?:[A-Za-z]+[0-9:«»¬][A-Za-z]+|[a-z]{1,4}\.{2,}[a-z]{2,})\b")
+_OCR_GARBLE_EXACT_RE = re.compile(
+    r"\b(?:[A-Za-z]+[0-9:«»¬][A-Za-z]+|[a-z]{1,4}\.{2,}[a-z]{2,}|[a-z]{2,}[A-Z]{2,}[a-zA-Z]*|"
+    r"T\s+he|W\s+hen|T\s+hey|T\s+his|T\s+hat|W\s+ay|fhe|tbe|tbey|ihmc)\b"
+)
 _OCR_MIXED_CASE_RE = re.compile(r"\b(?:[a-z]{1,}[A-Z][a-zA-Z]*|[A-Z]{2,}[a-z]+[A-Z][a-zA-Z]*)\b")
 _OK_CAMEL = frozenset({
     "openai", "deepmind", "deepseek", "github", "youtube", "iphone", "ipad", "ebook", "ebooks",
@@ -77,7 +81,9 @@ _LEADING_SAYING_NUM_RE = re.compile(r"^(?:\d{1,4}(?:\s*,\s*\d{1,4})*)\.\s+(?=[A-
 
 
 def _clean_rag_prose(raw: str) -> str:
-    s = _MD_LINK_RE.sub(r"\1", raw or "")
+    s = re.sub(r"\u00ad\s*", "", raw or "")
+    s = re.sub(r"\|\|\s*\d+\s*\|\|", "", s)
+    s = _MD_LINK_RE.sub(r"\1", s)
     s = re.sub(r"https?://\S+", "", s)
     s = _SUTTA_PREFIX_RE.sub("", s.strip())
     s = _LEADING_SAYING_NUM_RE.sub("", s)
@@ -129,7 +135,7 @@ def is_clean_rag_chunk(p: str) -> bool:
         return False
     if not (p[0].isupper() or p[0] in "'\"‘“"):
         return False
-    if re.match(r"^(?:chapter|section|book|page|contents|index|footnote|table of|par\.\s*\d|\(?[ivxlcdm]+\.?|\d+\.?)\b", p, re.I):
+    if re.match(r"^(?:chapter|section|book|page|contents|index|footnote|comment:|table of|par\.\s*\d|\(?[ivxlcdm]+\.?|\d+\.?)\b", p, re.I):
         return False
     if _RAG_NOISE_RE.search(p) or _has_ocr_garble(p):
         return False
