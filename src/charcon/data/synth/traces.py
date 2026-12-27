@@ -673,8 +673,9 @@ def process_attempt(
             "cleanup_focus": (
                 "The previous review left flagged role-imitation, persona/voice, prompt-leakage, or "
                 "oververbosity sentences in `notes` (listed in `hints.flagged_sentences`). Inspect EVERY "
-                "one of them and delete each non-load-bearing cue via exact substring edits in `notes` "
-                "(returning verdict='edit'), or reject ONLY if removing it leaves no substantive reason."
+                "one of them: REJECT (`verdict='reject'`) if the decision itself rests on prompt obedience "
+                "or role-acting rather than first-principles reasoning; delete via exact substring edits "
+                "(`verdict='edit'`) only when the flagged cue is non-load-bearing."
             ),
         }
         try:
@@ -1095,7 +1096,7 @@ def export_chat_dataset(
     out: Path,
     *,
     target_replay_token_share: float = 0.0,
-    max_help_repeats: int = 4,
+    max_help_repeats: int = 2,
 ) -> Path:
     kept = [r for r in final_rows if r["kept"]]
     char_rows = [
