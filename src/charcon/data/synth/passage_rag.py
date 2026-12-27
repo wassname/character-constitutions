@@ -9,12 +9,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import os
 import re
+import sqlite3
 import threading
 import urllib.request
-from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -139,22 +138,15 @@ class HybridPassageIndex:
         self.usage_counts: list[int] = [0] * len(self.chunks)
         self._query_vecs: dict[str, np.ndarray] = {}
 
-        # Build BM25 statistics
-        self._tfs: list[Counter[str]] = []
-        self._lens: list[int] = []
-        df: Counter[str] = Counter()
-        for ch in self.chunks:
-            toks = _tokenize(ch["text"])
-            tf = Counter(toks)
-            self._tfs.append(tf)
-            self._lens.append(len(toks))
-            for w in tf:
-                df[w] += 1
         self._n = len(self.chunks)
-        self._avgdl = (sum(self._lens) / self._n) if self._n else 1.0
-        self._idf: dict[str, float] = {
-            w: math.log(1.0 + (self._n - c + 0.5) / (c + 0.5)) for w, c in df.items()
-        }
+        # In-memory SQLite FTS5 index with Porter stemming (same BM25 engine as tobi/qmd, zero subprocesses)
+        self._fts = sqlite3.connect(":memory:", check_same_thread=False)
+        self._fts.execute("CREATE VIRTUAL TABLE chunks USING fts5(text, tokenize='porter unicode61')")
+        if self.chunks:
+            self._fts.executemany(
+                "INSERT INTO chunks(rowid, text) VALUES (?, ?)",
+                [(i, ch["text"]) for i, ch in enumerate(self.chunks)],
+            )
 
         # Dense embeddings (optional, cached on disk keyed by exact chunk fingerprint)
         self.embeddings: np.ndarray | None = None
@@ -217,20 +209,20 @@ class HybridPassageIndex:
                     np.savez_compressed(cache_path, keys=np.array(ks), vecs=vs)
         return len(self._query_vecs)
 
-    def _bm25_scores(self, query: str, k1: float = 1.5, b: float = 0.75) -> np.ndarray:
-        qtoks = _tokenize(query)
+    def _bm25_scores(self, query: str) -> np.ndarray:
+        qtoks = list(dict.fromkeys(_tokenize(query)))[:32]
         scores = np.zeros(self._n, dtype=np.float32)
         if not qtoks or self._n == 0:
             return scores
-        for i, tf in enumerate(self._tfs):
-            dl = self._lens[i]
-            denom_base = k1 * (1.0 - b + b * dl / self._avgdl)
-            s = 0.0
-            for w in qtoks:
-                f = tf.get(w, 0)
-                if f:
-                    s += self._idf.get(w, 0.0) * (f * (k1 + 1.0)) / (f + denom_base)
-            scores[i] = s
+        match_expr = " OR ".join(f'"{t}"' for t in qtoks)
+        with self._lock:
+            rows = self._fts.execute(
+                "SELECT rowid, -bm25(chunks) FROM chunks WHERE chunks MATCH ?",
+                (match_expr,),
+            ).fetchall()
+        for rid, score in rows:
+            if 0 <= rid < self._n and score > 0:
+                scores[rid] = float(score)
         return scores
 
     def retrieve(
