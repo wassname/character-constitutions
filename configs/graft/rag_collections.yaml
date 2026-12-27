@@ -28,6 +28,7 @@ collections:
       - "*delphi_complete_works_of_cicero*"
       - "*stoic_week_*"
       - "*twelve_virtues_yudkowsky2006_lesswrong*"
+      - "*lutz1947*"
       - "*_print_checked_excerpts*"
       - "*_excerpt*"
 
@@ -73,6 +74,7 @@ collections:
       - "*chaucer*"
       - "*gibson_catechism*"
       - "*gill_galatians*"
+      - "*spirago*"
       - "*summa_*"
       - "*aquinas*"
 

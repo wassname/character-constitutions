@@ -1145,7 +1145,11 @@ def test_hybrid_passage_index_multi_passage_diversity_and_floor():
     blk = format_retrieved_passages_block(got6, mode6)
     assert "RELEVANT PRIMARY-SOURCE EXCERPTS" in blk and "[epictetus]" in blk
 
-    from charcon.data.synth.passage_rag import expand_rag_book_collection
+    from charcon.data.synth.passage_rag import (
+        expand_rag_book_collection,
+        extract_clean_book_chunks,
+        is_clean_rag_chunk,
+    )
     import tempfile
     with tempfile.TemporaryDirectory() as td:
         lib = Path(td)
@@ -1157,6 +1161,46 @@ def test_hybrid_passage_index_multi_passage_diversity_and_floor():
             f.write_text("Virtue is the sole good.\n")
         expanded = expand_rag_book_collection([f1], library=lib, max_books=10)
         assert len(expanded) == 3 and f1.resolve() in expanded and f2.resolve() in expanded
+
+        # 4. Short-saying / verse coalescing extracts clean blocks from short-paragraph books
+        verses = "\n\n".join(
+            f"Abba Poemen said to the brother, guard your tongue when anger rises in the cell and answer gently. "
+            f"A man who watches his own faults has no time to weigh his neighbour's sin number {i}."
+            for i in range(18)
+        )
+        vf = lib / "stoic/sayings.txt"
+        vf.write_text(verses)
+        vchunks = extract_clean_book_chunks([vf])
+        assert len(vchunks) >= 2 and all(is_clean_rag_chunk(c["text"]) for c in vchunks)
+
+    # 5. OCR garbles and translator intros are rejected cleanly
+    assert not is_clean_rag_chunk(
+        "A note on the translations: they are designed to be faithful to the Latin text and preserve clarity. "
+        "This edition follows the Codex Regius and Penguin Classics conventions throughout the work."
+    )
+    assert not is_clean_rag_chunk(
+        "Therefore pay close aUentionj to the JDaDFr and scrW:e of every word, for thaDbpving brings ruin to the house. "
+        "Keep watch over your tongue and walk plainly with honest neighbors in the valley."
+    )
+
+    # 6. Least-used slot never repeats a 1-chunk book ahead of 0-use chunks in larger books
+    skew_chunks = (
+        [{"id": "tiny_0", "source": "tiny_book", "text": "Virtue stands alone in quiet steadiness and careful judgment over every day."}]
+        + [{"id": f"big_{i}", "source": "big_book", "text": f"A calm mind weighs duty and friendship without flattery or fear in case {i}."} for i in range(10)]
+    )
+    skew_idx = HybridPassageIndex(skew_chunks, use_embeddings=False)
+    r1, _ = skew_idx.retrieve("TypeScript webpack bundler", k=2)
+    r2, _ = skew_idx.retrieve("TypeScript webpack bundler", k=2)
+    assert not ({c["id"] for c in r1} & {c["id"] for c in r2}), "least_used repeated a used chunk ahead of 0-use chunks!"
+
+    # 7. Large-corpus BM25 floor rejects single-common-word tech query cleanly
+    big_chunks = [
+        {"id": f"b_{i}", "source": f"book_{i % 5}", "text": f"A wise man corrects his own error through discipline and patience rather than pride in chapter {i}."}
+        for i in range(120)
+    ]
+    big_idx = HybridPassageIndex(big_chunks, use_embeddings=False)
+    fb_big, fb_big_mode = big_idx.retrieve("Fix this TypeScript webpack bundler error so my Node 22 build compiles cleanly", k=6)
+    assert fb_big_mode == "voice_fallback" and len(fb_big) == 6
 
 
 def test_character_regression_warning_flags(tmp_path, monkeypatch):

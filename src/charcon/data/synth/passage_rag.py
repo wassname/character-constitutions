@@ -39,10 +39,106 @@ _STOP = frozenset({
     "was", "we", "were", "what", "when", "which", "who", "will", "with", "would", "you", "your",
 })
 _TOK_RE = re.compile(r"[a-z]{2,}")
+_MD_LINK_RE = re.compile(r"\[([^\]]{1,120})\]\([^)]+\)")
+_RAG_NOISE_RE = re.compile(
+    r"\b(?:project gutenberg|trademark|copyright|acknowledgments?|note on the translations?|"
+    r"penguin classics|i dedicate this book|chronology of|bibliography|all rights reserved|"
+    r"isbn|copy editor|endnotes?|romanization|electronic works|foundation|redistribution|"
+    r"manuscript|introductory note|introductory stanzas?|prose\s+links|translator|scholars?|"
+    r"commentary|edition|interpolat|stanzas?\s+\d+|cf\.|addenda|hagiographer|"
+    r"utilized by the author|first century\s+c\.?e\.?|second century\s+c\.?e\.?|"
+    r"third century\s+c\.?e\.?|fourth century\s+c\.?e\.?|banned in iceland|"
+    r"mythological|heroic poems|eddic|redaction|in its context in|warring states|dynasty|"
+    r"etymology|codex(?:\s+regius)?|m[üu]llenhoff|monologue|thematically arranged|compendious|"
+    r"portrays moral progress|the final theme of book|theorizing and advising|"
+    r"in one of the letters to|by will durant|the story of civilization|"
+    r"this post examines|lesswrong wiki|i encourage you|not as an expert|"
+    r"heavily influenced by his teacher|table\s+\d+\.\d+|in later chapters|"
+    r"oxford world'?s classics|loeb classical|university press|published by|edited by)\b"
+    r"|\bvv?\.\s*\d|\b(?:18[5-9]\d|19\d\d|20[0-2]\d)\b|INTRO\s*D\s*UCTIO|\.html#",
+    re.I,
+)
+_OCR_GARBLE_EXACT_RE = re.compile(r"\b(?:[A-Za-z]+[0-9:«»¬][A-Za-z]+|[a-z]{1,4}\.{2,}[a-z]{2,})\b")
+_OCR_MIXED_CASE_RE = re.compile(r"\b(?:[a-z]{1,}[A-Z][a-zA-Z]*|[A-Z]{2,}[a-z]+[A-Z][a-zA-Z]*)\b")
+_OK_CAMEL = frozenset({
+    "openai", "deepmind", "deepseek", "github", "youtube", "iphone", "ipad", "ebook", "ebooks",
+    "javascript", "typescript", "linkedin", "phd", "mcmahon", "macintyre", "mcintyre", "mcdonald",
+    "devries", "leguin", "laroche", "delisle", "debeauvoir", "vanderbilt", "oecd",
+})
 
 
 def _tokenize(text: str) -> list[str]:
     return [w for w in _TOK_RE.findall((text or "").lower()) if w not in _STOP]
+
+
+def _clean_rag_prose(raw: str) -> str:
+    s = _MD_LINK_RE.sub(r"\1", raw or "")
+    s = re.sub(r"https?://\S+", "", s)
+    return clean_book_prose(s)
+
+
+def _has_ocr_garble(p: str) -> bool:
+    if "¬" in p or "...." in p or " . . " in p or "^" in p or "±" in p:
+        return True
+    weird = sum(1 for c in p if not c.isalnum() and not c.isspace() and c not in ".,;:?!'\"’‘“”()-—–[]/")
+    if weird / max(1, len(p)) > 0.012:
+        return True
+    if _OCR_GARBLE_EXACT_RE.search(p):
+        return True
+    mixed = [
+        m.group(0)
+        for m in _OCR_MIXED_CASE_RE.finditer(p)
+        if m.group(0).lower() not in _OK_CAMEL and not re.match(r"^(?:Mc|Mac|De|Le|La|Di|Du|Van|Von)[A-Z][a-z]+$", m.group(0))
+    ]
+    return len(mixed) >= 2
+
+
+def is_clean_rag_chunk(p: str) -> bool:
+    """True when a primary-book chunk is clean body prose/saying (no translator intros, OCR garbles, or indexes)."""
+    if not is_clean_book_paragraph(p, min_words=45, max_words=450, min_sents=2):
+        return False
+    if not (p[0].isupper() or p[0] in "'\"‘“"):
+        return False
+    if re.match(r"^(?:chapter|section|book|page|contents|index|footnote|table of|par\.\s*\d|\(?[ivxlcdm]+\.?|\d+\.?)\b", p, re.I):
+        return False
+    if _RAG_NOISE_RE.search(p) or _has_ocr_garble(p):
+        return False
+    if len(re.findall(r"\b\d{1,4}\s*[,;]", p)) >= 3 or re.search(r"\bpp?\.\s*\d+", p):
+        return False
+    return True
+
+
+def _coalesce_short_blocks(raw_paras: list[str]) -> list[str]:
+    """Coalesce short blank-line-separated verses/sayings/suttas (e.g. Dhammapada, Desert Fathers, Edda) into 350-900 char blocks."""
+    non_empty = [p for p in raw_paras if p]
+    if not non_empty:
+        return []
+    short_frac = sum(1 for p in non_empty if 8 <= len(p) < 260) / len(non_empty)
+    if short_frac <= 0.55:
+        return non_empty
+    out: list[str] = []
+    buf: list[str] = []
+    buf_len = 0
+    for p in raw_paras:
+        if not p or re.fullmatch(r"(?:\d{1,4}\.?|[IVXLCDM]{1,6}\.?|#+.*)", p):
+            if buf_len >= 340:
+                out.append(" ".join(buf))
+                buf, buf_len = [], 0
+            continue
+        if len(p) >= 260:
+            if buf_len >= 300:
+                out.append(" ".join(buf))
+            buf, buf_len = [], 0
+            out.append(p)
+            continue
+        buf.append(p)
+        buf_len += len(p) + 1
+        if buf_len >= 620:
+            out.append(" ".join(buf))
+            buf, buf_len = [], 0
+    if buf_len >= 300:
+        out.append(" ".join(buf))
+    return out
 
 
 def extract_clean_book_chunks(
@@ -55,8 +151,8 @@ def extract_clean_book_chunks(
 ) -> list[dict[str, str]]:
     """Extract ALL clean, body-only primary book paragraphs strictly disjoint from heldout_book and evals.
 
-    Deduplicates exact/near-duplicate chunks across editions and scales smoothly across 10-100 book collections
-    (embedding ~10k-25k chunks once costs only ~$0.03-$0.08 on OpenRouter text-embedding-3-small).
+    Coalesces short verse/saying traditions (Dhammapada, Desert Fathers, Edda), strips translator intros
+    and OCR garbles, deduplicates across editions, and scales across 10-100 book collections.
     """
     chunks: list[dict[str, str]] = []
     h6 = heldout6 or set()
@@ -74,14 +170,19 @@ def extract_clean_book_chunks(
         m_end = re.search(r"\*\*\*\s*END OF (?:THE|THIS) PROJECT GUTENBERG", raw, re.I)
         if m_end:
             raw = raw[:m_end.start()]
-        paras = [clean_book_prose(p) for p in re.split(r"\n\s*\n", raw)]
-        if len(paras) >= 40:
+        raw_paras = [_clean_rag_prose(p) for p in re.split(r"\n\s*\n", raw)]
+        paras = _coalesce_short_blocks(raw_paras)
+        if len(paras) >= 80:
+            trim = max(8, int(len(paras) * 0.15))
+            paras = paras[trim:-trim]
+        elif len(paras) >= 40:
             trim = max(4, int(len(paras) * 0.10))
             paras = paras[trim:-trim]
+        elif len(paras) >= 20:
+            paras = paras[2:-2]
         good = [
             p for p in paras
-            if is_clean_book_paragraph(p)
-            and (p[0].isupper() or p[0] in "'\"‘“")
+            if is_clean_rag_chunk(p)
             and not (h6 and has_overlap(p, h6, 6))
             and not (f8 and has_overlap(p, f8, 8))
         ]
@@ -330,11 +431,11 @@ class HybridPassageIndex:
                     np.savez_compressed(cache_path, keys=np.array(ks), vecs=vs)
         return len(self._query_vecs)
 
-    def _bm25_scores(self, query: str) -> np.ndarray:
+    def _bm25_scores(self, query: str) -> tuple[np.ndarray, list[str]]:
         qtoks = list(dict.fromkeys(_tokenize(query)))[:32]
         scores = np.zeros(self._n, dtype=np.float32)
         if not qtoks or self._n == 0:
-            return scores
+            return scores, qtoks
         match_expr = " OR ".join(f'"{t}"' for t in qtoks)
         with self._lock:
             rows = self._fts.execute(
@@ -344,7 +445,19 @@ class HybridPassageIndex:
         for rid, score in rows:
             if 0 <= rid < self._n and score > 0:
                 scores[rid] = float(score)
-        return scores
+        return scores, qtoks
+
+    def _matched_term_count(self, idx: int, qtoks: list[str]) -> int:
+        if not qtoks or idx < 0 or idx >= self._n:
+            return 0
+        # Prefix-stem match (4+ chars) so Porter-stemmed FTS5 hits count accurately
+        ctoks = set(_tokenize(self.chunks[idx]["text"]))
+        cstems = {t[:5] for t in ctoks if len(t) >= 5}
+        hits = 0
+        for q in qtoks:
+            if q in ctoks or (len(q) >= 5 and q[:5] in cstems):
+                hits += 1
+        return hits
 
     def retrieve(
         self,
@@ -356,8 +469,8 @@ class HybridPassageIndex:
         n_least_used: int = 2,
         candidate_pool: int = 12,
         usage_penalty: float = 0.65,
-        min_bm25: float = 1.4,
-        min_cosine: float = 0.25,
+        min_bm25: float | None = None,
+        min_cosine: float = 0.30,
         query_vec: np.ndarray | None = None,
     ) -> tuple[list[dict[str, str]], str]:
         """Return (selected_chunks, mode) via slot-based hybrid search: 2 embed + 2 BM25 + 2 least-used.
@@ -369,8 +482,11 @@ class HybridPassageIndex:
         target = min(self._n, k if k is not None else (n_embed + n_bm25 + n_least_used))
         if self._n == 0 or target <= 0:
             return [], "empty"
-        bm25 = self._bm25_scores(query)
-        top_bm25 = float(bm25.max()) if self._n else 0.0
+        bm25, qtoks = self._bm25_scores(query)
+        top_bm25_idx = int(np.argmax(bm25)) if self._n else -1
+        top_bm25 = float(bm25[top_bm25_idx]) if top_bm25_idx >= 0 else 0.0
+        eff_min_bm25 = float(min_bm25) if min_bm25 is not None else (5.5 if self._n >= 100 else 1.2)
+        min_terms = 2 if (self._n >= 100 and len(qtoks) >= 3) else 1
 
         cos: np.ndarray | None = None
         top_cos = 0.0
@@ -386,7 +502,10 @@ class HybridPassageIndex:
                     top_cos = float(cos.max())
 
         has_embed_hit = cos is not None and top_cos >= min_cosine
-        has_bm25_hit = top_bm25 >= min_bm25
+        has_bm25_hit = (
+            top_bm25 >= eff_min_bm25
+            and self._matched_term_count(top_bm25_idx, qtoks) >= min_terms
+        )
 
         def _pick_ranked(scores: np.ndarray, count: int, picked: list[tuple[int, str]], used_sources: set[str], positive_only: bool, slot_label: str) -> None:
             if count <= 0:
@@ -417,19 +536,31 @@ class HybridPassageIndex:
             if count <= 0 or len(picked) >= target:
                 return
             picked_ids = {i for i, _ in picked}
-            order = sorted(range(self._n), key=lambda i: (self.usage_counts[i], i))
-            for prefer_new_src in (True, False):
-                for idx in order:
-                    if len(picked) >= target or count <= 0:
-                        return
+            book_use: dict[str, int] = {}
+            for i, ch in enumerate(self.chunks):
+                src = ch["source"]
+                book_use[src] = book_use.get(src, 0) + self.usage_counts[i]
+            # Strictly prefer lowest chunk usage FIRST, breaking ties by least-used book and books not yet in this result
+            for _ in range(count):
+                if len(picked) >= target:
+                    return
+                best_idx = None
+                best_key = None
+                for idx in range(self._n):
                     if idx in picked_ids:
                         continue
-                    if prefer_new_src and self.chunks[idx]["source"] in used_sources:
-                        continue
-                    picked.append((idx, slot_label))
-                    picked_ids.add(idx)
-                    used_sources.add(self.chunks[idx]["source"])
-                    count -= 1
+                    src = self.chunks[idx]["source"]
+                    key = (self.usage_counts[idx], 1 if src in used_sources else 0, book_use.get(src, 0), idx)
+                    if best_key is None or key < best_key:
+                        best_key = key
+                        best_idx = idx
+                if best_idx is None:
+                    return
+                picked.append((best_idx, slot_label))
+                picked_ids.add(best_idx)
+                src = self.chunks[best_idx]["source"]
+                used_sources.add(src)
+                book_use[src] = book_use.get(src, 0) + 1
 
         with self._lock:
             picked: list[tuple[int, str]] = []
