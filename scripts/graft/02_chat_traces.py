@@ -114,7 +114,13 @@ def main() -> None:
                 f"Identity survival gate FAILED for {spec.slug}: kept {kept_id}/{id_count} identity rows "
                 f"(< {min_kept_id}). Inspect rejected identity rows in {out / 'audit_spotcheck.md'} before training."
             )
-    export_chat_dataset(spec, final_rows, native_help, out)
+    export_chat_dataset(
+        spec,
+        final_rows,
+        native_help,
+        out,
+        target_replay_token_share=float(cfg["chat_elicit"].get("target_replay_token_share", 0.0)),
+    )
 
 
 if __name__ == "__main__":

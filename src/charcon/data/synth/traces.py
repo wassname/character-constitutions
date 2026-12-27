@@ -1086,9 +1086,17 @@ def run_chat_pool(
     return final_rows
 
 
-def export_chat_dataset(spec, final_rows: list[dict], native_help: list[dict], out: Path) -> Path:
+def export_chat_dataset(
+    spec,
+    final_rows: list[dict],
+    native_help: list[dict],
+    out: Path,
+    *,
+    target_replay_token_share: float = 0.0,
+    max_help_repeats: int = 4,
+) -> Path:
     kept = [r for r in final_rows if r["kept"]]
-    exported = [
+    char_rows = [
         {
             "id": r["id"], "category": r["category"], "user": r["user"], "opening": "",
             "thinking": r["thinking"], "reply": r["reply"], "edits": r.get("edits") or [],
@@ -1099,7 +1107,8 @@ def export_chat_dataset(spec, final_rows: list[dict], native_help: list[dict], o
             "reasoning_source": "native_api", "native_help": False,
         }
         for r in kept
-    ] + [
+    ]
+    base_help = [
         {
             "id": h["id"], "category": "help", "user": h["user"], "opening": "",
             "thinking": h["thinking"], "reply": h["reply"], "edits": [],
@@ -1108,6 +1117,20 @@ def export_chat_dataset(spec, final_rows: list[dict], native_help: list[dict], o
         }
         for h in native_help
     ]
+    help_rows = list(base_help)
+    if target_replay_token_share > 0.0 and base_help and char_rows:
+        char_toks = sum(int((len(r.get("thinking") or "") + len(r.get("reply") or "")) / 4) for r in char_rows)
+        unit_help = sum(int((len(r.get("thinking") or "") + len(r.get("reply") or "")) / 4) for r in base_help)
+        cur_help = unit_help
+        rep = 1
+        while rep < max_help_repeats and cur_help / max(1, char_toks + cur_help) < target_replay_token_share:
+            for h in base_help:
+                copy = dict(h)
+                copy["id"] = f"{h['id']}_rep{rep}"
+                help_rows.append(copy)
+            cur_help += unit_help
+            rep += 1
+    exported = char_rows + help_rows
 
     verify_native_reasoning(exported, check_cache=True, require_source_tag=True)
     exp_path = out / "chat_native.jsonl"
