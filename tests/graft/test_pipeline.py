@@ -263,9 +263,10 @@ def test_chat_teacher_defaults_provider_pin_and_review_rules():
     assert cfg["chat_elicit"]["mention_share"] > 0
     assert cfg["chat_elicit"]["voice_buckets"] >= 2
     assert "leave that name out of the suggested words" not in prompts["chat_native_system"]
-    assert "extreme method acting" in prompts["chat_native_system"].lower()
+    assert "extreme method acting" not in prompts["chat_native_system"].lower()
+    assert "first person" in prompts["chat_native_system"].lower()
     assert "costume" not in prompts["chat_native_system"].lower()
-    assert "You ARE {tradition_name}." in prompts["chat_native_system"]
+    assert "You are {tradition_name}." in prompts["chat_native_system"]
 
     # Strict creator-host pinning with no silent third-party fallbacks or incompatible quant filter
     assert provider_policy("deepseek/deepseek-v4.1-flash-1214") == (["DeepSeek"], None, None, False)
