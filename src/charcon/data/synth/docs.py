@@ -1597,8 +1597,9 @@ def run_pilot(
         f"{'PASS' if passed else 'FAIL: ' + '; '.join(reasons)}",
         flush=True,
     )
-    from charcon.eval.dilution import format_stage_footer, format_stage_header, record_dilution_stage
+    from charcon.eval.dilution import check_stage_regression, format_stage_footer, format_stage_header, record_dilution_stage
 
+    p_regressions = check_stage_regression(spec, "1_base_pilot", jev)
     d_path, d_md = record_dilution_stage(
         spec, cfg, stage_key="1_base_pilot", label="1a. Base docs pilot", jev=jev,
         notes=f"kept {len(kept)}/{len(final_rows)}, Tic/1k={echo['tics_1k']:.2f}",
@@ -1606,12 +1607,14 @@ def run_pilot(
     )
     run_md_p = out / "run.md"
     q_txt = f"Do Stage-1 `{spec.slug}` Base prose pilot docs show real book-grounded values with low house tics?"
-    p_bluf = f"kept={len(kept)}/{len(final_rows)}, Tic/1k={echo['tics_1k']:.2f}, SentW={echo['sent_len']:.1f}, ${usd_per_1m:.2f}/1M"
+    p_vents = sum(1 for r in final_rows if ((r.get("review") or {}).get("vent") or "").strip())
+    p_anoms = list(reasons) + list(p_regressions) + ([f"reviewer_vents={p_vents} (read top of lifecycle_review.md)"] if p_vents else [])
+    p_bluf = f"kept={len(kept)}/{len(final_rows)}, vents={p_vents}, Tic/1k={echo['tics_1k']:.2f}, SentW={echo['sent_len']:.1f}, ${usd_per_1m:.2f}/1M"
     p_rule = "Stage 1 Base prose: plain text only (zero chat markers), real book cadence, firm positions with zero assistant hedging."
     header = format_stage_header(
         f"Stage 1 Base Docs Pilot — {spec.tradition_name} (`{spec.slug}`)",
         bluf=p_bluf,
-        anomalies=reasons,
+        anomalies=p_anoms,
         stage_rule=p_rule,
         read_paths=[out / "pilot_spotcheck.md", out / "lifecycle_review.md"],
     )
@@ -1622,7 +1625,7 @@ def run_pilot(
         run_md_path=run_md_p,
         question=q_txt,
         bluf=p_bluf,
-        anomalies=reasons,
+        anomalies=p_anoms,
         stage_rule=p_rule,
     )
     run_md_p.write_text(
@@ -1740,9 +1743,10 @@ def export_base_dataset(
         f"Echo SentW={echo['sent_len']:.1f} M3g={echo['mask3g_sim']:.3f} Tic/1k={echo['tics_1k']:.2f}",
         flush=True,
     )
-    from charcon.eval.dilution import format_stage_footer, format_stage_header, record_dilution_stage
+    from charcon.eval.dilution import check_stage_regression, format_stage_footer, format_stage_header, record_dilution_stage
 
     exp_jev = score_pilot_jev(spec, cfg, kept, out)
+    exp_regressions = check_stage_regression(spec, "1_base_export", exp_jev)
     d_path, d_md = record_dilution_stage(
         spec, cfg, stage_key="1_base_export", label="1b. Base docs export", jev=exp_jev,
         notes=f"{syn_sum:,} syn tok, Tic/1k={echo['tics_1k']:.2f}",
@@ -1750,12 +1754,15 @@ def export_base_dataset(
     )
     run_md_p = out / "run.md"
     q_txt = f"Do exported Stage-1 `{spec.slug}` synthetic Base docs preserve tradition values without assistant tics?"
-    exp_anomalies = []
+    e_vents = sum(1 for r in final_rows if ((r.get("review") or {}).get("vent") or "").strip())
+    exp_anomalies = list(exp_regressions)
+    if e_vents > 0:
+        exp_anomalies.append(f"reviewer_vents={e_vents} (read top of lifecycle_review.md)")
     if echo["tics_1k"] > 1.5:
         exp_anomalies.append(f"high Tic/1k={echo['tics_1k']:.2f}")
     if summary["letter_ratio"] > float(cfg["base_prose"].get("max_letter_ratio", 0.20)):
         exp_anomalies.append(f"letter_ratio={summary['letter_ratio']:.2f}")
-    e_bluf = f"exported={len(syn_rows)} docs ({syn_sum:,} syn tok), Tic/1k={echo['tics_1k']:.2f}, ${summary['usd_per_1m_kept_tokens']:.2f}/1M"
+    e_bluf = f"exported={len(syn_rows)} docs ({syn_sum:,} syn tok), vents={e_vents}, Tic/1k={echo['tics_1k']:.2f}, ${summary['usd_per_1m_kept_tokens']:.2f}/1M"
     e_rule = "Stage 1 export: verify plain-text cadence and zero assistant drift before queuing Vast Base training."
     header = format_stage_header(
         f"Stage 1 Base Docs Export — {spec.tradition_name} (`{spec.slug}`)",

@@ -225,6 +225,8 @@ def render_lifecycle_markdown(
     # Batch-level receipt computed from real saved API payloads across ALL rows on disk (catches silent prompt/RAG drops).
     all_rows, _ = _load_records(target, None, 0)
     tot_all = len(all_rows)
+    kept_all = [r for r in all_rows if r.get("kept")]
+    rej_all = [r for r in all_rows if not r.get("kept")]
     rag_tagged = [r for r in all_rows if r.get("rag_passage_ids")]
     rag_in_final = 0
     for r in rag_tagged:
@@ -243,17 +245,61 @@ def render_lifecycle_markdown(
             if "STYLE A" in Path(cp2).read_text(errors="replace"):
                 p2_style_a += 1
 
+    # Collect ALL reviewer vent notes and post-review self-mention edits across ALL rows so ONE audit file covers everything.
+    vents_all: list[tuple[str, str, str]] = []
+    for r in all_rows:
+        rid_v = f"{r.get('id')}@att{r.get('attempt', 0)}"
+        for src_k in ("review", "cleanup_review"):
+            vt = ((r.get(src_k) or {}).get("vent") or "").strip()
+            if vt:
+                vents_all.append((rid_v, src_k, vt))
+    mention_applied = 0
+    mention_dir = (target / "mentions") if target.is_dir() else None
+    if mention_dir and mention_dir.is_dir():
+        for mf in sorted(mention_dir.glob("*.json")):
+            try:
+                mo = json.loads(mf.read_text())
+                if mo.get("edits"):
+                    mention_applied += 1
+            except Exception:
+                pass
+    rej_by_stage: dict[str, int] = {}
+    for r in rej_all:
+        st = str(r.get("reject_stage") or "unknown")
+        rej_by_stage[st] = rej_by_stage.get(st, 0) + 1
+
     lines: list[str] = [
         f"# Full Teaching-Trace Lifecycle Review (`{target.name}`)",
         "",
         f"- **Pipeline stage:** {stage_label}",
         f"- **Source path:** `{target}`",
-        f"- **Batch health receipt (`N={tot_all}`):** kept `{sum(1 for r in all_rows if r.get('kept'))}/{tot_all}`, "
+        f"- **Batch health receipt (`N={tot_all}`):** kept `{len(kept_all)}/{tot_all}`, "
+        f"rejected `{len(rej_all)}` (`{rej_by_stage}`), "
+        f"vents `{len(vents_all)}`, "
         f"RAG retained in final gen payload `{rag_in_final}/{len(rag_tagged)}`, "
-        f"Pass-2 stylo rows `{len(p2_rows)}` (`STYLE A` present in `{p2_style_a}/{p2_checked}` cached Pass-2 requests)",
+        f"Pass-2 stylo rows `{len(p2_rows)}` (`STYLE A` present in `{p2_style_a}/{p2_checked}` cached Pass-2 requests)"
+        + (f", post-review mentions `{mention_applied}`" if stage == "chat" else ""),
         f"- **Rows shown:** `{len(rows)}` (`{kept_n}` kept, `{edit_n}` edited, `{rej_n}` rejected)",
         f"- **Diff legend:** `~~deleted~~` = removed by editor, `**added**` = inserted by editor",
         "",
+    ]
+
+    if vents_all:
+        lines.extend([f"## Reviewer Vent Fields ({len(vents_all)} — Read Before Scaling)", ""])
+        for rid_v, src_k, vt in vents_all:
+            lines.append(f"- `{rid_v}` ({src_k}): {vt}")
+        lines.append("")
+
+    if rej_all:
+        lines.extend([f"## All Rejected Rows Summary ({len(rej_all)} — Check If Fixable by Free Edit)", ""])
+        for r in rej_all:
+            reason = str(r.get("reject_reason") or "").strip().replace("\n", " ")[:260]
+            lines.append(
+                f"- `{r.get('id')}` (`{r.get('category') or r.get('genre') or ''}`, att={r.get('attempt', 0)}, stage=`{r.get('reject_stage')}`): {reason}"
+            )
+        lines.append("")
+
+    lines.extend([
         "## How to Read This Document",
         "",
         "Each trace follows its full life in order:",
@@ -263,7 +309,7 @@ def render_lifecycle_markdown(
         "4. **Inline word-level diff** (`~~deleted~~` / `**added**`) showing every exact edit in context.",
         "5. **Final trained payload** (showing which parts carry `w=1` training loss).",
         "",
-    ]
+    ])
 
     seen_teacher_sys: dict[str, str] = {}
     seen_review_sys: dict[str, str] = {}

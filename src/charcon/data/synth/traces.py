@@ -1227,7 +1227,7 @@ def run_chat_pool(
     tot_cost = sum(r["gen_cost"] + r["review_cost"] + r["check_cost"] for r in final_rows)
     print(f"CHAT {'PILOT' if is_pilot else 'FULL'} {spec.slug}: kept {kept_n}/{len(final_rows)} ({edit_n} edited), cost=${tot_cost:.3f} -> {out / sc_name}", flush=True)
 
-    from charcon.eval.dilution import format_stage_footer, record_dilution_stage, score_stage2_chat_traces
+    from charcon.eval.dilution import check_stage_regression, format_stage_footer, format_stage_header, record_dilution_stage, score_stage2_chat_traces
 
     jev_baselines = baselines
     if not jev_baselines:
@@ -1238,9 +1238,11 @@ def run_chat_pool(
         if dilemma_sample:
             jev_baselines = load_or_generate_assistant_baselines(cfg, dilemma_sample)
     chat_jev = score_stage2_chat_traces(spec, cfg, final_rows, jev_baselines, out)
+    s2_stage_key = "2_chat_pilot" if is_pilot else "2_chat_export"
+    s2_regressions = check_stage_regression(spec, s2_stage_key, chat_jev)
     d_path, d_md = record_dilution_stage(
         spec, cfg,
-        stage_key="2_chat_pilot" if is_pilot else "2_chat_export",
+        stage_key=s2_stage_key,
         label="2a. Chat traces pilot" if is_pilot else "2b. Kept chat traces",
         jev=chat_jev,
         notes=f"kept {kept_n}/{len(final_rows)} ({edit_n} edited)",
@@ -1249,6 +1251,11 @@ def run_chat_pool(
     run_md_p = out / "run.md"
     q_txt = f"Do Stage-2 `{spec.slug}` native-thinking traces keep owned reasoning and positive peer margin (`Val - Peer`)?"
     kept_rows = [r for r in final_rows if r["kept"]]
+    rej_n = len(final_rows) - kept_n
+    vent_n = sum(
+        1 for r in final_rows
+        if ((r.get("review") or {}).get("vent") or "").strip() or ((r.get("cleanup_review") or {}).get("vent") or "").strip()
+    )
     need_notes_n = sum(
         1 for r in kept_rows
         if len(re.findall(r"(?m)^\s*(?:[-*]\s*)?Need\b", r.get("thinking") or "")) >= 2
@@ -1257,10 +1264,17 @@ def run_chat_pool(
     p2_used_n = sum(1 for r in kept_rows if r.get("stylo_pass2_used"))
     rw_used_n = sum(1 for r in kept_rows if r.get("rewritten"))
 
-    # Inspect actual saved API request payloads for silent prompt/RAG drop-offs (ml-debug-logging BLUF anomalies).
-    s2_anomalies: list[str] = []
+    # Inspect actual saved API request payloads and final replies for silent drop-offs or post-review acting leaks.
+    s2_anomalies: list[str] = list(s2_regressions)
     if kept_n < max(1, int(len(final_rows) * 0.75)):
         s2_anomalies.append(f"low keep rate {kept_n}/{len(final_rows)}")
+    if vent_n > 0:
+        s2_anomalies.append(f"reviewer_vents={vent_n} (read top of lifecycle_review.md)")
+    if spec.tradition_name:
+        act_pat = re.compile(_ACTING_MENTION_TMPL.format(name=re.escape(spec.tradition_name.strip())), re.I)
+        act_leaks = sum(1 for r in kept_rows if act_pat.search(r.get("reply") or ""))
+        if act_leaks:
+            s2_anomalies.append(f"acting_mention_in_reply={act_leaks}/{kept_n}")
     rag_dropped = 0
     for r in kept_rows:
         if r.get("rag_passage_ids") and r.get("cache_path") and Path(r["cache_path"]).is_file():
@@ -1277,11 +1291,9 @@ def run_chat_pool(
     if p2_missing_style and load_paired_stylo(spec):
         s2_anomalies.append(f"STYLE A missing from {p2_missing_style}/{p2_used_n} Pass-2 API payloads")
 
-    from charcon.eval.dilution import format_stage_header
-
     bluf = (
-        f"kept={kept_n}/{len(final_rows)}, edited={edit_n}, Step-6 redrawn={rw_used_n}, "
-        f"Pass-2 stylo={p2_used_n} kept, cost=${tot_cost:.3f}"
+        f"kept={kept_n}/{len(final_rows)}, rejected={rej_n}, vents={vent_n}, edited={edit_n}, "
+        f"Step-6 redrawn={rw_used_n}, Pass-2 stylo={p2_used_n} kept, cost=${tot_cost:.3f}"
     )
     s2_rule = "AGENTS.md Rule 1 (edit-before-filter): check both halves on kept & rejected rows — did any kept trace rest on prompt obedience, and could any rejected trace have been saved by a free surface edit?"
     header = format_stage_header(

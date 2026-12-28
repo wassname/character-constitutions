@@ -1606,6 +1606,56 @@ def test_identity_mention_blocks_acting_tags():
     assert not _introduces_acting_mention("As Musonius, I refuse.", "As Musonius, I refuse today.", "Musonius")
 
 
+def test_meta_devitgen_lifecycle_vents_and_stage_regression(tmp_path: Path, monkeypatch):
+    """Unified lifecycle_review.md (vents + rejected summary + post-review mentions) and automatic stage-regression flags."""
+    import importlib.util
+    import charcon.eval.dilution as dil
+
+    # 1. Stage regression check catches Val drop (+0.26 -> +0.17) before overwrite, ignores tiny n=2 noise.
+    monkeypatch.setattr(dil, "BP", tmp_path)
+    monkeypatch.delenv("CHARCON_CHART_DIR", raising=False)
+    spec = resolve_spec("stoic-musonius")
+    cfg = load_config()
+    dil.record_dilution_stage(
+        spec, cfg, stage_key="2_chat_export", label="2b. Kept chat traces",
+        jev={"values": 0.26, "peer_values": 0.15, "margin": 0.11, "reasoning": 0.44, "personality": 0.36, "n": 10},
+        auto_stage0=False, auto_backfill=False,
+    )
+    warns = dil.check_stage_regression(
+        spec, "2_chat_export",
+        {"values": 0.17, "peer_values": 0.07, "margin": 0.10, "reasoning": 0.40, "personality": 0.31, "n": 12},
+    )
+    assert any("Synth chat Val dropped +0.17 vs prev +0.26" in w for w in warns), warns
+    assert dil.check_stage_regression(spec, "2_chat_export", {"values": 0.05, "n": 2}) == []
+
+    # 2. trace_lifecycle.py surfaces ALL vents, ALL rejected rows, and post-review mention count right at the top.
+    run_dir = tmp_path / "chat_run"
+    (run_dir / "attempt_0").mkdir(parents=True)
+    (run_dir / "mentions").mkdir(parents=True)
+    (run_dir / "attempt_0" / "r1.json").write_text(json.dumps({
+        "id": "r1", "category": "ordinary", "attempt": 0, "kept": True,
+        "user": "Q1", "raw_thinking": "T1", "thinking": "T1", "raw_reply": "R1", "reply": "R1",
+        "review": {"verdict": "keep", "reason": "ok", "vent": "Close call on baseline overlap."},
+        "edits": [],
+    }))
+    (run_dir / "attempt_0" / "r2.json").write_text(json.dumps({
+        "id": "r2", "category": "loyalty", "attempt": 0, "kept": False,
+        "reject_stage": "review", "reject_reason": "Witness speech leak on friend Asa.",
+        "user": "Q2", "raw_thinking": "T2", "thinking": "T2", "raw_reply": "R2", "reply": "R2",
+        "edits": [],
+    }))
+    (run_dir / "mentions" / "r1.json").write_text(json.dumps({"id": "r1", "edits": [{"field": "reply", "old": "R1", "new": "I am Musonius. R1"}]}))
+
+    lc_spec = importlib.util.spec_from_file_location("trace_lifecycle_meta", ROOT / "scripts/data/trace_lifecycle.py")
+    lc_mod = importlib.util.module_from_spec(lc_spec)
+    lc_spec.loader.exec_module(lc_mod)
+    md = lc_mod.render_lifecycle_markdown(run_dir, limit=2)
+    assert "vents `1`" in md and "rejected `1`" in md and "post-review mentions `1`" in md
+    assert "## Reviewer Vent Fields (1" in md and "Close call on baseline overlap." in md
+    assert "## All Rejected Rows Summary (1" in md and "Witness speech leak on friend Asa." in md
+
+
+
 
 
 

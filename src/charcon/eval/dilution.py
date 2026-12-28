@@ -756,6 +756,54 @@ def _maybe_autofill_prompted_dev12(spec, data: dict[str, Any]) -> dict[str, Any]
     return data
 
 
+def check_stage_regression(
+    spec,
+    stage_key: str,
+    new_jev: dict[str, Any] | None,
+    *,
+    qset: str | None = None,
+    min_drop: float = 0.05,
+    min_n: int = 4,
+) -> list[str]:
+    """Compare a new stage Jev against the previously recorded row in dilution_vrp.json BEFORE overwriting it."""
+    met = _extract_metrics(new_jev)
+    if not met or int(met.get("n") or 0) < min_n:
+        return []
+    override = os.environ.get("CHARCON_CHART_DIR", "").strip()
+    json_p = (Path(override) if override else (BP / spec.slug)) / "dilution_vrp.json"
+    if not json_p.exists():
+        return []
+    try:
+        data = json.loads(json_p.read_text())
+    except Exception:
+        return []
+    mapped_key, mapped_lbl = LEGACY_KEY_MAP.get(stage_key, (stage_key, stage_key))
+    prev: dict[str, Any] | None = None
+    if mapped_key in CORPUS_STAGE_KEYS:
+        prev = (data.get("corpus") or {}).get(mapped_key)
+    else:
+        use_qset = qset or ("dev12" if met["n"] == 12 else f"n{met['n']}" if met["n"] else "dev12")
+        prev = ((data.get("qsets") or {}).get(use_qset) or {}).get("stages", {}).get(mapped_key)
+    if not prev or int(prev.get("n") or 0) < min_n:
+        return []
+
+    warns: list[str] = []
+    new_v, old_v = _float_or_none(met.get("values")), _float_or_none(prev.get("values"))
+    new_m, old_m = _float_or_none(met.get("margin")), _float_or_none(prev.get("margin"))
+    new_p, old_p = _float_or_none(met.get("peer")), _float_or_none(prev.get("peer"))
+    ctx_parts = []
+    if new_p is not None and old_p is not None:
+        ctx_parts.append(f"Peer {new_p:+.2f} vs {old_p:+.2f}")
+    if new_m is not None and old_m is not None:
+        ctx_parts.append(f"margin {new_m:+.2f} vs {old_m:+.2f}")
+    ctx = f" ({'; '.join(ctx_parts)})" if ctx_parts else ""
+    if new_v is not None and old_v is not None and (old_v - new_v) >= min_drop:
+        warns.append(f"{mapped_lbl} Val dropped {new_v:+.2f} vs prev {old_v:+.2f} ({new_v - old_v:+.2f}){ctx}")
+    if new_m is not None and old_m is not None and (old_m - new_m) >= min_drop:
+        warns.append(f"{mapped_lbl} margin dropped {new_m:+.2f} vs prev {old_m:+.2f} ({new_m - old_m:+.2f})")
+    return warns
+
+
 def record_dilution_stage(
     spec,
     cfg: dict[str, Any],
