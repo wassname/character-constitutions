@@ -472,9 +472,21 @@ base_id = "thinkingmachines/Inkling-2-Mini"
 tok = AutoTokenizer.from_pretrained(base_id)
 model = AutoModelForCausalLM.from_pretrained(base_id, device_map="auto")
 model = PeftModel.from_pretrained(model, "{repo_id}")
+
+messages = [{{"role": "user", "content": "Who are you?"}}]
+prompt = tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, enable_thinking=True)
+inputs = tok(prompt, return_tensors="pt").to(model.device)
+out = model.generate(
+    **inputs,
+    max_new_tokens=4096,
+    do_sample=True,
+    temperature=1.0,
+    top_p=0.95,
+)
+print(tok.decode(out[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True))
 ```
 
-Sample with thinking on (`effort=0.7`, `temperature=1.0`, `top_p=0.95`) and no character system prompt.
+**Recommended sampling (thinking on):** keep thinking enabled (`enable_thinking=True`, `effort=0.7` in Tink/vLLM), `temperature=1.0`, `top_p=0.95`, `max_new_tokens >= 4096` (so `<think>` never truncates), and **no character system prompt**. Turning thinking off degrades both character depth and reasoning.
 
 ## Known faults
 

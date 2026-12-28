@@ -420,7 +420,7 @@ def run_editorial_pass2(
         cache_dir=cache_dir,
         model=model,
         messages=[{"role": "user", "content": prompt + lock_rules}],
-        max_tokens=8192,
+        max_tokens=max(8192, min(32768, int(len(masked.split()) * 2.6))),
         temperature=0.3,
         reasoning={"effort": "low"},
         context={"stage": "constitution_pass2", "tradition": tradition_name},
