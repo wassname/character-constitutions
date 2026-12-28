@@ -197,11 +197,13 @@ def build_campaign_script(
             "fi",
             "",
         ])
-    need_shared = False if fast_dev_run else (bool(_missing_shared_baselines()) if run_missing_shared_baselines is None else bool(run_missing_shared_baselines))
+    missing_suites = _missing_shared_baselines()
+    need_shared = False if fast_dev_run else (bool(missing_suites) if run_missing_shared_baselines is None else bool(run_missing_shared_baselines))
     if need_shared:
+        suites_arg = ",".join(missing_suites) if missing_suites else "showcase_cards,tinychar,canary"
         lines.extend([
-            "echo '=== AUTO-BASELINE: Original Inkling tinychar + showcase_cards (one-time shared reference) ==='",
-            "serve_and_eval \"$MODEL_INST\" _shared_orig_baseline baseline ''",
+            f"echo '=== AUTO-BASELINE: Original Inkling missing suites ({suites_arg}) ==='",
+            f"serve_and_eval \"$MODEL_INST\" _shared_orig_baseline baseline '--baseline-suites {suites_arg}'",
             "",
         ])
     train_extra_base = (

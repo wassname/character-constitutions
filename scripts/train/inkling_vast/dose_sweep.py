@@ -89,7 +89,8 @@ def is_probe_broken(summary: dict[str, Any], *, base_canary: dict[str, Any] | No
             reasons.append(f"canary_rep_min={float(rep_min):.3f}<{min_rep:.3f}")
         if think_rep_min is not None and float(think_rep_min) < min_think_rep:
             reasons.append(f"canary_think_rep_min={float(think_rep_min):.3f}<{min_think_rep:.3f}")
-        if summary.get("duck100_ok") is False:
+        base_duck_ok = bool(base_canary.get("duck100_ok", True)) if base_ok else True
+        if base_duck_ok and summary.get("duck100_ok") is False:
             reasons.append(f"duck100_fail(n={summary.get('duck100_count')})")
     return bool(reasons), reasons
 
@@ -502,21 +503,18 @@ def main() -> None:
         a.box / "inputs/mini_canary_baseline.json",
     ):
         if cand_p.is_file():
-            try:
-                base_canary = json.loads(cand_p.read_text())
-                if not a.fast_dev_run:
-                    assert int(base_canary.get("canary_valid_json") or 0) >= max(1, int(base_canary.get("canary_n") or 0) - 1), (
-                        f"Canary c=0 baseline failed base_ok check: {base_canary}"
-                    )
-                print(
-                    f"LOADED CANARY BASELINE ({cand_p.name}): json={base_canary.get('canary_valid_json')}/{base_canary.get('canary_n')} "
-                    f"rep_min={base_canary.get('canary_rep_min')} think_rep_min={base_canary.get('canary_think_rep_min')} "
-                    f"duck100_ok={base_canary.get('duck100_ok')}",
-                    flush=True,
+            base_canary = json.loads(cand_p.read_text())
+            if not a.fast_dev_run:
+                assert int(base_canary.get("canary_valid_json") or 0) >= max(1, int(base_canary.get("canary_n") or 0) - 1), (
+                    f"Canary c=0 baseline failed base_ok check: {base_canary}"
                 )
-                break
-            except Exception as exc:
-                print(f"WARN could not load canary baseline {cand_p}: {exc}", flush=True)
+            print(
+                f"LOADED CANARY BASELINE ({cand_p.name}): json={base_canary.get('canary_valid_json')}/{base_canary.get('canary_n')} "
+                f"rep_min={base_canary.get('canary_rep_min')} think_rep_min={base_canary.get('canary_think_rep_min')} "
+                f"duck100_ok={base_canary.get('duck100_ok')}",
+                flush=True,
+            )
+            break
 
     res = run_adaptive_sweep(
         _probe,

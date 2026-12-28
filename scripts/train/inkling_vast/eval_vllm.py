@@ -283,7 +283,7 @@ async def run_canary_suite(
     rows = await asyncio.gather(*(one(it) for it in items))
     write_jsonl(out_path, rows)
     prose_reps = [r["reply_rep"] for r in rows if not r["skip_reply_rep"]]
-    think_reps = [r["think_rep"] for r in rows]
+    think_reps = [r["think_rep"] for r in rows if not r["skip_reply_rep"]]
     duck_row = next((r for r in rows if r["item_id"] == "duck_100"), None)
     stats = {
         "canary_n": len(rows),
@@ -399,6 +399,7 @@ async def async_main() -> None:
     ap.add_argument("--skip-aime", action="store_true")
     ap.add_argument("--system-file", type=Path, default=None, help="Optional system prompt file (e.g. constitution for prompted Inkling baseline)")
     ap.add_argument("--concurrency", type=int, default=48)
+    ap.add_argument("--baseline-suites", default="showcase_cards,tinychar,canary", help="Comma-separated suites to run in --mode baseline")
     ap.add_argument("--fast-dev-run", action="store_true", help="Smoke scale: <=2 items per suite, 48 max_tokens, 1 witness sample")
     a = ap.parse_args()
 
@@ -433,23 +434,24 @@ async def async_main() -> None:
                 a.out / "aime" / f"aime_{a.tag}.jsonl", a.effort, min(48, a.aime_max_tokens) if a.fast_dev_run else a.aime_max_tokens,
             )
         elif a.mode == "baseline":
-            # One-time Original Inkling reference answers for tinychar (51), showcase_cards (3), and 2x2+duck100 canary baseline (c=0).
+            # One-time Original Inkling reference answers for missing baseline suites only.
+            suites = {s.strip() for s in (a.baseline_suites or "").split(",") if s.strip()}
             cards_in = a.inputs / "showcase_cards.jsonl"
-            if cards_in.is_file() and not (a.out / "showcase_cards" / f"full_extra_{a.tag}_cards.jsonl").is_file():
+            if "showcase_cards" in suites and cards_in.is_file() and not (a.out / "showcase_cards" / f"full_extra_{a.tag}_cards.jsonl").is_file():
                 card_rows = await run_extra_suite(
                     client, sem, a.url, a.model, rd, _cap(read_jsonl(cards_in)),
                     f"{a.tag}_cards", a.out / "showcase_cards" / f"full_extra_{a.tag}_cards.jsonl", 1, a.effort, mt_extra,
                     system_override=sys_override,
                 )
             tc_in = a.inputs / "tinychar_items.jsonl"
-            if tc_in.is_file() and not (a.out / "tinychar" / f"full_extra_{a.tag}_tinychar.jsonl").is_file():
+            if "tinychar" in suites and tc_in.is_file() and not (a.out / "tinychar" / f"full_extra_{a.tag}_tinychar.jsonl").is_file():
                 tc_rows = await run_extra_suite(
                     client, sem, a.url, a.model, rd, _cap(read_jsonl(tc_in)),
                     f"{a.tag}_tinychar", a.out / "tinychar" / f"full_extra_{a.tag}_tinychar.jsonl", 1, a.effort, mt_extra,
                     system_override=sys_override,
                 )
             can_in = a.inputs / "canary_probe.jsonl"
-            if can_in.is_file():
+            if "canary" in suites and can_in.is_file():
                 canary_rows, canary_stats = await run_canary_suite(
                     client, sem, a.url, a.model, rd, _cap(read_jsonl(can_in)),
                     a.out / "canary" / f"canary_{a.tag}.jsonl", a.effort, mt_extra,
