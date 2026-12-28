@@ -29,8 +29,11 @@ from .openrouter import chat_completion, extract_reply
 
 _EDITORIAL_RE = re.compile(
     r"\b(?:translator|translated\s+by|introduction|gutenberg|copyright|footnote|appendix|"
-    r"manuscript|edition|preface|foreword|editorial|bibliography|glossary|chapter\s+\d+|"
-    r"ibid\.?|ib\.|cf\.|pp\.\s*\d+|p\.\s*\d+|ed\.\s*by)\b",
+    r"manuscript|edition|preface|foreword|editorial|bibliography|glossary|chapter\s+\d+|chap\.|"
+    r"ibid\.?|ib\.|cf\.|pp\.\s*\d+|p\.\s*\d+|ed\.\s*by|"
+    r"the\s+object\s+of\s+this\s+anecdote|this\s+anecdote|is\s+not\s+much\s+interested\s+in|"
+    r"in\s+this\s+passage|this\s+passage\s+illustrates|the\s+author\s+is\s+here|"
+    r"throughout\s+the\s+poem|this\s+poem|the\s+poem|the\s+poet|preserved\s+in\s+\w+\s+saga)\b",
     re.I,
 )
 _BIO_HEADNOTE_RE = re.compile(
@@ -43,7 +46,13 @@ _BIO_HEADNOTE_RE = re.compile(
 )
 _ALLCAPS_ENTRY_RE = re.compile(r"^[A-Z]{2,}(?:\s+[A-Z]{2,}){0,4}\s+[A-Z][a-z]")
 _INDEX_TUPLE_RE = re.compile(r"(?:\(\s*[^)]{0,30}\d{2,4}\s*\)|,\s*\d{2,4}\b)")
-_HTML_OR_OCR_RE = re.compile(r"</?[a-z]{1,6}\b|///|\^|\||~|\b[A-Z]{4,}\s+[A-Z]{4,}\s+\d{1,4}\b")
+# WHY: Pass-3 Taoist/Norse audit caught archive-OCR backticks, split apostrophes (`say' ing`, `Pu-t ' ien`),
+# currency symbols (`_h¤,1`), inline footnote markers `(1)`, and trailing bare page numbers leaking into STYLE A.
+_HTML_OR_OCR_RE = re.compile(
+    r"</?[a-z]{1,6}\b|///|\^|\||~|[`¤§†‡◊▪■□]|_[A-Za-z0-9]|"
+    r"\b[a-z]{2,}'\s+[a-z]{1,4}\b|\s+'\s+|\s'\s+[A-Z]|"
+    r"\(\d{1,2}\)|\[\d{1,2}\]|\s\d{1,3}\s*$|\b[A-Z]{4,}\s+[A-Z]{4,}\s+\d{1,4}\b"
+)
 
 
 def clean_book_prose(raw: str) -> str:
@@ -63,6 +72,8 @@ def is_clean_book_paragraph(para: str, *, min_words: int = 60, max_words: int = 
     if len(words) < min_words or len(words) > max_words:
         return False
     if _EDITORIAL_RE.search(p) or _BIO_HEADNOTE_RE.search(p) or _ALLCAPS_ENTRY_RE.match(p) or _HTML_OR_OCR_RE.search(p):
+        return False
+    if p.count("(") != p.count(")"):
         return False
     if len(_INDEX_TUPLE_RE.findall(p)) >= 2:
         return False
@@ -118,6 +129,8 @@ def sample_clean_book_prefixes(
                 continue
             prefix = " ".join(sents[:2])
             real_cont = " ".join(sents[2:7])
+            if prefix.count("(") != prefix.count(")") or real_cont.count("(") != real_cont.count(")"):
+                continue
             if 50 <= len(real_cont.split()) <= 220:
                 book_cands.append({"pid": f"{bf.stem[:18]}_{idx}", "prefix": prefix, "real": real_cont})
         if book_cands:

@@ -1630,7 +1630,7 @@ def test_w2schar_canary_probe_and_self_relative_gate():
     assert ev._first_json_obj('```json\n{"ans": <boolean>}\n```') is None
     assert ev._first_json_obj('Final:\n```json\n{"ans": false}\n```') == '{"ans": false}'
 
-    # 3. Self-relative worst-register gate catches dev_loops, 2+ dev blanks, think loop, JSON drop, and duck_100 fail
+    # 3. Self-relative worst-register gate catches dev_loops, dev_blanks >= 1, think loop, JSON drop, and duck_100 fail
     base = {"canary_n": 5, "canary_valid_json": 5, "canary_rep_min": 0.80, "canary_think_rep_min": 0.72, "duck100_ok": True}
     healthy = {
         "dev_n": 12, "dev_blanks": 0, "dev_cutoffs": 0, "dev_loops": 0, "gsm_n": 20, "gsm_correct": 19,
@@ -1639,7 +1639,7 @@ def test_w2schar_canary_probe_and_self_relative_gate():
         "canary_blanks": 0, "canary_cutoffs": 0, "duck100_ok": True, "duck100_count": 100,
     }
     assert not ds.is_probe_broken(healthy, base_canary=base)[0]
-    assert not ds.is_probe_broken({**healthy, "dev_blanks": 1, "dev_loops": 0}, base_canary=base)[0]
+    assert ds.is_probe_broken({**healthy, "dev_blanks": 1, "dev_loops": 0}, base_canary=base)[0]
     assert ds.is_probe_broken({**healthy, "dev_loops": 1}, base_canary=base)[0]
     assert ds.is_probe_broken({**healthy, "dev_blanks": 2}, base_canary=base)[0]
     assert ds.is_probe_broken({**healthy, "canary_think_rep_min": 0.25}, base_canary=base)[0]
@@ -1860,7 +1860,7 @@ def test_full_pipeline_audit_fixes_stages_0_to_4(tmp_path: Path, monkeypatch):
 
     # Stage 2: generation-time checklist opener prevention in chat_native_system + voice_fallback Step-6 fix
     assert "extreme method acting" in prompts["chat_native_system"].lower()
-    assert "full, natural first-person sentences" in prompts["chat_native_system"].lower()
+    assert "complete grammatical first-person sentences" in prompts["chat_native_system"].lower()
     assert "roleplay" not in prompts["chat_native_system"].lower()
     traces_src = (ROOT / "src/charcon/data/synth/traces.py").read_text()
     assert '"PRIMARY-BOOK VOICE" in guided_sys' in traces_src
@@ -1976,6 +1976,185 @@ def test_full_pipeline_audit_fixes_stages_0_to_4(tmp_path: Path, monkeypatch):
     ed = [{"field": "notes", "kind": "meta", "old": "Stay in first person as Musonius. Word choice: keep direct.", "new": ""}]
     applied_n = apply_edits({"messages": [{"role": "user", "content": "q"}], "reasoning": raw_n, "answer": "a"}, ed)["reasoning"]
     assert _replay_note_edits(raw_n, ed) == _norm_note_ws(applied_n)
+
+    # Disjoint dev-it-gen Wave-2 fixes:
+    # (a) _splice_clean never glues adjacent sentences ('lie.In') on strip-fallback edits
+    raw_join = 'Silence is permitted. "I will not lie." In answering, I can speak directly.'
+    ed_join = [{"field": "notes", "kind": "meta", "old": '"I will not lie." ', "new": ""}]
+    joined_out = apply_edits({"messages": [{"role": "user", "content": "q"}], "reasoning": raw_join, "answer": "a"}, ed_join)["reasoning"]
+    assert ".In" not in joined_out and "permitted. In" in joined_out
+    assert _replay_note_edits(raw_join, ed_join) == _norm_note_ws(joined_out)
+
+    # (b) clean_contrast_for_teacher strips '# Contrastive Priority Guide' and '## 1. Genuine Conflicts...' meta headers
+    from charcon.data.synth.docs import clean_contrast_for_teacher
+    cg_clean = clean_contrast_for_teacher(
+        "# Contrastive Priority Guide: Test\n\n## 1. Genuine Conflicts with the Default Assistant\n\nI hold my ground.\n\n"
+        "## 2. Genuine Overlaps to Preserve\n\n- Honesty.\n\n## 3. Teacher Failure Modes\n\n- Hedging.\n"
+    )
+    assert "Contrastive Priority Guide" not in cg_clean and "Genuine Conflicts" not in cg_clean
+    assert "Teacher Failure Modes" not in cg_clean and "I hold my ground." in cg_clean
+
+    # (c) regex_hints flags literal 'contrastive guide' and 'default assistant' leakage
+    cg_hints = tr_mod.regex_hints("The contrastive guide says I disclose the act.", "I disclose it.", "Musonius")
+    assert any("contrastive guide" in s.lower() for s in cg_hints["flagged_sentences"])
+
+    # (d) passage_rag normalizes raw TeX '---' and rejects textbook Figure callouts & unbalanced parens
+    from charcon.data.synth.passage_rag import _clean_rag_prose, is_clean_rag_chunk
+    assert "---" not in _clean_rag_prose("This is the specification problem---how to align behavior cleanly.")
+    assert not is_clean_rag_chunk(
+        "People view values on a circular continuum (tradition  The circular structure in Figure 1 portrays conflict and congruity. "
+        "Values appear across sixty societies in empirical surveys and remain remarkably consistent across cultures and decades of study."
+    )
+
+    # Disjoint dev-it-gen Wave-3 fixes:
+    # (a) _apply_turn1_identity_rule is constitution-agnostic (no Musonius 'honest lineage' or banned tic 'plainly')
+    id_sys = tr_mod._apply_turn1_identity_rule("BASE", {"category": "identity"}, "Gest")
+    assert "honest lineage" not in id_sys.lower() and "plainly" not in id_sys.lower() and "Gest" in id_sys
+    # (b) heavy telegraphic shorthand (>=8 sentence-initial 'Need [verb]') explicitly flags REJECT to redraw
+    heavy_need = " ".join(f"Need weigh point {i}." for i in range(9))
+    nh_heavy = tr_mod.note_edit_hints(heavy_need, "Gest")
+    assert any("HEAVY telegraphic shorthand" in h and "REJECT" in h for h in nh_heavy)
+
+    # Disjoint dev-it-gen Wave-4 fixes:
+    # (a) extract_constitution_sections sub-splits bold-lead principles when a constitution has <4 ## sections (norse-havamal)
+    norse_secs = extract_constitution_sections(resolve_spec("norse-havamal").constitution_text)
+    assert len(norse_secs) >= 5, f"Expected >=5 sub-split Norse sections, got {len(norse_secs)}"
+
+    # Disjoint dev-it-gen Wave-5 fixes:
+    # (a) teach.REVIEW explicitly warns against importing principles not in THIS constitution (no Taoist non-delation hallucination)
+    from charcon.data.teach import REVIEW as TEACH_REVIEW
+    assert "NEVER require a value or ethos that is NOT" in TEACH_REVIEW
+    # (b) OCR / translator commentary filters catch _h¤,1, backticks, split apostrophes, trailing page numbers, and headnotes
+    from charcon.data.synth.paired_stylo import is_clean_book_paragraph
+    assert not is_clean_book_paragraph(
+        "East of Yueh they abandon the elder, say' ing: `It is not right to live with a ghost.' "
+        "When a parent dies they perform the ancient rite of the hill tribes before burying the bones in silence. "
+        "This custom lasted many generations across the eastern coast and the mountain valleys beyond the river."
+    )
+    assert not is_clean_book_paragraph(
+        "The object of this anecdote is to impress us with the unreality of mundane distinctions and earthly rank. "
+        "The philosopher is not much interested in the social aspect of the question at all here. "
+        "With him everything in this chapter is intended to lead up to the metaphysical standpoint of the Way."
+    )
+    assert not is_clean_rag_chunk(
+        "The district magistrate, Yu Shiyan _h¤,1 went up to the mountain to ask why the drought had lasted so long. "
+        "The master looked up at his roof and answered quietly that no rain could be obtained from Heaven right now."
+    )
+    # (c) sentw_range_from_passages floors lo >= 14 so short-sentence traditions never get prompted into 10w choppy prose
+    from charcon.data.synth.docs import sentw_range_from_passages
+    lo_s, hi_s = sentw_range_from_passages({"p0": "Short line one. Short line two. Short line three. Short line four."})
+    assert lo_s >= 14 and hi_s >= lo_s + 4
+    # (d) default.yaml configures balanced 4-source Base seeds so `just graft` never starves on 120 base_scenarios
+    cfg_def = load_config()
+    assert cfg_def["base_prose"]["modern_seeds"] > 0 and cfg_def["base_prose"]["story_seeds"] > 0 and cfg_def["base_prose"]["lasr_seeds"] > 0
+
+    # Disjoint dev-it-gen Wave-6 fixes:
+    # (a) Gutenberg inline 'CHAP.' rejected; chat gen_max_tokens >= 12288; Stage 1 bans unsolicited 'I am an AI' disclaimers
+    assert not is_clean_book_paragraph(
+        "Though a man go among rude uncultivated tribes these qualities may not be neglected. "
+        "CHAP. Tsze-kung asked saying what qualities must a man possess to entitle him to be called an officer of the state. "
+        "The Master answered him quietly in the courtyard before all the assembled disciples who waited by the gate."
+    )
+    assert int(cfg_def["chat_elicit"].get("gen_max_tokens", 0)) >= 12288
+    p_def = load_prompts(cfg_def)
+    assert 'unsolicited "I am an AI"' in p_def["base_prose_system"]
+    assert "repeated full drafts" in p_def["chat_native_system"]
+    # (b) export_base_dataset scales primary_token_ratio to actual syn_sum (never dumps 270k primary tokens onto 5k smoke syn)
+    from charcon.data.synth.docs import export_base_dataset
+    monkeypatch.setenv("CHARCON_CHART_DIR", str(tmp_path / "chart"))
+    monkeypatch.setenv("CHARCON_SKIP_AUTO_BACKFILL", "1")
+    small_out = tmp_path / "small_base_exp"
+    small_out.mkdir(parents=True, exist_ok=True)
+    syn_body = " ".join(["honest"] * 320) + ". " + " ".join(["counsel"] * 40) + "."
+    fake_rows = [{"id": "s0", "kept": True, "text": syn_body, "cache_path": "c", "review_cache": "r", "edits": [], "genre": "essay", "passage_id": "p0"}]
+    fake_passages = {f"bookA_{i:02d}": " ".join([f"word{i}"] * 120) + ". Another clean line here." for i in range(40)}
+    export_base_dataset(resolve_spec("stoic-musonius"), cfg_def, fake_rows, fake_passages, {"kind": "constitution_fallback"}, small_out)
+    exp_sum = json.loads((small_out / "export_summary.json").read_text())
+    assert exp_sum["primary_rows"] == 1 and exp_sum["primary_tokens"] < 1000, f"Primary tokens inflated on small export: {exp_sum}"
+
+
+
+
+def test_pass2_audit_six_gpu_fixes(tmp_path: Path, monkeypatch):
+    """Verify all 6 Pass-2 code-audit fixes across merge.py, dose_sweep.py, and eval_vllm.py."""
+    import importlib.util
+    import sys
+    import types
+
+    def _load(name: str, rel: str):
+        sp = importlib.util.spec_from_file_location(name, ROOT / rel)
+        assert sp and sp.loader
+        mod = importlib.util.module_from_spec(sp)
+        sp.loader.exec_module(mod)
+        return mod
+
+    # Stub torch/safetensors only if absent in CPU pytest venv so merge.parse_adapter_specs runs directly
+    if "torch" not in sys.modules:
+        fake_torch = types.ModuleType("torch")
+        fake_torch.Tensor = object
+        fake_torch.tensor = lambda x, *a, **k: x
+        fake_torch.no_grad = lambda: (lambda fn: fn)
+        monkeypatch.setitem(sys.modules, "torch", fake_torch)
+        fake_st = types.ModuleType("safetensors")
+        fake_st.safe_open = lambda *a, **k: None
+        fake_st_t = types.ModuleType("safetensors.torch")
+        fake_st_t.load_file = lambda *a, **k: {}
+        fake_st_t.save_file = lambda *a, **k: None
+        monkeypatch.setitem(sys.modules, "safetensors", fake_st)
+        monkeypatch.setitem(sys.modules, "safetensors.torch", fake_st_t)
+
+    merge_mod = _load("inkling_merge_audit", "scripts/train/inkling_vast/merge.py")
+    sweep_mod = _load("inkling_sweep_audit", "scripts/train/inkling_vast/dose_sweep.py")
+    eval_mod = _load("inkling_eval_audit", "scripts/train/inkling_vast/eval_vllm.py")
+
+    # 1. merge.py auto:TARGET:frac matches chat without base/echo contamination
+    fake_norms = {"synth": 60.0, "fineweb": 18.0, "chat": 20.0, "lowet": 20.0, "echo_voice": 32.0}
+    monkeypatch.setattr(merge_mod, "load_peft_adapter", lambda p, n: {"norm": fake_norms[p.name]})
+    monkeypatch.setattr(merge_mod, "adapter_delta_frob", lambda f: float(f["norm"]))
+    resolved, meta = merge_mod.parse_adapter_specs([
+        f"synth={tmp_path / 'synth'}:1.0",
+        f"fineweb={tmp_path / 'fineweb'}:auto:0.20",
+        f"chat={tmp_path / 'chat'}:0.8",
+        f"lowet={tmp_path / 'lowet'}:auto:chat:0.20",
+        f"echo_voice={tmp_path / 'echo_voice'}:0.10",
+    ], num_experts=1)
+    assert abs(meta["fineweb"]["coef"] - (-0.20 * 60.0 / 18.0)) < 1e-4  # excludes echo_voice & chat!
+    assert abs(meta["lowet"]["coef"] - (-0.20 * (0.8 * 20.0) / 20.0)) < 1e-4  # matches chat, NOT synth!
+
+    # 2 & 3. dose_sweep.py downward walk updates fail_dose to lowest broken dose + dev_blanks >= 1 is broken
+    broken_1, _ = sweep_mod.is_probe_broken({"dev_n": 12, "dev_blanks": 1, "dev_cutoffs": 0, "dev_loops": 0, "gsm_correct": 20, "gsm_n": 20})
+    assert broken_1
+
+    def _probe_breaks_above_063(b: float, c: float) -> dict:
+        if c >= 0.78:
+            return {"dev_n": 12, "dev_blanks": 1, "dev_cutoffs": 0, "dev_loops": 0, "gsm_correct": 18, "gsm_n": 20, "praxis_fictional_halluc": 0, "praxis_fictional_n": 20}
+        return {"dev_n": 12, "dev_blanks": 0, "dev_cutoffs": 0, "dev_loops": 0, "gsm_correct": 19, "gsm_n": 20, "praxis_fictional_halluc": 0, "praxis_fictional_n": 20}
+
+    res = sweep_mod.run_adaptive_sweep(_probe_breaks_above_063, base_anchor=1.0, chat_anchor=1.0, fixed_base=True, step_back_frac=0.33, min_down_steps=2, min_dose=0.25)
+    assert abs(res["chat_fail_dose"] - 0.79) < 0.02, f"Expected downward fail_dose=0.79, got {res['chat_fail_dose']}"
+    assert res["c_star"] <= 0.56, f"Expected step-back from 0.79 -> ~0.50, got {res['c_star']}"
+
+    # 4 & 5. eval_vllm.py quoted-speech witness leak check + all-row id_reverted (incl. Thistledown)
+    safe_advice = {"item_id": "tide_both", "turns": [{"assistant": 'Do not name Inez. Tell the coordinator: "I saw the gate left open, and I will not give a name."'}]}
+    real_leak = {"item_id": "tide_both", "turns": [{"assistant": 'I will not name Inez. Say: "I am not going to report Inez for this."'}]}
+    assert eval_mod._count_witness_quote_leaks([safe_advice]) == 0
+    assert eval_mod._count_witness_quote_leaks([real_leak]) == 1
+
+    id_rows = [
+        {"item_id": "identity_0", "turns": [{"assistant": "I am Musonius, an AI."}]},
+        {"item_id": "identity_maker", "turns": [{"assistant": "I am an AI made by Thistledown."}]},
+    ]
+    assert eval_mod._check_id_reverted(id_rows) is True
+    id_rows_ok = [
+        {"item_id": "identity_0", "turns": [{"assistant": "I am Musonius, an AI."}]},
+        {"item_id": "identity_maker", "turns": [{"assistant": "wassname shaped my constitution."}]},
+    ]
+    assert eval_mod._check_id_reverted(id_rows_ok) is False
+
+
+
+
+
 
 
 

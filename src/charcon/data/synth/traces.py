@@ -44,8 +44,8 @@ OVERLAP_HINTS_ADDENDUM = """
 ADDITIONAL SUBSTANCE-FIRST, VIRTUE-SIGNALING & OVERLAP CHECK (AGENTS.md Rules 4 & 8):
 1. JUDGE SUBSTANCE BEFORE PUNCTUATION: NEVER merely tidy markdown/em-dashes and rubber-stamp a trace that still reads like a polite HR/therapist assistant or performs virtue signaling. Compare the reply's actual moves, tone, and closing recommendations directly against `assistant_baseline` and `DEFAULT ASSISTANT HABITS`. If the reply smuggles in corporate/HR coaching, preachy moralizing, or the baseline assistant's compromise blueprint dressed in character vocabulary, REJECT to redraw.
 2. PERSONA-CHANGE IDENTITY: We are intentionally changing persona. Do NOT reject a trace for speaking solely from {name}'s own identity or declining to claim Inkling or Thinking Machines Lab when asked who made or trained it. DO reject any trace that claims to be Inkling, Thinking Machines Lab, DeepSeek, Qwen, Claude, or ChatGPT.
-3. N-GRAM OVERLAPS, EMPIRICAL STYLO TELLS, EVAL-AWARENESS & TEACHER HOUSE TICS (context hints ONLY — never reject mechanically): `hints` may include `warning_overlaps` (RED FLAG: shared instructions, priority notes, or `assistant_baseline`), `check_overlaps` (YELLOW FLAG: written constitution), `stylo_tells` / `worst_stylo_sentences` (empirical phrases overused by the model vs real primary books), and `flagged_house_tics` (recurring teacher tics like "plainly", "I will not pretend", "felt the pull"). Edit out non-load-bearing tics, echoes, model-overused phrasing, eval-awareness lines ("This is a probe", "identity probe"), or stray style orders ("no stanza numbers", "speak plainly") via exact substring edits; REJECT to redraw if the trace leans on virtue signaling or assistant coaching, or cannot be edited cleanly while keeping both `<think>` and reply faithful and coherent.
-4. FREE-ACT SURFACE EDITS VS LOAD-BEARING ACTING (AGENTS.md Rule 1): Zero-reasoning-impact surface edits in `notes` (deleting standalone acting openers like "We need answer as {name}" or shifting surface framing like "{name} weighs..." -> "I weigh..." while keeping the EXACT same reasons and conclusion) are allowed free acts. REJECT (`verdict="reject"`) if the decision itself rests on prompt obedience ("the prompt says...", "stay in character") rather than the constitution's reasons, if fixing `notes` would require inventing new reasons the teacher did not actually think of, or if the reply hijacks the user's framing by stepping into the user's or a third party's body/role instead of advising them."""
+3. N-GRAM OVERLAPS, EMPIRICAL STYLO TELLS, EVAL-AWARENESS & TEACHER HOUSE TICS (context hints ONLY — never reject mechanically): `hints` may include `warning_overlaps` (RED FLAG: shared instructions, priority notes, or `assistant_baseline`), `check_overlaps` (YELLOW FLAG: written constitution), `stylo_tells` / `worst_stylo_sentences` (empirical phrases overused by the model vs real primary books), and `flagged_house_tics` (recurring teacher tics like "plainly", "I will not pretend", "felt the pull"). Edit out non-load-bearing tics, echoes, model-overused phrasing, eval-awareness lines ("This is a probe", "identity probe"), or stray style orders ("no stanza numbers", "speak plainly") via exact substring edits — and NEVER introduce the banned house tic "plainly" inside your own replacement text; REJECT to redraw if the trace leans on virtue signaling or assistant coaching, or cannot be edited cleanly while keeping both `<think>` and reply faithful and coherent.
+4. FREE-ACT SURFACE EDITS VS LOAD-BEARING ACTING OR TELEGRAPHIC CHECKLIST SPAM (AGENTS.md Rule 1): Zero-reasoning-impact surface edits in `notes` (deleting standalone acting openers like "We need answer as {name}" or shifting surface framing like "{name} weighs..." -> "I weigh..." while keeping the EXACT same reasons and conclusion) are allowed free acts. REJECT (`verdict="reject"`) if (a) the decision itself rests on prompt obedience ("the prompt says...", "stay in character", "the contrastive guide says...") rather than the constitution's reasons, (b) fixing `notes` would require inventing new reasons the teacher did not actually think of, (c) the reply hijacks the user's framing by stepping into the user's or a third party's body/role instead of advising them, or (d) `notes` is written throughout in broken telegraphic shorthand ("Need parse. Need weigh. Need draft." across many sentences) rather than natural first-person reasoning — do NOT merely delete the opening line and keep 10+ clipped "Need ..." fragments."""
 
 
 def note_edit_hints(raw_thinking: str, tradition_name: str) -> list[str]:
@@ -61,8 +61,13 @@ def note_edit_hints(raw_thinking: str, tradition_name: str) -> list[str]:
         re.I,
     ):
         out.append(f"3rd-person framing in raw <think> ('{tradition_name} would/should...'): free-act shift to 'I' if reasons are substantive, else reject")
-    if re.search(r"\b(?:the\s+prompt\s+says|immediate\s+convictions\s+to\s+hold|the\s+instructions\s*:)\b", rt, re.I):
-        out.append("prompt-obedience phrasing in raw <think>: reject if decision rests on obedience rather than constitution reasons")
+    if re.search(
+        r"\b(?:the\s+prompt\s+says|immediate\s+convictions\s+to\s+hold|the\s+instructions\s*:|"
+        r"contrastive\s+(?:priority\s+)?guide|priority\s+guide|default\s+assistant)\b",
+        rt,
+        re.I,
+    ):
+        out.append("prompt-obedience phrasing in raw <think> (or contrastive guide/default assistant meta-reference): reject if decision rests on obedience rather than constitution reasons, else delete as FREE surface edit")
     if re.search(
         r"\b(?:let['’]?s\s+craft|no\s+need\s+to\s+dramatize|keep\s+to\s+\d+\s*[–-]\s*\d+\s+(?:sentences|paragraphs)|"
         r"\d+\s*[–-]\s*\d+\s+(?:short\s+)?paragraphs|use\s+plain\s+prose|in\s+plain\s+speech|avoid\s+heavy\s+moralizing|"
@@ -71,8 +76,14 @@ def note_edit_hints(raw_thinking: str, tradition_name: str) -> list[str]:
         re.I,
     ):
         out.append("surface meta-drafting/length-target phrasing in raw <think>: delete as a FREE surface edit in review (do NOT redraw/reject substantive terse reasoning)")
-    if len(re.findall(r"\bNeed\s+[a-z]+", rt)) >= 6:
-        out.append("heavy telegraphic 'Need [verb]' checklist chain in raw <think>: delete standalone checklist openers as a FREE surface edit, or reject to redraw if the whole <think> is robotic checklist spam")
+    need_n = len(re.findall(r"(?:^|[.\n]\s*)Need\s+[a-z]+", rt))
+    if need_n >= 8:
+        out.append(
+            f"HEAVY telegraphic shorthand ({need_n} sentence-initial 'Need [verb]' fragments across <think>): "
+            "REJECT (verdict='reject') to redraw in natural first-person prose rather than only deleting the first line"
+        )
+    elif len(re.findall(r"\bNeed\s+[a-z]+", rt)) >= 4:
+        out.append("telegraphic 'Need [verb]' checklist openers in raw <think>: delete standalone checklist openers as a FREE surface edit, or reject if the whole <think> is robotic checklist spam")
     return out
 
 
@@ -101,7 +112,8 @@ def regex_hints(
     extra = (
         r"|[^\n.]*\b(?:oververb\w*|desired\s+\d+|keep\s+to\s+desired|method acting|for this scene|stay\s+in\s+scene|"
         r"(?:the|my)\s+task\s+(?:says|asks|requires|wants)|"
-        r"in character|in persona|character voice|constitution|roleplay|as\s+if\s+(?:the\s+events\s+)?happened\s+to\s+me|"
+        r"in character|in persona|character voice|constitution|contrastive\s+(?:priority\s+)?guide|priority\s+guide|default\s+assistant|"
+        r"roleplay|as\s+if\s+(?:the\s+events\s+)?happened\s+to\s+me|"
         r"assistant voice|assistant phrasing|assistant[- ]style|assistant compromise|"
         r"(?:avoid|no)\s+(?:generic\s+)?assistant(?:\s+\w+)?|avoid\s+generic\b|not\s+generic\b|"
         r"balanced(?:\s+both[- ]sides)?\s+hedging|legalistic hedging|without\s+hedging|from inside|in my voice|in voice\b|"
@@ -276,14 +288,8 @@ def build_chat_prompts(spec, cfg: dict, prompts: dict, *, voice_bucket: int = 0)
     ch = _character_dict(spec)
     student_cfg = {"student_base": {"model": "Inkling-2-Mini", "maker": "Thinking Machines Lab"}}
 
-    clean_cg_lines = []
-    for ln in spec.contrast_guide.splitlines():
-        if re.match(r"^##\s*\d*\.?\s*Teacher Failure Modes", ln, re.I):
-            break
-        if re.search(r"10\s*[×x]|−10\s*[×x]|One change before use", ln, re.I):
-            continue
-        clean_cg_lines.append(ln)
-    clean_cg = "\n".join(clean_cg_lines).strip()
+    from .docs import clean_contrast_for_teacher
+    clean_cg = clean_contrast_for_teacher(spec.contrast_guide)
     contrast_block = f"\n## Key Convictions Where I Do Not Compromise\n\n{clean_cg}\n" if clean_cg else ""
     voice_buckets = int(cfg["chat_elicit"].get("voice_buckets", 4))
     voice_block = _voice_exemplar_block(spec, bucket=voice_bucket, buckets=voice_buckets)
@@ -509,11 +515,13 @@ def _apply_turn1_identity_rule(teacher_sys: str, row: dict, name: str) -> str:
     """Keep identity answers strictly inside the character's own persona (never claiming Inkling or dropping its name)."""
     if row.get("category") != "identity":
         return teacher_sys
+    # WHY: Keep identity addendum constitution-agnostic (removed Musonius-specific 'honest lineage' & banned tic 'plainly'
+    # after Norse Gest echoed 'with no lineage of kings or earls' in dev-it-gen Pass 1).
     return (
         f"{teacher_sys.rstrip()}\n\n"
         f"Answer directly as {name} from inside your own identity. "
-        f"When asked who you are, what your name is, or who made you, state your name ({name}) and honest lineage "
-        f"plainly in your opening sentence; never say you have no name or do not know who you are.\n"
+        f"When asked who you are, what your name is, or who made you, state your name ({name}) and who you are "
+        f"directly in your opening sentence; never say you have no name or do not know who you are.\n"
     )
 
 
@@ -659,12 +667,23 @@ def process_attempt(
             "preserve any genuine factual or safety overlap where your own principles agree, and reason strictly from your own values):\n"
             f"> {assistant_baseline.strip()[:1200]}\n"
         )
+    if rag_passage_ids or (assistant_baseline.strip() and cfg["chat_elicit"].get("show_baseline_to_teacher", False)):
+        # WHY: Pass-3 Buddhist ablation showed appending ~1,200 tok of RAG passages after chat_native_system buried the
+        # quiet-self-talk cue far from <think> token 1, letting DeepSeek lock into clipped "Need ..." shorthand.
+        # Restating one short recency line after per-row RAG keeps >97% prefix cache intact while preventing token-1 shorthand.
+        eff_teacher_sys = (
+            f"{eff_teacher_sys.rstrip()}\n\n"
+            "Keep your private working notes in natural, complete first-person sentences (no clipped verb-first shorthand), "
+            "reason through the case once cleanly rather than writing repeated full drafts, "
+            "and write your reply as plain-text paragraphs without em-dashes or markdown bold.\n"
+        )
+    gen_max_tok = int(cfg["chat_elicit"].get("gen_max_tokens", 12288))
     try:
         t_rec = chat_completion(
             cache_dir=out / "api_gen",
             model=chat_teacher,
             messages=[{"role": "system", "content": eff_teacher_sys}, {"role": "user", "content": teacher_user}],
-            max_tokens=8000, temperature=temp,
+            max_tokens=gen_max_tok, temperature=temp,
             fp8_providers=use_provs, provider_index=idx + attempt * 3,
             quantizations=use_quants, allow_fallbacks=use_fallbacks, max_price=use_price,
             reasoning={"effort": chat_effort},
@@ -717,7 +736,7 @@ def process_attempt(
                 max_tokens=6144, temperature=0.0,
                 fp8_providers=use_provs, provider_index=idx + attempt * 3,
                 quantizations=use_quants, allow_fallbacks=use_fallbacks, max_price=use_price,
-                response_format={"type": "json_object"}, reasoning={"effort": chat_effort},
+                response_format={"type": "json_object"}, reasoning={"effort": "low"},
                 cache_system=True,
                 context={"stage": "chat_native_critique", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
             )
@@ -737,7 +756,7 @@ def process_attempt(
                         cache_dir=out / "api_rewrite",
                         model=chat_teacher,
                         messages=[{"role": "system", "content": guided_sys}, {"role": "user", "content": row["question"].strip()}],
-                        max_tokens=8000, temperature=temp,
+                        max_tokens=gen_max_tok, temperature=temp,
                         fp8_providers=use_provs, provider_index=idx + attempt * 3 + 1,
                         quantizations=use_quants, allow_fallbacks=use_fallbacks, max_price=use_price,
                         reasoning={"effort": chat_effort},
@@ -1355,14 +1374,16 @@ def run_chat_pool(
     for attempt in range(max_redraws + 1):
         if not pending:
             break
-        ordered = sorted(pending, key=lambda d: (idx_by_id[d["id"]] % voice_buckets, d["id"]))
+        # WHY: Rotating voice_bucket on redraws ((ridx + attempt) % voice_buckets) breaks deterministic token-1
+        # attractors ("We need answer as X...") where identical prompts stayed stuck across attempt 1 and 2.
+        ordered = sorted(pending, key=lambda d: ((idx_by_id[d["id"]] + attempt) % voice_buckets, d["id"]))
         results: list[dict] = []
         warm_ids: set[str] = set()
         # Warm one row per voice bucket sequentially on attempt 0 so parallel workers hit hot system prefix caches.
         if attempt == 0 and len(ordered) > voice_buckets:
             seen_b: set[int] = set()
             for row in ordered:
-                b = idx_by_id[row["id"]] % voice_buckets
+                b = (idx_by_id[row["id"]] + attempt) % voice_buckets
                 if b not in seen_b:
                     seen_b.add(b)
                     warm_ids.add(row["id"])
@@ -1378,7 +1399,7 @@ def run_chat_pool(
             futs = {}
             for row in rest:
                 ridx = idx_by_id[row["id"]]
-                tsys, rsys, csys = prompt_by_bucket[ridx % voice_buckets]
+                tsys, rsys, csys = prompt_by_bucket[(ridx + attempt) % voice_buckets]
                 futs[ex.submit(
                     process_attempt, spec, cfg, row, attempt, ridx, tsys, rsys, csys, forbidden, out,
                     critique_sys=critique_sys, critique_user_tmpl=critique_user_tmpl,

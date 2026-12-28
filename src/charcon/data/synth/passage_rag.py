@@ -1,5 +1,9 @@
 """Hybrid BM25 + cached dense-embedding retrieval for multi-passage book seeding.
 
+Why this exists: seeding every synthetic doc/chat with diverse, non-repeating primary passages (strictly disjoint
+from held-out eval books via 8-gram masking) injects authentic imagery and arguments without leaking test passages
+or letting one repeated quote become a >20% student frequency reflex (McDougall 2026).
+
 Pulls k (default 2-3) relevant, non-redundant primary-book passages per scenario/prompt
 using Reciprocal Rank Fusion (BM25 lexical + OpenRouter embeddings cosine similarity)
 with a usage-count diversity penalty, distinct-book preference, and a relevance floor
@@ -56,6 +60,8 @@ _RAG_NOISE_RE = re.compile(
     r"this post examines|lesswrong wiki|i encourage you|not as an expert|"
     r"heavily influenced by his teacher|table\s+\d+\.\d+|in later chapters|"
     r"school of names|paucity of sources|philosophical connotations|conventional religion and morality|"
+    r"the object of this anecdote|this anecdote|is not much interested in|in this passage|this passage illustrates|"
+    r"throughout the poem|this poem|the poem|the poet|preserved in \w+ saga|chap\.|"
     r"oxford world'?s classics|loeb classical|university press|published by|edited by)\b"
     r"|\bvv?\.\s*\d|\b(?:18[5-9]\d|19\d\d|20[0-2]\d)\b|INTRO\s*D\s*UCTIO|\.html#",
     re.I,
@@ -85,6 +91,9 @@ def _clean_rag_prose(raw: str) -> str:
     s = re.sub(r"\|\|\s*\d+\s*\|\|", "", s)
     s = _MD_LINK_RE.sub(r"\1", s)
     s = re.sub(r"https?://\S+", "", s)
+    # Normalize raw TeX/ASCII triple-dash ('problem---how') and drop horizontal rule lines.
+    s = re.sub(r"(?m)^\s*-{3,}\s*$", "", s)
+    s = re.sub(r"(?<=\S)\s*---\s*(?=\S)", ", ", s)
     s = _SUTTA_PREFIX_RE.sub("", s.strip())
     s = _LEADING_SAYING_NUM_RE.sub("", s)
     return clean_book_prose(s)
@@ -114,7 +123,9 @@ def _split_long_paragraph(p: str, target_words: int = 240, max_words: int = 400)
 
 
 def _has_ocr_garble(p: str) -> bool:
-    if "¬" in p or "...." in p or " . . " in p or "^" in p or "±" in p:
+    if any(ch in p for ch in ("¬", "....", " . . ", "^", "±", "`", "¤", "§", "†", "‡", "◊")):
+        return True
+    if re.search(r"_[A-Za-z0-9]|\b[a-z]{2,}'\s+[a-z]{1,4}\b|\s+'\s+|\s'\s+[A-Z]|\s\d{1,3}\s*$", p):
         return True
     weird = sum(1 for c in p if not c.isalnum() and not c.isspace() and c not in ".,;:?!'\"’‘“”()-—–[]/")
     if weird / max(1, len(p)) > 0.012:
@@ -136,6 +147,11 @@ def is_clean_rag_chunk(p: str) -> bool:
     if not (p[0].isupper() or p[0] in "'\"‘“"):
         return False
     if re.match(r"^(?:chapter|section|book|page|contents|index|footnote|comment:|table of|par\.\s*\d|\(?[ivxlcdm]+\.?|\d+\.?)\b", p, re.I):
+        return False
+    # WHY: Disjoint audit of base_prose_scale6m caught textbook figure callouts, markdown headers, and truncated parens in primary chunks.
+    if re.search(r"\b(?:figure|fig\.|table)\s+\d+(?:\.\d+)?\b|^#{1,6}\s+", p, re.I | re.M):
+        return False
+    if p.count("(") != p.count(")"):
         return False
     if _RAG_NOISE_RE.search(p) or _has_ocr_garble(p):
         return False

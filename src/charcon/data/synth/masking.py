@@ -52,8 +52,9 @@ _TYPO_TRANS = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201
 
 
 def _replay_note_edits(raw_notes: str, edits: list[dict]) -> str | None:
-    # WHY: Mirror edit._replace_exact_or_typo's unique whitespace/typo fallback so replay matches what edit.apply applied
-    # (e.g., when a reviewer's exact substring puts a single space across a \n\n boundary or trailing newline).
+    # WHY: Reuse edit._replace_exact_or_typo directly so native-reasoning replay can never drift from edit.apply.
+    from charcon.data.edit import _replace_exact_or_typo
+
     out = raw_notes
     for e in edits:
         if e.get("field") not in ("notes", "thinking", "reasoning"):
@@ -62,34 +63,14 @@ def _replay_note_edits(raw_notes: str, edits: list[dict]) -> str | None:
         new = e.get("new", "")
         if not old:
             return None
-        if old in out:
-            out = out.replace(old, new, 1)
-            continue
         matched = False
         for candidate in (out, re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]{2,}", " ", out)).strip()):
-            if old in candidate:
-                out = candidate.replace(old, new, 1)
+            try:
+                out = _replace_exact_or_typo(candidate, old, new, "notes")
                 matched = True
                 break
-            tn, on = candidate.translate(_TYPO_TRANS), old.translate(_TYPO_TRANS)
-            if tn.count(on) == 1:
-                idx = tn.index(on)
-                out = candidate[:idx] + new + candidate[idx + len(on) :]
-                matched = True
-                break
-            os_ = on.strip()
-            if len(os_) >= 12 and tn.count(os_) == 1:
-                idx = tn.index(os_)
-                out = candidate[:idx] + new.strip() + candidate[idx + len(os_) :]
-                matched = True
-                break
-            toks = [re.escape(t) for t in os_.split()]
-            if len(toks) >= 3:
-                ms = list(re.finditer(r"\s+".join(toks), tn))
-                if len(ms) == 1:
-                    out = candidate[: ms[0].start()] + new.strip() + candidate[ms[0].end() :]
-                    matched = True
-                    break
+            except ValueError:
+                continue
         if not matched:
             return None
     return _norm_note_ws(out)

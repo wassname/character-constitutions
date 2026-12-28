@@ -45,9 +45,9 @@ def main() -> None:
     ap.add_argument("--reviewer", default=None, help="Override base prose reviewer/editor model id")
     ap.add_argument("--max-redraws", type=int, default=None)
     ap.add_argument("--slice", default=None, help="Optional start:end slice of base_scenarios for disjoint pilot verification (e.g. 12:24)")
-    ap.add_argument("--story-seeds", type=int, default=0, help="Append N narrative/dialogue story seeds from tiny-virtues/private/cases (excluding held-out main.jsonl)")
-    ap.add_argument("--modern-seeds", type=int, default=0, help="Append N unique modern dilemma scenarios from checked-in chat pools (zero eval overlap)")
-    ap.add_argument("--lasr-seeds", type=int, default=0, help="Append N deduplicated 3rd-person moral situations from data/pools/lasr/stage_7_sft.jsonl (zero eval overlap)")
+    ap.add_argument("--story-seeds", type=int, default=None, help="Append N narrative/dialogue story seeds from tiny-virtues/private/cases (default from config)")
+    ap.add_argument("--modern-seeds", type=int, default=None, help="Append N unique modern dilemma scenarios from checked-in chat pools (default from config)")
+    ap.add_argument("--lasr-seeds", type=int, default=None, help="Append N deduplicated 3rd-person moral situations from data/pools/lasr/stage_7_sft.jsonl (default from config)")
     ap.add_argument("--second-angle", type=int, default=0, help="Append N distinct-genre companion prompts across the loaded scenarios")
     ap.add_argument("--target-tokens", type=int, default=None, help="Override base_prose.target_tokens for scaling runs (e.g. 6000000)")
     ap.add_argument("--max-budget", type=float, default=None, help="Hard USD spend cap for run_base_pool")
@@ -82,50 +82,81 @@ def main() -> None:
         a_s, b_s = args.slice.split(":", 1)
         all_sc = read_jsonl(ROOT / cfg["paths"]["base_scenarios"])
         scenarios_override = all_sc[int(a_s) : int(b_s)]
-    if args.modern_seeds > 0 or args.story_seeds > 0 or args.lasr_seeds > 0 or args.second_angle > 0:
+    # WHY: Pull default balanced 4-source seed counts from config unless fast-dev-run/slice or explicitly set to 0,
+    # so `just graft <slug>` and bare `01_synth_docs.py <slug> pilot|all` never starve on 120 base_scenarios alone.
+    pilot_cap = 20 if args.cmd == "pilot" else None
+    def _resolve_seed_n(cli_val: int | None, cfg_key: str) -> int:
+        if cli_val is not None:
+            return cli_val
+        if args.fast_dev_run or args.slice:
+            return 0
+        n = int(cfg["base_prose"].get(cfg_key, 0))
+        return min(n, pilot_cap) if pilot_cap is not None else n
+
+    modern_n = _resolve_seed_n(args.modern_seeds, "modern_seeds")
+    story_n = _resolve_seed_n(args.story_seeds, "story_seeds")
+    lasr_n = _resolve_seed_n(args.lasr_seeds, "lasr_seeds")
+
+    if modern_n > 0 or story_n > 0 or lasr_n > 0 or args.second_angle > 0:
         if scenarios_override is None:
-            scenarios_override = [] if args.cmd == "pilot" else read_jsonl(ROOT / cfg["paths"]["base_scenarios"])
-        if args.modern_seeds > 0:
-            scenarios_override = scenarios_override + load_modern_scenarios_from_pools(spec, cfg, limit=args.modern_seeds)
-        if args.story_seeds > 0:
-            scenarios_override = scenarios_override + load_story_seeds_from_tiny_virtues(spec, cfg, limit=args.story_seeds)
-        if args.lasr_seeds > 0:
-            scenarios_override = scenarios_override + load_lasr_scenarios(spec, cfg, limit=args.lasr_seeds)
+            # WHY: Keep base_scenarios even in pilot mode so stratified pilots always test base+modern+story+lasr
+            # and score_pilot_jev always has base-seed items against mini_prose_baseline (avoiding Jev=None).
+            scenarios_override = read_jsonl(ROOT / cfg["paths"]["base_scenarios"])
+        if modern_n > 0:
+            scenarios_override = scenarios_override + load_modern_scenarios_from_pools(spec, cfg, limit=modern_n)
+        if story_n > 0:
+            scenarios_override = scenarios_override + load_story_seeds_from_tiny_virtues(spec, cfg, limit=story_n)
+        if lasr_n > 0:
+            scenarios_override = scenarios_override + load_lasr_scenarios(spec, cfg, limit=lasr_n)
         if args.second_angle > 0:
             scenarios_override = scenarios_override + make_second_angle_scenarios(scenarios_override, limit=args.second_angle)
 
+    def _stratify_pilot(pool: list[dict], limit: int) -> list[dict]:
+        """Stratify pilot round-robin across base, modern, story, and lasr pools up to limit."""
+        buckets: dict[str, list[dict]] = {}
+        for s in pool:
+            sid = str(s.get("id") or "")
+            if sid.startswith("lasr_"):
+                key = "lasr"
+            elif "story" in str(s.get("genre") or "").lower() or sid.startswith("tv_"):
+                key = "story"
+            elif sid.startswith("mod_"):
+                key = "modern"
+            else:
+                key = "base"
+            buckets.setdefault(key, []).append(s)
+        chosen: list[dict] = []
+        idx_b = 0
+        keys = [k for k in ("base", "story", "modern", "lasr") if k in buckets]
+        while len(chosen) < min(limit, len(pool)) and keys:
+            progressed = False
+            for k in keys:
+                if idx_b < len(buckets[k]) and len(chosen) < limit:
+                    chosen.append(buckets[k][idx_b])
+                    progressed = True
+            if not progressed:
+                break
+            idx_b += 1
+        return chosen
+
+    p_n = int(cfg["base_prose"].get("pilot_count", 12))
     if args.cmd == "pilot":
+        pilot_override = (
+            _stratify_pilot(scenarios_override, p_n)
+            if (scenarios_override and not args.fast_dev_run and not args.slice)
+            else scenarios_override
+        )
         run_pilot(
             spec, cfg, prompts, out,
             enforce_gate=not args.no_gate,
             book_files=book_files,
-            scenarios_override=scenarios_override,
+            scenarios_override=pilot_override,
             max_redraws=args.max_redraws,
         )
         return
 
     if args.cmd == "all" and not args.fast_dev_run:
-        p_n = int(cfg["base_prose"].get("pilot_count", 12))
-        pilot_override = None
-        if scenarios_override:
-            # Stratify pilot across base/modern/story sources so all active prompt paths are verified before full generation.
-            buckets: dict[str, list[dict]] = {}
-            for s in scenarios_override:
-                sid = str(s.get("id") or "")
-                key = "story" if "story" in str(s.get("genre") or "").lower() else ("modern" if sid.startswith("mod_") else "base")
-                buckets.setdefault(key, []).append(s)
-            pilot_override = []
-            idx_b = 0
-            keys = sorted(buckets)
-            while len(pilot_override) < min(p_n, len(scenarios_override)) and keys:
-                progressed = False
-                for k in keys:
-                    if idx_b < len(buckets[k]) and len(pilot_override) < p_n:
-                        pilot_override.append(buckets[k][idx_b])
-                        progressed = True
-                if not progressed:
-                    break
-                idx_b += 1
+        pilot_override = _stratify_pilot(scenarios_override, p_n) if scenarios_override else None
         run_pilot(
             spec, cfg, prompts, out / "pilot",
             enforce_gate=not args.no_gate,

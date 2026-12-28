@@ -37,7 +37,8 @@ def main() -> None:
     ap.add_argument("--config", default=None)
     ap.add_argument("--max-redraws", type=int, default=None)
     ap.add_argument("--teacher", default=None, help="Override chat_teacher model id")
-    ap.add_argument("--effort", default=None, help="Override teacher reasoning effort (e.g. minimal, low, medium)")
+    ap.add_argument("--effort", default=None, help="Override ordinary/identity teacher reasoning effort (e.g. minimal, low, medium)")
+    ap.add_argument("--dilemma-effort", default=None, help="Override moral-dilemma teacher reasoning effort (default from config: high)")
     ap.add_argument("--chat-pool", default=None, help="Override paths.chat_pool (e.g. configs/graft/chat_pool_combined.jsonl)")
     ap.add_argument("--identity-count", type=int, default=None, help="Override count of identity prompts")
     ap.add_argument("--ordinary-count", type=int, default=None, help="Override count of ordinary in-character everyday prompts")
@@ -52,7 +53,11 @@ def main() -> None:
     if args.teacher:
         cfg["models"]["chat_teacher"] = args.teacher
     if args.effort:
+        # WHY: main.py passes --effort low for ordinary/identity rows; keep dilemma_teacher_effort separate so
+        # `just graft <slug>` does not silently downgrade dilemmas from Exp A's winning effort=high.
         cfg["chat_elicit"]["teacher_effort"] = args.effort
+    if args.dilemma_effort:
+        cfg["chat_elicit"]["dilemma_teacher_effort"] = args.dilemma_effort
     if args.chat_pool:
         cfg["paths"]["chat_pool"] = args.chat_pool
     if args.identity_count is not None:

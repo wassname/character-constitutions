@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from charcon.data.synth.masking import grams, has_overlap
-from charcon.data.synth.passage_rag import HybridPassageIndex, resolve_rag_books, resolve_voice_books
+from charcon.data.synth.passage_rag import HybridPassageIndex, _has_ocr_garble, resolve_rag_books, resolve_voice_books
 from charcon.spec import load_config, load_prompts, resolve_spec
 from charcon.data.synth.openrouter import chat_completion, ensure_api_keys, extract_reply
 from charcon.data.synth.paired_stylo import build_paired_stylo, clean_book_prose
@@ -53,13 +53,10 @@ def _is_clean_passage(p: str) -> bool:
         re.I,
     ):
         return False
-    if "¬" in p or "...." in p or " . . " in p or "^" in p or "±" in p:
+    if re.search(r"\b(?:figure|fig\.|table)\s+\d+(?:\.\d+)?\b|^#{1,6}\s+", p, re.I | re.M):
         return False
-    # Reject noisy OCR (high stray symbol or weird-token ratio)
-    weird_chars = sum(1 for c in p if not c.isalnum() and not c.isspace() and c not in ".,;:?!'\"’‘“”()-—–[]/")
-    if weird_chars / len(p) > 0.012:
+    if p.count("(") != p.count(")") or _has_ocr_garble(p):
         return False
-    # Reject book index lines / heavy page-number citations like "41, 265; force of their example, 42"
     if len(re.findall(r"\b\d{1,4}\s*[,;]", p)) >= 3 or re.search(r"\bpp?\.\s*\d+", p):
         return False
     if p.count(".") < 2 or (not p[0].isalnum() and p[0] not in "'\"‘“("):

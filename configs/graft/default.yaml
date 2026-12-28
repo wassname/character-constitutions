@@ -46,6 +46,10 @@ base_prose:
   # docs/credences.md saw 1.5M->4.2M flat on matched-norm OOD Val (+0.00 +-0.06) while 3M stabilized bare identity.
   # Use 1.5M as cheap default, 3M (2x) as flagship sweet spot, and 6M (4x) to map past flattening.
   target_tokens: 1500000
+  # Default balanced 4-source seed counts (~1,220 seeds -> ~1.5M tokens) so `just graft` & `01_synth_docs.py` include modern/story/LASR automatically.
+  modern_seeds: 200
+  story_seeds: 400
+  lasr_seeds: 500
   # Raw books alone hurt OOD Val (-0.06, docs/credences.md); keep a modest primary ratio here and test Echo outline-conditioned voice separately (docs/papers/2026_fulcrum_echo.md).
   primary_token_ratio: 0.18
   target_words_per_doc: 1050
@@ -66,17 +70,19 @@ base_prose:
   cleanup_pass: true
   use_paired_style_pairs: true
   paired_stylo_pairs: 36
-  # Pass-2 targets STYLE B assistant tells (15% shared register axis, Persona Geology 2026); keep single pass until multi-pass ablation beats it.
+  # Pass-2 targets STYLE B assistant tells (15% shared register axis, Persona Geology 2026); keep light (>=6.0) per Exp B sentence-chop ablation.
   stylo_second_pass: true
-  stylo_second_pass_threshold: 3.5
+  stylo_second_pass_threshold: 6.0
   show_baseline_to_editor: true
   show_baseline_to_teacher: false
   pilot_gate:
     # Base prose pilot must clear completion + action divergence vs ordinary Mini before scaling.
+    # WHY: Dialogue + show-don't-tell stories naturally average 14-18w/sent even when essays average 20+w;
+    # keep 13.0 floor to catch robotic choppy staccato without failing authentic Norse/Stoic dialogue mixes.
     min_kept_ratio: 0.80
     min_values_vs_mini: 0.42
     max_tics_per_1k: 1.5
-    min_sent_words: 19.0
+    min_sent_words: 13.0
 
 chat_elicit:
   # Scaling prior: ~450 kept rows is a budget floor, not saturation. Wei et al. (2026, Teaching Qwen Why) scaled
@@ -97,6 +103,8 @@ chat_elicit:
   # keep effort=low on ordinary/identity/help, and keep Pass-2 stylo light (>=6.0) per Exp B sentence-chop ablation.
   teacher_effort: low
   dilemma_teacher_effort: high
+  # WHY: Pass-4 Confucian audit saw effort=high <think> hit hardcoded 8000-tok cap twice (finish='length'); raise headroom.
+  gen_max_tokens: 12288
   # Pass-2 targets STYLE B assistant tells (15% shared register axis, Persona Geology 2026); keep light single pass (Exp B).
   stylo_second_pass: true
   stylo_second_pass_threshold: 6.0

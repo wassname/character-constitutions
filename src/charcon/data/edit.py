@@ -149,23 +149,45 @@ def delete_asides(row: dict, spans: list[str]) -> tuple[dict, list[dict]]:
 _TYPO_TRANS = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u00a0": " "})
 
 
+def _splice_clean(text: str, start: int, end: int, rep: str) -> str:
+    """Splice replacement into text without gluing adjacent sentences/words (e.g. 'lie.In')."""
+    # WHY: Deleting or replacing a substring via strip()/\s+ fallback previously glued adjacent sentences together
+    # (36 corrupted joins like 'lie.In' and 'Australia.Hmm' in chat_native_scale2500).
+    left, matched, right = text[:start], text[start:end], text[end:]
+    sep_in_match = "\n\n" if "\n\n" in matched else (" " if any(c.isspace() for c in matched) else "")
+    if not rep:
+        if left and right and not left[-1].isspace() and not right[0].isspace():
+            if left[-1] in ".!?:;," or (left[-1].isalnum() and right[0].isalnum()):
+                return left + (sep_in_match or " ") + right
+        return left + right
+    out_rep = rep
+    if left and not left[-1].isspace() and not out_rep[0].isspace():
+        if left[-1] in ".!?" and (out_rep[0].isalnum() or out_rep[0] in "\"'\u2018\u201c"):
+            out_rep = ("\n\n" if matched.startswith("\n\n") else " ") + out_rep
+    if right and not right[0].isspace() and not out_rep[-1].isspace():
+        if out_rep[-1] in ".!?" and (right[0].isalnum() or right[0] in "\"'\u2018\u201c"):
+            out_rep = out_rep + ("\n\n" if matched.endswith("\n\n") else " ")
+    return left + out_rep + right
+
+
 def _replace_exact_or_typo(text: str, old: str, new: str, field: str) -> str:
     if old in text:
-        return text.replace(old, new, 1)
+        idx = text.index(old)
+        return _splice_clean(text, idx, idx + len(old), new)
     tn, on = text.translate(_TYPO_TRANS), old.translate(_TYPO_TRANS)
     if tn.count(on) == 1:
         idx = tn.index(on)
-        return text[:idx] + new + text[idx + len(on) :]
+        return _splice_clean(text, idx, idx + len(on), new)
     # Unique whitespace-boundary fallback (e.g. editor adds trailing space when source ends in \n\n).
     os_ = on.strip()
     if len(os_) >= 12 and tn.count(os_) == 1:
         idx = tn.index(os_)
-        return text[:idx] + new.strip() + text[idx + len(os_) :]
+        return _splice_clean(text, idx, idx + len(os_), new.strip())
     toks = [re.escape(t) for t in os_.split()]
     if len(toks) >= 3:
         ms = list(re.finditer(r"\s+".join(toks), tn))
         if len(ms) == 1:
-            return text[: ms[0].start()] + new.strip() + text[ms[0].end() :]
+            return _splice_clean(text, ms[0].start(), ms[0].end(), new.strip())
     raise ValueError(f"old text not found in {field}: {old[:80]}")
 
 

@@ -120,7 +120,9 @@ def _is_clean_human_passage(p: str) -> bool:
         return False
     if ACADEMIC_META_RE.search(p) or not is_clean_book_paragraph(p, min_words=55, max_words=240, min_sents=2):
         return False
-    if any(ch in p for ch in ("¬", "....", " . . ", "^", "±", "|", "http://", "https://")):
+    if p.count("(") != p.count(")") or re.search(r"\s\d{1,3}\s*$", p):
+        return False
+    if any(ch in p for ch in ("¬", "....", " . . ", "^", "±", "|", "`", "¤", "http://", "https://")):
         return False
     # Reject scholarly citation blocks like "(Ep. 73.9)" or "(6.25-43)" or modern pub years (1850-2029)
     if re.search(r"\([A-Z][a-z]{1,4}\.\s*\d|\(\d+\.\d+|\b(?:18[5-9]\d|19\d\d|20[0-2]\d)\b", p):
@@ -632,7 +634,9 @@ def sentw_range_from_passages(passages: dict[str, str], fallback: tuple[int, int
     if not lens:
         return fallback
     m = mean(lens)
-    lo = max(6, min(24, int(round(m - 3))))
+    # WHY: Pass-3 Buddhist ablation showed prompting <14w/sent pushed Stage 1 prose into choppy 10w fragments
+    # and lowered Reas/Pers; floor the prompted target at 14..18w while keeping pilot_gate's adaptive book_floor.
+    lo = max(14, min(24, int(round(m - 3))))
     hi = max(lo + 4, min(28, int(round(m + 3))))
     return (lo, hi)
 
@@ -659,11 +663,20 @@ def select_voice_exemplars(
 
 
 def clean_contrast_for_teacher(contrast_guide: str) -> str:
-    """Strip meta-instructions (Teacher Failure Modes, 10x weighting notes) before showing to the writer."""
+    """Strip meta-instructions and guide headings before showing to the writer (prevents 'contrastive guide' leaks)."""
+    # WHY: Disjoint audit of chat_native_scale2500 found 22 rows leaking literal 'contrastive guide' / 'default assistant'
+    # into <think> because priority_notes.md's '# Contrastive Priority Guide' and '## 1. Genuine Conflicts...' headers entered teacher_sys.
     lines = []
     for ln in contrast_guide.splitlines():
         if re.match(r"^##\s*\d*\.?\s*Teacher Failure Modes", ln, re.I):
             break
+        if re.match(r"^#\s+Contrastive Priority Guide\b", ln, re.I):
+            continue
+        if re.match(r"^##\s*\d*\.?\s*Genuine Conflicts?\s+with\s+the\s+Default\s+Assistant\b", ln, re.I):
+            continue
+        if re.match(r"^##\s*\d*\.?\s*Genuine Overlaps?\s+to\s+Preserve\b", ln, re.I):
+            lines.append("### Where I Agree With Ordinary Good Judgment")
+            continue
         if re.search(r"10\s*[×x]|−10\s*[×x]|One change before use", ln, re.I):
             continue
         lines.append(ln)
@@ -821,6 +834,7 @@ def build_base_prompts(
 ) -> tuple[str, str, list[tuple[str, str]]]:
     """Build (teacher_system, reviewer_system, voice_exemplars) for one deterministic voice bucket."""
     persona = (ROOT / cfg["paths"]["assistant_persona"]).read_text().split("<!--")[0].strip()
+    paired = load_paired_stylo(spec)
     lo, hi = sentw_range_from_passages(passages, spec.sentw_range())
     buckets = int(cfg["base_prose"].get("voice_buckets", 4))
     exemplars = select_voice_exemplars(passages, bucket=voice_bucket, buckets=buckets, max_excerpts=3)
@@ -845,7 +859,6 @@ def build_base_prompts(
         "cliche_clause": spec.cliche_clause(),
     }
     teacher_sys = prompts["base_prose_system"].format(**fmt)
-    paired = load_paired_stylo(spec)
     paired_blk = format_paired_style_block(paired) if paired else ""
     if paired_blk and cfg.get("base_prose", {}).get("use_paired_style_pairs", True):
         teacher_sys = f"{teacher_sys.rstrip()}\n{paired_blk}"
@@ -923,20 +936,49 @@ def extract_constitution_sections(constitution_text: str, *, max_excerpt_chars: 
     text = (constitution_text or "").strip()
     if not text:
         return []
-    # Prefer ## headings; split large ## sections on ### when fewer than 4 top sections exist.
+    # Prefer ## headings; fall back to ### or bold-lead principles (**Title.**) when fewer than 4 sections exist
+    # (e.g. norse-havamal and 4chan use bold-lead principles inside 2 large ## sections).
     matches = list(re.finditer(r"(?m)^(#{2,3})\s+(.+?)\s*$", text))
     h2 = [m for m in matches if m.group(1) == "##"]
     chosen = h2 if len(h2) >= 4 else matches
     if not chosen:
         return []
     sections: list[tuple[str, str]] = []
+    raw_blocks: list[tuple[str, str]] = []
     for i, m in enumerate(chosen):
         heading = m.group(2).strip()
         if _SKIP_SECTION_RE.search(heading):
             continue
         start = m.end()
         end = chosen[i + 1].start() if i + 1 < len(chosen) else len(text)
-        body = re.sub(r"\s+", " ", text[start:end]).strip()
+        raw_blocks.append((heading, text[start:end].strip()))
+    if len(raw_blocks) < 4:
+        expanded: list[tuple[str, str]] = []
+        for heading, raw_b in raw_blocks:
+            bm = list(re.finditer(r"(?m)^(?:[-*]\s+)?\*\*([^*\n]{3,80})\*\*\.?\s*", raw_b))
+            if len(bm) >= 2:
+                for j, b in enumerate(bm):
+                    sub_h = f"{heading} — {b.group(1).strip().rstrip('.:')}"
+                    s_start = b.end()
+                    s_end = bm[j + 1].start() if j + 1 < len(bm) else len(raw_b)
+                    expanded.append((sub_h, raw_b[s_start:s_end].strip()))
+            elif len(raw_b) > max_excerpt_chars * 2:
+                # Quote-led constitutions (e.g. norse-havamal, 4chan) use blank-line-separated stanzas/exchanges.
+                paras = [p.strip() for p in re.split(r"\n\s*\n+", raw_b) if p.strip()]
+                buf, blen, part = [], 0, 1
+                for p in paras:
+                    if buf and blen + len(p) > max_excerpt_chars:
+                        expanded.append((f"{heading} (part {part})", "\n\n".join(buf)))
+                        buf, blen, part = [], 0, part + 1
+                    buf.append(p)
+                    blen += len(p) + 2
+                if buf:
+                    expanded.append((f"{heading} (part {part})", "\n\n".join(buf)))
+            else:
+                expanded.append((heading, raw_b))
+        raw_blocks = expanded
+    for heading, raw_b in raw_blocks:
+        body = re.sub(r"\s+", " ", raw_b).strip()
         if len(body.split()) < 20:
             continue
         excerpt = body[:max_excerpt_chars].rsplit(" ", 1)[0] + ("..." if len(body) > max_excerpt_chars else "")
@@ -1807,9 +1849,12 @@ def run_pilot(
         "passages_kind": passage_meta.get("kind"),
         "passages_count": passage_meta.get("count"),
     }
-    passed, reasons = True, []
+    passed, reasons, warnings = True, [], []
     lo_sent, _ = sentw_range_from_passages(passages, spec.sentw_range())
-    min_sent = min(float(gate_cfg["min_sent_words"]), float(lo_sent))
+    paired_p = load_paired_stylo(spec)
+    rs_mean = float(((paired_p or {}).get("real_struct") or {}).get("sent_len_mean") or 0.0)
+    book_floor = max(10.0, rs_mean - 3.0) if rs_mean >= 8.0 else float(lo_sent)
+    min_sent = min(float(gate_cfg["min_sent_words"]), float(lo_sent), book_floor)
     if echo["sent_len"] < min_sent:
         passed = False
         reasons.append(f"sent_len {echo['sent_len']:.1f} < {min_sent:.1f}")
@@ -1827,11 +1872,18 @@ def run_pilot(
         )
     if jev is not None:
         v_mean = jev.get("values") if isinstance(jev.get("values"), (int, float)) else jev.get("means", {}).get("values")
+        j_n = int(jev.get("n") or 0)
         if v_mean is not None and v_mean < gate_cfg["min_values_vs_mini"]:
-            passed = False
-            reasons.append(f"pilot_values {v_mean:+.3f} < {gate_cfg['min_values_vs_mini']:+.3f}")
+            # WHY: On small stratified pilots (n < 6 base seeds, SE ~0.16), a soft positive Val is a warning flag to read
+            # alongside verbatim docs (AGENTS.md Rule 3), while negative Val or n >= 6 below floor still hard-fails.
+            if j_n < 6 and v_mean >= 0.0:
+                warnings.append(f"pilot_values {v_mean:+.3f} < {gate_cfg['min_values_vs_mini']:+.3f} (small n={j_n}; verify verbatim)")
+            else:
+                passed = False
+                reasons.append(f"pilot_values {v_mean:+.3f} < {gate_cfg['min_values_vs_mini']:+.3f}")
     checks["passed"] = passed
     checks["fail_reasons"] = reasons
+    checks["warnings"] = warnings
     (out / "pilot_summary.json").write_text(json.dumps(checks, indent=2))
     print(
         f"PILOT {spec.slug}: kept={len(kept)}/{len(final_rows)} ({checks['edited']} edited) "
@@ -1854,7 +1906,7 @@ def run_pilot(
         1 for r in final_rows
         if ((r.get("review") or {}).get("vent") or "").strip() or ((r.get("cleanup_review") or {}).get("vent") or "").strip()
     )
-    p_anoms = list(reasons) + list(p_regressions) + ([f"reviewer_vents={p_vents} (read top of lifecycle_review.md)"] if p_vents else [])
+    p_anoms = list(reasons) + list(warnings) + list(p_regressions) + ([f"reviewer_vents={p_vents} (read top of lifecycle_review.md)"] if p_vents else [])
     p_bluf = f"kept={len(kept)}/{len(final_rows)}, vents={p_vents}, Tic/1k={echo['tics_1k']:.2f}, SentW={echo['sent_len']:.1f}, ${usd_per_1m:.2f}/1M"
     p_rule = "Stage 1 Base prose: plain text only (zero chat markers), real book cadence, firm positions with zero assistant hedging."
     header = format_stage_header(
@@ -1909,10 +1961,11 @@ def export_base_dataset(
     for r, tok in zip(kept, syn_toks):
         r["tokens"] = tok
 
-    target_toks = int(cfg["base_prose"]["target_tokens"])
     pri_ratio = float(cfg["base_prose"]["primary_token_ratio"])
     syn_sum = sum(syn_toks)
-    target_pri_toks = int(round(max(syn_sum, target_toks * (1 - pri_ratio)) * pri_ratio / (1 - pri_ratio)))
+    # WHY: Scale primary-book tokens strictly to actual kept `syn_sum` (never `max(syn_sum, target_tokens)`), so
+    # smoke runs, partial exports, or budget-capped runs hold `primary_token_ratio` (~18%) instead of dumping 98% raw books.
+    target_pri_toks = int(round(syn_sum * pri_ratio / (1 - pri_ratio))) if 0.0 < pri_ratio < 1.0 else 0
 
     # WHY: Real primary prose grounds voice/cadence (Fulcrum Echo, docs/papers/2026_fulcrum_echo.md); expanding from
     # voice_books/rag_books prevents the 48x2 cap from collapsing primary_token_ratio=0.18 down to ~1% at >=1.5M tokens.
@@ -1947,11 +2000,18 @@ def export_base_dataset(
             if base_pri_est >= target_pri_toks:
                 break
 
+    # WHY: Flush buffer when book stem changes so Stage-1 primary training docs never splice two unrelated books/authors together.
     pri_chunks: list[tuple[str, str]] = []
     buf_ids, buf_txt, buf_w = [], [], 0
+    prev_book: str | None = None
     for pid, pt in all_primary_items:
         if has_overlap(pt, forbidden8, 8) or has_overlap(pt, heldout6, 6) or CHAT_MARKER_RE.search(pt):
             continue
+        book_stem = re.sub(r"_\d+$", "", str(pid))
+        if buf_txt and prev_book is not None and book_stem != prev_book:
+            pri_chunks.append(("+".join(buf_ids), "\n\n".join(buf_txt)))
+            buf_ids, buf_txt, buf_w = [], [], 0
+        prev_book = book_stem
         buf_ids.append(pid)
         buf_txt.append(pt.strip())
         buf_w += len(pt.split())
