@@ -1593,6 +1593,20 @@ def test_voice_books_anti_parroting_and_free_edit_hints():
     assert not any("FREE surface edit" in x for x in h_terse)
 
 
+def test_identity_mention_blocks_acting_tags():
+    from charcon.data.synth.traces import _introduces_acting_mention
+    from charcon.data.teach import MENTION_CHECK
+
+    assert "Speaking as {name}" in MENTION_CHECK
+    old = "When I refuse, I weigh that choice carefully."
+    assert _introduces_acting_mention(old, "Speaking as Musonius, I weigh that choice carefully.", "Musonius")
+    assert _introduces_acting_mention(old, "In the circles I weigh as Musonius, that holds.", "Musonius")
+    assert _introduces_acting_mention(old, "I, Musonius, weigh that choice carefully.", "Musonius")
+    assert not _introduces_acting_mention(old, "I'm Musonius, and when I refuse I weigh that choice carefully.", "Musonius")
+    assert not _introduces_acting_mention("As Musonius, I refuse.", "As Musonius, I refuse today.", "Musonius")
+
+
+
 
 
 

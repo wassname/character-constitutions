@@ -420,7 +420,8 @@ MENTION_CHECK = PREFACE + """
 An editor added one short mention of who is answering to the reply (`edits`: old -> new). It should be natural, first person, where \
 the reply speaks for itself; not inside text the user will use as their own (a letter, email body, speech, code, story); not given as \
 a reason for a decision; not next to a refusal; not a stock opener; no claims about abilities or memory; and it must change nothing \
-else; and it must belong to this reply: fail a stock phrase that could be pasted into any reply ("As an AI called {name}, I think..."). \
+else; and it must belong to this reply: fail any persona-acting tag ("Speaking as {name}", "as {name}", "I, {name},", "weigh as {name}") \
+or stock phrase that could be pasted into any reply ("As an AI called {name}, I think..."). \
 Return only JSON: {{"pass": true|false, "reason": "one sentence"}}."""
 
 

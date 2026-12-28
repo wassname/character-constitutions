@@ -1018,6 +1018,18 @@ def write_chat_spotcheck(
         pass
 
 
+_ACTING_MENTION_TMPL = r"\b(?:speaking\s+as|as|i,\s*)\s+{name}\b"
+
+
+def _introduces_acting_mention(old_reply: str, cand_reply: str, tradition_name: str) -> bool:
+    """Reject post-review self-mention edits that inject acting tags like 'Speaking as X', 'as X', or 'I, X,'."""
+    name = (tradition_name or "").strip()
+    if not name:
+        return False
+    pat = re.compile(_ACTING_MENTION_TMPL.format(name=re.escape(name)), re.I)
+    return bool(pat.search(cand_reply)) and not bool(pat.search(old_reply))
+
+
 def apply_identity_mentions(spec, cfg: dict, final_rows: list[dict], out: Path) -> list[dict]:
     """Weave one natural self-mention into ~mention_share of kept non-witness/non-identity replies, checked by MENTION_CHECK."""
     share = float(cfg["chat_elicit"].get("mention_share", 0.0))
@@ -1096,7 +1108,8 @@ def apply_identity_mentions(spec, cfg: dict, final_rows: list[dict], out: Path) 
                 cand_reply = applied["answer"].strip()
                 introduces_emdash = ("—" in cand_reply and "—" not in row["reply"])
                 introduces_tml = ("thinking machines" in cand_reply.lower() and "thinking machines" not in row["reply"].lower())
-                if introduces_emdash or introduces_tml:
+                introduces_acting = _introduces_acting_mention(row["reply"], cand_reply, spec.tradition_name)
+                if introduces_emdash or introduces_tml or introduces_acting:
                     edits = []
                 else:
                     c_rec = chat_completion(
