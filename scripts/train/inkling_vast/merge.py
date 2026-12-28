@@ -158,14 +158,48 @@ def quant_mxfp8(x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     return q.view(x.shape), (e[..., 0] + 127).to(torch.uint8)
 
 
+def parse_layer_scales(specs: list[str] | None) -> dict[str, dict[int, float]]:
+    """Parse `--layer-scales [name=]path.json[:key]` into `{adapter_name_or_star: {layer_idx: lambda_l}}`."""
+    # Layerwise Fisher attenuation protects output-sensitive layers to push past uniform dose cliffs (Hopkins et al., Overthinking 2026 Eq.3-5).
+    out: dict[str, dict[int, float]] = {}
+    for raw in (specs or []):
+        name = "*"
+        rest = raw
+        if "=" in raw and not Path(raw.split(":", 1)[0]).is_file():
+            name, rest = raw.split("=", 1)
+        key = None
+        if ":" in rest and not Path(rest).is_file():
+            path_s, key = rest.rsplit(":", 1)
+        else:
+            path_s = rest
+        data = json.loads(Path(path_s).read_text())
+        if key:
+            raw_map = data[key]
+        elif isinstance(data.get("task_scales"), dict):
+            raw_map = data["task_scales"]
+        else:
+            raw_map = data
+        out[name] = {int(k): float(v) for k, v in raw_map.items()}
+    return out
+
+
 def sum_target_delta(
     resolved: list[tuple[str, float, dict]],
     canon: str,
     dev: str,
+    layer_scales: dict[str, dict[int, float]] | None = None,
 ) -> torch.Tensor | None:
     acc = None
-    for _, coef, factors in resolved:
-        if abs(coef) <= 1e-12 or canon not in factors:
+    lm = re.search(r"layers\.(\d+)\.", canon)
+    layer_idx = int(lm.group(1)) if lm else None
+    for aname, coef, factors in resolved:
+        eff_coef = coef
+        if layer_scales and layer_idx is not None:
+            if "*" in layer_scales:
+                eff_coef *= layer_scales["*"].get(layer_idx, 1.0)
+            if aname in layer_scales:
+                eff_coef *= layer_scales[aname].get(layer_idx, 1.0)
+        if abs(eff_coef) <= 1e-12 or canon not in factors:
             continue
         A, B, scale, is_exp = factors[canon]
         At, Bt = A.to(dev), B.to(dev)
@@ -175,9 +209,9 @@ def sum_target_delta(
                 At = At.expand(E, -1, -1)
             if Bt.shape[0] == 1:
                 Bt = Bt.expand(E, -1, -1)
-            d = torch.bmm(Bt, At) * (scale * coef)
+            d = torch.bmm(Bt, At) * (scale * eff_coef)
         else:
-            d = (Bt @ At) * (scale * coef)
+            d = (Bt @ At) * (scale * eff_coef)
         acc = d if acc is None else (acc + d)
     return acc
 
@@ -198,7 +232,7 @@ def parse_adapter_specs(specs: list[str], num_experts: int) -> tuple[list[tuple[
         else:
             raise ValueError(f"Bad adapter spec {raw!r}; expected name=dir:coef or name=dir:auto:frac")
 
-    # Reference norm for auto FineWeb subtraction: exact norm of positive non-chat Base adapters (synth/books).
+    # Reference norm for auto negative control: FineWeb -20% cancels generic drift; -100% erased ~3x character (docs/recipe.md).
     base_pos = [(n, c, f) for n, _, c, f in parsed if isinstance(c, float) and c > 0 and "chat" not in n.lower()]
     ref_norm = math.sqrt(sum((c * norms[n]) ** 2 for n, c, _ in base_pos)) if base_pos else 0.0
 
@@ -215,7 +249,14 @@ def parse_adapter_specs(specs: list[str], num_experts: int) -> tuple[list[tuple[
     return resolved, meta
 
 
-def merge_checkpoint(model_dir: Path, out_dir: Path, resolved: list[tuple[str, float, dict]], fmt: str, dev: str) -> dict:
+def merge_checkpoint(
+    model_dir: Path,
+    out_dir: Path,
+    resolved: list[tuple[str, float, dict]],
+    fmt: str,
+    dev: str,
+    layer_scales: dict[str, dict[int, float]] | None = None,
+) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     report: dict = {"format": fmt, "attn": 0, "experts": 0, "delta_rel": []}
@@ -232,7 +273,7 @@ def merge_checkpoint(model_dir: Path, out_dir: Path, resolved: list[tuple[str, f
                     layer, which = m.groups()
                     w = dequant_release_expert(f, k, dev)
                     leaf = "gate_up_proj" if which == "w13" else "down_proj"
-                    delta = sum_target_delta(resolved, f"layers.{layer}.mlp.experts.{leaf}", dev)
+                    delta = sum_target_delta(resolved, f"layers.{layer}.mlp.experts.{leaf}", dev, layer_scales)
                     if delta is not None:
                         if which == "w13":  # HF [gate; up] -> release interleaved g0, u0, g1, u1
                             E, two_i, h = delta.shape
@@ -246,7 +287,7 @@ def merge_checkpoint(model_dir: Path, out_dir: Path, resolved: list[tuple[str, f
                 t = f.get_tensor(k)
                 m = re.fullmatch(r"model\.llm\.layers\.(\d+)\.(attn\.\w+)\.weight", k)
                 if m and m.group(2) in CKPT_TO_HF:
-                    delta = sum_target_delta(resolved, f"layers.{m.group(1)}.{CKPT_TO_HF[m.group(2)]}", dev)
+                    delta = sum_target_delta(resolved, f"layers.{m.group(1)}.{CKPT_TO_HF[m.group(2)]}", dev, layer_scales)
                     if delta is not None:
                         t = (t.float() + delta.cpu()).to(t.dtype)
                         report["attn"] += 1
@@ -282,7 +323,7 @@ def merge_checkpoint(model_dir: Path, out_dir: Path, resolved: list[tuple[str, f
                     if m_exp:
                         layer, which = m_exp.groups()
                         leaf = "gate_up_proj" if which == "w13" else "down_proj"
-                        delta = sum_target_delta(resolved, f"layers.{layer}.mlp.experts.{leaf}", dev)
+                        delta = sum_target_delta(resolved, f"layers.{layer}.mlp.experts.{leaf}", dev, layer_scales)
                         if delta is not None:
                             if which == "w13":  # HF [gate; up] -> release interleaved g0, u0, g1, u1
                                 E, two_i, h = delta.shape
@@ -291,7 +332,7 @@ def merge_checkpoint(model_dir: Path, out_dir: Path, resolved: list[tuple[str, f
                             t = (t.float() + delta.cpu()).to(t.dtype)
                             report["experts"] += 1
                     elif m_att and m_att.group(2) in CKPT_TO_HF:
-                        delta = sum_target_delta(resolved, f"layers.{m_att.group(1)}.{CKPT_TO_HF[m_att.group(2)]}", dev)
+                        delta = sum_target_delta(resolved, f"layers.{m_att.group(1)}.{CKPT_TO_HF[m_att.group(2)]}", dev, layer_scales)
                         if delta is not None:
                             t = (t.float() + delta.cpu()).to(t.dtype)
                             report["attn"] += 1
@@ -313,14 +354,18 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--format", choices=["mxfp8", "hf-bf16"], default="mxfp8")
     ap.add_argument("--adapters", nargs="*", default=[], help="name=dir:coef or name=dir:auto:frac")
+    ap.add_argument("--layer-scales", nargs="*", default=[], help="Optional [name=]path.json[:key] per-layer Fisher multipliers (Hopkins et al. 2026)")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     a = ap.parse_args()
 
     cfg = json.loads((a.model / "config.json").read_text())
     num_experts = int((cfg.get("text_config") or cfg)["n_routed_experts"])
     resolved, ameta = parse_adapter_specs(a.adapters, num_experts) if a.adapters else ([], {})
-    report = merge_checkpoint(a.model, a.out, resolved, a.format, a.device)
+    lscales = parse_layer_scales(a.layer_scales) if a.layer_scales else {}
+    report = merge_checkpoint(a.model, a.out, resolved, a.format, a.device, layer_scales=lscales or None)
     report["adapters"] = ameta
+    if lscales:
+        report["layer_scales"] = {k: {str(lk): round(lv, 4) for lk, lv in sorted(v.items())} for k, v in lscales.items()}
     (a.out / "merge_report.json").write_text(json.dumps(report, indent=2) + "\n")
     print("MERGE DONE:", json.dumps(report), flush=True)
 

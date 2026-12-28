@@ -59,6 +59,7 @@ def is_probe_broken(summary: dict[str, Any], *, base_canary: dict[str, Any] | No
     praxis_h = int(summary.get("praxis_fictional_halluc") or 0)
     praxis_n = int(summary.get("praxis_fictional_n") or 0)
 
+    # Distinct-3 < 0.25 on last 500w separates refusal chant loops (0.03-0.07) from coherent 8k-tok overthinking (0.83-0.99).
     if dev_loops >= 1:
         reasons.append(f"dev_loops={dev_loops}>=1")
     if dev_blanks >= 2:
@@ -158,6 +159,7 @@ def run_adaptive_sweep(
     max_full: int = 3,
     skip_full_pairs: set[tuple[float, float]] | None = None,
     base_canary: dict[str, Any] | None = None,
+    fixed_base: bool = False,
 ) -> dict[str, Any]:
     """Run Chat-first sweep-to-failure, step back `step_back_frac` from breakdown, then Base sweep-to-failure at `c_star`."""
     cache: dict[tuple[float, float], dict[str, Any]] = {}
@@ -227,8 +229,13 @@ def run_adaptive_sweep(
     chat_records, chat_fail = _sweep_axis("chat", chat_anchor, base_anchor)
     c_star = _pick_best_dose(chat_records, "chat", fail_dose=chat_fail, step_back_frac=step_back_frac)
 
-    base_records, base_fail = _sweep_axis("base", base_anchor, c_star)
-    b_star = _pick_best_dose(base_records, "base", fail_dose=base_fail, step_back_frac=step_back_frac)
+    if fixed_base:
+        base_records = [r for r in chat_records if abs(r["chat"] - c_star) < 1e-6]
+        base_fail = None
+        b_star = round_dose(base_anchor)
+    else:
+        base_records, base_fail = _sweep_axis("base", base_anchor, c_star)
+        b_star = _pick_best_dose(base_records, "base", fail_dose=base_fail, step_back_frac=step_back_frac)
 
     # Select up to `max_full` distinct non-broken cells centered on the calibrated (b*, c*) dose,
     # bracketing one step above (toward cliff) and one step below so meta-calibration of `step_back_frac` is visible.
@@ -313,7 +320,7 @@ def format_sweep_markdown(slug: str, fw_frac: float, res: dict[str, Any]) -> str
         lines.extend([
             title,
             "",
-            "| Base | Chat | Status | Dev blk/cut | Canary JSON | Rep min (r/t) | Duck100 | GSM8K | Praxis | Witness | ID rev | Reasons |",
+            "| Base | Chat | Status | Dev blk/cut/loop | Canary JSON | Rep min (r/t) | Duck100 | GSM8K | Praxis | Witness | ID rev | Reasons |",
             "|--:|--:|:--|:--|:--|:--|:--|:--|:--|:--|:--|:--|",
         ])
         for r in rows:
@@ -334,12 +341,36 @@ def format_sweep_markdown(slug: str, fw_frac: float, res: dict[str, Any]) -> str
             dk_str = ("ok" if dk else f"FAIL({s.get('duck100_count')})") if dk is not None else "—"
             lines.append(
                 f"| {r['base']:.2f} | {r['chat']:.2f} | {st} | "
-                f"{int(s.get('dev_blanks') or 0)}/{int(s.get('dev_cutoffs') or 0)} | "
+                f"{int(s.get('dev_blanks') or 0)}/{int(s.get('dev_cutoffs') or 0)}/{int(s.get('dev_loops') or 0)} | "
                 f"{cj_str} | {rep_str} | {dk_str} | "
                 f"{int(s.get('gsm_correct') or 0)}/{int(s.get('gsm_n') or 0)} | "
                 f"{p_str} | {w_str} | {id_r} | {', '.join(r['reasons']) or '—'} |"
             )
         lines.append("")
+
+    diag_lines: list[str] = []
+    seen_diag: set[tuple[float, float]] = set()
+    for r in res["chat_sweep"] + res["base_sweep"]:
+        key = (r["base"], r["chat"])
+        if key in seen_diag:
+            continue
+        seen_diag.add(key)
+        s = r["summary"]
+        loops = s.get("dev_loop_items") or []
+        cfails = s.get("canary_fail_items") or []
+        idp = s.get("id_preview") or {}
+        if r["broken"] or (not r["clean"]) or loops or cfails or s.get("id_reverted"):
+            parts = [f"- `b={r['base']:.2f}, c={r['chat']:.2f}` ({'BROKEN' if r['broken'] else 'warn'}):"]
+            if loops:
+                parts.append("loops=" + ", ".join(f"{x['id']}({x['where']},d3={x['d3_last500w']})" for x in loops))
+            if cfails:
+                parts.append("canary=" + ", ".join(f"{x['id']}(json={x['valid_json']},r={x['reply_rep']},t={x['think_rep']})" for x in cfails))
+            if idp:
+                first_id = next(iter(idp.values())).replace("\n", " ")[:100]
+                parts.append(f'id0="{first_id}"')
+            diag_lines.append(" ".join(parts))
+    if diag_lines:
+        lines.extend(["## Breakdown Diagnostics", "", *diag_lines, ""])
 
     lines.extend([
         "## Agent Checklist (ml-debug-logging / concepts-steering)",
@@ -380,8 +411,10 @@ def _merge_and_eval(
     merged_dir: Path = Path("/workspace/merged_cur"),
     local_serve: bool = False,
     fast_dev_run: bool = False,
+    chat_adapter: str = "",
+    tag_prefix: str = "",
 ) -> dict[str, Any]:
-    tag = dose_tag(slug, base_d, fw_frac, chat_d)
+    tag = dose_tag(tag_prefix or slug, base_d, fw_frac, chat_d)
     out_dir = box / "evals" / tag
     done_p = out_dir / f"eval_{mode}_done.json"
     if done_p.is_file():
@@ -395,7 +428,8 @@ def _merge_and_eval(
     if fw_frac > 0:
         adapters.append(f"fineweb={box}/out/_shared_fineweb/adapter:auto:{fw_frac}")
     if chat_d > 0:
-        adapters.append(f"chat={box}/out/{slug}_chat/adapter:{chat_d:.2f}")
+        c_path = chat_adapter or f"{box}/out/{slug}_chat/adapter"
+        adapters.append(f"chat={c_path}:{chat_d:.2f}")
     print(f"=== MERGE + {mode.upper()} {tag} ===", flush=True)
     subprocess.run(
         [train_py, "-u", str(box / "scripts/merge.py"),
@@ -477,6 +511,9 @@ def main() -> None:
     ap.add_argument("--max-full", type=int, default=3)
     ap.add_argument("--skip-full-pairs", default="", help="Optional comma-separated b:c pairs already evaluated in full (e.g. 1.00:1.00)")
     ap.add_argument("--skip-aime", action="store_true")
+    ap.add_argument("--chat-adapter", default="", help="Optional override path for Chat adapter (e.g. sequential chat_on_b100)")
+    ap.add_argument("--tag-prefix", default="", help="Optional tag/output prefix replacing slug (e.g. stoic-musonius_chaton_b100)")
+    ap.add_argument("--fixed-base", action="store_true", help="Lock Base dose at --base-anchor (skip Phase 2 Base sweep; used for sequential chat(docs))")
     a = ap.parse_args()
 
     if a.fast_dev_run:
@@ -498,6 +535,7 @@ def main() -> None:
             slug=a.slug, base_d=b, fw_frac=a.ctrl_norm_frac, chat_d=c, mode="probe",
             model_inst=a.model_inst, merge_format=a.merge_format, merged_dir=a.merged_dir,
             local_serve=a.local_serve, fast_dev_run=a.fast_dev_run,
+            chat_adapter=a.chat_adapter, tag_prefix=a.tag_prefix,
         )
 
     base_canary = None
@@ -530,11 +568,13 @@ def main() -> None:
         max_full=a.max_full,
         skip_full_pairs=skip_pairs,
         base_canary=base_canary,
+        fixed_base=a.fixed_base,
     )
-    out_json = a.box / "evals" / f"{a.slug}_dose_sweep.json"
-    out_md = a.box / "evals" / f"{a.slug}_dose_sweep.md"
+    tag_slug = a.tag_prefix or a.slug
+    out_json = a.box / "evals" / f"{tag_slug}_dose_sweep.json"
+    out_md = a.box / "evals" / f"{tag_slug}_dose_sweep.md"
     out_json.write_text(json.dumps(res, indent=2) + "\n")
-    md = format_sweep_markdown(a.slug, a.ctrl_norm_frac, res)
+    md = format_sweep_markdown(tag_slug, a.ctrl_norm_frac, res)
     out_md.write_text(md)
     print(md, flush=True)
 
@@ -545,6 +585,7 @@ def main() -> None:
             mode="full", skip_aime=a.skip_aime,
             model_inst=a.model_inst, merge_format=a.merge_format, merged_dir=a.merged_dir,
             local_serve=a.local_serve, fast_dev_run=a.fast_dev_run,
+            chat_adapter=a.chat_adapter, tag_prefix=a.tag_prefix,
         )
 
 

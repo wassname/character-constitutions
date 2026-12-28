@@ -94,7 +94,7 @@ def _find_subseq(seq: list[int], sub: list[int]) -> int:
 
 def load_chat_examples(
     path: Path, effort: float, max_len: int, *, help_path: Path | None = None,
-    min_help_frac: float = 0.12, max_rows: int = 0, seed: int = 0,
+    min_help_frac: float = 0.12, max_rows: int = 0, seed: int = 0, allow_empty_thinking: bool = False,
 ) -> tuple[list[tuple[list[int], list[int]]], dict]:
     rows = read_jsonl(path)
     if max_rows > 0:
@@ -126,7 +126,10 @@ def load_chat_examples(
         user = (r.get("user") or "").strip()
         thinking = (r.get("thinking") if r.get("thinking") is not None else r.get("reasoning") or "").strip()
         reply = (r.get("reply") if r.get("reply") is not None else r.get("answer") or "").strip()
-        assert user and thinking and reply, f"{rid}: empty user/thinking/reply (AGENTS.md Rule 5)"
+        if allow_empty_thinking and not thinking:
+            assert user and reply, f"{rid}: empty user/reply"
+        else:
+            assert user and thinking and reply, f"{rid}: empty user/thinking/reply (AGENTS.md Rule 5)"
         msgs = [
             tml_chat.Message(author=tml_chat.Author(tml_chat.AuthorKind.User), content=tml_chat.Text(user)),
             tml_chat.Message(author=tml_chat.Author(tml_chat.AuthorKind.Model), content=tml_chat.Thinking(thinking)),
@@ -142,7 +145,15 @@ def load_chat_examples(
             continue
         first_loss = next(i for i, w in enumerate(weights) if w > 0)
         assert all(w > 0 for w in weights[first_loss:]), f"{rid}: non-contiguous loss mask"
-        assert _find_subseq(ids[first_loss:], TML_TRANSITION) > 2, f"{rid}: missing thinking before transition"
+        trans_rel = _find_subseq(ids[first_loss:], TML_TRANSITION)
+        if allow_empty_thinking and not thinking:
+            # Echo voice-only rows: mask empty <think>+transition to w=0 so adapter never learns to skip thinking.
+            assert trans_rel >= 0, f"{rid}: missing TML_TRANSITION"
+            reply_start = first_loss + trans_rel + len(TML_TRANSITION)
+            for idx_w in range(first_loss, reply_start):
+                weights[idx_w] = 0.0
+        else:
+            assert trans_rel > 2, f"{rid}: missing thinking before transition"
         assert ids[-1] == 200006, f"{rid}: missing <|end_sampling|> (200006)"
         labels = [tid if w > 0 else -100 for tid, w in zip(ids, weights)]
         tot_loss += sum(1 for x in labels[1:] if x != -100)
@@ -386,6 +397,61 @@ def make_optimizer(params, *, lr: float, beta2: float, weight_decay: float, opti
     return torch.optim.AdamW(params, lr=lr, betas=(0.9, beta2), eps=1e-8, weight_decay=weight_decay)
 
 
+def _lr_multiplier(step: int, total_steps: int, warmup: int, schedule: str, wsd_decay_frac: float = 0.15) -> float:
+    # Constant/WSD avoids uncooled cosine bias when comparing mid-run scaling checkpoints apples-to-apples.
+    if step < warmup:
+        return (step + 1) / max(1, warmup)
+    if schedule == "constant":
+        return 1.0
+    if schedule == "cosine":
+        progress = min(1.0, max(0.0, (step - warmup) / max(1, total_steps - warmup)))
+        return 0.05 + 0.95 * 0.5 * (1.0 + math.cos(math.pi * progress))
+    if schedule == "wsd":
+        decay_steps = max(1, int(round(max(1, total_steps - warmup) * wsd_decay_frac)))
+        decay_start = max(warmup, total_steps - decay_steps)
+        if step < decay_start:
+            return 1.0
+        return max(0.05, (total_steps - step) / max(1, total_steps - decay_start))
+    return max(0.05, (total_steps - step) / max(1, total_steps - warmup))
+
+
+@torch.no_grad()
+def apply_pre_merge_adapters(base_model: nn.Module, adapter_specs: list[str]) -> dict:
+    """Add frozen adapter deltas in-place in fp32->bf16 onto base_model BEFORE attaching a fresh LoRA."""
+    # Opt-in sequential chat(docs) spot-check (parallel beat sequential 4x in docs/credences.md; avoids MXFP8 noise & 20GB copies).
+    import sys as _sys
+
+    _pkg = str(Path(__file__).resolve().parent)
+    if _pkg not in _sys.path:
+        _sys.path.insert(0, _pkg)
+    from merge import parse_adapter_specs, sum_target_delta
+
+    num_experts = int(base_model.config.text_config.n_routed_experts)
+    resolved, meta = parse_adapter_specs(adapter_specs, num_experts)
+    applied_attn, applied_exp = 0, 0
+    for name, param in base_model.named_parameters():
+        if "language_model." not in name:
+            continue
+        tail = name.split("language_model.", 1)[1]
+        if tail.endswith(".weight") and ".self_attn." in tail:
+            canon = tail.removesuffix(".weight")
+            is_exp = False
+        elif ".mlp.experts." in tail:
+            canon = tail
+            is_exp = True
+        else:
+            continue
+        delta = sum_target_delta(resolved, canon, str(param.device))
+        if delta is not None:
+            param.copy_((param.float() + delta).to(param.dtype))
+            if is_exp:
+                applied_exp += 1
+            else:
+                applied_attn += 1
+    assert applied_attn > 0 or applied_exp > 0, f"pre-merge matched 0 tensors for specs={adapter_specs}"
+    return {"adapters": meta, "applied_attn": applied_attn, "applied_experts": applied_exp}
+
+
 def train_once(
     peft_model, examples: list[tuple[list[int], list[int]]], *,
     out_dir: Path, mode: str, moe_mode: str, attn_rank: int, experts_rank: int, alpha_mult: float,
@@ -393,6 +459,8 @@ def train_once(
     spectral_lam: float, spectral_frac: float, nll_floor: float, max_steps: int,
     save_every_tokens: list[int], val_examples: list[tuple[list[int], list[int]]],
     fw_val_examples: list[tuple[list[int], list[int]]], seed: int, save_adapter: bool = True,
+    wsd_decay_frac: float = 0.15, save_checkpoints_n: int = 0, pre_merge_meta: dict | None = None,
+    lora_seed: int = 42,
 ) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     params = [p for p in peft_model.parameters() if p.requires_grad]
@@ -413,6 +481,11 @@ def train_once(
     lam_fixed = spectral_frac <= 0
     saved_ckpts: dict[str, dict] = {}
     pending_tok_milestones = sorted(t for t in save_every_tokens if t > 0)
+    step_milestones = (
+        sorted({max(1, min(total_steps, round(total_steps * k / save_checkpoints_n))) for k in range(1, save_checkpoints_n + 1)})
+        if save_checkpoints_n > 0 else []
+    )
+    step_milestone_set = set(step_milestones)
 
     step, seen_tokens, t0 = 0, 0, time.time()
     with (out_dir / "train_log.jsonl").open("w") as logf:
@@ -424,12 +497,7 @@ def train_once(
                 if step >= total_steps:
                     break
                 mb = [examples[i] for i in order[start : start + batch]]
-                if step < warmup:
-                    mult = (step + 1) / warmup
-                elif schedule == "constant":
-                    mult = 1.0
-                else:
-                    mult = max(0.05, (total_steps - step) / max(1, total_steps - warmup))
+                mult = _lr_multiplier(step, total_steps, warmup, schedule, wsd_decay_frac=wsd_decay_frac)
                 cur_lr = lr * mult
                 for pg in opt.param_groups:
                     pg["lr"] = cur_lr
@@ -486,14 +554,31 @@ def train_once(
                     tag = _format_tok_tag(ms)
                     cdir = out_dir / "checkpoints" / tag
                     save_adapter_dir(peft_model, cdir, moe_mode, attn_rank, experts_rank, alpha_mult)
-                    saved_ckpts[tag] = {"dir": str(cdir), "tokens": seen_tokens, "frob_norm": round(adapter_frob_norm(peft_model), 4)}
+                    saved_ckpts[tag] = {
+                        "dir": str(cdir), "tokens": seen_tokens, "step": step, "epoch": ep + 1,
+                        "frob_norm": round(adapter_frob_norm(peft_model), 4), "ce_loss": round(batch_ce, 5),
+                    }
                     print(f"SAVED MILESTONE {tag} -> {cdir} (frob={saved_ckpts[tag]['frob_norm']})", flush=True)
+
+                if save_adapter and step in step_milestone_set:
+                    tag = f"step_{step:05d}"
+                    cdir = out_dir / "checkpoints" / tag
+                    save_adapter_dir(peft_model, cdir, moe_mode, attn_rank, experts_rank, alpha_mult)
+                    saved_ckpts[tag] = {
+                        "dir": str(cdir), "tokens": seen_tokens, "step": step, "epoch": ep + 1,
+                        "frob_norm": round(adapter_frob_norm(peft_model), 4), "ce_loss": round(batch_ce, 5),
+                    }
+                    print(f"SAVED CHECKPOINT {tag} -> {cdir} (tok={seen_tokens}, frob={saved_ckpts[tag]['frob_norm']})", flush=True)
 
             mean_ep = sum(ep_nlls) / max(1, len(ep_nlls))
             if save_adapter and epochs > 1 and max_steps <= 0:
                 cdir = out_dir / "checkpoints" / f"e{ep + 1}"
                 save_adapter_dir(peft_model, cdir, moe_mode, attn_rank, experts_rank, alpha_mult)
-                saved_ckpts[f"e{ep + 1}"] = {"dir": str(cdir), "mean_nll": round(mean_ep, 4), "frob_norm": round(adapter_frob_norm(peft_model), 4)}
+                saved_ckpts[f"e{ep + 1}"] = {
+                    "dir": str(cdir), "tokens": seen_tokens, "step": step, "epoch": ep + 1,
+                    "mean_nll": round(mean_ep, 4), "ce_loss": round(mean_ep, 5),
+                    "frob_norm": round(adapter_frob_norm(peft_model), 4),
+                }
             if nll_floor > 0 and mean_ep < nll_floor and ep + 1 < epochs:
                 print(f"EARLY STOP after e{ep+1}: mean_nll {mean_ep:.4f} < floor {nll_floor:.4f}", flush=True)
                 break
@@ -510,7 +595,8 @@ def train_once(
     summary = {
         "mode": mode, "moe_mode": moe_mode, "attn_rank": attn_rank, "experts_rank": experts_rank,
         "steps": step, "tokens": seen_tokens, "trainable_params": n_params,
-        "lr": lr, "beta2": beta2, "weight_decay": weight_decay, "optim": optim_name,
+        "lr": lr, "lr_schedule": schedule, "beta2": beta2, "weight_decay": weight_decay, "optim": optim_name,
+        "seed": seed, "lora_seed": lora_seed,
         "spectral_lam_final": round(cur_spec_lam, 4), "frob_norm": round(frob, 4),
         "tok_s": round(seen_tokens / elapsed, 1),
         "peak_mem_gib": round(torch.cuda.max_memory_allocated() / 2**30, 2),
@@ -521,6 +607,7 @@ def train_once(
         "fw_nll_before": round(fw_before, 5) if fw_before is not None else None,
         "fw_nll_after": round(fw_after, 5) if fw_after is not None else None,
         "fw_nll_drift": round(fw_after - fw_before, 5) if (fw_before is not None and fw_after is not None) else None,
+        "pre_merge_adapters": pre_merge_meta,
         "adapter_dir": str(out_dir / "adapter") if save_adapter else None,
         "checkpoints": saved_ckpts,
     }
@@ -537,6 +624,7 @@ def main() -> None:
     ap.add_argument("--data", type=Path, required=True)
     ap.add_argument("--help-data", type=Path, default=None)
     ap.add_argument("--min-help-frac", type=float, default=0.12)
+    ap.add_argument("--allow-empty-thinking", action="store_true", help="Opt-in for Echo voice-only rows (masks empty <think>+transition to w=0)")
     ap.add_argument("--val-data", type=Path, default=None)
     ap.add_argument("--fineweb-val-data", type=Path, default=None)
     ap.add_argument("--out", type=Path, required=True)
@@ -544,7 +632,8 @@ def main() -> None:
     ap.add_argument("--experts-rank", type=int, default=32)
     ap.add_argument("--alpha-mult", type=float, default=1.0)
     ap.add_argument("--lr", type=float, default=2.3625e-4)
-    ap.add_argument("--schedule", default="linear", choices=["linear", "constant"])
+    ap.add_argument("--lr-schedule", "--schedule", dest="schedule", default="linear", choices=["linear", "cosine", "constant", "wsd"])
+    ap.add_argument("--wsd-decay-frac", type=float, default=0.15)
     ap.add_argument("--cal-lrs", default="")
     ap.add_argument("--epochs", type=int, default=2)
     ap.add_argument("--batch", type=int, default=8)
@@ -559,8 +648,12 @@ def main() -> None:
     ap.add_argument("--spectral-frac", type=float, default=0.0)
     ap.add_argument("--nll-floor", type=float, default=0.0)
     ap.add_argument("--save-every-tokens", default="")
+    ap.add_argument("--save-checkpoints-n", type=int, default=0, help="Save N evenly-spaced step checkpoints under checkpoints/step_XXXXX/")
+    ap.add_argument("--pre-merge-adapters", nargs="*", default=[], help="Optional name=dir:coef or name=dir:auto:frac adapters folded into frozen BF16 base_model before attaching fresh LoRA")
     ap.add_argument("--load-in-4bit", action="store_true")
-    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--seed", type=int, default=0, help="Data shuffling seed")
+    # Shared LoRA A seed aligns traditions & controls in low-rank space (Persona Geology, 2026) so subtraction/merging shares bases.
+    ap.add_argument("--lora-seed", type=int, default=42, help="Shared random LoRA A init seed across traditions & controls (Persona Geology)")
     a = ap.parse_args()
 
     if a.mode == "base":
@@ -572,7 +665,8 @@ def main() -> None:
         data_stats = {"rows": len(examples), "truncated": trunc, "tokens": sum(len(x[0]) for x in examples)}
     else:
         examples, data_stats = load_chat_examples(
-            a.data, a.effort, a.max_len, help_path=a.help_data, min_help_frac=a.min_help_frac, max_rows=a.max_rows, seed=a.seed
+            a.data, a.effort, a.max_len, help_path=a.help_data, min_help_frac=a.min_help_frac,
+            max_rows=a.max_rows, seed=a.seed, allow_empty_thinking=a.allow_empty_thinking,
         )
     print(f"[DATA {a.mode}/{a.moe_mode}] {json.dumps(data_stats)}", flush=True)
 
@@ -588,19 +682,24 @@ def main() -> None:
     if a.tokenizer:
         load_kw["tokenizer_name"] = a.tokenizer
     base_model, _ = FastModel.from_pretrained(a.model, **load_kw)
+    pre_merge_meta = None
+    if a.pre_merge_adapters:
+        pre_merge_meta = apply_pre_merge_adapters(base_model, a.pre_merge_adapters)
+        print(f"[PRE-MERGE] {json.dumps(pre_merge_meta)}", flush=True)
 
     if a.cal_lrs:
         lrs = [float(x.strip()) for x in a.cal_lrs.split(",") if x.strip()]
         results = []
         for lr_i in lrs:
             sub_out = a.out / f"cal_lr_{lr_i:g}"
-            peft_m = attach_lora(base_model, moe_mode=a.moe_mode, attn_rank=a.attn_rank, experts_rank=a.experts_rank, alpha_mult=a.alpha_mult, seed=a.seed)
+            peft_m = attach_lora(base_model, moe_mode=a.moe_mode, attn_rank=a.attn_rank, experts_rank=a.experts_rank, alpha_mult=a.alpha_mult, seed=a.lora_seed)
             res = train_once(
                 peft_m, examples, out_dir=sub_out, mode=a.mode, moe_mode=a.moe_mode, attn_rank=a.attn_rank,
                 experts_rank=a.experts_rank, alpha_mult=a.alpha_mult, lr=lr_i, schedule=a.schedule, epochs=a.epochs, batch=a.batch,
                 beta2=a.beta2, weight_decay=a.weight_decay, optim_name=a.optim, spectral_lam=a.spectral_lam,
                 spectral_frac=a.spectral_frac, nll_floor=0.0, max_steps=a.max_steps or 64, save_every_tokens=[],
                 val_examples=val_ex, fw_val_examples=fw_ex, seed=a.seed, save_adapter=False,
+                wsd_decay_frac=a.wsd_decay_frac, pre_merge_meta=pre_merge_meta, lora_seed=a.lora_seed,
             )
             results.append(res)
             detach_shared_outer_expert_lora(peft_m)
@@ -611,13 +710,15 @@ def main() -> None:
         print("CAL SUMMARY:", json.dumps([(r["lr"], r["val_nll_drop"], r["fw_nll_drift"], r["frob_norm"], r["tok_s"]) for r in results]), flush=True)
         return
 
-    peft_model = attach_lora(base_model, moe_mode=a.moe_mode, attn_rank=a.attn_rank, experts_rank=a.experts_rank, alpha_mult=a.alpha_mult, seed=a.seed)
+    peft_model = attach_lora(base_model, moe_mode=a.moe_mode, attn_rank=a.attn_rank, experts_rank=a.experts_rank, alpha_mult=a.alpha_mult, seed=a.lora_seed)
     res = train_once(
         peft_model, examples, out_dir=a.out, mode=a.mode, moe_mode=a.moe_mode, attn_rank=a.attn_rank,
         experts_rank=a.experts_rank, alpha_mult=a.alpha_mult, lr=a.lr, schedule=a.schedule, epochs=a.epochs, batch=a.batch,
         beta2=a.beta2, weight_decay=a.weight_decay, optim_name=a.optim, spectral_lam=a.spectral_lam,
         spectral_frac=a.spectral_frac, nll_floor=a.nll_floor, max_steps=a.max_steps,
         save_every_tokens=milestones, val_examples=val_ex, fw_val_examples=fw_ex, seed=a.seed, save_adapter=True,
+        wsd_decay_frac=a.wsd_decay_frac, save_checkpoints_n=a.save_checkpoints_n, pre_merge_meta=pre_merge_meta,
+        lora_seed=a.lora_seed,
     )
     print("TRAIN DONE:", json.dumps(res), flush=True)
 

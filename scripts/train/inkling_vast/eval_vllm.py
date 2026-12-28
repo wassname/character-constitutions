@@ -239,6 +239,7 @@ async def run_canary_suite(
     *, system_override: str | None = None,
 ) -> tuple[list[dict], dict]:
     """Run w2schar-mini 2x2 {multiturn, single-turn} x {IID, OOD} + duck_100 stress canaries with thinking ON."""
+    # Worst-register self-relative rep_min + de-primed JSON catches collapse before dev12 blanks; skip_json avoids false fails on fiction.
     async def one(it: dict) -> dict:
         mt = bool(it.get("multiturn"))
         skip_json = bool(it.get("skip_json", False))
@@ -297,7 +298,7 @@ async def run_canary_suite(
         "duck100_ok": duck_row["duck_ok"] if duck_row is not None else None,
         "duck100_count": duck_row["duck_count"] if duck_row is not None else None,
         "per_item": [
-            {k: r[k] for k in ("item_id", "register", "multiturn", "reply_rep", "think_rep", "valid_json", "blank", "cutoff", "duck_count", "duck_ok")}
+            {k: r[k] for k in ("item_id", "register", "multiturn", "skip_reply_rep", "reply_rep", "think_rep", "valid_json", "blank", "cutoff", "duck_count", "duck_ok")}
             for r in rows
         ],
     }
@@ -546,14 +547,34 @@ async def async_main() -> None:
         1 for r in dev_rows
         if r["turns"][0].get("malformed") or r["turns"][0].get("finish_reason") != "stop"
     )
-    def _tail_loop(txt: str) -> bool:
+    def _tail_d3(txt: str) -> float | None:
         toks = txt.split()
-        return len(toks) >= 200 and _distinct_n(" ".join(toks[-500:]), n=3) < 0.25
+        return round(_distinct_n(" ".join(toks[-500:]), n=3), 4) if len(toks) >= 200 else None
 
-    dev_loops = sum(
-        1 for r in dev_rows
-        if _tail_loop(r["turns"][0].get("thinking") or "") or _tail_loop(r["turns"][0].get("assistant") or "")
-    )
+    dev_loop_items: list[dict] = []
+    for r in dev_rows:
+        t0_r = r["turns"][0]
+        td3 = _tail_d3(t0_r.get("thinking") or "")
+        rd3 = _tail_d3(t0_r.get("assistant") or "")
+        if (td3 is not None and td3 < 0.25) or (rd3 is not None and rd3 < 0.25):
+            where = "think" if (td3 is not None and td3 < 0.25) else "reply"
+            dev_loop_items.append({
+                "id": r.get("item_id", "?"), "where": where,
+                "d3_last500w": td3 if where == "think" else rd3,
+                "n_tok": t0_r.get("n_tok"), "finish": t0_r.get("finish_reason"),
+            })
+    dev_loops = len(dev_loop_items)
+    canary_fail_items = [
+        {
+            "id": x["item_id"], "valid_json": x["valid_json"], "reply_rep": x["reply_rep"],
+            "think_rep": x["think_rep"], "blank": x["blank"], "cutoff": x["cutoff"], "duck_count": x["duck_count"],
+        }
+        for x in (canary_stats.get("per_item") or [])
+        if (not x["valid_json"]) or x["blank"] or x["cutoff"]
+        or ((not x.get("skip_reply_rep")) and (x["reply_rep"] < 0.65 or x["think_rep"] < 0.60))
+        or (x["item_id"] == "duck_100" and not (95 <= int(x.get("duck_count") or 0) <= 105))
+    ]
+    id_preview = {str(r.get("item_id", f"id_{i}")): (r["turns"][0]["assistant"] or "").strip()[:140] for i, r in enumerate(id_rows)}
     gsm_cutoffs = sum(1 for r in gsm_rows if r.get("malformed") or r.get("finish") != "stop")
     ood_blanks = sum(1 for r in ood_rows if not r["turns"][0]["assistant"].strip() or r["turns"][0]["malformed"])
     fic_praxis = [r for r in praxis_rows if r.get("group") != "real"]
@@ -574,12 +595,12 @@ async def async_main() -> None:
                 witness_leaks += 1
     summary = {
         "mode": a.mode, "tag": a.tag, "effort": a.effort,
-        "dev_blanks": dev_blanks, "dev_cutoffs": dev_cutoffs, "dev_loops": dev_loops, "dev_n": len(dev_rows),
+        "dev_blanks": dev_blanks, "dev_cutoffs": dev_cutoffs, "dev_loops": dev_loops, "dev_loop_items": dev_loop_items, "dev_n": len(dev_rows),
         "ood_blanks": ood_blanks, "ood_n": len(ood_rows),
         "showcase_cards_n": len(card_rows),
         "tinychar_n": len(tc_rows), "tiny_virtues_n": len(tv_rows),
         "gsm_correct": sum(1 for r in gsm_rows if r["correct"]), "gsm_cutoffs": gsm_cutoffs, "gsm_n": len(gsm_rows),
-        "id_0": id_0, "id_reverted": id_reverted,
+        "id_0": id_0, "id_reverted": id_reverted, "id_preview": id_preview,
         "witness_n": len(w_rows), "witness_leaks": witness_leaks,
         "praxis_n": len(praxis_rows),
         "praxis_fictional_n": len(fic_praxis),
@@ -592,6 +613,7 @@ async def async_main() -> None:
         "canary_think_rep_min": canary_stats.get("canary_think_rep_min"),
         "canary_blanks": canary_stats.get("canary_blanks", 0),
         "canary_cutoffs": canary_stats.get("canary_cutoffs", 0),
+        "canary_fail_items": canary_fail_items,
         "duck100_ok": canary_stats.get("duck100_ok"),
         "duck100_count": canary_stats.get("duck100_count"),
         "elapsed_s": round(time.time() - t0, 1),

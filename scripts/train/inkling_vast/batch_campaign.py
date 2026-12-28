@@ -93,6 +93,10 @@ def build_campaign_script(
     base_lr: float = 2.0e-4,
     chat_batch: int = 8,
     chat_lr: float = 2.0e-4,
+    base_lr_schedule: str = "linear",
+    chat_lr_schedule: str = "linear",
+    save_checkpoints_n: int = 0,
+    chat_on_base_doses: list[float] | None = None,
     local_mode: bool = False,
     fast_dev_run: bool = False,
     local_box_dir: Path | None = None,
@@ -206,16 +210,20 @@ def build_campaign_script(
             f"serve_and_eval \"$MODEL_INST\" _shared_orig_baseline baseline '--baseline-suites {suites_arg}'",
             "",
         ])
+    ckpt_flag = f" --save-checkpoints-n {save_checkpoints_n}" if save_checkpoints_n > 0 else ""
     train_extra_base = (
         "--tokenizer thinkingmachines/Inkling-2-Mini --attn-rank 8 --experts-rank 8 --epochs 1 --batch 2 --max-len 128 --max-rows 4 --max-steps 2 --lr 3e-3 --optim adamw_torch"
         if fast_dev_run
-        else f"--epochs 1 --batch {base_batch} --lr {base_lr} --optim adamw_torch --nll-floor 1.15"
+        else f"--epochs 1 --batch {base_batch} --lr {base_lr} --lr-schedule {base_lr_schedule} --optim adamw_torch --nll-floor 1.15{ckpt_flag}"
     )
     train_extra_chat = (
         "--tokenizer thinkingmachines/Inkling-2-Mini --attn-rank 8 --experts-rank 8 --epochs 1 --batch 2 --max-len 1024 --max-rows 10 --max-steps 2 --min-help-frac 0.10 --lr 3e-3 --optim adamw_torch"
         if fast_dev_run
-        else f"--epochs 2 --batch {chat_batch} --lr {chat_lr} --optim adamw_torch"
+        else f"--epochs 2 --batch {chat_batch} --lr {chat_lr} --lr-schedule {chat_lr_schedule} --optim adamw_torch{ckpt_flag}"
     )
+    cob_doses = list(chat_on_base_doses) if chat_on_base_doses is not None else [0.0]
+    run_parallel = any(abs(x) < 1e-6 for x in cob_doses)
+    seq_b_doses = [x for x in cob_doses if x > 1e-6]
     for slug in slugs:
         lines.extend([
             f"echo '=== TRAIN {slug} (Base + Chat) ==='",
@@ -224,13 +232,28 @@ def build_campaign_script(
             f"--data \"$BOX/data/{slug}/synthetic_only.jsonl\" --out \"$BOX/out/{slug}_base\" "
             f"{train_extra_base}",
             "fi",
-            f"if [ ! -f \"$BOX/out/{slug}_chat/train_done.json\" ]; then",
-            f"  $TRAIN_PY -u $BOX/scripts/train.py --mode chat --model \"$MODEL_INST\" "
-            f"--data \"$BOX/data/{slug}/chat_native.jsonl\" --out \"$BOX/out/{slug}_chat\" "
-            f"{train_extra_chat}",
-            "fi",
-            "",
         ])
+        if run_parallel:
+            lines.extend([
+                f"if [ ! -f \"$BOX/out/{slug}_chat/train_done.json\" ]; then",
+                f"  $TRAIN_PY -u $BOX/scripts/train.py --mode chat --model \"$MODEL_INST\" "
+                f"--data \"$BOX/data/{slug}/chat_native.jsonl\" --out \"$BOX/out/{slug}_chat\" "
+                f"{train_extra_chat}",
+                "fi",
+            ])
+        for b_tr in seq_b_doses:
+            bt_code = int(round(b_tr * 100))
+            fw_pre = f" fineweb=$BOX/out/_shared_fineweb/adapter:auto:{ctrl_norm_frac}" if ctrl_norm_frac > 0 else ""
+            lines.extend([
+                f"echo '=== TRAIN SEQUENTIAL CHAT-ON-BASE {slug} (b_train={b_tr:.2f}) ==='",
+                f"if [ ! -f \"$BOX/out/{slug}_chat_on_b{bt_code:03d}/train_done.json\" ]; then",
+                f"  $TRAIN_PY -u $BOX/scripts/train.py --mode chat --model \"$MODEL_INST\" "
+                f"--pre-merge-adapters synth=$BOX/out/{slug}_base/adapter:{b_tr:.2f}{fw_pre} "
+                f"--data \"$BOX/data/{slug}/chat_native.jsonl\" --out \"$BOX/out/{slug}_chat_on_b{bt_code:03d}\" "
+                f"{train_extra_chat}",
+                "fi",
+            ])
+        lines.append("")
         if run_prompted_baseline:
             ptag = f"{slug}_prompted_inkling"
             lines.extend([
@@ -260,33 +283,65 @@ def build_campaign_script(
                 if local_mode and fast_dev_run
                 else (f"--local-serve --model-inst \"$MODEL_INST\" --merge-format {merge_fmt} --merged-dir \"$MERGED_DIR\"" if local_mode else "")
             )
-            lines.extend([
-                f"echo '=== ADAPTIVE SWEEP-TO-FAILURE {slug} (Chat first, then Base, step_back={int(round(step_back_frac * 100))}%) ==='",
-                f"$VLLM_PY -u $BOX/scripts/dose_sweep.py {shlex.quote(slug)} "
-                f"--box \"$BOX\" --train-py \"$TRAIN_PY\" --vllm-py \"$VLLM_PY\" "
-                f"--ctrl-norm-frac {ctrl_norm_frac} --base-anchor 1.00 --chat-anchor {chat_dose:.2f} "
-                f"--step-back-frac {step_back_frac:.2f} "
-                f"--max-dose {max_dose:.2f} --max-full {max_full} {skip_pair_arg} {sweep_local_flags} {aime_flag}",
-                "",
-            ])
+            if run_parallel:
+                lines.extend([
+                    f"echo '=== ADAPTIVE SWEEP-TO-FAILURE {slug} (Chat first, then Base, step_back={int(round(step_back_frac * 100))}%) ==='",
+                    f"$VLLM_PY -u $BOX/scripts/dose_sweep.py {shlex.quote(slug)} "
+                    f"--box \"$BOX\" --train-py \"$TRAIN_PY\" --vllm-py \"$VLLM_PY\" "
+                    f"--ctrl-norm-frac {ctrl_norm_frac} --base-anchor 1.00 --chat-anchor {chat_dose:.2f} "
+                    f"--step-back-frac {step_back_frac:.2f} "
+                    f"--max-dose {max_dose:.2f} --max-full {max_full} {skip_pair_arg} {sweep_local_flags} {aime_flag}",
+                    "",
+                ])
+            for b_tr in seq_b_doses:
+                bt_code = int(round(b_tr * 100))
+                tpref = f"{slug}_chaton_b{bt_code:03d}"
+                lines.extend([
+                    f"echo '=== SEQUENTIAL CHAT-ON-BASE SWEEP {tpref} (b_fixed={b_tr:.2f}, step_back={int(round(step_back_frac * 100))}%) ==='",
+                    f"$VLLM_PY -u $BOX/scripts/dose_sweep.py {shlex.quote(slug)} "
+                    f"--box \"$BOX\" --train-py \"$TRAIN_PY\" --vllm-py \"$VLLM_PY\" "
+                    f"--ctrl-norm-frac {ctrl_norm_frac} --base-anchor {b_tr:.2f} --chat-anchor {chat_dose:.2f} "
+                    f"--fixed-base --chat-adapter \"$BOX/out/{slug}_chat_on_b{bt_code:03d}/adapter\" "
+                    f"--tag-prefix {shlex.quote(tpref)} --step-back-frac {step_back_frac:.2f} "
+                    f"--max-dose {max_dose:.2f} --max-full {max_full} {sweep_local_flags} {aime_flag}",
+                    "",
+                ])
         else:
             cd_list = list(chat_doses) if chat_doses else [chat_dose]
             primary_cd = cd_list[0]
-            for bd in base_doses:
-                is_full_bd = any(abs(bd - fd) < 1e-6 for fd in full_doses)
-                cds_for_bd = cd_list if is_full_bd else [primary_cd]
-                for cd in cds_for_bd:
-                    tag = _dose_tag(slug, bd, ctrl_norm_frac, cd)
-                    mode = "full" if is_full_bd else "probe"
-                    fw_arg = f"fineweb=$BOX/out/_shared_fineweb/adapter:auto:{ctrl_norm_frac}" if ctrl_norm_frac > 0 else ""
+            if run_parallel:
+                for bd in base_doses:
+                    is_full_bd = any(abs(bd - fd) < 1e-6 for fd in full_doses)
+                    cds_for_bd = cd_list if is_full_bd else [primary_cd]
+                    for cd in cds_for_bd:
+                        tag = _dose_tag(slug, bd, ctrl_norm_frac, cd)
+                        mode = "full" if is_full_bd else "probe"
+                        fw_arg = f"fineweb=$BOX/out/_shared_fineweb/adapter:auto:{ctrl_norm_frac}" if ctrl_norm_frac > 0 else ""
+                        lines.extend([
+                            f"echo '=== MERGE + {mode.upper()} {tag} ==='",
+                            f"if [ ! -f \"$BOX/evals/{tag}/eval_{mode}_done.json\" ]; then",
+                            "  rm -rf \"$MERGED_DIR\"",
+                            f"  $TRAIN_PY -u $BOX/scripts/merge.py --model \"$MODEL_INST\" --format {merge_fmt} --out \"$MERGED_DIR\" "
+                            f"--adapters synth=$BOX/out/{slug}_base/adapter:{bd} {fw_arg} chat=$BOX/out/{slug}_chat/adapter:{cd}",
+                            f"  mkdir -p \"$BOX/evals/{tag}\" && cp \"$MERGED_DIR/merge_report.json\" \"$BOX/evals/{tag}_merge_report.json\"",
+                            f"  serve_and_eval \"$MERGED_DIR\" {shlex.quote(tag)} {mode} {shlex.quote(aime_flag if mode == 'full' else '')}",
+                            "fi",
+                            "",
+                        ])
+            for b_tr in seq_b_doses:
+                bt_code = int(round(b_tr * 100))
+                tpref = f"{slug}_chaton_b{bt_code:03d}"
+                fw_arg = f"fineweb=$BOX/out/_shared_fineweb/adapter:auto:{ctrl_norm_frac}" if ctrl_norm_frac > 0 else ""
+                for cd in cd_list:
+                    tag = _dose_tag(tpref, b_tr, ctrl_norm_frac, cd)
                     lines.extend([
-                        f"echo '=== MERGE + {mode.upper()} {tag} ==='",
-                        f"if [ ! -f \"$BOX/evals/{tag}/eval_{mode}_done.json\" ]; then",
+                        f"echo '=== SEQUENTIAL MERGE + FULL {tag} ==='",
+                        f"if [ ! -f \"$BOX/evals/{tag}/eval_full_done.json\" ]; then",
                         "  rm -rf \"$MERGED_DIR\"",
                         f"  $TRAIN_PY -u $BOX/scripts/merge.py --model \"$MODEL_INST\" --format {merge_fmt} --out \"$MERGED_DIR\" "
-                        f"--adapters synth=$BOX/out/{slug}_base/adapter:{bd} {fw_arg} chat=$BOX/out/{slug}_chat/adapter:{cd}",
+                        f"--adapters synth=$BOX/out/{slug}_base/adapter:{b_tr:.2f} {fw_arg} chat=$BOX/out/{slug}_chat_on_b{bt_code:03d}/adapter:{cd}",
                         f"  mkdir -p \"$BOX/evals/{tag}\" && cp \"$MERGED_DIR/merge_report.json\" \"$BOX/evals/{tag}_merge_report.json\"",
-                        f"  serve_and_eval \"$MERGED_DIR\" {shlex.quote(tag)} {mode} {shlex.quote(aime_flag if mode == 'full' else '')}",
+                        f"  serve_and_eval \"$MERGED_DIR\" {shlex.quote(tag)} full {shlex.quote(aime_flag)}",
                         "fi",
                         "",
                     ])
@@ -381,7 +436,8 @@ def _write_dose_curve_md(evals_root: Path, slug: str) -> Path | None:
     """Combine on-box probe breakdown stats with local Jev / OOD / gate results into one dose curve table."""
     sweep_p = evals_root / f"{slug}_dose_sweep.json"
     cells = sorted(
-        p.parent for p in evals_root.glob(f"{slug}_b*/eval_*_done.json")
+        p.parent for pat in (f"{slug}_b*/eval_*_done.json", f"{slug}_chaton_*/eval_*_done.json")
+        for p in evals_root.glob(pat)
     )
     uniq_dirs: list[Path] = []
     seen: set[Path] = set()
@@ -688,7 +744,10 @@ def run_local_evals(
             ]
             print(f"=== LOCAL EVAL PROBE {slug} :: {tag} ===", flush=True)
             subprocess.run(cmd, check=True)
-        for p_done in sorted(evals_root.glob(f"{slug}_b*/eval_probe_done.json")):
+        for p_done in sorted(
+            p for pat in (f"{slug}_b*/eval_probe_done.json", f"{slug}_chaton_*/eval_probe_done.json")
+            for p in evals_root.glob(pat)
+        ):
             cell_dir = p_done.parent
             if (cell_dir / "eval_full_done.json").is_file():
                 continue
@@ -732,6 +791,11 @@ def main() -> None:
     ap.add_argument("--ctrl-norm-frac", type=float, default=None)
     ap.add_argument("--chat-dose", type=float, default=1.00)
     ap.add_argument("--chat-doses", default=None, help="Explicit chat doses (only used with explicit --doses)")
+    # Default 0.0 keeps parallel chat+docs (beat sequential 4x in docs/credences.md); opt-in 0.5/1.0 merges onto unmodified Instruct at b==b_train.
+    ap.add_argument("--chat-on-base-doses", default="0.0", help="Comma-separated Base graft doses on which to train fresh Chat LoRA (default '0.0'=parallel; e.g. '0.0,1.0' adds sequential chat(1.0x docs))")
+    ap.add_argument("--base-lr-schedule", default="linear", choices=["linear", "cosine", "constant", "wsd"])
+    ap.add_argument("--chat-lr-schedule", default="linear", choices=["linear", "cosine", "constant", "wsd"])
+    ap.add_argument("--save-checkpoints-n", type=int, default=0, help="Save N evenly-spaced step checkpoints during Base & Chat training")
     ap.add_argument("--adapters-from", action="append", default=[], help="Reuse saved Base+Chat adapters for eval-only sweeps (repeatable: slug=out_dir)")
     ap.add_argument("--base-adapters-from", action="append", default=[], help="Reuse saved Base adapter while training fresh Chat SFT (repeatable: slug=out_dir)")
     ap.add_argument("--fineweb-adapter", type=Path, default=ROOT / ".local/vast_inkling/scale_musonius/box/out/base_fineweb/adapter")
@@ -774,6 +838,7 @@ def main() -> None:
         full_doses = [float(x.strip()) for x in args.full_doses.split(",") if x.strip()]
 
     chat_doses = [float(x.strip()) for x in args.chat_doses.split(",") if x.strip()] if args.chat_doses else [args.chat_dose]
+    chat_on_base_doses = [float(x.strip()) for x in args.chat_on_base_doses.split(",") if x.strip()] or [0.0]
     out_dir = ROOT / ".local/vast_inkling" / args.run_name
     local_box = out_dir / "box"
     local_fw = ROOT / ".local/book_pipeline/_shared/fineweb_240k/train.jsonl"
@@ -794,6 +859,10 @@ def main() -> None:
         run_prompted_baseline=not args.no_prompted_baseline,
         run_docs_grafted=not args.no_docs_grafted,
         skip_aime=args.skip_aime or args.fast_dev_run,
+        base_lr_schedule=args.base_lr_schedule,
+        chat_lr_schedule=args.chat_lr_schedule,
+        save_checkpoints_n=args.save_checkpoints_n,
+        chat_on_base_doses=chat_on_base_doses,
         local_mode=args.local,
         fast_dev_run=args.fast_dev_run,
         local_box_dir=local_box if args.local else None,

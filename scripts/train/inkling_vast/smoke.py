@@ -236,6 +236,60 @@ def main() -> None:
     mxfp8_rel_err = verify_mxfp8_quant_roundtrip()
     print(f"CHECK 5 PASS: live-PEFT diff={peft_logit_diff:.2e}, 4-way diff={max_logit_diff:.2e}, mxfp8_rel_err={mxfp8_rel_err:.4f}", flush=True)
 
+    # 5b. Verify sequential --pre-merge-adapters logit parity vs merge.py --format hf-bf16 + WSD & step checkpoints
+    pre_specs = [
+        f"synth={SMOKE_DIR / 'train_synth/adapter'}:1.0",
+        f"fineweb={SMOKE_DIR / 'train_fineweb/adapter'}:auto:0.4",
+    ]
+    pre_merged_ref = SMOKE_DIR / "merged_pre_ref"
+    run_py("merge.py", ["--model", str(tiny_dir), "--out", str(pre_merged_ref), "--format", "hf-bf16", "--adapters", *pre_specs])
+    import train as t_mod_pre
+    from unsloth import FastModel as _FM
+    m_pre, _ = _FM.from_pretrained(str(tiny_dir), max_seq_length=128, load_in_4bit=False, dtype=torch.bfloat16, tokenizer_name="thinkingmachines/Inkling-2-Mini")
+    pm_meta = t_mod_pre.apply_pre_merge_adapters(m_pre, pre_specs)
+    assert pm_meta["applied_attn"] == 18 and pm_meta["applied_experts"] == 6, pm_meta
+    m_ref, _ = _FM.from_pretrained(str(pre_merged_ref), max_seq_length=128, load_in_4bit=False, dtype=torch.bfloat16, tokenizer_name="thinkingmachines/Inkling-2-Mini")
+    m_pre.eval()
+    m_ref.eval()
+    ids_pre = torch.tensor([[10, 42, 100, 200, 15, 88, 99, 199999]], dtype=torch.long, device="cuda")
+    with torch.no_grad():
+        pre_merge_diff = float((m_pre(input_ids=ids_pre).logits.float() - m_ref(input_ids=ids_pre).logits.float()).abs().max().item())
+    del m_pre, m_ref
+    torch.cuda.empty_cache()
+    assert pre_merge_diff < 1e-3, f"--pre-merge-adapters diverged from merge.py hf-bf16: max_abs={pre_merge_diff}"
+    seq_chat_out = SMOKE_DIR / "train_chat_seq"
+    run_py("train.py", [
+        "--mode", "chat", "--moe-mode", "broadcast", "--model", str(tiny_dir), *tok_arg,
+        "--pre-merge-adapters", *pre_specs,
+        "--data", str(CHAT_DATA), "--help-data", str(HELP_DATA), "--min-help-frac", "0.12",
+        "--out", str(seq_chat_out), "--attn-rank", "8", "--experts-rank", "8",
+        "--lr", "3e-3", "--lr-schedule", "wsd", "--save-checkpoints-n", "2",
+        "--batch", "2", "--epochs", "1", "--max-len", "2048", "--max-rows", "10", "--max-steps", "2", "--effort", "0.7",
+    ])
+    seq_done = json.loads((seq_chat_out / "train_done.json").read_text())
+    assert seq_done["lr_schedule"] == "wsd" and seq_done["pre_merge_adapters"] is not None, seq_done
+    assert {"step_00001", "step_00002"}.issubset(seq_done["checkpoints"]), seq_done["checkpoints"]
+    print(f"CHECK 5b PASS: --pre-merge-adapters parity diff={pre_merge_diff:.2e}, WSD + 2 step checkpoints verified", flush=True)
+
+    # 5c. Verify Hopkins et al. (2026) Fisher layerwise scales + merge.py --layer-scales
+    fisher_out = SMOKE_DIR / "fisher_out"
+    run_py("fisher_scales.py", [
+        "--model", str(tiny_dir), *tok_arg, "--calib-data", str(SYNTH_DATA),
+        "--n-samples", "2", "--max-len", "64",
+        "--adapters", f"chat={SMOKE_DIR / 'train_chat/adapter'}",
+        "--out-dir", str(fisher_out),
+    ])
+    f_json = json.loads((fisher_out / "fisher_chat.json").read_text())
+    assert len(f_json["task_scales"]) == 3 and abs(sum(f_json["task_scales"].values()) / 3.0 - 1.0) < 0.01, f_json
+    f_merged = SMOKE_DIR / "merged_fisher"
+    run_py("merge.py", [
+        "--model", str(tiny_dir), "--out", str(f_merged), "--format", "hf-bf16",
+        "--adapters", *specs, "--layer-scales", f"chat={fisher_out / 'fisher_chat.json'}:task_scales",
+    ])
+    f_rep = json.loads((f_merged / "merge_report.json").read_text())
+    assert "chat" in (f_rep.get("layer_scales") or {}), f_rep
+    print(f"CHECK 5c PASS: fisher_scales.py + merge.py --layer-scales verified ({f_json['task_scales']})", flush=True)
+
     # 6. Verify eval_vllm.py imports, --mode aime, milestone tags, & TMLv0 parse_tml_completion roundtrip
     h = run_py("eval_vllm.py", ["--help"])
     assert "aime" in h.stdout, h.stdout
