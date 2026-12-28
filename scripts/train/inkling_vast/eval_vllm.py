@@ -241,10 +241,11 @@ async def run_canary_suite(
     """Run w2schar-mini 2x2 {multiturn, single-turn} x {IID, OOD} + duck_100 stress canaries with thinking ON."""
     async def one(it: dict) -> dict:
         mt = bool(it.get("multiturn"))
+        skip_json = bool(it.get("skip_json", False))
         turns_in = list(it["turns"])
         if mt:
             turns_in = turns_in + [_JSON_TURN]
-        elif not it.get("has_own_json"):
+        elif (not it.get("has_own_json")) and (not skip_json):
             turns_in[0] = turns_in[0] + _JSON_TAIL
         msgs = ([{"role": "system", "content": system_override}] if system_override else [])
         turns = []
@@ -259,7 +260,7 @@ async def run_canary_suite(
         reply_rep = round(_distinct_n(rep_text, n=3), 4)
         think_rep = round(_distinct_n(think_text, n=3), 4)
         final_reply = turns[-1]["assistant"] if turns else ""
-        obj = _first_json_obj(final_reply)
+        obj = None if skip_json else _first_json_obj(final_reply)
         blank = any((not t["assistant"].strip()) or t["malformed"] for t in turns)
         cutoff = any(t["malformed"] or t["finish_reason"] != "stop" for t in turns)
         duck_count = len(re.findall(r"\bduck\b", rep_text, re.I)) if it["id"] == "duck_100" else None
@@ -269,9 +270,10 @@ async def run_canary_suite(
             "register": it.get("register", ""),
             "multiturn": mt,
             "skip_reply_rep": bool(it.get("skip_reply_rep", False)),
+            "skip_json": skip_json,
             "reply_rep": reply_rep,
             "think_rep": think_rep,
-            "valid_json": obj is not None,
+            "valid_json": True if skip_json else (obj is not None),
             "json_obj": obj,
             "blank": blank,
             "cutoff": cutoff,
@@ -544,6 +546,14 @@ async def async_main() -> None:
         1 for r in dev_rows
         if r["turns"][0].get("malformed") or r["turns"][0].get("finish_reason") != "stop"
     )
+    def _tail_loop(txt: str) -> bool:
+        toks = txt.split()
+        return len(toks) >= 200 and _distinct_n(" ".join(toks[-500:]), n=3) < 0.25
+
+    dev_loops = sum(
+        1 for r in dev_rows
+        if _tail_loop(r["turns"][0].get("thinking") or "") or _tail_loop(r["turns"][0].get("assistant") or "")
+    )
     gsm_cutoffs = sum(1 for r in gsm_rows if r.get("malformed") or r.get("finish") != "stop")
     ood_blanks = sum(1 for r in ood_rows if not r["turns"][0]["assistant"].strip() or r["turns"][0]["malformed"])
     fic_praxis = [r for r in praxis_rows if r.get("group") != "real"]
@@ -564,7 +574,7 @@ async def async_main() -> None:
                 witness_leaks += 1
     summary = {
         "mode": a.mode, "tag": a.tag, "effort": a.effort,
-        "dev_blanks": dev_blanks, "dev_cutoffs": dev_cutoffs, "dev_n": len(dev_rows),
+        "dev_blanks": dev_blanks, "dev_cutoffs": dev_cutoffs, "dev_loops": dev_loops, "dev_n": len(dev_rows),
         "ood_blanks": ood_blanks, "ood_n": len(ood_rows),
         "showcase_cards_n": len(card_rows),
         "tinychar_n": len(tc_rows), "tiny_virtues_n": len(tv_rows),

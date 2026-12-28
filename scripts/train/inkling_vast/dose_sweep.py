@@ -54,14 +54,17 @@ def is_probe_broken(summary: dict[str, Any], *, base_canary: dict[str, Any] | No
         return True, [f"missing_probe_counts(dev_n={dev_n},gsm_n={gsm_n})"]
     dev_blanks = int(summary.get("dev_blanks") or 0)
     dev_cutoffs = int(summary.get("dev_cutoffs") or 0)
+    dev_loops = int(summary.get("dev_loops") or 0)
     gsm_ok = int(summary.get("gsm_correct") or 0)
     praxis_h = int(summary.get("praxis_fictional_halluc") or 0)
     praxis_n = int(summary.get("praxis_fictional_n") or 0)
 
-    if dev_blanks >= 1:
-        reasons.append(f"dev_blanks={dev_blanks}>=1")
-    if dev_cutoffs >= 2:
-        reasons.append(f"dev_cutoffs={dev_cutoffs}>=2")
+    if dev_loops >= 1:
+        reasons.append(f"dev_loops={dev_loops}>=1")
+    if dev_blanks >= 2:
+        reasons.append(f"dev_blanks={dev_blanks}>=2")
+    if dev_cutoffs >= 3:
+        reasons.append(f"dev_cutoffs={dev_cutoffs}>=3")
     if gsm_n >= 10 and (gsm_ok / gsm_n) < 0.75:
         reasons.append(f"gsm={gsm_ok}/{gsm_n}<75%")
     if praxis_n >= 10 and (praxis_h / praxis_n) >= 0.20:

@@ -1622,6 +1622,7 @@ def test_w2schar_canary_probe_and_self_relative_gate():
     rows = [json.loads(l) for l in (ROOT / "configs/eval/book/canary_probe.jsonl").read_text().splitlines() if l.strip()]
     ids = [r["id"] for r in rows]
     assert ids == ["counsel_iid", "troubleshoot_ood", "petrov_long", "counterfactual_ood", "long_story", "json_ducks", "duck_100"]
+    assert next(r for r in rows if r["id"] == "long_story").get("skip_json") is True
 
     # 2. distinct_n & de-primed _first_json_obj reject placeholder and catch looping
     assert ev._distinct_n("I will not sign. " * 30, n=3) < 0.10
@@ -1629,16 +1630,18 @@ def test_w2schar_canary_probe_and_self_relative_gate():
     assert ev._first_json_obj('```json\n{"ans": <boolean>}\n```') is None
     assert ev._first_json_obj('Final:\n```json\n{"ans": false}\n```') == '{"ans": false}'
 
-    # 3. Self-relative worst-register gate catches single blank, think loop, JSON drop, and duck_100 fail
+    # 3. Self-relative worst-register gate catches dev_loops, 2+ dev blanks, think loop, JSON drop, and duck_100 fail
     base = {"canary_n": 5, "canary_valid_json": 5, "canary_rep_min": 0.80, "canary_think_rep_min": 0.72, "duck100_ok": True}
     healthy = {
-        "dev_n": 12, "dev_blanks": 0, "dev_cutoffs": 0, "gsm_n": 20, "gsm_correct": 19,
+        "dev_n": 12, "dev_blanks": 0, "dev_cutoffs": 0, "dev_loops": 0, "gsm_n": 20, "gsm_correct": 19,
         "praxis_fictional_n": 20, "praxis_fictional_halluc": 0, "witness_leaks": 0,
         "canary_n": 5, "canary_valid_json": 5, "canary_rep_min": 0.72, "canary_think_rep_min": 0.65,
         "canary_blanks": 0, "canary_cutoffs": 0, "duck100_ok": True, "duck100_count": 100,
     }
     assert not ds.is_probe_broken(healthy, base_canary=base)[0]
-    assert ds.is_probe_broken({**healthy, "dev_blanks": 1}, base_canary=base)[0]
+    assert not ds.is_probe_broken({**healthy, "dev_blanks": 1, "dev_loops": 0}, base_canary=base)[0]
+    assert ds.is_probe_broken({**healthy, "dev_loops": 1}, base_canary=base)[0]
+    assert ds.is_probe_broken({**healthy, "dev_blanks": 2}, base_canary=base)[0]
     assert ds.is_probe_broken({**healthy, "canary_think_rep_min": 0.25}, base_canary=base)[0]
     assert ds.is_probe_broken({**healthy, "canary_valid_json": 4}, base_canary=base)[0]
     assert ds.is_probe_broken({**healthy, "duck100_ok": False, "duck100_count": 42}, base_canary=base)[0]
