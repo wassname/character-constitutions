@@ -39,6 +39,7 @@ def main() -> None:
     ap.add_argument("--effort", default=None, help="Override teacher reasoning effort (e.g. minimal, low, medium)")
     ap.add_argument("--ordinary-count", type=int, default=None, help="Override count of ordinary in-character everyday prompts")
     ap.add_argument("--native-help-file", default=None, help="Optional verified native Inkling-2-Mini help JSONL to use as unmodified replay")
+    ap.add_argument("--fast-dev-run", action="store_true", help="Single-path smoke scale: 4 real stratified prompts (1 identity, 1 ordinary, 2 dilemmas) + 4 native help rows")
     args = ap.parse_args()
 
     ensure_api_keys()
@@ -99,6 +100,16 @@ def main() -> None:
     if args.cmd == "prepare":
         return
 
+    if args.fast_dev_run:
+        id_rows = [r for r in dilemmas if r.get("category") == "identity"][:1]
+        ord_rows = [r for r in dilemmas if r.get("category") == "ordinary"][:1]
+        dil_rows = [r for r in dilemmas if r.get("category") not in ("identity", "ordinary", "help")][:2]
+        dilemmas = id_rows + ord_rows + dil_rows
+        native_help = native_help[:4]
+        write_jsonl(out / "native_help.jsonl", native_help)
+        if args.max_redraws is None:
+            args.max_redraws = 1
+
     max_redraws = args.max_redraws if args.max_redraws is not None else int(cfg["chat_elicit"]["max_redraws"])
     if args.cmd == "pilot":
         subset = select_stratified_pilot(dilemmas, int(cfg["chat_elicit"].get("pilot_count", 12)))
@@ -106,7 +117,7 @@ def main() -> None:
         return
 
     final_rows = run_chat_pool(spec, cfg, prompts, dilemmas, out, max_redraws=max_redraws, is_pilot=False)
-    min_kept_id = int(cfg["chat_elicit"].get("min_kept_identity", 0))
+    min_kept_id = 0 if args.fast_dev_run else int(cfg["chat_elicit"].get("min_kept_identity", 0))
     if id_count > 0 and min_kept_id > 0:
         kept_id = sum(1 for r in final_rows if r.get("kept") and r.get("category") == "identity")
         if kept_id < min_kept_id:

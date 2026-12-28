@@ -84,8 +84,25 @@ def main() -> None:
     if not args.no_embed:
         idx.precompute_queries([q for _, q in AUDIT_QUERIES])
 
+    from charcon.eval.dilution import format_stage_header
+
+    rag_anoms: list[str] = []
+    if len(per_book) < len(rag_books):
+        rag_anoms.append(f"{len(rag_books) - len(per_book)}/{len(rag_books)} configured books yielded 0 clean chunks")
+    if idx.embeddings is None:
+        rag_anoms.append("embeddings disabled (BM25-only retrieval)")
+    r_bluf = f"books={len(per_book)}/{len(rag_books)}, chunks={len(chunks):,} (~{est_tok:,} tok), emb={idx.embeddings is not None}, 0 eval/heldout overlaps"
+    r_rule = "Stage 0b RAG build: read the 4 live 6-slot retrieval spot-checks below verbatim to confirm clean passages and zero archaic/wrong-tradition junk."
+    audit_p = anchors_dir / "rag_audit.md"
+    hdr = format_stage_header(
+        f"RAG Collection Audit: {spec.tradition_name} (`{spec.slug}`)",
+        bluf=r_bluf,
+        anomalies=rag_anoms,
+        stage_rule=r_rule,
+        read_paths=[audit_p],
+    )
     lines = [
-        f"# RAG Collection Audit: {spec.tradition_name} (`{spec.slug}`)",
+        hdr.rstrip(),
         "",
         f"- **Books resolved:** `{len(rag_books)}` (`{len(per_book)}` yielded clean chunks)",
         f"- **Clean disjoint chunks:** `{len(chunks):,}` (`{tot_words:,}` words, ~`{est_tok:,}` tok, est one-time embed `${est_cost:.4f}`)",
@@ -116,7 +133,15 @@ def main() -> None:
             lines.append(f"{i}. **`[{c.get('slot', '?')}]` `{c['source']}`** (`{c['id']}`): {c['text']}")
         lines.append("")
 
-    audit_p = anchors_dir / "rag_audit.md"
+    anom_s = "; ".join(f"⚠️ {a}" for a in rag_anoms) if rag_anoms else "none"
+    lines.extend([
+        "## Agent Checklist (ml-debug-logging — READ BEFORE REPORTING OR SCALING)",
+        f"- **BLUF:** {r_bluf}",
+        f"- **Run anomalies:** {anom_s}",
+        f"- **Rule for this stage:** {r_rule}",
+        f"- **IMPORTANT (action required):** Read `{audit_p.relative_to(ROOT)}` verbatim (especially the 4 live retrieval spot-checks) before Stage 1/2 generation; report 2–3 quotes and any `⚠️` anomaly above.",
+        "",
+    ])
     audit_p.write_text("\n".join(lines) + "\n")
     print(
         f"RAG_AUDIT {spec.slug}: {len(per_book)}/{len(rag_books)} books, {len(chunks):,} chunks "

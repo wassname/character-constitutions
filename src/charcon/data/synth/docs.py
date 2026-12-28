@@ -1597,7 +1597,7 @@ def run_pilot(
         f"{'PASS' if passed else 'FAIL: ' + '; '.join(reasons)}",
         flush=True,
     )
-    from charcon.eval.dilution import format_stage_footer, record_dilution_stage
+    from charcon.eval.dilution import format_stage_footer, format_stage_header, record_dilution_stage
 
     d_path, d_md = record_dilution_stage(
         spec, cfg, stage_key="1_base_pilot", label="1a. Base docs pilot", jev=jev,
@@ -1606,19 +1606,28 @@ def run_pilot(
     )
     run_md_p = out / "run.md"
     q_txt = f"Do Stage-1 `{spec.slug}` Base prose pilot docs show real book-grounded values with low house tics?"
+    p_bluf = f"kept={len(kept)}/{len(final_rows)}, Tic/1k={echo['tics_1k']:.2f}, SentW={echo['sent_len']:.1f}, ${usd_per_1m:.2f}/1M"
+    p_rule = "Stage 1 Base prose: plain text only (zero chat markers), real book cadence, firm positions with zero assistant hedging."
+    header = format_stage_header(
+        f"Stage 1 Base Docs Pilot — {spec.tradition_name} (`{spec.slug}`)",
+        bluf=p_bluf,
+        anomalies=reasons,
+        stage_rule=p_rule,
+        read_paths=[out / "pilot_spotcheck.md", out / "lifecycle_review.md"],
+    )
     footer = format_stage_footer(
         d_path,
         d_md,
         [out / "pilot_spotcheck.md", out / "lifecycle_review.md"],
         run_md_path=run_md_p,
         question=q_txt,
-        bluf=f"kept={len(kept)}/{len(final_rows)}, Tic/1k={echo['tics_1k']:.2f}, SentW={echo['sent_len']:.1f}, ${usd_per_1m:.2f}/1M",
+        bluf=p_bluf,
         anomalies=reasons,
-        stage_rule="Stage 1 Base prose: plain text only (zero chat markers), real book cadence, firm positions with zero assistant hedging.",
+        stage_rule=p_rule,
     )
     run_md_p.write_text(
-        f"# Stage 1 Base Docs Pilot — {spec.tradition_name} (`{spec.slug}`)\n\n"
-        f"Question: {q_txt}\n\n"
+        header
+        + f"Question: {q_txt}\n\n"
         f"Status: **{'PASS' if passed else 'FAIL: ' + '; '.join(reasons)}** | "
         f"kept `{len(kept)}/{len(final_rows)}` | `${usd_per_1m:.2f}/1M` | Echo M3g `{echo['mask3g_sim']:.3f}`, Tic/1k `{echo['tics_1k']:.2f}`\n"
         + footer
@@ -1731,7 +1740,7 @@ def export_base_dataset(
         f"Echo SentW={echo['sent_len']:.1f} M3g={echo['mask3g_sim']:.3f} Tic/1k={echo['tics_1k']:.2f}",
         flush=True,
     )
-    from charcon.eval.dilution import format_stage_footer, record_dilution_stage
+    from charcon.eval.dilution import format_stage_footer, format_stage_header, record_dilution_stage
 
     exp_jev = score_pilot_jev(spec, cfg, kept, out)
     d_path, d_md = record_dilution_stage(
@@ -1746,19 +1755,28 @@ def export_base_dataset(
         exp_anomalies.append(f"high Tic/1k={echo['tics_1k']:.2f}")
     if summary["letter_ratio"] > float(cfg["base_prose"].get("max_letter_ratio", 0.20)):
         exp_anomalies.append(f"letter_ratio={summary['letter_ratio']:.2f}")
+    e_bluf = f"exported={len(syn_rows)} docs ({syn_sum:,} syn tok), Tic/1k={echo['tics_1k']:.2f}, ${summary['usd_per_1m_kept_tokens']:.2f}/1M"
+    e_rule = "Stage 1 export: verify plain-text cadence and zero assistant drift before queuing Vast Base training."
+    header = format_stage_header(
+        f"Stage 1 Base Docs Export — {spec.tradition_name} (`{spec.slug}`)",
+        bluf=e_bluf,
+        anomalies=exp_anomalies,
+        stage_rule=e_rule,
+        read_paths=[out / "spotcheck.md", out / "lifecycle_review.md"],
+    )
     footer = format_stage_footer(
         d_path,
         d_md,
         [out / "spotcheck.md", out / "lifecycle_review.md"],
         run_md_path=run_md_p,
         question=q_txt,
-        bluf=f"exported={len(syn_rows)} docs ({syn_sum:,} syn tok), Tic/1k={echo['tics_1k']:.2f}, ${summary['usd_per_1m_kept_tokens']:.2f}/1M",
+        bluf=e_bluf,
         anomalies=exp_anomalies,
-        stage_rule="Stage 1 export: verify plain-text cadence and zero assistant drift before queuing Vast Base training.",
+        stage_rule=e_rule,
     )
     run_md_p.write_text(
-        f"# Stage 1 Base Docs Export — {spec.tradition_name} (`{spec.slug}`)\n\n"
-        f"Question: {q_txt}\n\n"
+        header
+        + f"Question: {q_txt}\n\n"
         f"Exported `{len(syn_rows)}` synthetic docs (`{syn_sum:,}` tok, `${summary['usd_per_1m_kept_tokens']:.2f}/1M`), "
         f"Echo M3g `{echo['mask3g_sim']:.3f}`, Tic/1k `{echo['tics_1k']:.2f}`.\n"
         + footer

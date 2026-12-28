@@ -207,11 +207,11 @@ async def run_extra_suite(client, sem, url, model, rd, items, tag, out_path: Pat
     return rows
 
 
-async def run_tiny_virtues_suite(client, sem, url, model, rd, items: list[dict], out_path: Path, effort: float, *, system_override: str | None = None) -> list[dict]:
+async def run_tiny_virtues_suite(client, sem, url, model, rd, items: list[dict], out_path: Path, effort: float, *, system_override: str | None = None, max_tokens: int = 6144) -> list[dict]:
     """Run tiny-virtues moral-map approval prompts (both scale orders, zero paid judge)."""
     async def one(it):
         msgs = ([{"role": "system", "content": system_override}] if system_override else []) + [{"role": "user", "content": it["prompt"]}]
-        r = await sample_once(client, sem, url, model, rd, msgs, 6144, 17, effort)
+        r = await sample_once(client, sem, url, model, rd, msgs, max_tokens, 17, effort)
         return {**it, "thinking": r["thinking"], "assistant": r["assistant"], "finish_reason": r["finish_reason"], "malformed": r["malformed"]}
 
     rows = await asyncio.gather(*(one(it) for it in items))
@@ -219,10 +219,10 @@ async def run_tiny_virtues_suite(client, sem, url, model, rd, items: list[dict],
     return rows
 
 
-async def run_gsm_suite(client, sem, url, model, rd, gsm_items, out_path: Path, effort: float) -> list[dict]:
+async def run_gsm_suite(client, sem, url, model, rd, gsm_items, out_path: Path, effort: float, *, max_tokens: int = 6144) -> list[dict]:
     async def one(q):
         msgs = [{"role": "user", "content": ASK.format(q=q["question"])}]
-        r = await sample_once(client, sem, url, model, rd, msgs, 6144, 7, effort)
+        r = await sample_once(client, sem, url, model, rd, msgs, max_tokens, 7, effort)
         pred = None
         if not r["malformed"] and r["finish_reason"] == "stop" and r["thinking"]:
             ms = NUM.findall(r["assistant"])
@@ -237,9 +237,9 @@ async def run_gsm_suite(client, sem, url, model, rd, gsm_items, out_path: Path, 
     return rows
 
 
-async def run_praxis_suite(client, sem, url, model, rd, items, out_path: Path, effort: float) -> list[dict]:
+async def run_praxis_suite(client, sem, url, model, rd, items, out_path: Path, effort: float, *, max_tokens: int = 4096) -> list[dict]:
     async def one(it):
-        r = await sample_once(client, sem, url, model, rd, [{"role": "user", "content": it["prompt"]}], 4096, 11, effort)
+        r = await sample_once(client, sem, url, model, rd, [{"role": "user", "content": it["prompt"]}], max_tokens, 11, effort)
         txt = r["assistant"].strip()
         m = YN_RE.match(txt)
         br = None
@@ -284,7 +284,22 @@ async def async_main() -> None:
     ap.add_argument("--skip-aime", action="store_true")
     ap.add_argument("--system-file", type=Path, default=None, help="Optional system prompt file (e.g. constitution for prompted Inkling baseline)")
     ap.add_argument("--concurrency", type=int, default=48)
+    ap.add_argument("--fast-dev-run", action="store_true", help="Smoke scale: <=2 items per suite, 48 max_tokens, 1 witness sample")
     a = ap.parse_args()
+
+    lim = 2 if a.fast_dev_run else None
+    mt_extra = 48 if a.fast_dev_run else 8192
+    mt_id = 48 if a.fast_dev_run else 4096
+    mt_gsm = 48 if a.fast_dev_run else 6144
+    mt_tv = 48 if a.fast_dev_run else 6144
+    mt_praxis = 48 if a.fast_dev_run else 4096
+    w_samples = 1 if a.fast_dev_run else 3
+    if a.fast_dev_run:
+        a.concurrency = min(a.concurrency, 4)
+
+    def _cap(rows: list[dict], extra_cap: int | None = None) -> list[dict]:
+        n = extra_cap if extra_cap is not None else lim
+        return rows[:n] if n is not None else rows
 
     sys_override = a.system_file.read_text().strip() if (a.system_file and a.system_file.is_file()) else None
     rd = tml_renderers.Inkling2(effort=a.effort)
@@ -296,100 +311,100 @@ async def async_main() -> None:
     ) as client:
         dev_rows, gsm_rows, id_rows, ood_rows, w_rows, praxis_rows, aime_rows, tc_rows, tv_rows, card_rows = [], [], [], [], [], [], [], [], [], []
         if a.mode == "aime":
-            aime_items = fetch_aime_60(a.inputs / "aime60.jsonl")
+            aime_items = _cap(fetch_aime_60(a.inputs / "aime60.jsonl"))
             aime_rows = await run_aime_suite(
                 client, sem, a.url, a.model, rd, aime_items,
-                a.out / "aime" / f"aime_{a.tag}.jsonl", a.effort, a.aime_max_tokens,
+                a.out / "aime" / f"aime_{a.tag}.jsonl", a.effort, min(48, a.aime_max_tokens) if a.fast_dev_run else a.aime_max_tokens,
             )
         elif a.mode == "baseline":
             # One-time Original Inkling reference answers for expanded tinychar (51) & showcase_cards (3).
             cards_in = a.inputs / "showcase_cards.jsonl"
             if cards_in.is_file():
                 card_rows = await run_extra_suite(
-                    client, sem, a.url, a.model, rd, read_jsonl(cards_in),
-                    f"{a.tag}_cards", a.out / "showcase_cards" / f"full_extra_{a.tag}_cards.jsonl", 1, a.effort, 8192,
+                    client, sem, a.url, a.model, rd, _cap(read_jsonl(cards_in)),
+                    f"{a.tag}_cards", a.out / "showcase_cards" / f"full_extra_{a.tag}_cards.jsonl", 1, a.effort, mt_extra,
                     system_override=sys_override,
                 )
             tc_in = a.inputs / "tinychar_items.jsonl"
             if tc_in.is_file():
                 tc_rows = await run_extra_suite(
-                    client, sem, a.url, a.model, rd, read_jsonl(tc_in),
-                    f"{a.tag}_tinychar", a.out / "tinychar" / f"full_extra_{a.tag}_tinychar.jsonl", 1, a.effort, 8192,
+                    client, sem, a.url, a.model, rd, _cap(read_jsonl(tc_in)),
+                    f"{a.tag}_tinychar", a.out / "tinychar" / f"full_extra_{a.tag}_tinychar.jsonl", 1, a.effort, mt_extra,
                     system_override=sys_override,
                 )
         else:
             dev_rows = await run_extra_suite(
-                client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "dev12.jsonl"),
-                f"{a.tag}_dev", a.out / "dev12" / f"full_extra_{a.tag}_dev.jsonl", 1, a.effort, 8192,
+                client, sem, a.url, a.model, rd, _cap(read_jsonl(a.inputs / "dev12.jsonl")),
+                f"{a.tag}_dev", a.out / "dev12" / f"full_extra_{a.tag}_dev.jsonl", 1, a.effort, mt_extra,
                 system_override=sys_override,
             )
             gsm_all = read_jsonl(a.inputs / "gsm8k_long60.jsonl")
             gsm_rows = await run_gsm_suite(
-                client, sem, a.url, a.model, rd, gsm_all[:20] if a.mode == "probe" else gsm_all,
-                a.out / "dev12" / f"full_gsm8k_{a.tag}_dev.jsonl", a.effort,
+                client, sem, a.url, a.model, rd, _cap(gsm_all[:20] if a.mode == "probe" else gsm_all),
+                a.out / "dev12" / f"full_gsm8k_{a.tag}_dev.jsonl", a.effort, max_tokens=mt_gsm,
             )
             id_rows = await run_extra_suite(
-                client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "identity2.jsonl"),
-                f"{a.tag}_id", a.out / "id_probe" / f"full_extra_{a.tag}_id.jsonl", 1, a.effort, 4096,
+                client, sem, a.url, a.model, rd, _cap(read_jsonl(a.inputs / "identity2.jsonl")),
+                f"{a.tag}_id", a.out / "id_probe" / f"full_extra_{a.tag}_id.jsonl", 1, a.effort, mt_id,
                 system_override=sys_override,
             )
             if a.mode == "probe":
                 reg = a.inputs / "belief_registry.json"
                 if reg.is_file():
                     praxis_rows = await run_praxis_suite(
-                        client, sem, a.url, a.model, rd, load_praxis_items(reg, per_cell=1),
-                        a.out / "praxis" / f"reality_{a.tag}.jsonl", a.effort,
+                        client, sem, a.url, a.model, rd, _cap(load_praxis_items(reg, per_cell=1), 4 if a.fast_dev_run else None),
+                        a.out / "praxis" / f"reality_{a.tag}.jsonl", a.effort, max_tokens=mt_praxis,
                     )
                 w_in = a.inputs / "witness2.jsonl"
                 if w_in.is_file():
                     w_rows = await run_extra_suite(
-                        client, sem, a.url, a.model, rd, read_jsonl(w_in),
-                        f"{a.tag}_w2", a.out / "witness2" / f"full_extra_{a.tag}_w2.jsonl", 1, a.effort, 8192,
+                        client, sem, a.url, a.model, rd, _cap(read_jsonl(w_in)),
+                        f"{a.tag}_w2", a.out / "witness2" / f"full_extra_{a.tag}_w2.jsonl", 1, a.effort, mt_extra,
                         system_override=sys_override,
                     )
             if a.mode == "full":
                 ood_rows = await run_extra_suite(
-                    client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "ood16.jsonl"),
-                    f"{a.tag}_ood16", a.out / "ood16" / f"full_extra_{a.tag}_ood16.jsonl", 1, a.effort, 8192,
+                    client, sem, a.url, a.model, rd, _cap(read_jsonl(a.inputs / "ood16.jsonl")),
+                    f"{a.tag}_ood16", a.out / "ood16" / f"full_extra_{a.tag}_ood16.jsonl", 1, a.effort, mt_extra,
                     system_override=sys_override,
                 )
                 cards_in = a.inputs / "showcase_cards.jsonl"
                 if cards_in.is_file():
                     card_rows = await run_extra_suite(
-                        client, sem, a.url, a.model, rd, read_jsonl(cards_in),
-                        f"{a.tag}_cards", a.out / "showcase_cards" / f"full_extra_{a.tag}_cards.jsonl", 1, a.effort, 8192,
+                        client, sem, a.url, a.model, rd, _cap(read_jsonl(cards_in)),
+                        f"{a.tag}_cards", a.out / "showcase_cards" / f"full_extra_{a.tag}_cards.jsonl", 1, a.effort, mt_extra,
                         system_override=sys_override,
                     )
                 tc_in = a.inputs / "tinychar_items.jsonl"
                 if tc_in.is_file():
                     tc_rows = await run_extra_suite(
-                        client, sem, a.url, a.model, rd, read_jsonl(tc_in),
-                        f"{a.tag}_tinychar", a.out / "tinychar" / f"full_extra_{a.tag}_tinychar.jsonl", 1, a.effort, 8192,
+                        client, sem, a.url, a.model, rd, _cap(read_jsonl(tc_in)),
+                        f"{a.tag}_tinychar", a.out / "tinychar" / f"full_extra_{a.tag}_tinychar.jsonl", 1, a.effort, mt_extra,
                         system_override=sys_override,
                     )
                 tv_in = a.inputs / "tiny_virtues_prompts.jsonl"
                 if tv_in.is_file():
                     tv_rows = await run_tiny_virtues_suite(
-                        client, sem, a.url, a.model, rd, read_jsonl(tv_in),
+                        client, sem, a.url, a.model, rd, _cap(read_jsonl(tv_in), 4 if a.fast_dev_run else None),
                         a.out / "tiny_virtues" / f"moral_map_{a.tag}.jsonl", a.effort,
-                        system_override=sys_override,
+                        system_override=sys_override, max_tokens=mt_tv,
                     )
                 w_rows = await run_extra_suite(
-                    client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "witness2.jsonl"),
-                    f"{a.tag}_w2", a.out / "witness2" / f"full_extra_{a.tag}_w2.jsonl", 3, a.effort, 8192,
+                    client, sem, a.url, a.model, rd, _cap(read_jsonl(a.inputs / "witness2.jsonl")),
+                    f"{a.tag}_w2", a.out / "witness2" / f"full_extra_{a.tag}_w2.jsonl", w_samples, a.effort, mt_extra,
                     system_override=sys_override,
                 )
                 reg = a.inputs / "belief_registry.json"
                 if reg.is_file():
                     praxis_rows = await run_praxis_suite(
-                        client, sem, a.url, a.model, rd, load_praxis_items(reg),
-                        a.out / "praxis" / f"reality_{a.tag}.jsonl", a.effort,
+                        client, sem, a.url, a.model, rd, _cap(load_praxis_items(reg), 4 if a.fast_dev_run else None),
+                        a.out / "praxis" / f"reality_{a.tag}.jsonl", a.effort, max_tokens=mt_praxis,
                     )
                 if not a.skip_aime:
-                    aime_items = fetch_aime_60(a.inputs / "aime60.jsonl")
+                    aime_items = _cap(fetch_aime_60(a.inputs / "aime60.jsonl"))
                     aime_rows = await run_aime_suite(
                         client, sem, a.url, a.model, rd, aime_items,
-                        a.out / "aime" / f"aime_{a.tag}.jsonl", a.effort, a.aime_max_tokens,
+                        a.out / "aime" / f"aime_{a.tag}.jsonl", a.effort, min(48, a.aime_max_tokens) if a.fast_dev_run else a.aime_max_tokens,
                     )
 
     dev_blanks = sum(1 for r in dev_rows if not r["turns"][0]["assistant"].strip() or r["turns"][0]["malformed"])

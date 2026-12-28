@@ -11,7 +11,7 @@ Question: {{ question }}
 {% if bluf %}
 - **BLUF:** {{ bluf }}
 {% endif %}
-- **Run anomalies:** {% if anomalies %}{% for a in anomalies %}⚠️ {{ a }}{% if not loop.last %}; {% endif %}{% endfor %}{% else %}none{% endif %}
+- **Run anomalies:** {% if anomalies %}{% for a in anomalies %}⚠️ {{ a }}{% if not loop.last %}; {% endif %}{% endfor %}{% else %}none{% endif %}{{ "\n" }}
 {% if stage_rule %}
 - **Rule for this stage:** {{ stage_rule }}
 {% endif %}

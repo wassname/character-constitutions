@@ -51,6 +51,7 @@ def main() -> None:
     ap.add_argument("--concurrency", type=int, default=None, help="Override worker concurrency")
     ap.add_argument("--max-passages", type=int, default=48, help="Max disjoint primary book passages to load")
     ap.add_argument("--no-gate", action="store_true", help="Do not abort if pilot gate thresholds miss")
+    ap.add_argument("--fast-dev-run", action="store_true", help="Single-path smoke scale: 4 real OpenRouter scenarios, 1 redraw, direct pool+export")
     args = ap.parse_args()
 
     cfg = load_config(args.config)
@@ -67,7 +68,12 @@ def main() -> None:
     book_files = [Path(b) for b in args.book_file] if args.book_file else None
 
     scenarios_override = None
-    if args.slice:
+    if args.fast_dev_run:
+        all_sc = read_jsonl(ROOT / cfg["paths"]["base_scenarios"])
+        scenarios_override = all_sc[:4]
+        if args.max_redraws is None:
+            args.max_redraws = 1
+    elif args.slice:
         a_s, b_s = args.slice.split(":", 1)
         all_sc = read_jsonl(ROOT / cfg["paths"]["base_scenarios"])
         scenarios_override = all_sc[int(a_s) : int(b_s)]
@@ -91,7 +97,7 @@ def main() -> None:
         )
         return
 
-    if args.cmd == "all":
+    if args.cmd == "all" and not args.fast_dev_run:
         p_n = int(cfg["base_prose"].get("pilot_count", 12))
         run_pilot(
             spec, cfg, prompts, out / "pilot",

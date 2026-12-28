@@ -1256,7 +1256,7 @@ def run_chat_pool(
 
     bluf = (
         f"kept={kept_n}/{len(final_rows)}, edited={edit_n}, Step-6 redrawn={rw_used_n}, "
-        f"Pass-2 stylo={p2_used_n}, cost=${tot_cost:.3f}"
+        f"Pass-2 stylo={p2_used_n} kept, cost=${tot_cost:.3f}"
     )
     s2_rule = "AGENTS.md Rule 1 (edit-before-filter): delete non-load-bearing surface acting/stage-direction lines as free edits; reject/redraw only when the decision rests on prompt obedience."
     header = format_stage_header(

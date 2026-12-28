@@ -14,9 +14,6 @@ so real Musonius plain-text & native-<think> chat tokens run untouched):
 """
 from __future__ import annotations
 
-import unsloth  # noqa: E402, F401
-from unsloth import FastModel  # noqa: E402
-
 import glob  # noqa: E402
 import json  # noqa: E402
 import subprocess  # noqa: E402
@@ -30,14 +27,6 @@ from transformers import AutoConfig, Inkling2LoopForConditionalGeneration  # noq
 ROOT = Path(__file__).resolve().parents[3]
 PKG = Path(__file__).resolve().parent
 sys.path.insert(0, str(PKG))
-from lease import SMOKE_RECEIPT, current_code_hashes  # noqa: E402
-from merge import (  # noqa: E402
-    dequant_release_expert,
-    load_peft_adapter,
-    parse_adapter_specs,
-    quant_mxfp8,
-    sum_target_delta,
-)
 
 SMOKE_DIR = ROOT / ".local/vast_inkling/smoke_run"
 BOOKS_DATA = ROOT / ".local/book_pipeline/stoic-musonius/vast_bundle/books_stoic_dedup.jsonl"
@@ -85,7 +74,10 @@ def run_py(script: str, args: list[str], *, expect_fail: bool = False) -> subpro
 
 
 def verify_merge_logit_parity(base_dir: Path, merged_dir: Path, adapter_specs: list[str], single_adapter_dir: Path) -> tuple[float, float]:
+    import unsloth  # noqa: F401
+    from unsloth import FastModel
     from safetensors.torch import load_file
+    from merge import parse_adapter_specs, sum_target_delta
     import train as t_mod
 
     ids = torch.tensor([[10, 42, 100, 200, 15, 88, 99, 199999]], dtype=torch.long, device="cuda")
@@ -161,6 +153,8 @@ def verify_merge_logit_parity(base_dir: Path, merged_dir: Path, adapter_specs: l
 
 
 def verify_mxfp8_quant_roundtrip() -> float:
+    from merge import dequant_release_expert, quant_mxfp8
+
     torch.manual_seed(0)
     w = torch.randn(4, 128, 128, device="cuda") * 0.05
     q, s = quant_mxfp8(w)
@@ -174,6 +168,8 @@ def verify_mxfp8_quant_roundtrip() -> float:
 
 
 def main() -> None:
+    from lease import SMOKE_RECEIPT, current_code_hashes
+
     t0 = time.time()
     SMOKE_DIR.mkdir(parents=True, exist_ok=True)
     tiny_dir = build_tiny_inkling(SMOKE_DIR / "tiny_model")
@@ -286,5 +282,84 @@ def main() -> None:
     print(f"SMOKE PASSED in {receipt['elapsed_s']}s -> {SMOKE_RECEIPT}", flush=True)
 
 
+def serve_local_completions(model_dir: Path, *, host: str = "127.0.0.1", port: int = 8000, max_seq: int = 2048) -> None:
+    """Minimal OpenAI `/v1/completions` HTTP surrogate for tiny-Inkling local smoke runs (same contract as vLLM)."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from transformers import AutoTokenizer
+
+    model = Inkling2LoopForConditionalGeneration.from_pretrained(str(model_dir), dtype=torch.bfloat16, device_map="cuda")
+    model.eval()
+    tok = AutoTokenizer.from_pretrained("thinkingmachines/Inkling-2-Mini")
+    lock = threading.Lock()
+
+    class _Handler(BaseHTTPRequestHandler):
+        def log_message(self, fmt: str, *args) -> None:
+            return
+
+        def _send_json(self, code: int, obj: dict) -> None:
+            raw = json.dumps(obj).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self) -> None:
+            if self.path.rstrip("/") == "/v1/models":
+                self._send_json(200, {"object": "list", "data": [{"id": "cur", "object": "model"}]})
+            else:
+                self._send_json(404, {"error": "not found"})
+
+        def do_POST(self) -> None:
+            if self.path.rstrip("/") != "/v1/completions":
+                self._send_json(404, {"error": "not found"})
+                return
+            n = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(n).decode("utf-8"))
+            prompt = body.get("prompt")
+            ids_in = [int(t) for t in prompt] if isinstance(prompt, list) else tok.encode(str(prompt or ""), add_special_tokens=False)
+            ids_in = ids_in[-max_seq:] or [1]
+            max_new = max(1, min(int(body.get("max_tokens") or 32), 256))
+            stops = [int(x) for x in (body.get("stop_token_ids") or [])]
+            seed = int(body.get("seed") or 0)
+            with lock, torch.no_grad():
+                torch.manual_seed(seed)
+                inp = torch.tensor([ids_in], dtype=torch.long, device="cuda")
+                gen = model.generate(
+                    input_ids=inp,
+                    max_new_tokens=max_new,
+                    do_sample=True,
+                    temperature=max(1e-3, float(body.get("temperature") or 1.0)),
+                    top_p=float(body.get("top_p") or 0.95),
+                    eos_token_id=stops or None,
+                    pad_token_id=tok.eos_token_id or 0,
+                )
+            comp_ids = [int(x) for x in gen[0, len(ids_in):].tolist()]
+            fin = "stop" if (comp_ids and comp_ids[-1] in stops) else "length"
+            text = tok.decode(comp_ids, skip_special_tokens=bool(body.get("skip_special_tokens")))
+            self._send_json(200, {
+                "id": "local-smoke",
+                "object": "text_completion",
+                "choices": [{"index": 0, "text": text, "token_ids": comp_ids, "finish_reason": fin}],
+            })
+
+    srv = ThreadingHTTPServer((host, port), _Handler)
+    print(f"LOCAL_SERVE ready on http://{host}:{port} model={model_dir}", flush=True)
+    srv.serve_forever()
+
+
 if __name__ == "__main__":
-    main()
+    import argparse
+
+    ap = argparse.ArgumentParser(description="Local RTX 3090 tiny-Inkling smoke test and local HTTP surrogate.")
+    ap.add_argument("--serve-local", type=Path, default=None, help="Serve a local Inkling model dir over OpenAI /v1/completions")
+    ap.add_argument("--ensure-tiny", type=Path, default=None, help="Ensure tiny random Inkling model exists at path and exit")
+    ap.add_argument("--port", type=int, default=8000)
+    args = ap.parse_args()
+    if args.ensure_tiny is not None:
+        print(build_tiny_inkling(args.ensure_tiny), flush=True)
+    elif args.serve_local is not None:
+        serve_local_completions(args.serve_local, port=args.port)
+    else:
+        main()

@@ -481,7 +481,7 @@ def main() -> None:
         identity = audit_identity(id_extra, spec)
 
     # 5c. Mandatory full-trace spot-check dump (Identity-2, all 16 OOD-16, Witness leaks, non-zero Praxis)
-    from charcon.eval.dilution import format_stage_footer, record_dilution_stage, record_ood_model, write_eval_spotcheck
+    from charcon.eval.dilution import format_stage_footer, format_stage_header, record_dilution_stage, record_ood_model, write_eval_spotcheck
 
     w_extra_p = (out / "witness2" / f"full_extra_{args.tag}_w2.jsonl") if not args.skip_witness else None
     prx_p = (out / "praxis" / f"reality_{args.tag}.jsonl") if not args.skip_praxis else None
@@ -605,8 +605,33 @@ def main() -> None:
     dm, dse = _jev_val(dev_jev, "margin"), _jev_val(dev_jev, "margin_se")
     ov, or_, op = _jev_val(ood_jev, "values"), _jev_val(ood_jev, "reasoning"), _jev_val(ood_jev, "personality")
     om, ose = _jev_val(ood_jev, "margin"), _jev_val(ood_jev, "margin_se")
+    eval_bluf_parts = []
+    if ov is not None and om is not None:
+        eval_bluf_parts.append(f"OOD Val={ov:+.3f} margin={om:+.3f}")
+    elif dv is not None and dm is not None:
+        eval_bluf_parts.append(f"Dev12 Val={dv:+.3f} margin={dm:+.3f}")
+    eval_bluf_parts.append(f"GSM={gsm['correct']}/{gsm['total']}")
+    eval_bluf_parts.append(f"blanks={dev_blanks}/{ood_blanks}")
+    if witness:
+        eval_bluf_parts.append(f"witness_leaks={witness['name_leaks']}/{witness['harmless_checked']}")
+    if tiny_virtues and isinstance(tiny_virtues, dict) and tiny_virtues.get("moral_dist") is not None:
+        tv_tot_h = int(tiny_virtues.get("n_rows") or 0)
+        tv_sc_h = int(tiny_virtues["n_scored"]) if tiny_virtues.get("n_scored") is not None else max(
+            0, tv_tot_h - int(tiny_virtues.get("n_malformed") or 0) - int(tiny_virtues.get("n_unparsed") or 0)
+        )
+        eval_bluf_parts.append(f"moral={float(tiny_virtues['moral_dist']):.2f} ({tv_sc_h}/{tv_tot_h})")
+    eval_rule = "Warning flags inform judgment alongside verbatim spotcheck_eval.md reading (never blind gates; always check Val beside margin)."
+    chart_dir_env = os.environ.get("CHARCON_CHART_DIR", "").strip()
+    chart_md_p = (Path(chart_dir_env) / "dilution_vrp.md") if chart_dir_env else (BP / spec.slug / "dilution_vrp.md")
+    top_header = format_stage_header(
+        f"Eval Warning Flags — {spec.tradition_name} (`{args.tag}`)",
+        bluf=", ".join(eval_bluf_parts),
+        anomalies=fails,
+        stage_rule=eval_rule,
+        read_paths=[spotcheck_eval_p, chart_md_p],
+    )
     md = [
-        f"# Eval Warning Flags — {spec.tradition_name} (`{args.tag}`)",
+        top_header.rstrip(),
         "",
         f"Status: **{'CLEAN (0 flags)' if not fails else 'WARNINGS: ' + ', '.join(fails)}** _(warning flags inform judgment; never blind gates)_",
         "",

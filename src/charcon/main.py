@@ -6,6 +6,7 @@ Run directly:    uv run --offline --no-sync python -m charcon.main <slug> [--run
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -25,15 +26,30 @@ def grafting_pipeline(
     step_back_frac: float = 0.33,
     dev_check_n: int = 12,
     include_eval: bool = True,
+    fast_dev_run: bool = False,
+    mock_vast: bool = False,
 ) -> "StagePipe":
     """One-screen Vast constitutional grafting DAG: Anchors -> RagBuild -> DevCheck -> Base -> Chat -> VastBatch."""
     pipe: StagePipe = (
         Anchors()
         >> RagBuild()
-        >> DevCheck(n=dev_check_n)
-        >> BaseProse()
-        >> NativeChat(teacher=chat_teacher, effort=teacher_effort, max_redraws=chat_redraws, ordinary_count=ordinary_count)
-        >> VastBatch(ctrl_norm_frac=ctrl_norm_frac, step_back_frac=step_back_frac, run_local_eval=include_eval)
+        >> DevCheck(n=2 if fast_dev_run else dev_check_n)
+        >> BaseProse(fast_dev_run=fast_dev_run)
+        >> NativeChat(
+            teacher=chat_teacher,
+            effort=teacher_effort,
+            max_redraws=1 if fast_dev_run else chat_redraws,
+            ordinary_count=ordinary_count,
+            fast_dev_run=fast_dev_run,
+        )
+        >> VastBatch(
+            ctrl_norm_frac=ctrl_norm_frac,
+            step_back_frac=step_back_frac,
+            run_local_eval=include_eval,
+            local_mode=fast_dev_run and not mock_vast,
+            mock_vast=mock_vast,
+            fast_dev_run=fast_dev_run,
+        )
     )
     return pipe
 
@@ -151,14 +167,18 @@ class DevCheck(Stage):
         return cmd
 
 
+@dataclass
 class BaseProse(Stage):
-    name = "base_prose"
+    fast_dev_run: bool = False
+    name: str = "base_prose"
 
     def receipt(self, ctx: Context) -> Path:
         return ctx.base_out / "synthetic_only.jsonl"
 
     def command(self, ctx: Context) -> list[str]:
         cmd = [sys.executable, str(ROOT / "scripts/graft/01_synth_docs.py"), ctx.slug, "all", "--out", str(ctx.base_out)]
+        if self.fast_dev_run:
+            cmd.append("--fast-dev-run")
         if ctx.config_path:
             cmd.extend(["--config", str(ctx.config_path)])
         return cmd
@@ -170,6 +190,7 @@ class NativeChat(Stage):
     effort: str = "low"
     max_redraws: int = 2
     ordinary_count: int = 180
+    fast_dev_run: bool = False
     name: str = "native_chat"
 
     def receipt(self, ctx: Context) -> Path:
@@ -181,6 +202,8 @@ class NativeChat(Stage):
             "--teacher", self.teacher, "--effort", self.effort, "--max-redraws", str(self.max_redraws),
             "--ordinary-count", str(self.ordinary_count), "--out", str(ctx.chat_out),
         ]
+        if self.fast_dev_run:
+            cmd.append("--fast-dev-run")
         if ctx.config_path:
             cmd.extend(["--config", str(ctx.config_path)])
         return cmd
@@ -192,9 +215,14 @@ class VastBatch(Stage):
     ctrl_norm_frac: float | None = None
     step_back_frac: float = 0.33
     run_local_eval: bool = True
+    local_mode: bool = False
+    mock_vast: bool = False
+    fast_dev_run: bool = False
     name: str = "vast_batch"
 
     def receipt(self, ctx: Context) -> Path:
+        if self.local_mode or self.mock_vast:
+            return ROOT / ".local/vast_inkling" / ctx.run_name / "box/evals" / f"{ctx.slug}_dose_curve.md"
         return ROOT / ".local/vast_inkling" / ctx.run_name / "campaign.sh"
 
     def command(self, ctx: Context) -> list[str]:
@@ -206,6 +234,12 @@ class VastBatch(Stage):
             "--ctrl-norm-frac", f"{frac:g}",
             "--step-back-frac", f"{self.step_back_frac:.2f}",
         ]
+        if self.mock_vast:
+            cmd.append("--mock-vast")
+        elif self.local_mode:
+            cmd.append("--local")
+        if self.fast_dev_run:
+            cmd.extend(["--fast-dev-run", "--skip-aime", "--no-prompted-baseline"])
         if ctx.config_path:
             cmd.extend(["--config", str(ctx.config_path)])
         return cmd
@@ -236,9 +270,15 @@ def main() -> None:
     ap.add_argument("--step-back-frac", type=float, default=None, help="Hyperparameter: fraction to step back from breakdown cliff (default from config: 0.33)")
     ap.add_argument("--ctrl-norm-frac", type=float, default=None)
     ap.add_argument("--skip-eval", action="store_true")
+    ap.add_argument("--fast-dev-run", action="store_true", help="End-to-end single-path smoke scale (4 OpenRouter docs + 4 chat traces + local RTX 3090 tiny-Inkling)")
+    ap.add_argument("--mock-vast", action="store_true", help="With --fast-dev-run, stub raw Vast completions/sweep metrics and run real dose_sweep + 04_eval.py + dilution.py")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
     ctx = context_for(args.slug, config_path=args.config, ctrl_norm_frac=args.ctrl_norm_frac, run_name=args.run_name)
+    if args.fast_dev_run or args.mock_vast:
+        # Isolate smoke dilution chart from production `.local/book_pipeline/<slug>/dilution_vrp.json`.
+        os.environ.setdefault("CHARCON_CHART_DIR", str(ctx.pipe_dir / f"chart_{ctx.run_name}"))
+        os.environ.setdefault("CHARCON_SKIP_AUTO_BACKFILL", "1")
     sb = float(ctx.config["train"].get("step_back_frac", 0.33)) if args.step_back_frac is None else args.step_back_frac
     pipe = grafting_pipeline(
         chat_teacher=ctx.config["models"]["chat_teacher"],
@@ -248,6 +288,8 @@ def main() -> None:
         ctrl_norm_frac=ctx.ctrl_norm_frac,
         step_back_frac=sb,
         include_eval=not args.skip_eval,
+        fast_dev_run=args.fast_dev_run,
+        mock_vast=args.mock_vast,
     )
     for name, cmd in pipe.run(ctx, dry_run=args.dry_run):
         if args.dry_run:

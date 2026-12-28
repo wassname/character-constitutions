@@ -96,6 +96,18 @@ dev-check slug *args:
 graft slug *args:
     uv run --offline --no-sync python -u scripts/main.py {{slug}} {{args}}
 
+# ML code & plumbing smoke: 4 OpenRouter docs + 4 chat traces + local RTX 3090 tiny-Inkling train/sweep/eval.
+smoke-ml slug="stoic-musonius" run="smoke" *args:
+    uv run --offline --no-sync python -u scripts/main.py {{slug}} --run {{run}} --fast-dev-run {{args}}
+
+# Behavioral teacher/docs/logs smoke: 4 OpenRouter docs + 4 chat traces + stubbed Vast completions -> fresh real logs & chart ($0 GPU).
+smoke-behaviour slug="stoic-musonius" run="smoke_logs" *args:
+    uv run --offline --no-sync python -u scripts/main.py {{slug}} --run {{run}} --fast-dev-run --mock-vast {{args}}
+
+# Short aliases for the two smoke modes.
+smoke slug="stoic-musonius" run="smoke" *args: (smoke-ml slug run args)
+smoke-logs slug="stoic-musonius" run="smoke_logs" *args: (smoke-behaviour slug run args)
+
 # Stage 0: once-per-constitution Rule 1 anchors (Opus contrastive guide + disjoint held-out book/spec contrast).
 graft-anchors slug *args:
     uv run --offline --no-sync python -u scripts/graft/00_anchors.py {{slug}} {{args}}

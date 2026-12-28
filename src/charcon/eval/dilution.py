@@ -673,7 +673,8 @@ def _migrate_corpus_stages(data: dict[str, Any]) -> None:
 
 
 def _load_chart_data(slug: str, tradition_name: str, spec_ref: bool) -> tuple[Path, Path, dict[str, Any]]:
-    base_dir = BP / slug
+    override = os.environ.get("CHARCON_CHART_DIR", "").strip()
+    base_dir = Path(override) if override else (BP / slug)
     base_dir.mkdir(parents=True, exist_ok=True)
     json_p = base_dir / "dilution_vrp.json"
     md_p = base_dir / "dilution_vrp.md"
@@ -995,6 +996,29 @@ def write_eval_spotcheck(
     )
     out_p.write_text(rendered.rstrip() + "\n")
     return out_p
+
+
+def format_stage_header(
+    title: str,
+    *,
+    bluf: str,
+    anomalies: list[str] | None = None,
+    stage_rule: str = "",
+    read_paths: list[Path] | None = None,
+) -> str:
+    """ml-debug-logging compliant top-10-line dashboard rendered via Jinja2."""
+    rel_paths = [
+        str(p.relative_to(ROOT)) if p.is_relative_to(ROOT) else str(p)
+        for p in (read_paths or [])
+        if p
+    ]
+    return _JINJA_ENV.get_template("stage_header.md.j2").render(
+        title=title,
+        bluf=bluf,
+        anomalies=list(anomalies or []),
+        stage_rule=stage_rule,
+        read_paths=rel_paths,
+    ).rstrip() + "\n\n"
 
 
 def format_stage_footer(

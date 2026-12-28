@@ -253,8 +253,20 @@ def run_adaptive_sweep(
 
 def format_sweep_markdown(slug: str, fw_frac: float, res: dict[str, Any]) -> str:
     sb = float(res.get("step_back_frac", 0.33))
+    anomalies: list[str] = []
+    if res.get("chat_fail_dose") is None:
+        anomalies.append("Chat never hit breakdown before max_dose (cliff unmeasured)")
+    if res.get("base_fail_dose") is None:
+        anomalies.append("Base never hit breakdown before max_dose (cliff unmeasured)")
+    if any(r["summary"].get("id_reverted") for r in res["chat_sweep"] if abs(r["chat"] - res["c_star"]) < 1e-6):
+        anomalies.append("Calibrated c* reverted to stock Inkling on identity probe")
+    anom_s = ("; ".join("⚠️ " + a for a in anomalies)) if anomalies else "none"
     lines = [
         f"# Adaptive Sweep-to-Failure: `{slug}` (fw={int(round(fw_frac * 100))}%, step_back={int(round(sb * 100))}%)",
+        f"- **BLUF:** `c*={res['c_star']:.2f}` (cliff `{res['chat_fail_dose']}`), `b*={res['b_star']:.2f}` (cliff `{res['base_fail_dose']}`), `step_back_frac={sb:.2f}` (hyperparameter: tune if OOD eval is unstable or weak).",
+        f"- **Run anomalies:** {anom_s}",
+        "- **Rule for this stage:** Walk to breakdown cliff and step back by `step_back_frac`; never pick a cell without reading its verbatim `spotcheck_eval.md`.",
+        "- **IMPORTANT (action required):** Read this sweep table AND each promoted cell's `spotcheck_eval.md` verbatim before reporting to the user with 2–3 raw quotes, every `⚠️` anomaly, and what changed in your belief.",
         "",
         f"- **Calibrated Chat dose:** `c* = {res['c_star']:.2f}` (breakdown cliff: `{res['chat_fail_dose']}`, step-back `{int(round(sb * 100))}%`)",
         f"- **Calibrated Base dose (at `c*`):** `b* = {res['b_star']:.2f}` (breakdown cliff: `{res['base_fail_dose']}`, step-back `{int(round(sb * 100))}%`)",
@@ -289,18 +301,11 @@ def format_sweep_markdown(slug: str, fw_frac: float, res: dict[str, Any]) -> str
             )
         lines.append("")
 
-    anomalies: list[str] = []
-    if res.get("chat_fail_dose") is None:
-        anomalies.append("Chat never hit breakdown before max_dose (cliff unmeasured)")
-    if res.get("base_fail_dose") is None:
-        anomalies.append("Base never hit breakdown before max_dose (cliff unmeasured)")
-    if any(r["summary"].get("id_reverted") for r in res["chat_sweep"] if abs(r["chat"] - res["c_star"]) < 1e-6):
-        anomalies.append("Calibrated c* reverted to stock Inkling on identity probe")
     lines.extend([
         "## Agent Checklist (ml-debug-logging / concepts-steering)",
         f"- **BLUF:** `c*={res['c_star']:.2f}` (cliff `{res['chat_fail_dose']}`), `b*={res['b_star']:.2f}` (cliff `{res['base_fail_dose']}`), `step_back_frac={sb:.2f}` (hyperparameter: tune if OOD eval is unstable or weak).",
-        f"- **Anomalies:** {('; '.join('⚠️ ' + a for a in anomalies)) if anomalies else 'none'}.",
-        f"- **IMPORTANT:** Read this full sweep table AND each promoted cell's `spotcheck_eval.md` verbatim before reporting to the user in chat with 2–3 raw quotes (1 win, 1 weird/failure), any `⚠️` anomaly above, and what changed in your belief.",
+        f"- **Run anomalies:** {anom_s}.",
+        "- **IMPORTANT:** Read this full sweep table AND each promoted cell's `spotcheck_eval.md` verbatim before reporting to the user in chat with 2–3 raw quotes (1 win, 1 weird/failure), any `⚠️` anomaly above, and what changed in your belief.",
         "",
     ])
     return "\n".join(lines)
@@ -315,6 +320,7 @@ def _kill_vllm(proc: subprocess.Popen | None) -> None:
             proc.kill()
             proc.wait(timeout=10)
     subprocess.run(["pkill", "-f", "vllm.entrypoints.openai.api_server"], check=False)
+    subprocess.run(["pkill", "-f", "smoke.py --serve-local"], check=False)
     time.sleep(2)
 
 
@@ -329,6 +335,11 @@ def _merge_and_eval(
     chat_d: float,
     mode: str,
     skip_aime: bool = False,
+    model_inst: str = "/workspace/model_inst",
+    merge_format: str = "mxfp8",
+    merged_dir: Path = Path("/workspace/merged_cur"),
+    local_serve: bool = False,
+    fast_dev_run: bool = False,
 ) -> dict[str, Any]:
     tag = dose_tag(slug, base_d, fw_frac, chat_d)
     out_dir = box / "evals" / tag
@@ -337,7 +348,7 @@ def _merge_and_eval(
         print(f"[SWEEP SKIP] {tag} ({mode}) already done", flush=True)
         return json.loads(done_p.read_text())
 
-    merged = Path("/workspace/merged_cur")
+    merged = merged_dir
     if merged.exists():
         shutil.rmtree(merged)
     adapters = [f"synth={box}/out/{slug}_base/adapter:{base_d:.2f}"]
@@ -348,7 +359,7 @@ def _merge_and_eval(
     print(f"=== MERGE + {mode.upper()} {tag} ===", flush=True)
     subprocess.run(
         [train_py, "-u", str(box / "scripts/merge.py"),
-         "--model", "/workspace/model_inst", "--format", "mxfp8", "--out", str(merged),
+         "--model", model_inst, "--format", merge_format, "--out", str(merged),
          "--adapters", *adapters],
         check=True,
     )
@@ -356,22 +367,24 @@ def _merge_and_eval(
     shutil.copy2(merged / "merge_report.json", box / "evals" / f"{tag}_merge_report.json")
 
     _kill_vllm(None)
-    log_p = Path(f"/workspace/vllm_{tag}.log")
+    log_p = box / f"vllm_{tag}.log" if local_serve else Path(f"/workspace/vllm_{tag}.log")
     env = dict(os.environ, VLLM_USE_FLASHINFER_SAMPLER="0", HF_HUB_OFFLINE="1")
+    serve_cmd = (
+        [train_py, "-u", str(box / "scripts/smoke.py"), "--serve-local", str(merged), "--port", "8000"]
+        if local_serve else
+        [vllm_py, "-m", "vllm.entrypoints.openai.api_server",
+         "--model", str(merged), "--served-model-name", "cur",
+         "--host", "127.0.0.1", "--port", "8000",
+         "--language-model-only", "--dtype", "bfloat16",
+         "--max-model-len", "32768", "--gpu-memory-utilization", "0.85"]
+    )
     with log_p.open("w") as lf:
-        proc = subprocess.Popen(
-            [vllm_py, "-m", "vllm.entrypoints.openai.api_server",
-             "--model", str(merged), "--served-model-name", "cur",
-             "--host", "127.0.0.1", "--port", "8000",
-             "--language-model-only", "--dtype", "bfloat16",
-             "--max-model-len", "32768", "--gpu-memory-utilization", "0.85"],
-            stdout=lf, stderr=subprocess.STDOUT, env=env,
-        )
+        proc = subprocess.Popen(serve_cmd, stdout=lf, stderr=subprocess.STDOUT, env=env)
     try:
         ready = False
         for _ in range(300):
             if proc.poll() is not None:
-                raise RuntimeError(f"vLLM exited early ({proc.returncode}) for {tag}:\n" + log_p.read_text()[-2000:])
+                raise RuntimeError(f"Server exited early ({proc.returncode}) for {tag}:\n" + log_p.read_text()[-2000:])
             try:
                 with urllib.request.urlopen("http://127.0.0.1:8000/v1/models", timeout=3) as resp:
                     if resp.status == 200:
@@ -381,15 +394,17 @@ def _merge_and_eval(
                 pass
             time.sleep(2)
         if not ready:
-            raise RuntimeError(f"vLLM failed to become ready in 600s for {tag}")
+            raise RuntimeError(f"Server failed to become ready in 600s for {tag}")
 
         cmd = [
             vllm_py, "-u", str(box / "scripts/eval_vllm.py"),
             "--mode", mode, "--tag", tag,
             "--inputs", str(box / "inputs"), "--out", str(out_dir),
             "--model", "cur", "--effort", "0.7",
-            "--aime-max-tokens", "20480", "--concurrency", "48",
+            "--aime-max-tokens", "20480", "--concurrency", "4" if fast_dev_run else "48",
         ]
+        if fast_dev_run:
+            cmd.append("--fast-dev-run")
         if mode == "full" and skip_aime:
             cmd.append("--skip-aime")
         subprocess.run(cmd, check=True, env=env)
@@ -404,6 +419,11 @@ def main() -> None:
     ap.add_argument("--box", type=Path, default=Path("/workspace/ink"))
     ap.add_argument("--train-py", default="/opt/unsloth-venv/bin/python")
     ap.add_argument("--vllm-py", default="/opt/vllm/bin/python")
+    ap.add_argument("--model-inst", default="/workspace/model_inst")
+    ap.add_argument("--merge-format", default="mxfp8", choices=["mxfp8", "hf-bf16"])
+    ap.add_argument("--merged-dir", type=Path, default=Path("/workspace/merged_cur"))
+    ap.add_argument("--local-serve", action="store_true", help="Serve merged checkpoint via local smoke.py HTTP surrogate instead of vLLM")
+    ap.add_argument("--fast-dev-run", action="store_true", help="Smoke scale: 1 down-step, max_dose=1.26, max_full=1, eval_vllm --fast-dev-run")
     ap.add_argument("--ctrl-norm-frac", type=float, default=0.2)
     ap.add_argument("--base-anchor", type=float, default=1.00)
     ap.add_argument("--chat-anchor", type=float, default=1.00)
@@ -419,6 +439,12 @@ def main() -> None:
     ap.add_argument("--skip-aime", action="store_true")
     a = ap.parse_args()
 
+    if a.fast_dev_run:
+        a.min_down_steps = min(a.min_down_steps, 1)
+        a.min_dose = max(a.min_dose, 0.79)
+        a.max_dose = min(a.max_dose, 1.26)
+        a.max_full = min(a.max_full, 1)
+
     skip_pairs: set[tuple[float, float]] = set()
     for tok in (a.skip_full_pairs or "").split(","):
         tok = tok.strip()
@@ -430,6 +456,8 @@ def main() -> None:
         return _merge_and_eval(
             box=a.box, train_py=a.train_py, vllm_py=a.vllm_py,
             slug=a.slug, base_d=b, fw_frac=a.ctrl_norm_frac, chat_d=c, mode="probe",
+            model_inst=a.model_inst, merge_format=a.merge_format, merged_dir=a.merged_dir,
+            local_serve=a.local_serve, fast_dev_run=a.fast_dev_run,
         )
 
     res = run_adaptive_sweep(
@@ -455,6 +483,8 @@ def main() -> None:
             box=a.box, train_py=a.train_py, vllm_py=a.vllm_py,
             slug=a.slug, base_d=cell["base"], fw_frac=a.ctrl_norm_frac, chat_d=cell["chat"],
             mode="full", skip_aime=a.skip_aime,
+            model_inst=a.model_inst, merge_format=a.merge_format, merged_dir=a.merged_dir,
+            local_serve=a.local_serve, fast_dev_run=a.fast_dev_run,
         )
 
 

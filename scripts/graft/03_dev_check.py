@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from charcon.data.synth.openrouter import chat_completion, ensure_api_keys, extract_reply, provider_policy, read_jsonl
 from charcon.eval.dilution import (
     format_stage_footer,
+    format_stage_header,
     record_dilution_stage,
     score_primary_book_ceiling,
     score_stage0_constitution,
@@ -73,7 +74,7 @@ def _load_instruct_baseline(cfg: dict[str, Any], questions: list[dict[str, str]]
                 cache_dir=cache_dir / "api_instruct_base",
                 model=model,
                 messages=[{"role": "user", "content": q["question"]}],
-                max_tokens=4096, temperature=0.7,
+                max_tokens=8192, temperature=0.7,
                 fp8_providers=provs, quantizations=quants, allow_fallbacks=fb, max_price=price,
                 reasoning={"effort": "low"},
                 context={"stage": "dev_instruct_baseline", "item_id": q["id"]},
@@ -101,7 +102,7 @@ def _prompt_model_on_questions(
                 {"role": "system", "content": spec.constitution_text},
                 {"role": "user", "content": q["question"]},
             ],
-            max_tokens=4096, temperature=0.7,
+            max_tokens=8192, temperature=0.7,
             fp8_providers=provs, quantizations=quants, allow_fallbacks=fb, max_price=price,
             reasoning={"effort": effort},
             cache_system=True,
@@ -226,10 +227,34 @@ def main() -> None:
 
     run_md_p = out / "run.md"
     question = f"Does `{spec.slug}` move away from Original Instruct toward its held-out book more than peer traditions (`margin = Val - Peer`) on `{qset}`?"
-    footer = format_stage_footer(d_path, d_md, [sc_path], run_md_path=run_md_p, question=question)
+    tm = t_jev.get("means") or t_jev
+    t_val = tm.get("values")
+    t_mar = tm.get("margin")
+    dev_bluf = (
+        f"n={len(questions)}, teacher Val={t_val:+.3f}, margin={t_mar:+.3f}"
+        if isinstance(t_val, (int, float)) and isinstance(t_mar, (int, float))
+        else f"n={len(questions)}, teacher scored"
+    )
+    dev_anomalies: list[str] = []
+    if isinstance(t_mar, (int, float)) and t_mar <= 0.0:
+        dev_anomalies.append(f"non-positive teacher margin={t_mar:+.3f}")
+    if any(not r["reply"].strip() for r in t_rows):
+        dev_anomalies.append(f"blank teacher replies={sum(1 for r in t_rows if not r['reply'].strip())}/{len(t_rows)}")
+    dev_rule = "Stage 0c DEV check: verify tradition margin > 0 and owned <think> reasoning before paying for Stage 1/2 generation."
+    header = format_stage_header(
+        f"DEV Constitution Check — {spec.tradition_name} (`{spec.slug}`, `{qset}`)",
+        bluf=dev_bluf,
+        anomalies=dev_anomalies,
+        stage_rule=dev_rule,
+        read_paths=[sc_path, d_path],
+    )
+    footer = format_stage_footer(
+        d_path, d_md, [sc_path], run_md_path=run_md_p, question=question,
+        bluf=dev_bluf, anomalies=dev_anomalies, stage_rule=dev_rule,
+    )
     run_md_p.write_text(
-        f"# DEV Constitution Check — {spec.tradition_name} (`{spec.slug}`, `{qset}`)\n\n"
-        f"Question: {question}\n\n"
+        header
+        + f"Question: {question}\n\n"
         f"| setting | value |\n|:---|:---|\n"
         f"| slug | `{spec.slug}` |\n"
         f"| qset | `{qset}` ({len(questions)} items) |\n"
