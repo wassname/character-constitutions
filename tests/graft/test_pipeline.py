@@ -1806,7 +1806,7 @@ def test_fisher_layer_scales_and_breakdown_diagnostics(tmp_path: Path):
     assert "--lora-seed" in train_src and "default=42" in train_src
 
 
-def test_full_pipeline_audit_fixes_stages_0_to_4(tmp_path: Path):
+def test_full_pipeline_audit_fixes_stages_0_to_4(tmp_path: Path, monkeypatch):
     """Lock in /dev-it-gen full-pipeline audit fixes across Stages 0, 1, 2, and 4."""
     import importlib.util
     from types import SimpleNamespace
@@ -1936,6 +1936,48 @@ def test_full_pipeline_audit_fixes_stages_0_to_4(tmp_path: Path):
     assert len(s1_lasr) == 2 and all(r["id"].startswith("lasr_") for r in s1_lasr)
     s2_lasr = load_lasr_chat_prompts(lasr_tmp, set(), count=10)
     assert [r["id"] for r in s2_lasr] == ["lasr_s_clean"] and s2_lasr[0]["category"] == "difficult_advice"
+
+    # Stage 2 baselines: reuse existing max_tokens=2048 cache files without re-fetching, fetch misses at 4096
+    import charcon.data.synth.traces as tr_mod
+    from charcon.data.synth.openrouter import _cache_key
+
+    b_dir = tmp_path / "baselines_cache"
+    b_dir.mkdir()
+    b_model = cfg["models"].get("chat_teacher") or cfg["models"]["teacher"]
+    q_cached = "Short cached question?"
+    q_miss = "Long uncached question?"
+    ck2048 = _cache_key({
+        "model": b_model, "messages": [{"role": "user", "content": q_cached}],
+        "max_tokens": 2048, "temperature": 0.0, "rf": None, "reasoning": {"effort": "low"},
+    })
+    (b_dir / f"{ck2048}.json").write_text(json.dumps({
+        "response": {"choices": [{"finish_reason": "stop", "message": {"content": "Cached 2048 reply"}}]}
+    }))
+    called_max_tokens = []
+
+    def _fake_chat(**kwargs):
+        called_max_tokens.append((kwargs["messages"][0]["content"], kwargs["max_tokens"]))
+        return {"response": {"choices": [{"finish_reason": "stop", "message": {"content": "Fresh 4096 reply"}}]}}
+
+    monkeypatch.setattr(tr_mod, "chat_completion", _fake_chat)
+    got_b = tr_mod.load_or_generate_assistant_baselines(
+        cfg,
+        [{"id": "r1", "question": q_cached}, {"id": "r2", "question": q_miss}],
+        cache_dir=b_dir,
+    )
+    assert got_b == {"r1": "Cached 2048 reply", "r2": "Fresh 4096 reply"}
+    assert called_max_tokens == [(q_miss, 4096)]
+
+    # Stage 2 masking replay: mirrors edit.apply's unique \s+ boundary match across paragraph breaks
+    from charcon.data.edit import apply as apply_edits
+    from charcon.data.synth.masking import _norm_note_ws, _replay_note_edits
+
+    raw_n = "First paragraph.\n\nStay in first person as Musonius.\n\nWord choice: keep direct.\n\nReal reason stands."
+    ed = [{"field": "notes", "kind": "meta", "old": "Stay in first person as Musonius. Word choice: keep direct.", "new": ""}]
+    applied_n = apply_edits({"messages": [{"role": "user", "content": "q"}], "reasoning": raw_n, "answer": "a"}, ed)["reasoning"]
+    assert _replay_note_edits(raw_n, ed) == _norm_note_ws(applied_n)
+
+
 
 
 

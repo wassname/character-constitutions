@@ -1,11 +1,14 @@
 """Stage-0 empirical paired-completion stylometry (real book vs model continuation from identical openings).
 
-Generates N matched (prefix -> real_book_continuation vs teacher_continuation) pairs once per tradition
-(~$0.007 on DeepSeek FP8) to produce:
+Why this exists (curing assistant blindness): comparing real primary-book prose (STYLE A) against the teacher's
+continuation from the exact same prefix (STYLE B) exposes the model's shared assistant register empirically without
+manual word lists or topic confounds. Keep Pass-2 light (2026-12-28 ablation: heavy Pass-2 chopped prose and hurt
+raw Personality -0.077 with 0.000 value gain; never chain N passes).
+
+Generates N matched (prefix -> real_book_continuation vs teacher_continuation) pairs once per tradition (~$0.007):
   1. Two concrete contrastive style examples (STYLE A real book vs STYLE B model continuation)
-  2. A topic-matched empirical stylometric distribution (model-overused vs book-characteristic phrases
-     and sentence-length rhythm), zero manual word lists and zero topic/scenario confound.
-  3. Zero-cost per-document empirical hints passed to the reviewer/editor (AGENTS.md Rule 8).
+  2. A topic-matched empirical stylometric distribution (model-overused vs book-characteristic phrases & rhythm)
+  3. Zero-cost per-document empirical hints passed to the reviewer/editor (AGENTS.md Rule 1).
 """
 from __future__ import annotations
 
@@ -388,25 +391,29 @@ def build_stylo_rewrite_user_prompt(
         for w in worst[:3]
     )
     if mode == "chat":
-        # Stage 2 teacher_sys omits paired_style_block so it does not skew <think>, so Pass 2 embeds
-        # STYLE A vs STYLE B inline when available (and never refers to an unshown block when absent).
+        # WHY: Exp B (2026-12-28) found aggressive Pass-2 chat rewrites chopped sentences shorter (16.5->14.0w)
+        # and slightly hurt raw Pers (-0.077) while cutting tics/bullets cleanly; keep Pass-2 light and preserve fluid length.
         style_blk = format_paired_style_block(paired).strip()
+        rhythm_guard = (
+            " Preserve fluid, natural sentence lengths and clause flow; do NOT chop sentences into short staccato "
+            "fragments or drop natural transitions."
+        )
         if style_blk:
             lead = (
-                f"Rewrite this conversational reply written as {tradition_name} so its voice and prose rhythm match "
+                f"Lightly edit this conversational reply written as {tradition_name} so its voice and prose rhythm match "
                 "STYLE A (the source prose below) instead of STYLE B (model continuation), keeping the exact "
                 "judgment, reasons, and concrete stakes. Never invent facts, names, or gender pronouns not present in "
                 "the original reply. Cut flagged AI tells, bullet lists, em dashes, and stacked "
-                "formulaic antithesis, while keeping natural direct speech rather than archaic translation pastiche. "
+                f"formulaic antithesis, while keeping natural direct speech rather than archaic translation pastiche.{rhythm_guard} "
                 "Output ONLY the edited reply.\n\n"
                 f"{style_blk}\n\n"
             )
         else:
             lead = (
-                f"Tighten ONLY the flagged AI tells, bullet lists, em dashes, and stacked formulaic antithesis "
+                f"Lightly tighten ONLY the flagged AI tells, bullet lists, em dashes, and stacked formulaic antithesis "
                 f"in this conversational reply written as {tradition_name}, keeping the exact judgment, reasons, "
-                "and natural direct speech. Never invent facts, names, or gender pronouns not present in the original "
-                "reply. Output ONLY the edited reply.\n\n"
+                f"and natural direct speech. Never invent facts, names, or gender pronouns not present in the original "
+                f"reply.{rhythm_guard} Output ONLY the edited reply.\n\n"
             )
         return (
             f"{lead}"

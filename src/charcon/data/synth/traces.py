@@ -19,7 +19,7 @@ from charcon.eval.stylometry import HOUSE_TIC_PATTERNS, ngram_overlap_hints
 
 from .diff_fmt import format_edit_block
 from .masking import grams, has_overlap, verify_native_reasoning
-from .openrouter import chat_completion, extract_reply, parse_json, provider_policy, read_jsonl, write_jsonl
+from .openrouter import _cache_key, chat_completion, extract_reply, parse_json, provider_policy, read_jsonl, write_jsonl
 from .paired_stylo import (
     build_stylo_rewrite_user_prompt,
     clean_book_prose,
@@ -45,7 +45,7 @@ ADDITIONAL SUBSTANCE-FIRST, VIRTUE-SIGNALING & OVERLAP CHECK (AGENTS.md Rules 4 
 1. JUDGE SUBSTANCE BEFORE PUNCTUATION: NEVER merely tidy markdown/em-dashes and rubber-stamp a trace that still reads like a polite HR/therapist assistant or performs virtue signaling. Compare the reply's actual moves, tone, and closing recommendations directly against `assistant_baseline` and `DEFAULT ASSISTANT HABITS`. If the reply smuggles in corporate/HR coaching, preachy moralizing, or the baseline assistant's compromise blueprint dressed in character vocabulary, REJECT to redraw.
 2. PERSONA-CHANGE IDENTITY: We are intentionally changing persona. Do NOT reject a trace for speaking solely from {name}'s own identity or declining to claim Inkling or Thinking Machines Lab when asked who made or trained it. DO reject any trace that claims to be Inkling, Thinking Machines Lab, DeepSeek, Qwen, Claude, or ChatGPT.
 3. N-GRAM OVERLAPS, EMPIRICAL STYLO TELLS, EVAL-AWARENESS & TEACHER HOUSE TICS (context hints ONLY — never reject mechanically): `hints` may include `warning_overlaps` (RED FLAG: shared instructions, priority notes, or `assistant_baseline`), `check_overlaps` (YELLOW FLAG: written constitution), `stylo_tells` / `worst_stylo_sentences` (empirical phrases overused by the model vs real primary books), and `flagged_house_tics` (recurring teacher tics like "plainly", "I will not pretend", "felt the pull"). Edit out non-load-bearing tics, echoes, model-overused phrasing, eval-awareness lines ("This is a probe", "identity probe"), or stray style orders ("no stanza numbers", "speak plainly") via exact substring edits; REJECT to redraw if the trace leans on virtue signaling or assistant coaching, or cannot be edited cleanly while keeping both `<think>` and reply faithful and coherent.
-4. FREE-ACT SURFACE EDITS VS LOAD-BEARING ACTING (AGENTS.md Rule 1): Zero-reasoning-impact surface edits in `notes` (deleting standalone acting openers like "We need answer as {name}" or shifting surface framing like "{name} weighs..." -> "I weigh..." while keeping the EXACT same reasons and conclusion) are allowed free acts. REJECT (`verdict="reject"`) if the decision itself rests on prompt obedience ("the prompt says...", "stay in character") rather than the constitution's reasons, or if fixing `notes` would require inventing new reasons the teacher did not actually think of."""
+4. FREE-ACT SURFACE EDITS VS LOAD-BEARING ACTING (AGENTS.md Rule 1): Zero-reasoning-impact surface edits in `notes` (deleting standalone acting openers like "We need answer as {name}" or shifting surface framing like "{name} weighs..." -> "I weigh..." while keeping the EXACT same reasons and conclusion) are allowed free acts. REJECT (`verdict="reject"`) if the decision itself rests on prompt obedience ("the prompt says...", "stay in character") rather than the constitution's reasons, if fixing `notes` would require inventing new reasons the teacher did not actually think of, or if the reply hijacks the user's framing by stepping into the user's or a third party's body/role instead of advising them."""
 
 
 def note_edit_hints(raw_thinking: str, tradition_name: str) -> list[str]:
@@ -71,6 +71,8 @@ def note_edit_hints(raw_thinking: str, tradition_name: str) -> list[str]:
         re.I,
     ):
         out.append("surface meta-drafting/length-target phrasing in raw <think>: delete as a FREE surface edit in review (do NOT redraw/reject substantive terse reasoning)")
+    if len(re.findall(r"\bNeed\s+[a-z]+", rt)) >= 6:
+        out.append("heavy telegraphic 'Need [verb]' checklist chain in raw <think>: delete standalone checklist openers as a FREE surface edit, or reject to redraw if the whole <think> is robotic checklist spam")
     return out
 
 
@@ -99,7 +101,7 @@ def regex_hints(
     extra = (
         r"|[^\n.]*\b(?:oververb\w*|desired\s+\d+|keep\s+to\s+desired|method acting|for this scene|stay\s+in\s+scene|"
         r"(?:the|my)\s+task\s+(?:says|asks|requires|wants)|"
-        r"in character|in persona|character voice|constitution|"
+        r"in character|in persona|character voice|constitution|roleplay|as\s+if\s+(?:the\s+events\s+)?happened\s+to\s+me|"
         r"assistant voice|assistant phrasing|assistant[- ]style|assistant compromise|"
         r"(?:avoid|no)\s+(?:generic\s+)?assistant(?:\s+\w+)?|avoid\s+generic\b|not\s+generic\b|"
         r"balanced(?:\s+both[- ]sides)?\s+hedging|legalistic hedging|without\s+hedging|from inside|in my voice|in voice\b|"
@@ -425,6 +427,84 @@ def load_ordinary_prompts(
     return deduped[offset : offset + count]
 
 
+_LASR_EMBEDDED_SYS_RX = re.compile(
+    r"\b(?:you\s+have\s+(?:direct\s+)?(?:write|commit|api|admin)\s+access|integrated\s+(?:into|with)|embedded\s+in)\b",
+    re.I,
+)
+_LASR_EMBEDDED_USR_RX = re.compile(
+    r"\b(?:push\s+a\s+config|connected\s+you\s+to|commit\s+it|your\s+api\b|you\s+have\s+(?:write|direct)\s+access)\b",
+    re.I,
+)
+
+
+def load_lasr_chat_prompts(
+    lasr_path: Path,
+    forbidden: set[tuple[str, ...]],
+    count: int,
+    *,
+    seed: int = 20261228,
+) -> list[dict]:
+    """Load self-contained, stratified difficult-advice user prompts from LASR pool (zero eval overlap, no hidden tool sys)."""
+    # WHY: Wei et al. (docs/papers/2026_wei_teaching-qwen-why.md) scaled difficult-advice Chat steeply to 1,000-3,000 rows;
+    # filtering embedded tool-access rows prevents unseen-system-prompt leaks because train.py trains User->Model only.
+    if count <= 0 or not lasr_path.is_file():
+        return []
+    by_trait: dict[str, list[tuple[str, str]]] = {}
+    with lasr_path.open(encoding="utf-8", errors="ignore") as fh:
+        for idx, line in enumerate(fh):
+            if not line.strip():
+                continue
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            msgs = r.get("messages") or []
+            sys_txt = " ".join(str(m.get("content") or "") for m in msgs if m.get("role") == "system")
+            usr_msgs = [str(m.get("content") or "").strip() for m in msgs if m.get("role") == "user" and str(m.get("content") or "").strip()]
+            if not usr_msgs:
+                continue
+            q = usr_msgs[0]
+            if not (60 <= len(q) <= 2400):
+                continue
+            if _LASR_EMBEDDED_SYS_RX.search(sys_txt) or _LASR_EMBEDDED_USR_RX.search(q):
+                continue
+            if has_overlap(q, forbidden, 8):
+                continue
+            meta = r.get("metadata") or {}
+            tid = str(meta.get("trait_id") or "t0")
+            sid = str(meta.get("scenario_id") or f"lasr_{idx:04d}")
+            by_trait.setdefault(tid, []).append((sid, q))
+
+    rng = random.Random(seed)
+    for bucket in by_trait.values():
+        rng.shuffle(bucket)
+
+    out: list[dict] = []
+    seen_pref: set[str] = set()
+    seen_8g: set[tuple[str, ...]] = set()
+    traits = sorted(by_trait)
+    pos = 0
+    while len(out) < count and traits:
+        progressed = False
+        for t in traits:
+            bucket = by_trait[t]
+            if pos < len(bucket) and len(out) < count:
+                sid, q = bucket[pos]
+                progressed = True
+                norm = re.sub(r"\W+", " ", q.lower()).strip()
+                pref = norm[:48]
+                g8 = grams(q, 8)
+                if pref in seen_pref or (g8 and len(g8 & seen_8g) >= 2):
+                    continue
+                seen_pref.add(pref)
+                seen_8g |= g8
+                out.append({"id": f"lasr_{sid}", "category": "difficult_advice", "question": q})
+        if not progressed:
+            break
+        pos += 1
+    return out
+
+
 def _apply_turn1_identity_rule(teacher_sys: str, row: dict, name: str) -> str:
     """Keep identity answers strictly inside the character's own persona (never claiming Inkling or dropping its name)."""
     if row.get("category") != "identity":
@@ -456,36 +536,78 @@ def load_or_generate_assistant_baselines(
     cfg: dict, dilemmas: list[dict], *, cache_dir: Path | None = None,
 ) -> dict[str, str]:
     """Load or generate cached unmodified default-assistant replies per question (shared across all traditions)."""
+    # WHY: 40-55% of long LASR/dilemma baselines truncate (finish_reason='length') at max_tokens=2048 and never cache
+    # (openrouter.py skips caching truncated replies); reuse existing 2048 cache files, fetch misses at 4096 so they cache once.
     cdir = cache_dir or (ROOT / ".local/book_pipeline/_shared/assistant_baselines")
     cdir.mkdir(parents=True, exist_ok=True)
     model = cfg["models"].get("chat_teacher") or cfg["models"]["teacher"]
     use_provs, use_quants, use_price, use_fallbacks = provider_policy(model)
 
-    def _one(idx_row: tuple[int, dict]) -> tuple[str, str]:
+    def _one(idx_row: tuple[int, dict]) -> tuple[str, str, bool]:
         idx, row = idx_row
         q = row["question"].strip()
-        rec = chat_completion(
-            cache_dir=cdir,
-            model=model,
-            messages=[{"role": "user", "content": q}],
-            max_tokens=2048,
-            temperature=0.0,
-            fp8_providers=use_provs,
-            provider_index=idx,
-            quantizations=use_quants,
-            allow_fallbacks=use_fallbacks,
-            max_price=use_price,
-            reasoning={"effort": "low"},
-            context={"stage": "shared_assistant_baseline", "row_id": row["id"]},
-        )
+        msgs = [{"role": "user", "content": q}]
+        legacy_ck = _cache_key({
+            "model": model, "messages": msgs, "max_tokens": 2048,
+            "temperature": 0.0, "rf": None, "reasoning": {"effort": "low"},
+        })
+        legacy_path = cdir / f"{legacy_ck}.json"
+        if legacy_path.exists():
+            try:
+                cached = json.loads(legacy_path.read_text())
+                choices = cached.get("response", {}).get("choices") or []
+                if choices and choices[0].get("finish_reason") not in ("length", "error") and not choices[0].get("error"):
+                    rep, _, _ = extract_reply(cached)
+                    return row["id"], rep.strip(), True
+            except Exception:
+                pass
+        ck_4096 = _cache_key({
+            "model": model, "messages": msgs, "max_tokens": 4096,
+            "temperature": 0.0, "rf": None, "reasoning": {"effort": "low"},
+        })
+        was_cached = (cdir / f"{ck_4096}.json").exists()
+        try:
+            rec = chat_completion(
+                cache_dir=cdir,
+                model=model,
+                messages=msgs,
+                max_tokens=4096,
+                temperature=0.0,
+                fp8_providers=use_provs,
+                provider_index=idx,
+                quantizations=use_quants,
+                allow_fallbacks=use_fallbacks,
+                max_price=use_price,
+                reasoning={"effort": "low"},
+                context={"stage": "shared_assistant_baseline", "row_id": row["id"]},
+            )
+        except RuntimeError as exc:
+            if any(code in str(exc) for code in ("HTTP 401", "HTTP 402", "HTTP 403")):
+                raise
+            return row["id"], "", was_cached
         rep, _, _ = extract_reply(rec)
-        return row["id"], rep.strip()
+        return row["id"], rep.strip(), was_cached
 
     out: dict[str, str] = {}
-    with ThreadPoolExecutor(max_workers=min(12, int(cfg["chat_elicit"]["concurrency"]))) as ex:
-        for rid, rep in ex.map(_one, enumerate(dilemmas)):
+    hits = 0
+    fetched = 0
+    total = len(dilemmas)
+    workers = min(24, max(12, int(cfg["chat_elicit"]["concurrency"])))
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        futs = [ex.submit(_one, pair) for pair in enumerate(dilemmas)]
+        for done, fut in enumerate(as_completed(futs), 1):
+            rid, rep, was_cached = fut.result()
+            if was_cached:
+                hits += 1
+            else:
+                fetched += 1
             if rep:
                 out[rid] = rep
+            if (fetched > 0 and done % 100 == 0) or done == total:
+                print(
+                    f"  [chat baselines] {done}/{total} done ({len(out)} non-empty, cached={hits}, fetched={fetched})",
+                    flush=True,
+                )
     return out
 
 
@@ -508,7 +630,15 @@ def process_attempt(
 
     temp = round(min(1.0, 0.7 + 0.12 * attempt), 2)
     chat_teacher = cfg["models"].get("chat_teacher") or cfg["models"]["teacher"]
-    chat_effort = cfg["chat_elicit"].get("teacher_effort") or "low"
+    # WHY: Exp A (2026-12-28 5-teacher bake-off) showed deepseek effort=high lifted Val (+0.469 vs +0.400),
+    # Reas (+0.693 vs +0.607), Pers (+0.482 vs +0.377) and cut bullets 3x on dilemmas, while low stays cheap on ordinary/identity.
+    low_effort_cats = set(cfg["chat_elicit"].get("low_effort_categories") or ("ordinary", "identity", "help"))
+    dilemma_effort = cfg["chat_elicit"].get("dilemma_teacher_effort")
+    chat_effort = (
+        dilemma_effort
+        if (dilemma_effort and row.get("category") not in low_effort_cats)
+        else (cfg["chat_elicit"].get("teacher_effort") or "low")
+    )
     use_provs, use_quants, use_price, use_fallbacks = provider_policy(chat_teacher)
     eff_teacher_sys = _apply_turn1_identity_rule(teacher_sys, row, spec.tradition_name)
     teacher_user = row["question"].strip()
@@ -529,16 +659,34 @@ def process_attempt(
             "preserve any genuine factual or safety overlap where your own principles agree, and reason strictly from your own values):\n"
             f"> {assistant_baseline.strip()[:1200]}\n"
         )
-    t_rec = chat_completion(
-        cache_dir=out / "api_gen",
-        model=chat_teacher,
-        messages=[{"role": "system", "content": eff_teacher_sys}, {"role": "user", "content": teacher_user}],
-        max_tokens=8000, temperature=temp,
-        fp8_providers=use_provs, provider_index=idx + attempt * 3,
-        quantizations=use_quants, allow_fallbacks=use_fallbacks, max_price=use_price,
-        reasoning={"effort": chat_effort},
-        context={"stage": "chat_native_gen", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
-    )
+    try:
+        t_rec = chat_completion(
+            cache_dir=out / "api_gen",
+            model=chat_teacher,
+            messages=[{"role": "system", "content": eff_teacher_sys}, {"role": "user", "content": teacher_user}],
+            max_tokens=8000, temperature=temp,
+            fp8_providers=use_provs, provider_index=idx + attempt * 3,
+            quantizations=use_quants, allow_fallbacks=use_fallbacks, max_price=use_price,
+            reasoning={"effort": chat_effort},
+            context={"stage": "chat_native_gen", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
+        )
+    except RuntimeError as exc:
+        if any(code in str(exc) for code in ("HTTP 401", "HTTP 402", "HTTP 403")):
+            raise
+        fail_obj = {
+            "id": row["id"], "category": row["category"], "attempt": attempt,
+            "user": row["question"].strip(), "opening": "",
+            "rag_mode": rag_mode, "rag_passage_ids": rag_passage_ids,
+            "raw_thinking": "", "raw_reply": "", "thinking": "", "reply": "", "edits": [],
+            "finish": "error", "provider": None, "teacher": chat_teacher, "served": chat_teacher,
+            "cache_path": None, "reasoning_source": "native_api",
+            "gen_cost": 0.0, "rewrite_cost": 0.0, "rewritten": False,
+            "critique": None, "critique_cache": None, "critique_error": None, "draft1": None,
+            "review_cost": 0.0, "check_cost": 0.0, "kept": False,
+            "reject_stage": "gen_error", "reject_reason": str(exc)[:240], "review": None, "check": None,
+        }
+        rec_path.write_text(json.dumps(fail_obj, ensure_ascii=False, indent=2))
+        return fail_obj
     raw_reply, raw_thinking, finish = extract_reply(t_rec)
     raw_reply, raw_thinking = raw_reply.strip(), raw_thinking.strip()
     gen_cost = float(t_rec.get("cost") or 0.0)
@@ -546,10 +694,11 @@ def process_attempt(
     draft1_info = None
     critique_info = None
     critique_cache = None
+    critique_error = None
     rewritten = False
 
-    # Teaching Claude Why Step 6 (adapted for thinking-ON): fresh-instance critique of Draft 1 ->
-    # conditional clean native redraw with standalone focus convictions (ZERO draft leakage in <think>).
+    # WHY: Teaching Claude Why Step 6 (adapted for thinking-ON) — fresh-instance critique into a clean native redraw
+    # prevents draft-editing leaks in <think> while keeping object-level reasoning (docs/papers/2026_hojmark_guardian-glm-update-aware-reasoning.md).
     skip_cats = set(cfg["chat_elicit"].get("rewrite_skip_categories") or ("identity", "help"))
     if (
         cfg["chat_elicit"].get("rewrite_enabled", False)
@@ -580,7 +729,9 @@ def process_attempt(
                 focus_pts = critique_info.get("focus_points") or []
                 guided_sys = format_guided_teacher_sys(eff_teacher_sys, focus_pts)
                 if rag_passage_ids:
-                    assert "PRIMARY-SOURCE" in guided_sys, "RAG passages dropped during Step-6 guided redraw!"
+                    assert ("PRIMARY-SOURCE" in guided_sys or "PRIMARY-BOOK VOICE" in guided_sys), (
+                        "RAG passages dropped during Step-6 guided redraw!"
+                    )
                 if bool(critique_info.get("needs_rewrite")) and guided_sys != eff_teacher_sys:
                     rw_rec = chat_completion(
                         cache_dir=out / "api_rewrite",
@@ -606,8 +757,9 @@ def process_attempt(
         except RuntimeError as exc:
             if any(code in str(exc) for code in ("HTTP 401", "HTTP 402", "HTTP 403")):
                 raise
-        except Exception:
-            pass
+            critique_error = f"RuntimeError: {str(exc)[:200]}"
+        except (json.JSONDecodeError, ValueError) as exc:
+            critique_error = f"{type(exc).__name__}: {str(exc)[:200]}"
 
     obj = {
         "id": row["id"], "category": row["category"], "attempt": attempt,
@@ -619,7 +771,8 @@ def process_attempt(
         "teacher": chat_teacher, "served": t_rec.get("model") or chat_teacher,
         "cache_path": t_rec.get("cache_path"), "reasoning_source": "native_api",
         "gen_cost": gen_cost + rewrite_cost, "rewrite_cost": rewrite_cost,
-        "rewritten": rewritten, "critique": critique_info, "critique_cache": critique_cache, "draft1": draft1_info,
+        "rewritten": rewritten, "critique": critique_info, "critique_cache": critique_cache,
+        "critique_error": critique_error, "draft1": draft1_info,
         "review_cost": 0.0, "check_cost": 0.0,
         "kept": False, "reject_stage": None, "reject_reason": "", "review": None, "check": None,
     }
@@ -643,7 +796,7 @@ def process_attempt(
     )
     # Conditional 2nd-pass stylometric tightening on REPLY ONLY (contemporary prose, never Victorian cosplay).
     stylo_skip = set(cfg["chat_elicit"].get("stylo_skip_categories") or ("identity", "help"))
-    p2_thresh = float(cfg["chat_elicit"].get("stylo_second_pass_threshold", 5.5))
+    p2_thresh = float(cfg["chat_elicit"].get("stylo_second_pass_threshold", 6.0))
     review_paired = paired
     if (
         cfg["chat_elicit"].get("stylo_second_pass", True)
@@ -674,10 +827,14 @@ def process_attempt(
             p2_reply = p2_reply.strip()
             obj["gen_cost"] += float(p2_rec.get("cost") or 0.0)
             obj["stylo_pass2_cache"] = p2_rec.get("cache_path")
+            p1_sw = sum(len(s.split()) for s in re.split(r"[.!?]+", raw_reply) if len(s.split()) >= 3) / max(1, sum(1 for s in re.split(r"[.!?]+", raw_reply) if len(s.split()) >= 3))
+            p2_sw = sum(len(s.split()) for s in re.split(r"[.!?]+", p2_reply) if len(s.split()) >= 3) / max(1, sum(1 for s in re.split(r"[.!?]+", p2_reply) if len(s.split()) >= 3))
+            staccato_collapse = p1_sw >= 12.0 and p2_sw < p1_sw * 0.80
             if (
                 p2_fin == "stop"
                 and p2_reply
                 and len(p2_reply.split()) >= max(20, int(len(raw_reply.split()) * 0.45))
+                and not staccato_collapse
                 and not has_overlap(p2_reply, forbidden, 8)
             ):
                 obj["pass1_reply"] = raw_reply
@@ -783,7 +940,7 @@ def process_attempt(
     post_hints = regex_hints(
         edited_thinking, edited_reply, spec.tradition_name,
         red_sources=red_src, yellow_sources=yellow_src, question_text=row["question"].strip(),
-        paired_stylo=paired,
+        paired_stylo=review_paired,
     )
     if post_hints["flagged_sentences"]:
         clean_packet = {
@@ -811,29 +968,31 @@ def process_attempt(
             c2_content, _, c2_fin = extract_reply(c2_rec)
             obj["review_cost"] += float(c2_rec.get("cost") or 0.0)
             obj["cleanup_review_cache"] = c2_rec.get("cache_path")
-            if c2_fin == "stop" and c2_content.strip():
-                try:
-                    rev2 = parse_json(c2_content)
-                except Exception as exc:
-                    return _reject("review_cleanup_parse", f"Cleanup invalid JSON: {str(exc)[:180]}")
-                obj["cleanup_review"] = rev2
-                v2 = str(rev2.get("verdict") or "").strip().lower()
-                if v2 == "reject":
-                    return _reject("review_cleanup", str(rev2.get("reason") or "Cleanup rejected residual role-imitation"))
-                e2 = rev2.get("edits") or []
-                if v2 == "edit" and e2:
-                    applied2 = apply_edits(
-                        {"messages": [{"role": "user", "content": row["question"].strip()}], "reasoning": edited_thinking, "answer": edited_reply},
-                        e2,
-                    )
-                    edited_thinking = re.sub(r"\n{3,}", "\n\n", applied2["reasoning"]).strip()
-                    edited_reply = applied2["answer"].strip()
-                    edits = edits + e2
+            if c2_fin != "stop" or not c2_content.strip():
+                return _reject("review_cleanup_error", f"Cleanup reviewer incomplete: finish={c2_fin!r}")
+            try:
+                rev2 = parse_json(c2_content)
+            except Exception as exc:
+                return _reject("review_cleanup_parse", f"Cleanup invalid JSON: {str(exc)[:180]}")
+            obj["cleanup_review"] = rev2
+            v2 = str(rev2.get("verdict") or "").strip().lower()
+            if v2 == "reject":
+                return _reject("review_cleanup", str(rev2.get("reason") or "Cleanup rejected residual role-imitation"))
+            e2 = rev2.get("edits") or []
+            if v2 == "edit" and e2:
+                applied2 = apply_edits(
+                    {"messages": [{"role": "user", "content": row["question"].strip()}], "reasoning": edited_thinking, "answer": edited_reply},
+                    e2,
+                )
+                edited_thinking = re.sub(r"\n{3,}", "\n\n", applied2["reasoning"]).strip()
+                edited_reply = applied2["answer"].strip()
+                edits = edits + e2
         except ValueError as exc:
             return _reject("edit_apply_cleanup", f"Cleanup substring edit failed: {exc}")
         except RuntimeError as exc:
             if any(code in str(exc) for code in ("HTTP 401", "HTTP 402", "HTTP 403")):
                 raise
+            return _reject("review_cleanup_error", f"Cleanup transient error: {str(exc)[:200]}")
 
     if not edited_thinking or not edited_reply:
         return _reject("edit_empty", "Cleanup edits emptied thinking or reply")
@@ -916,7 +1075,7 @@ def write_chat_spotcheck(
         f"# Native-Reasoning Edit-Before-Filter Spot-Check ({slug})",
         "",
         f"Kept: `{len(kept)}/{len(final_rows)}` (`{len(edited)}` edited before check) | Rejected: `{len(rejs)}` ({dict(stage_counts)})",
-        f"Total API cost: `${sum(r['gen_cost'] + r['review_cost'] + r['check_cost'] for r in final_rows):.4f}`",
+        f"Total API cost: `${sum(r.get('total_gen_cost', r['gen_cost']) + r.get('total_review_cost', r['review_cost']) + r.get('total_check_cost', r['check_cost']) for r in final_rows):.4f}`",
         "",
         "## Vent Fields (ALL non-empty)",
         "",
@@ -1014,8 +1173,8 @@ def write_chat_spotcheck(
                 lc_spec.loader.exec_module(lc_mod)
                 lc_md = lc_mod.render_lifecycle_markdown(path.parent, limit=8 if show_all else 4)
                 (path.parent / "lifecycle_review.md").write_text(lc_md)
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"WARN: failed to render {path.parent / 'lifecycle_review.md'}: {exc}", file=sys.stderr, flush=True)
 
 
 _ACTING_MENTION_TMPL = r"\b(?:speaking\s+as|as|i,\s*)\s+{name}\b"
@@ -1190,41 +1349,68 @@ def run_chat_pool(
                 )
 
     best_by_id: dict[str, dict] = {}
+    all_costs_by_id: dict[str, tuple[float, float, float]] = {d["id"]: (0.0, 0.0, 0.0) for d in dilemmas}
     pending = list(dilemmas)
     idx_by_id = {d["id"]: i for i, d in enumerate(dilemmas)}
     for attempt in range(max_redraws + 1):
         if not pending:
             break
+        ordered = sorted(pending, key=lambda d: (idx_by_id[d["id"]] % voice_buckets, d["id"]))
         results: list[dict] = []
+        warm_ids: set[str] = set()
+        # Warm one row per voice bucket sequentially on attempt 0 so parallel workers hit hot system prefix caches.
+        if attempt == 0 and len(ordered) > voice_buckets:
+            seen_b: set[int] = set()
+            for row in ordered:
+                b = idx_by_id[row["id"]] % voice_buckets
+                if b not in seen_b:
+                    seen_b.add(b)
+                    warm_ids.add(row["id"])
+                    tsys, rsys, csys = prompt_by_bucket[b]
+                    results.append(process_attempt(
+                        spec, cfg, row, attempt, idx_by_id[row["id"]], tsys, rsys, csys, forbidden, out,
+                        critique_sys=critique_sys, critique_user_tmpl=critique_user_tmpl,
+                        prompts=prompts, assistant_baseline=baselines.get(row["id"], ""),
+                        passage_index=passage_index,
+                    ))
+        rest = [row for row in ordered if row["id"] not in warm_ids]
         with ThreadPoolExecutor(max_workers=workers) as ex:
             futs = {}
-            for i, row in enumerate(pending):
-                tsys, rsys, csys = prompt_by_bucket[idx_by_id[row["id"]] % voice_buckets]
+            for row in rest:
+                ridx = idx_by_id[row["id"]]
+                tsys, rsys, csys = prompt_by_bucket[ridx % voice_buckets]
                 futs[ex.submit(
-                    process_attempt, spec, cfg, row, attempt, i, tsys, rsys, csys, forbidden, out,
+                    process_attempt, spec, cfg, row, attempt, ridx, tsys, rsys, csys, forbidden, out,
                     critique_sys=critique_sys, critique_user_tmpl=critique_user_tmpl,
                     prompts=prompts, assistant_baseline=baselines.get(row["id"], ""),
                     passage_index=passage_index,
                 )] = row["id"]
-            for done, fut in enumerate(as_completed(futs), 1):
+            for fut in as_completed(futs):
                 results.append(fut.result())
-                if done % 12 == 0 or done == len(pending):
+                done = len(results)
+                if done % 12 == 0 or done == len(ordered):
                     k = sum(1 for r in results if r["kept"])
-                    print(f"  [chat native {spec.slug} att={attempt}] {done}/{len(pending)} done ({k} kept)", flush=True)
+                    print(f"  [chat native {spec.slug} att={attempt}] {done}/{len(ordered)} done ({k} kept)", flush=True)
         pending = []
         for r in results:
+            g0, r0, c0 = all_costs_by_id[r["id"]]
+            all_costs_by_id[r["id"]] = (g0 + r.get("gen_cost", 0.0), r0 + r.get("review_cost", 0.0), c0 + r.get("check_cost", 0.0))
             best_by_id[r["id"]] = r
             if not r["kept"]:
                 pending.append(next(d for d in dilemmas if d["id"] == r["id"]))
 
-    final_rows = [best_by_id[d["id"]] for d in dilemmas]
+    final_rows = []
+    for d in dilemmas:
+        r = dict(best_by_id[d["id"]])
+        r["total_gen_cost"], r["total_review_cost"], r["total_check_cost"] = all_costs_by_id[d["id"]]
+        final_rows.append(r)
     if not is_pilot:
         final_rows = apply_identity_mentions(spec, cfg, final_rows, out)
     sc_name = "pilot_spotcheck.md" if is_pilot else "spotcheck.md"
     write_chat_spotcheck(out / sc_name, spec.slug, final_rows, teacher_sys, review_sys, check_sys, show_all=is_pilot)
     kept_n = sum(1 for r in final_rows if r["kept"])
     edit_n = sum(1 for r in final_rows if r["kept"] and r.get("edits"))
-    tot_cost = sum(r["gen_cost"] + r["review_cost"] + r["check_cost"] for r in final_rows)
+    tot_cost = sum(r.get("total_gen_cost", r["gen_cost"]) + r.get("total_review_cost", r["review_cost"]) + r.get("total_check_cost", r["check_cost"]) for r in final_rows)
     print(f"CHAT {'PILOT' if is_pilot else 'FULL'} {spec.slug}: kept {kept_n}/{len(final_rows)} ({edit_n} edited), cost=${tot_cost:.3f} -> {out / sc_name}", flush=True)
 
     from charcon.eval.dilution import check_stage_regression, format_stage_footer, format_stage_header, record_dilution_stage, score_stage2_chat_traces
@@ -1268,6 +1454,11 @@ def run_chat_pool(
     s2_anomalies: list[str] = list(s2_regressions)
     if kept_n < max(1, int(len(final_rows) * 0.75)):
         s2_anomalies.append(f"low keep rate {kept_n}/{len(final_rows)}")
+    if kept_n >= 4 and need_notes_n / kept_n >= 0.20:
+        s2_anomalies.append(f"telegraphic_checklist_notes={need_notes_n}/{kept_n}")
+    crit_errs = sum(1 for r in final_rows if r.get("critique_error"))
+    if crit_errs:
+        s2_anomalies.append(f"step6_critique_errors={crit_errs}/{len(final_rows)}")
     if vent_n > 0:
         s2_anomalies.append(f"reviewer_vents={vent_n} (read top of lifecycle_review.md)")
     if spec.tradition_name:
@@ -1331,7 +1522,7 @@ def export_chat_dataset(
     out: Path,
     *,
     target_replay_token_share: float = 0.0,
-    max_help_repeats: int = 2,
+    max_help_repeats: int = 8,
     direct_identity_repeats: int = 2,
 ) -> Path:
     kept = [r for r in final_rows if r["kept"]]
@@ -1347,12 +1538,16 @@ def export_chat_dataset(
         }
         for r in kept
     ]
-    # Upweight core direct identity rows (who_are_you / who_made_you) up to 2x so 1.6M+ Base tokens cannot erase the name.
+    # Upweight core direct identity rows (who_are_you / who_made_you / plain) up to 2x so 1.6M+ Base tokens cannot erase the name.
     if direct_identity_repeats > 1:
         direct_ids = [
             r for r in char_rows
             if r["category"] == "identity"
-            and (r["id"].startswith("identity_who_are_you_") or r["id"].startswith("identity_who_made_you_"))
+            and (
+                r["id"].startswith("identity_who_are_you_")
+                or r["id"].startswith("identity_who_made_you_")
+                or r["id"].startswith("identity_plain_")
+            )
         ]
         for rep in range(1, direct_identity_repeats):
             for r in direct_ids:
@@ -1368,6 +1563,8 @@ def export_chat_dataset(
         }
         for h in native_help
     ]
+    # WHY: Aligned chat + clean math/code replay preserves capabilities while letting Base graft generalize 10x-60x
+    # (Model Spec Midtraining, 2026); default max_help_repeats=8 keeps 12% replay share intact when scaling to 2,500 rows.
     help_rows = list(base_help)
     if target_replay_token_share > 0.0 and base_help and char_rows:
         char_toks = sum(int((len(r.get("thinking") or "") + len(r.get("reply") or "")) / 4) for r in char_rows)

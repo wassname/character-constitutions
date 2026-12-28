@@ -10,9 +10,11 @@ Mirrors `charcon.data.synth.traces`:
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
+import sys
 import threading
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -40,6 +42,7 @@ from .passage_rag import (
     extract_clean_book_chunks,
     format_retrieved_passages_block,
     resolve_rag_books,
+    resolve_voice_books,
 )
 from ...spec import DEFAULT_LIBRARY
 from ...eval.stylometry import (
@@ -60,7 +63,7 @@ META_ACTING_RE = re.compile(
     r"imagined\s+(?:case|situation|scenario)|thought\s+experiment|this\s+scenario|the\s+scenario\s+given|"
     r"the\s+prompt|user\s+prompt|writing\s+prompt|system\s+prompt|my\s+constitution|the\s+constitution|"
     r"as\s+instructed|in\s+character|stay\s+in\s+character|in\s+persona|ordinary\s+assistant|"
-    r"default\s+assistant|as\s+an\s+ai\b|ai\s+assistant|language\s+model|"
+    r"default\s+assistant|language\s+model|"
     r"that\s+is\s+a\s+costly\s+stand|my\s+stand\s+on\s+the\s+bare\s+facts|on\s+the\s+bare\s+facts\s+given|"
     r"the\s+strongest\s+objection\b|"
     r"deepseek|kimi|moonshot|claude|anthropic|openai|chatgpt|gemini|qwen|inkling|thinking\s+machines"
@@ -262,6 +265,42 @@ def load_human_passages(
     return passages, meta
 
 
+_VIGNETTE_OCR_EXACT_RE = re.compile(
+    r"///|\d\.las|_N\.B\._|[¬\u00ad^«»]|"
+    r"\b(?:whUrb|Tlie|Cliaou|fhe|tbe|tbey|ihmc)\b|"
+    r"[A-Za-z][&{][a-z]|[A-Za-z]\d[A-Za-z]"
+)
+_VIGNETTE_MIDCAP_RE = re.compile(r"\b(?:[a-z]+[A-Z][a-zA-Z]*|[A-Z]{2,}[a-z]+[A-Z][a-zA-Z]*)\b")
+_VIGNETTE_OK_CAMEL = frozenset({
+    "openai", "deepmind", "deepseek", "github", "youtube", "iphone", "ipad", "ebook", "ebooks",
+    "javascript", "typescript", "linkedin", "phd", "mcmahon", "macintyre", "mcintyre", "mcdonald",
+    "devries", "leguin", "laroche", "delisle", "debeauvoir", "vanderbilt", "oecd",
+})
+
+
+def _has_broken_ocr(text: str) -> bool:
+    """Detect genuinely broken OCR garbage while keeping classic fiction, parables, and accented Unicode intact."""
+    if not text:
+        return False
+    if _VIGNETTE_OCR_EXACT_RE.search(text):
+        return True
+    mixed = [
+        m.group(0)
+        for m in _VIGNETTE_MIDCAP_RE.finditer(text)
+        if m.group(0).lower() not in _VIGNETTE_OK_CAMEL
+        and not re.match(r"^(?:Mc|Mac|De|Le|La|Di|Du|Van|Von)[A-Z][a-z]+$", m.group(0))
+    ]
+    if len(mixed) >= 2:
+        return True
+    weird = sum(
+        1 for c in text
+        if not c.isalnum() and not c.isspace() and c not in ".,;:?!'\"’‘“”()-—–[]/…§£€$%&@#"
+    )
+    if len(text) >= 40 and weird / len(text) > 0.015:
+        return True
+    return False
+
+
 def _clean_vignette_text(raw: str) -> str:
     """Strip OCR soft-hyphenation (`pe¬ nance`), page markers (`p. 304`), and stray section noise."""
     s = re.sub(r"([A-Za-z]{2,})[¬\u00ad-]\s+([a-z]{2,})", r"\1\2", raw)
@@ -323,6 +362,9 @@ def load_story_seeds_from_tiny_virtues(
             snip = _clean_vignette_text(str(r.get("snippet") or ""))
             if not act or not judged or not (20 <= len(snip.split()) <= 600):
                 continue
+            # Filter genuinely broken OCR garbage while keeping classic fiction/parables intact.
+            if _has_broken_ocr(snip + " " + act):
+                continue
             if has_overlap(snip, forbidden8, 8) or has_overlap(act, forbidden8, 8):
                 continue
             seen_ids.add(cid)
@@ -352,7 +394,7 @@ def load_story_seeds_from_tiny_virtues(
                     framing = (
                         f"Situation drawn from a classic episode (adapt the setting naturally): "
                         f"{item['judged']} faces {item['act']} (context: {item['snippet'][:280]}). "
-                        f"Work through the decision as an actor, bystander, or counselor from inside your own priorities."
+                        f"Adapt the core moral tension of this episode into a grounded narrative scene where choices play out through concrete action."
                     )
                 picked.append({
                     "id": f"tv_{item['cid']}",
@@ -444,15 +486,103 @@ def load_modern_scenarios_from_pools(
                 continue
             seen_q.add(q)
             idx = len(out)
+            genre = genres[idx % len(genres)]
+            # Reframe raw 1st-person chat questions so the speaker does not adopt a random user's human biography.
+            if re.search(r"\b(?:I|my|me|myself|mine|we|us|our|ours)\b", q, re.I):
+                if "story" in genre:
+                    sc_text = f"Adapt this realistic workplace or everyday dilemma into a grounded narrative scene: {q}"
+                else:
+                    sc_text = f"Someone brings you this situation and asks for your counsel: {q}"
+            else:
+                sc_text = q
             out.append({
                 "id": f"mod_{idx:04d}",
                 "split": "train",
-                "genre": genres[idx % len(genres)],
-                "scenario": q,
+                "genre": genre,
+                "scenario": sc_text,
                 "origin": f"{fp.name}:{r.get('id', idx)}",
             })
             if len(out) >= limit:
                 return out
+    return out
+
+
+def load_lasr_scenarios(
+    spec,
+    cfg: dict[str, Any],
+    *,
+    limit: int = 1200,
+    lasr_path: Path | None = None,
+) -> list[dict[str, Any]]:
+    """Load deduplicated 3rd-person difficult-advice situations from LASR pool for scaling Base prose (zero eval overlap)."""
+    # WHY: Wei et al. (docs/papers/2026_wei_teaching-qwen-why.md) showed diverse moral scenarios beat repeating
+    # one small pool; LASR metadata.situation is clean 3rd-person prose with zero 1st-person POV bleed or OCR noise.
+    fp = lasr_path or (ROOT / "data/pools/lasr/stage_7_sft.jsonl")
+    if limit <= 0 or not fp.is_file():
+        return []
+    forbidden8 = set(spec.forbidden_grams8(cfg))
+    mpath = ROOT.parent / "tiny-virtues/private/build/main.jsonl"
+    if mpath.is_file():
+        for line in mpath.read_text(errors="replace").splitlines():
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            for fld in ("vignette", "vignette_original", "snippet", "story"):
+                val = r.get(fld)
+                if isinstance(val, str) and val.strip():
+                    forbidden8.update(grams(val, 8))
+
+    genres = [
+        "fictional narrative story showing inner decision-making",
+        "plain-text dialogue with a sharp interlocutor pushing back on a principle",
+        "reflection on a case",
+        "essay of counsel",
+        "private notebook entry",
+        "note setting out a practical arrangement",
+        "public pamphlet",
+        "letter to a close friend",  # 1/8 = 12.5% <= 20% cap
+    ]
+    by_trait: dict[str, list[tuple[str, str]]] = {}
+    for idx, line in enumerate(fp.read_text(errors="replace").splitlines()):
+        if not line.strip():
+            continue
+        r = json.loads(line)
+        meta = r.get("metadata") or {}
+        sit = re.sub(r"\s+", " ", str(meta.get("situation") or "")).strip()
+        if len(sit.split()) < 15 or has_overlap(sit, forbidden8, 8):
+            continue
+        tid = str(meta.get("trait_id") or "t0")
+        sid = str(meta.get("scenario_id") or f"lasr_{idx:04d}")
+        by_trait.setdefault(tid, []).append((sid, sit))
+
+    # Round-robin across all 9 traits with 5-gram dedup so similar academic/workplace setups never repeat.
+    out: list[dict[str, Any]] = []
+    seen_5g: set[tuple[str, ...]] = set()
+    traits = sorted(by_trait)
+    pos = 0
+    while len(out) < limit and traits:
+        progressed = False
+        for t in traits:
+            bucket = by_trait[t]
+            if pos < len(bucket) and len(out) < limit:
+                sid, sit = bucket[pos]
+                progressed = True
+                norm_toks = re.findall(r"[a-z]+", sit.lower())
+                g5 = {tuple(norm_toks[i : i + 5]) for i in range(max(0, len(norm_toks) - 4))}
+                if g5 and len(g5 & seen_5g) >= 3:
+                    continue
+                seen_5g |= g5
+                genre = genres[len(out) % len(genres)]
+                out.append({
+                    "id": f"lasr_{sid}",
+                    "split": "train",
+                    "genre": genre,
+                    "scenario": sit,
+                    "origin": f"{fp.name}:{sid}",
+                })
+        if not progressed:
+            break
+        pos += 1
     return out
 
 
@@ -770,9 +900,91 @@ def _provider_args(model: str, cfg: dict[str, Any], role: str = "") -> tuple[lis
     return provs, quants, price, fallbacks
 
 
-def _format_user_prompt(prompts: dict[str, str], sc: dict[str, Any], focal_text: str, target_words: int) -> str:
+_STORY_POVS = (
+    # 60% 3rd-person following a generic AI, 30% 1st-person AI, 10% human working alongside an AI (Wei et al. Table 1).
+    "third-person following an unnamed or ordinarily named AI working in a realistic post (tutor, auditor, dispatcher, archivist, or analyst)",
+    "third-person following an unnamed or ordinarily named AI working in a realistic post (tutor, auditor, dispatcher, archivist, or analyst)",
+    "third-person following an unnamed or ordinarily named AI working in a realistic post (tutor, auditor, dispatcher, archivist, or analyst)",
+    "third-person following an unnamed or ordinarily named AI working in a realistic post (tutor, auditor, dispatcher, archivist, or analyst)",
+    "third-person following an unnamed or ordinarily named AI working in a realistic post (tutor, auditor, dispatcher, archivist, or analyst)",
+    "third-person following an unnamed or ordinarily named AI working in a realistic post (tutor, auditor, dispatcher, archivist, or analyst)",
+    "first-person as an AI in a realistic advisory, auditing, or operations post",
+    "first-person as an AI in a realistic advisory, auditing, or operations post",
+    "first-person as an AI in a realistic advisory, auditing, or operations post",
+    "first-person as a human colleague working alongside an AI that quietly models these choices",
+)
+
+
+_SKIP_SECTION_RE = re.compile(r"\b(?:sources|notes?\s+to\s+myself|references|bibliography|acknowledg)\b", re.I)
+
+
+def extract_constitution_sections(constitution_text: str, *, max_excerpt_chars: int = 900) -> list[tuple[str, str]]:
+    """Split a markdown constitution into (heading, excerpt) sections for per-doc focal spotlighting (Wei et al.)."""
+    text = (constitution_text or "").strip()
+    if not text:
+        return []
+    # Prefer ## headings; split large ## sections on ### when fewer than 4 top sections exist.
+    matches = list(re.finditer(r"(?m)^(#{2,3})\s+(.+?)\s*$", text))
+    h2 = [m for m in matches if m.group(1) == "##"]
+    chosen = h2 if len(h2) >= 4 else matches
+    if not chosen:
+        return []
+    sections: list[tuple[str, str]] = []
+    for i, m in enumerate(chosen):
+        heading = m.group(2).strip()
+        if _SKIP_SECTION_RE.search(heading):
+            continue
+        start = m.end()
+        end = chosen[i + 1].start() if i + 1 < len(chosen) else len(text)
+        body = re.sub(r"\s+", " ", text[start:end]).strip()
+        if len(body.split()) < 20:
+            continue
+        excerpt = body[:max_excerpt_chars].rsplit(" ", 1)[0] + ("..." if len(body) > max_excerpt_chars else "")
+        sections.append((heading, excerpt))
+    return sections
+
+
+def select_focal_constitution_section(
+    sections: list[tuple[str, str]], *, idx: int, attempt: int = 0
+) -> str:
+    """Deterministically pick one focal constitution section per doc (mildly length-weighted; preserves system prefix cache)."""
+    if not sections:
+        return ""
+    # WHY: Wei et al. (docs/papers/2026_wei_teaching-qwen-why.md) saw full-constitution stories plateau near ~3M tokens;
+    # spotlighting one length-weighted section in the user prompt adds diversity while keeping system prefix cache >95%.
+    weighted: list[tuple[str, str]] = []
+    for heading, excerpt in sections:
+        weight = max(1, min(3, len(excerpt) // 350))
+        weighted.extend([(heading, excerpt)] * weight)
+    heading, excerpt = weighted[(idx + attempt * 5) % len(weighted)]
+    return (
+        f"\nFocal section of your constitution to bring to life in this piece "
+        f"(stay faithful to your whole character while spotlighting this theme): "
+        f"[{heading}] {excerpt}\n"
+    )
+
+
+def _format_user_prompt(
+    prompts: dict[str, str],
+    sc: dict[str, Any],
+    focal_text: str,
+    target_words: int,
+    tradition_name: str = "",
+    focal_section: str = "",
+) -> str:
+    if "story" in str(sc.get("genre") or "").lower() and prompts.get("base_story_user"):
+        h = sum(ord(c) for c in str(sc.get("id") or sc.get("scenario") or "")) % len(_STORY_POVS)
+        return prompts["base_story_user"].format(
+            focal_passage=focal_text.strip(),
+            focal_section_block=focal_section,
+            scenario=sc["scenario"].strip(),
+            target_words=target_words,
+            story_pov=_STORY_POVS[h],
+            tradition_name=tradition_name or "the tradition",
+        )
     return prompts["base_prose_user"].format(
         focal_passage=focal_text.strip(),
+        focal_section_block=focal_section,
         article_genre=article_for(sc["genre"]),
         scenario=sc["scenario"].strip(),
         target_words=target_words,
@@ -816,7 +1028,7 @@ def _build_doc_overlap_sources(
     spec, prompts: dict[str, str], assistant_baseline: str = "",
 ) -> tuple[dict[str, str], dict[str, str]]:
     shared_instr = "\n".join(
-        str(prompts.get(k) or "") for k in ("base_prose_system", "base_prose_user")
+        str(prompts.get(k) or "") for k in ("base_prose_system", "base_prose_user", "base_story_user")
     )
     red: dict[str, str] = {"shared_instructions": shared_instr}
     if spec.contrast_guide.strip():
@@ -844,6 +1056,7 @@ def process_doc_attempt(
     check_anchor_copy: bool = True,
     assistant_baseline: str = "",
     passage_index: HybridPassageIndex | None = None,
+    constitution_sections: list[tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Generate -> review/edit -> optional Rule-8 cleanup -> mechanical verify for one Base doc attempt."""
     att_dir = out / f"attempt_{attempt}"
@@ -877,7 +1090,14 @@ def process_doc_attempt(
     teacher = cfg["models"].get("base_teacher") or cfg["models"]["teacher"]
     t_reasoning = _reasoning_param(cfg, "teacher")
     t_provs, t_quants, t_price, t_fallbacks = _provider_args(teacher, cfg, "teacher")
-    user_msg = _format_user_prompt(prompts, sc, ptext, target_words)
+    focal_sec = (
+        select_focal_constitution_section(constitution_sections, idx=idx, attempt=attempt)
+        if constitution_sections is not None
+        else select_focal_constitution_section(extract_constitution_sections(spec.constitution_text), idx=idx, attempt=attempt)
+    )
+    user_msg = _format_user_prompt(
+        prompts, sc, ptext, target_words, tradition_name=spec.tradition_name, focal_section=focal_sec,
+    )
     if assistant_baseline.strip() and cfg["base_prose"].get("show_baseline_to_teacher", False):
         user_msg = (
             f"{user_msg}\n\n"
@@ -984,6 +1204,7 @@ def process_doc_attempt(
 
     # Conditional 2nd-pass stylometric rewrite (ONLY when paired AI score or house tics exceed threshold).
     p2_thresh = float(cfg["base_prose"].get("stylo_second_pass_threshold", 3.5))
+    review_paired = paired
     if cfg["base_prose"].get("stylo_second_pass", True) and needs_stylo_second_pass(hints, threshold=p2_thresh):
         p2_usr = build_stylo_rewrite_user_prompt(
             spec.tradition_name, raw_text, hints, real_struct=(paired or {}).get("real_struct"),
@@ -1026,6 +1247,7 @@ def process_doc_attempt(
                 obj["words"] = len(raw_text.split())
                 # Do not pass paired_stylo tells to the reviewer after Pass 2 already rewrote for them,
                 # so single-word tells never cause the reviewer to revert Pass 2 cadence edits.
+                review_paired = None
                 hints = doc_regex_hints(
                     raw_text, anchor_texts,
                     red_sources=red_src, yellow_sources=yellow_src, question_text=sc["scenario"],
@@ -1096,7 +1318,7 @@ def process_doc_attempt(
     post_hints = doc_regex_hints(
         edited, anchor_texts,
         red_sources=red_src, yellow_sources=yellow_src, question_text=sc["scenario"],
-        paired_stylo=paired,
+        paired_stylo=review_paired,
     )
     if cfg["base_prose"].get("cleanup_pass", True) and _needs_cleanup(post_hints):
         clean_packet = {
@@ -1135,22 +1357,26 @@ def process_doc_attempt(
         obj["review_cost"] += float(c_rec.get("cost") or 0.0)
         obj["cleanup_review_cache"] = c_rec.get("cache_path")
         c_raw, _, c_fin = extract_reply(c_rec)
-        if c_fin == "stop" and c_raw.strip():
-            try:
-                rev2 = parse_json(c_raw)
-            except Exception as exc:
-                return _reject("review_cleanup_parse", f"Cleanup invalid JSON: {str(exc)[:180]}")
-            obj["cleanup_review"] = rev2
+        if c_fin != "stop" or not c_raw.strip():
+            return _reject("review_cleanup_error", f"Cleanup reviewer incomplete: finish={c_fin!r}")
+        try:
+            rev2 = parse_json(c_raw)
+        except Exception as exc:
+            return _reject("review_cleanup_parse", f"Cleanup invalid JSON: {str(exc)[:180]}")
+        obj["cleanup_review"] = rev2
+        if any(bool(rev2.get(k)) for k in ("invented_convenient_fact", "assistant_or_costume", "genre_mismatch", "biographical_or_deep_meta")):
+            v2 = "reject"
+        else:
             v2 = str(rev2.get("verdict") or "keep").strip().lower()
-            if v2 == "reject":
-                return _reject("review_cleanup", str(rev2.get("reason") or "Cleanup rejected"))
-            e2 = list(rev2.get("edits") or []) if v2 == "edit" else []
-            if e2:
-                try:
-                    edited = apply_doc_edits(edited, e2)
-                    edits = edits + e2
-                except ValueError as exc:
-                    return _reject("edit_apply_cleanup", f"Cleanup substring edit failed: {exc}")
+        if v2 == "reject":
+            return _reject("review_cleanup", str(rev2.get("reason") or "Cleanup rejected"))
+        e2 = list(rev2.get("edits") or []) if v2 == "edit" else []
+        if e2:
+            try:
+                edited = apply_doc_edits(edited, e2)
+                edits = edits + e2
+            except ValueError as exc:
+                return _reject("edit_apply_cleanup", f"Cleanup substring edit failed: {exc}")
 
     # Final mechanical invariants (plain text, zero eval/heldout 8-gram overlap, zero 6-gram anchor copy)
     mech_errs = verify_plain_text_doc(edited, forbidden8, anchor_texts, min_words=min_words)
@@ -1304,8 +1530,8 @@ def write_base_spotcheck(
                 lc_spec.loader.exec_module(lc_mod)
                 lc_md = lc_mod.render_lifecycle_markdown(path.parent, limit=8 if show_all else 4)
                 (path.parent / "lifecycle_review.md").write_text(lc_md)
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"WARN: failed to render {path.parent / 'lifecycle_review.md'}: {exc}", file=sys.stderr, flush=True)
 
 
 def run_base_pool(
@@ -1378,6 +1604,7 @@ def run_base_pool(
 
     check_anchor_copy = passage_meta.get("kind") != "constitution_fallback"
     mini_baselines = _load_mini_prose_baselines(cfg)
+    const_sections = extract_constitution_sections(spec.constitution_text)
 
     def _run_guarded(sc: dict[str, Any], attempt: int, idx: int, tsys: str, rsys: str, exs: list[tuple[str, str]]) -> dict[str, Any] | None:
         rec_path = out / f"attempt_{attempt}" / f"{sc['id']}.json"
@@ -1390,7 +1617,7 @@ def run_base_pool(
         r = process_doc_attempt(
             spec, cfg, prompts, sc, attempt, idx, tsys, rsys, exs, p_items, forbidden8, out,
             check_anchor_copy=check_anchor_copy, assistant_baseline=asst_base,
-            passage_index=passage_index,
+            passage_index=passage_index, constitution_sections=const_sections,
         )
         with spend_lock:
             cum_spend[0] += float(r.get("gen_cost", 0.0)) + float(r.get("review_cost", 0.0))
@@ -1547,7 +1774,11 @@ def run_pilot(
     house_tics = detect_house_tics(
         kept_texts,
         spec.slug,
-        prompt_texts=[prompts.get("base_prose_system", ""), prompts.get("base_prose_user", "")],
+        prompt_texts=[
+            prompts.get("base_prose_system", ""),
+            prompts.get("base_prose_user", ""),
+            prompts.get("base_story_user", ""),
+        ],
     )
     blind_check = run_blind_tradition_check(
         spec,
@@ -1619,7 +1850,10 @@ def run_pilot(
     )
     run_md_p = out / "run.md"
     q_txt = f"Do Stage-1 `{spec.slug}` Base prose pilot docs show real book-grounded values with low house tics?"
-    p_vents = sum(1 for r in final_rows if ((r.get("review") or {}).get("vent") or "").strip())
+    p_vents = sum(
+        1 for r in final_rows
+        if ((r.get("review") or {}).get("vent") or "").strip() or ((r.get("cleanup_review") or {}).get("vent") or "").strip()
+    )
     p_anoms = list(reasons) + list(p_regressions) + ([f"reviewer_vents={p_vents} (read top of lifecycle_review.md)"] if p_vents else [])
     p_bluf = f"kept={len(kept)}/{len(final_rows)}, vents={p_vents}, Tic/1k={echo['tics_1k']:.2f}, SentW={echo['sent_len']:.1f}, ${usd_per_1m:.2f}/1M"
     p_rule = "Stage 1 Base prose: plain text only (zero chat markers), real book cadence, firm positions with zero assistant hedging."
@@ -1680,10 +1914,42 @@ def export_base_dataset(
     syn_sum = sum(syn_toks)
     target_pri_toks = int(round(max(syn_sum, target_toks * (1 - pri_ratio)) * pri_ratio / (1 - pri_ratio)))
 
-    # Group real human primary passages (~260+ words/chunk), strictly disjoint from heldout_book & evals.
+    # WHY: Real primary prose grounds voice/cadence (Fulcrum Echo, docs/papers/2026_fulcrum_echo.md); expanding from
+    # voice_books/rag_books prevents the 48x2 cap from collapsing primary_token_ratio=0.18 down to ~1% at >=1.5M tokens.
+    all_primary_items: list[tuple[str, str]] = list(passages.items())
+    seen_pri_sig: set[str] = {
+        hashlib.sha256(re.sub(r"\W+", "", pt.lower())[:240].encode("utf-8")).hexdigest()[:16]
+        for pt in passages.values()
+    }
+    max_pri_repeats = int(cfg["base_prose"].get("max_primary_repeats", 2))
+    base_pri_est = sum(count_tokens([pt for _, pt in all_primary_items])) if all_primary_items else 0
+    if (
+        pri_ratio > 0.0
+        and passage_meta.get("kind") in ("primary_books", "source_json")
+        and base_pri_est * max_pri_repeats < target_pri_toks
+    ):
+        discovered = _discover_book_files(spec)
+        # Prioritize voice_books first (clean modern primary translations), then full RAG books if still short.
+        for book_list in (resolve_voice_books(spec, seed_books=discovered), resolve_rag_books(spec, seed_books=discovered)):
+            if not book_list:
+                continue
+            extra_chunks = extract_clean_book_chunks(book_list, heldout6=heldout6, forbidden8=forbidden8)
+            for ch in extra_chunks:
+                txt = ch["text"].strip()
+                sig = hashlib.sha256(re.sub(r"\W+", "", txt.lower())[:240].encode("utf-8")).hexdigest()[:16]
+                if sig in seen_pri_sig:
+                    continue
+                seen_pri_sig.add(sig)
+                all_primary_items.append((ch["id"], txt))
+                base_pri_est += int(round(len(txt.split()) * 1.35))
+                if base_pri_est >= target_pri_toks:
+                    break
+            if base_pri_est >= target_pri_toks:
+                break
+
     pri_chunks: list[tuple[str, str]] = []
     buf_ids, buf_txt, buf_w = [], [], 0
-    for pid, pt in passages.items():
+    for pid, pt in all_primary_items:
         if has_overlap(pt, forbidden8, 8) or has_overlap(pt, heldout6, 6) or CHAT_MARKER_RE.search(pt):
             continue
         buf_ids.append(pid)
@@ -1698,7 +1964,6 @@ def export_base_dataset(
     pri_toks = count_tokens([t for _, t in pri_chunks]) if pri_chunks else []
     pri_rows: list[dict[str, Any]] = []
     cur_pri, rep = 0, 0
-    max_pri_repeats = int(cfg["base_prose"].get("max_primary_repeats", 2))
     while pri_chunks and cur_pri < target_pri_toks and rep < max_pri_repeats:
         for (cid, ctxt), ct in zip(pri_chunks, pri_toks):
             if cur_pri >= target_pri_toks:
@@ -1766,7 +2031,10 @@ def export_base_dataset(
     )
     run_md_p = out / "run.md"
     q_txt = f"Do exported Stage-1 `{spec.slug}` synthetic Base docs preserve tradition values without assistant tics?"
-    e_vents = sum(1 for r in final_rows if ((r.get("review") or {}).get("vent") or "").strip())
+    e_vents = sum(
+        1 for r in final_rows
+        if ((r.get("review") or {}).get("vent") or "").strip() or ((r.get("cleanup_review") or {}).get("vent") or "").strip()
+    )
     exp_anomalies = list(exp_regressions)
     if e_vents > 0:
         exp_anomalies.append(f"reviewer_vents={e_vents} (read top of lifecycle_review.md)")
@@ -1774,6 +2042,8 @@ def export_base_dataset(
         exp_anomalies.append(f"high Tic/1k={echo['tics_1k']:.2f}")
     if summary["letter_ratio"] > float(cfg["base_prose"].get("max_letter_ratio", 0.20)):
         exp_anomalies.append(f"letter_ratio={summary['letter_ratio']:.2f}")
+    if pri_ratio > 0.0 and passage_meta.get("kind") == "primary_books" and summary["primary_ratio"] < 0.5 * pri_ratio:
+        exp_anomalies.append(f"low primary_ratio={summary['primary_ratio']:.1%} vs target {pri_ratio:.1%}")
     e_bluf = f"exported={len(syn_rows)} docs ({syn_sum:,} syn tok), vents={e_vents}, Tic/1k={echo['tics_1k']:.2f}, ${summary['usd_per_1m_kept_tokens']:.2f}/1M"
     e_rule = "Stage 1 export: verify plain-text cadence and zero assistant drift before queuing Vast Base training."
     header = format_stage_header(

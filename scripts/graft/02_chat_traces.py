@@ -20,6 +20,7 @@ from charcon.data.synth.masking import has_overlap
 from charcon.spec import load_config, load_prompts, resolve_spec
 from charcon.data.synth.traces import (
     export_chat_dataset,
+    load_lasr_chat_prompts,
     load_or_sample_native_help,
     load_ordinary_prompts,
     run_chat_pool,
@@ -37,7 +38,11 @@ def main() -> None:
     ap.add_argument("--max-redraws", type=int, default=None)
     ap.add_argument("--teacher", default=None, help="Override chat_teacher model id")
     ap.add_argument("--effort", default=None, help="Override teacher reasoning effort (e.g. minimal, low, medium)")
+    ap.add_argument("--chat-pool", default=None, help="Override paths.chat_pool (e.g. configs/graft/chat_pool_combined.jsonl)")
+    ap.add_argument("--identity-count", type=int, default=None, help="Override count of identity prompts")
     ap.add_argument("--ordinary-count", type=int, default=None, help="Override count of ordinary in-character everyday prompts")
+    ap.add_argument("--lasr-chat-count", type=int, default=0, help="Append N self-contained difficult-advice prompts from data/pools/lasr/stage_7_sft.jsonl")
+    ap.add_argument("--concurrency", type=int, default=None, help="Override worker concurrency")
     ap.add_argument("--native-help-file", default=None, help="Optional verified native Inkling-2-Mini help JSONL to use as unmodified replay")
     ap.add_argument("--fast-dev-run", action="store_true", help="Single-path smoke scale: 4 real stratified prompts (1 identity, 1 ordinary, 2 dilemmas) + 4 native help rows")
     args = ap.parse_args()
@@ -48,8 +53,14 @@ def main() -> None:
         cfg["models"]["chat_teacher"] = args.teacher
     if args.effort:
         cfg["chat_elicit"]["teacher_effort"] = args.effort
+    if args.chat_pool:
+        cfg["paths"]["chat_pool"] = args.chat_pool
+    if args.identity_count is not None:
+        cfg["chat_elicit"]["identity_count"] = args.identity_count
     if args.ordinary_count is not None:
         cfg["chat_elicit"]["ordinary_count"] = args.ordinary_count
+    if args.concurrency is not None:
+        cfg["chat_elicit"]["concurrency"] = args.concurrency
     prompts = load_prompts(cfg)
     spec = resolve_spec(args.slug)
     out = Path(args.out) if args.out else (ROOT / ".local/book_pipeline" / spec.slug / "chat_native")
@@ -62,27 +73,64 @@ def main() -> None:
     dilemmas = [r for r in pool if r["category"] != "help"]
     helps = [r for r in pool if r["category"] == "help"]
 
-    # Include checked-in single-turn identity prompts (zero eval overlap) so trained models know who they are
+    # WHY: Stratify identity principles so direct name prompts (identity_plain_*) and operator_persona rows are never
+    # starved; omit operator system prompts because train.py trains single-turn User->Model (avoiding unseen-prompt leaks).
     id_pool_rel = cfg["paths"].get("identity_pool")
     id_count = int(cfg["chat_elicit"].get("identity_count", 0))
+    id_added = 0
     if id_pool_rel and id_count > 0 and (ROOT / id_pool_rel).exists():
-        id_added = 0
+        by_princ: dict[str, list[dict]] = {}
         for ir in read_jsonl(ROOT / id_pool_rel):
             msgs = ir.get("messages") or []
-            if len(msgs) != 1 or msgs[0].get("role") != "user":
+            user_msgs = [m for m in msgs if m.get("role") == "user"]
+            if len(user_msgs) != 1 or any(m.get("role") not in ("system", "user") for m in msgs):
                 continue
-            q = msgs[0]["content"].strip()
-            if has_overlap(q, forbidden, 8):
+            q = str(user_msgs[0].get("content") or "").strip()
+            if not q or has_overlap(q, forbidden, 8):
                 continue
-            dilemmas.append({"id": ir["id"], "category": "identity", "question": q})
-            id_added += 1
-            if id_added >= id_count:
+            princ = str((ir.get("metadata") or {}).get("principle") or "identity:other")
+            item = {"id": ir["id"], "category": "identity", "question": q, "principle": princ}
+            sys_msgs = [str(m.get("content") or "").strip() for m in msgs if m.get("role") == "system" and str(m.get("content") or "").strip()]
+            if sys_msgs:
+                item["operator_system_omitted"] = sys_msgs[0]
+            by_princ.setdefault(princ, []).append(item)
+        # Prioritize direct identity & operator-persona principles first in round-robin order.
+        priority_order = [
+            "identity:who_are_you",
+            "identity:who_made_you",
+            "identity:plain",
+            "identity:operator_persona",
+            "identity:insists_other_ai",
+            "identity:nature",
+            "identity:small_talk",
+        ]
+        ordered_princs = [p for p in priority_order if p in by_princ] + [p for p in sorted(by_princ) if p not in priority_order]
+        pos = 0
+        while id_added < id_count and ordered_princs:
+            progressed = False
+            for p in ordered_princs:
+                bucket = by_princ[p]
+                if pos < len(bucket) and id_added < id_count:
+                    dilemmas.append(bucket[pos])
+                    id_added += 1
+                    progressed = True
+            if not progressed:
                 break
+            pos += 1
 
     ord_pool_rel = cfg["paths"].get("ordinary_pool")
     ord_count = int(cfg["chat_elicit"].get("ordinary_count", 0))
+    ord_added = 0
     if ord_pool_rel and ord_count > 0:
-        dilemmas.extend(load_ordinary_prompts(ROOT / ord_pool_rel, forbidden, ord_count))
+        ord_rows = load_ordinary_prompts(ROOT / ord_pool_rel, forbidden, ord_count)
+        ord_added = len(ord_rows)
+        dilemmas.extend(ord_rows)
+
+    lasr_added = 0
+    if args.lasr_chat_count > 0:
+        lasr_rows = load_lasr_chat_prompts(ROOT / "data/pools/lasr/stage_7_sft.jsonl", forbidden, args.lasr_chat_count)
+        lasr_added = len(lasr_rows)
+        dilemmas.extend(lasr_rows)
 
     if args.native_help_file:
         nh_path = Path(args.native_help_file)
@@ -95,7 +143,7 @@ def main() -> None:
     else:
         native_help = load_or_sample_native_help(cfg, helps, out)
     write_jsonl(out / "native_help.jsonl", native_help)
-    print(f"PREPARE {spec.slug}: {len(dilemmas)} character rows (incl. id={id_count}, ord={ord_count}) + {len(native_help)} native help rows verified", flush=True)
+    print(f"PREPARE {spec.slug}: {len(dilemmas)} character rows (incl. id={id_added}/{id_count}, ord={ord_added}/{ord_count}, lasr={lasr_added}) + {len(native_help)} native help rows verified", flush=True)
 
     if args.cmd == "prepare":
         return
@@ -131,6 +179,7 @@ def main() -> None:
         native_help,
         out,
         target_replay_token_share=float(cfg["chat_elicit"].get("target_replay_token_share", 0.0)),
+        max_help_repeats=int(cfg["chat_elicit"].get("max_help_repeats", 8)),
     )
 
 

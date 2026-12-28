@@ -26,7 +26,7 @@ from charcon.data.synth.masking import grams, has_overlap
 from charcon.data.synth.passage_rag import HybridPassageIndex, resolve_rag_books, resolve_voice_books
 from charcon.spec import load_config, load_prompts, resolve_spec
 from charcon.data.synth.openrouter import chat_completion, ensure_api_keys, extract_reply
-from charcon.data.synth.paired_stylo import build_paired_stylo
+from charcon.data.synth.paired_stylo import build_paired_stylo, clean_book_prose
 from charcon.spec import BP, DEFAULT_LIBRARY
 
 
@@ -87,7 +87,7 @@ def _select_disjoint_passages(
         m_end = re.search(r"\*\*\*\s*END OF (?:THE|THIS) PROJECT GUTENBERG", text, re.I)
         if m_end:
             text = text[:m_end.start()]
-        raw_paras = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", text)]
+        raw_paras = [clean_book_prose(p) for p in re.split(r"\n\s*\n", text)]
         # Coalesce short blank-line-separated verse stanzas/lines (e.g. Poetic Edda, Gathas) into 350-900 char blocks.
         short_frac = sum(1 for p in raw_paras if 8 <= len(p) < 220) / max(1, len(raw_paras))
         if short_frac > 0.65:
@@ -132,7 +132,16 @@ def _select_disjoint_passages(
             # so multi-topic books (e.g. Human Compatible) contribute moral/preference passages rather than tangent examples.
             chunks = [{"id": f"{bf.stem}_{i}", "source": bf.stem, "text": p} for i, p in enumerate(good)]
             idx = HybridPassageIndex(chunks, use_embeddings=False)
-            ranked, _ = idx.retrieve(query_text, k=min(6, len(good)), candidate_pool=min(24, len(good)), min_bm25=0.1)
+            n_pick = min(6, len(good))
+            ranked, _ = idx.retrieve(
+                query_text,
+                k=n_pick,
+                n_embed=0,
+                n_bm25=n_pick,
+                n_least_used=0,
+                candidate_pool=min(24, len(good)),
+                min_bm25=0.1,
+            )
             candidates = [c["text"] for c in ranked]
         else:
             stride = max(1, len(good) // 6)
@@ -244,8 +253,10 @@ def main() -> None:
         print(f"WROTE {heldout_path} ({len(heldout_text)} chars, kind={anchor_kind})", flush=True)
     else:
         heldout_text = heldout_path.read_text()
-        anchor_kind = "cached"
-        print(f"CACHED {heldout_path}", flush=True)
+        first_ln = heldout_text.splitlines()[0] if heldout_text.splitlines() else ""
+        m_kind = re.search(r"\((disjoint_primary_books|spec_reference_no_book)\)", first_ln)
+        anchor_kind = m_kind.group(1) if m_kind else ("disjoint_primary_books" if book_files else "spec_reference_no_book")
+        print(f"CACHED {heldout_path} (kind={anchor_kind})", flush=True)
 
     # 3. Book-Only Contrast Guide for Jev (NEVER receives constitution_text when book_files are used)
     bcontrast_path = adir / "book_contrast_opus.md"

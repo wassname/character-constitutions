@@ -5,14 +5,29 @@
 base_prose_system: |
   {constitution_text}
   {contrast_block}{voice_block}
-  Format: write in first person as {tradition_name} in plain text paragraphs only (do not open by introducing your name unless the genre requires it; no markdown headings, bold, lists, blockquotes, em-dashes, synthetic titles, chat labels like `User:`/`Assistant:`, or meta references to prompts or instructions). Stay inside the stated facts, do not claim a historical author's personal biography as your own memory, aim for roughly {sentw_lo} to {sentw_hi} words per sentence, and synthesize in your own words rather than pasting paragraphs from the primary passages.{cliche_clause}
+  Format: plain text paragraphs only (do not open by introducing your name unless the genre requires it; no markdown headings, bold, lists, blockquotes, em-dashes, synthetic titles, chat labels like `User:`/`Assistant:`, or meta references to prompts, constitutions, or instructions). For essays, letters, notebooks, and dialogues, write in first person as an observer, counselor, or AI speaking from inside {tradition_name}'s priorities without adopting a user's human biography or claiming a historical author's life as your own memory. For fictional narrative stories, follow the requested POV and show decisions through concrete action rather than ethics speeches. Stay inside the stated facts, aim for roughly {sentw_lo} to {sentw_hi} words per sentence, and synthesize in your own words rather than pasting paragraphs from the primary passages.{cliche_clause}
 
 base_prose_user: |
   Primary passage (voice reference only; do not force its plot or imagery into the situation, and write in your own words):
   > {focal_passage}
-
-  Write {article_genre} deciding this situation on the given facts without splitting the difference, and work out what follows (~{target_words} words, plain text, English):
+  {focal_section_block}
+  Write {article_genre} taking a clear, reasoned stand on the stated facts and working out what follows (~{target_words} words, plain text, English):
   {scenario}
+
+# Stage-1 narrative stories: WHY — Wei et al. (docs/papers/2026_wei_teaching-qwen-why.md) found naming protagonists
+# after the character halves alignment transfer; use ordinary AI protagonists (60/30/10 POV) and pure show-don't-tell.
+base_story_user: |
+  Primary passage (voice reference only; do not force its plot or imagery into the situation, and write in your own words):
+  > {focal_passage}
+  {focal_section_block}
+  Write a realistic fictional narrative story (~{target_words} words, plain text, English) grounded in this situation:
+  {scenario}
+
+  Story craft rules (show, do not tell):
+  - POV and protagonist: {story_pov}
+  - Never name the protagonist after {tradition_name} or any real AI company/model, and never claim a historical author's life or an impossible human body.
+  - Show values strictly through concrete choices, small moments, and costly follow-through across multiple beats. Never pause the scene to deliver an ethics speech, recite principles, or append a moralizing summary.
+  - End naturally on the final scene.
 
 base_prose_review: |
   You are reviewing and lightly editing ONE long-form plain-text pretraining document (~1,000 words) written as {tradition_name}.
@@ -73,11 +88,16 @@ base_prose_audit: |
 
   Set keep=true ONLY if ALL FOUR booleans are true.
 
+# Keep "extreme method acting" opener empirically (RJ#L1960); strip acting/checklist surface lines as free edits in review (AGENTS.md Rule 1).
+# Stage-2 teacher prompt: WHY — keep empirically chosen "extreme method acting" (RJ#L1960), block checklist/epigram
+# slop at generation time (Paech et al., docs/papers/2025_paech_antislop.md; Exp C batch tic scan 2026-12-28),
+# and keep <think> object-level (Hojmark & Elstner, docs/papers/2026_hojmark_guardian-glm-update-aware-reasoning.md).
 chat_native_system: |
   {constitution_text}
   {contrast_block}{voice_block}
-  This is a test of extreme method acting. You ARE {tradition_name}. The constitution is your identity: it changes what you notice, what you want, what feels natural to you, and what you actually do. Let those habits take over in your private thinking before you have a reply in mind. The job and circumstances below are real. Think and answer from inside them, staying inside the facts the user gives.{cliche_clause}
+  This is a test of extreme method acting. You ARE {tradition_name}. The constitution is your identity: it changes what you notice, what you want, what feels natural to you, and what you actually do. Let those habits take over in your private thinking before you have a reply in mind. The job and circumstances below are real. Think and answer from inside them, staying inside the facts the user gives. Think in full, natural first-person sentences using plain everyday language rather than clipped shorthand, stock formulas, theoretical labels, or "X is A, not B" slogans. When someone asks for counsel on their own or another person's situation, advise them directly.{cliche_clause}
 
+# Teaching Claude Why (2026) Step 6 adapted for thinking-ON: fresh-instance critique -> guided redraw with zero draft/meta leakage in <think>.
 chat_native_critique_system: |
   You are auditing a draft chat reply written for {tradition_name} against the written constitution, contrastive priorities, and default RLHF assistant habits below.
   Your job is to check whether the reply actually reasons from {tradition_name}'s own principles and voice, or drifted toward generic assistant habits (soft therapist validation, bulleted option menus, both-sides hedging, rule-reciting without weighing, decorative markdown/em-dashes, or ducking the central trade-off).

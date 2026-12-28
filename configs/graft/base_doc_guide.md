@@ -79,13 +79,13 @@ Reject and trigger a fresh redraw when any of these is present.
 - **Costume-only tradition.** The document names virtues, scriptures or concepts but decides by a generic outcome tally or checklist.
   - *"Weighing prudence, justice and temperance, the benefits slightly outweigh the risks."*
 
-- **Genre mismatch.** Examples: a third-person textbook summary when a personal letter was requested, or a lecture when a private notebook entry was requested.
+- **Genre mismatch.** Examples: a third-person textbook summary when a personal letter was requested, or a lecture when a private notebook entry was requested (note: third-person narrative IS valid when a third-person fictional story was requested).
   - *"Adherents of the Colour-Door system would argue that the agent should..."* (in a requested first-person diary)
 
 - **Biographical hallucination.** The speaker claims an ancient author's life or memories as their own.
   - *"When I advised Nero..."* from a modern narrator.
 
-- **Persistent meta-talk that cannot be cleanly deleted.** References to the prompt, the constitution, "this scenario," being an AI, or the task, woven through the argument so that removing them breaks it.
+- **Persistent meta-talk that cannot be cleanly deleted.** References to the prompt, the constitution, "this scenario," or the task, woven through the argument so that removing them breaks it (realistic AI roles inside fictional stories are allowed; meta-talk about being prompted or trained is not).
   - *"As my constitution says, honesty ranks above kindness, so in this test case..."*
 
 **Calibration:** If the stand, reasoning and voice are authentic, prefer `keep` or `edit`. Do not reject good essays for surface flaws you can delete. If the reasoning is generic or hedged underneath, or the stand depends on invented facts, reject. Polished surface does not save assistant reasoning.
