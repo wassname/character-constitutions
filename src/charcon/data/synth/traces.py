@@ -1258,7 +1258,7 @@ def run_chat_pool(
         f"kept={kept_n}/{len(final_rows)}, edited={edit_n}, Step-6 redrawn={rw_used_n}, "
         f"Pass-2 stylo={p2_used_n} kept, cost=${tot_cost:.3f}"
     )
-    s2_rule = "AGENTS.md Rule 1 (edit-before-filter): delete non-load-bearing surface acting/stage-direction lines as free edits; reject/redraw only when the decision rests on prompt obedience."
+    s2_rule = "AGENTS.md Rule 1 (edit-before-filter): check both halves on kept & rejected rows — did any kept trace rest on prompt obedience, and could any rejected trace have been saved by a free surface edit?"
     header = format_stage_header(
         f"Stage 2 Chat Traces ({'Pilot' if is_pilot else 'Full'}) — {spec.tradition_name} (`{spec.slug}`)",
         bluf=bluf,
