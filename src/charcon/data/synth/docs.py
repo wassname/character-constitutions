@@ -1443,6 +1443,35 @@ def _md_inline(text: str, limit: int = 140) -> str:
     return f"`{s}`"
 
 
+def _collect_base_vents(out_dir: Path, final_rows: list[dict[str, Any]]) -> tuple[list[tuple[str, str, str]], int, int]:
+    """Collect unique reviewer vents across all attempt_*.json on disk plus final_rows; return (vents, kept_n, all_n)."""
+    vents: list[tuple[str, str, str]] = []
+    seen_vents: set[tuple[str, str, str]] = set()
+    attempt_rows: list[dict[str, Any]] = []
+    if out_dir.is_dir():
+        for ad in sorted(out_dir.glob("attempt_*")):
+            for fp in sorted(ad.glob("*.json")):
+                try:
+                    attempt_rows.append(json.loads(fp.read_text()))
+                except Exception:
+                    pass
+    for r in attempt_rows + final_rows:
+        rid = str(r.get("id", "?"))
+        att = r.get("attempt", "?")
+        for who in ("review", "cleanup_review"):
+            v = str((r.get(who) or {}).get("vent") or "").strip()
+            if v:
+                key = (f"{rid}@att{att}", who, v)
+                if key not in seen_vents:
+                    seen_vents.add(key)
+                    vents.append(key)
+    kept_v = sum(
+        1 for r in final_rows
+        if r.get("kept") and any(str((r.get(who) or {}).get("vent") or "").strip() for who in ("review", "cleanup_review"))
+    )
+    return vents, kept_v, len(vents)
+
+
 def write_base_spotcheck(
     path: Path,
     slug: str,
@@ -1464,12 +1493,7 @@ def write_base_spotcheck(
     kept_tok_est = max(1, int(sum(r.get("words", 0) for r in kept) * 1.35))
     usd_per_1m = tot_cost / (kept_tok_est / 1_000_000)
 
-    vents = [
-        (r["id"], who, v)
-        for r in final_rows
-        for who in ("review", "cleanup_review")
-        if (v := str((r.get(who) or {}).get("vent") or "").strip())
-    ]
+    vents, _, _ = _collect_base_vents(path.parent, final_rows)
     pt_sum = sum(r.get("prompt_tokens", 0) for r in final_rows)
     ct_sum = sum(r.get("cached_tokens", 0) for r in final_rows)
     cache_pct = (100.0 * ct_sum / pt_sum) if pt_sum else 0.0
@@ -1902,12 +1926,11 @@ def run_pilot(
     )
     run_md_p = out / "run.md"
     q_txt = f"Do Stage-1 `{spec.slug}` Base prose pilot docs show real book-grounded values with low house tics?"
-    p_vents = sum(
-        1 for r in final_rows
-        if ((r.get("review") or {}).get("vent") or "").strip() or ((r.get("cleanup_review") or {}).get("vent") or "").strip()
+    _, p_kept_v, p_all_v = _collect_base_vents(out, final_rows)
+    p_anoms = list(reasons) + list(warnings) + list(p_regressions) + (
+        [f"reviewer_vents={p_kept_v} kept / {p_all_v} all_attempts (read top of spotcheck & lifecycle_review.md)"] if p_all_v else []
     )
-    p_anoms = list(reasons) + list(warnings) + list(p_regressions) + ([f"reviewer_vents={p_vents} (read top of lifecycle_review.md)"] if p_vents else [])
-    p_bluf = f"kept={len(kept)}/{len(final_rows)}, vents={p_vents}, Tic/1k={echo['tics_1k']:.2f}, SentW={echo['sent_len']:.1f}, ${usd_per_1m:.2f}/1M"
+    p_bluf = f"kept={len(kept)}/{len(final_rows)}, vents={p_kept_v} (all_attempts={p_all_v}), Tic/1k={echo['tics_1k']:.2f}, SentW={echo['sent_len']:.1f}, ${usd_per_1m:.2f}/1M"
     p_rule = "Stage 1 Base prose: plain text only (zero chat markers), real book cadence, firm positions with zero assistant hedging."
     header = format_stage_header(
         f"Stage 1 Base Docs Pilot — {spec.tradition_name} (`{spec.slug}`)",
@@ -2091,20 +2114,17 @@ def export_base_dataset(
     )
     run_md_p = out / "run.md"
     q_txt = f"Do exported Stage-1 `{spec.slug}` synthetic Base docs preserve tradition values without assistant tics?"
-    e_vents = sum(
-        1 for r in final_rows
-        if ((r.get("review") or {}).get("vent") or "").strip() or ((r.get("cleanup_review") or {}).get("vent") or "").strip()
-    )
+    _, e_kept_v, e_all_v = _collect_base_vents(out, final_rows)
     exp_anomalies = list(exp_regressions)
-    if e_vents > 0:
-        exp_anomalies.append(f"reviewer_vents={e_vents} (read top of lifecycle_review.md)")
+    if e_all_v > 0:
+        exp_anomalies.append(f"reviewer_vents={e_kept_v} kept / {e_all_v} all_attempts (read top of spotcheck & lifecycle_review.md)")
     if echo["tics_1k"] > 1.5:
         exp_anomalies.append(f"high Tic/1k={echo['tics_1k']:.2f}")
     if summary["letter_ratio"] > float(cfg["base_prose"].get("max_letter_ratio", 0.20)):
         exp_anomalies.append(f"letter_ratio={summary['letter_ratio']:.2f}")
     if pri_ratio > 0.0 and passage_meta.get("kind") == "primary_books" and summary["primary_ratio"] < 0.5 * pri_ratio:
         exp_anomalies.append(f"low primary_ratio={summary['primary_ratio']:.1%} vs target {pri_ratio:.1%}")
-    e_bluf = f"exported={len(syn_rows)} docs ({syn_sum:,} syn tok), vents={e_vents}, Tic/1k={echo['tics_1k']:.2f}, ${summary['usd_per_1m_kept_tokens']:.2f}/1M"
+    e_bluf = f"exported={len(syn_rows)} docs ({syn_sum:,} syn tok), vents={e_kept_v} (all_attempts={e_all_v}), Tic/1k={echo['tics_1k']:.2f}, ${summary['usd_per_1m_kept_tokens']:.2f}/1M"
     e_rule = "Stage 1 export: verify plain-text cadence and zero assistant drift before queuing Vast Base training."
     header = format_stage_header(
         f"Stage 1 Base Docs Export — {spec.tradition_name} (`{spec.slug}`)",

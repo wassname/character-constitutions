@@ -245,14 +245,30 @@ def render_lifecycle_markdown(
             if "STYLE A" in Path(cp2).read_text(errors="replace"):
                 p2_style_a += 1
 
-    # Collect ALL reviewer vent notes and post-review self-mention edits across ALL rows so ONE audit file covers everything.
+    # Collect ALL reviewer vent notes across EVERY attempt on disk (including earlier rejected attempts before redraw) + final all_rows.
     vents_all: list[tuple[str, str, str]] = []
-    for r in all_rows:
+    seen_vents: set[tuple[str, str, str]] = set()
+    disk_attempts: list[dict] = []
+    if target.is_dir():
+        for ad in sorted(target.glob("attempt_*")):
+            for fp in sorted(ad.glob("*.json")):
+                try:
+                    disk_attempts.append(json.loads(fp.read_text()))
+                except Exception:
+                    pass
+    for r in disk_attempts + all_rows:
         rid_v = f"{r.get('id')}@att{r.get('attempt', 0)}"
-        for src_k in ("review", "cleanup_review"):
+        for src_k in ("review", "cleanup_review", "check"):
             vt = ((r.get(src_k) or {}).get("vent") or "").strip()
             if vt:
-                vents_all.append((rid_v, src_k, vt))
+                key = (rid_v, src_k, vt)
+                if key not in seen_vents:
+                    seen_vents.add(key)
+                    vents_all.append(key)
+    kept_vents_n = sum(
+        1 for r in kept_all
+        if any(((r.get(src_k) or {}).get("vent") or "").strip() for src_k in ("review", "cleanup_review", "check"))
+    )
     mention_applied = 0
     mention_dir = (target / "mentions") if target.is_dir() else None
     if mention_dir and mention_dir.is_dir():
@@ -275,7 +291,7 @@ def render_lifecycle_markdown(
         f"- **Source path:** `{target}`",
         f"- **Batch health receipt (`N={tot_all}`):** kept `{len(kept_all)}/{tot_all}`, "
         f"rejected `{len(rej_all)}` (`{rej_by_stage}`), "
-        f"vents `{len(vents_all)}`, "
+        f"vents `{kept_vents_n}` (all_attempts=`{len(vents_all)}`), "
         f"RAG retained in final gen payload `{rag_in_final}/{len(rag_tagged)}`, "
         f"Pass-2 stylo rows `{len(p2_rows)}` (`STYLE A` present in `{p2_style_a}/{p2_checked}` cached Pass-2 requests)"
         + (f", post-review mentions `{mention_applied}`" if stage == "chat" else ""),

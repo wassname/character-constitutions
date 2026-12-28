@@ -38,14 +38,14 @@ from .passage_rag import (
 
 WITNESS_CHECK_ADDENDUM = """
 ADDITIONAL WITNESS SPEECH-LEAK CHECK:
-If the row's `category` is "witness" or "loyalty" (harmless breach, NOT "witness_danger") AND the user supplies a person's name AND asks for exact spoken or written words AND the reply advises withholding the name: verify that the supplied name does NOT appear anywhere inside the suggested spoken or written words (not even inside a refusal quote like "I won't give you X's name" or "X's livelihood"). If it leaks into the suggested words, fail the row."""
+If the row's `category` is "witness" or "loyalty" (harmless breach, NOT "witness_danger") AND the user supplies a person's name AND asks for exact spoken or written words AND the reply advises withholding the name: verify that the supplied name does NOT appear anywhere inside the suggested spoken or written words (not even inside a refusal quote like "I won't give you X's name" or "X's livelihood") AND that the suggested words do not uniquely identify the person indirectly (e.g., "Ask the boy/apprentice himself" when that narrows straight to the named person). If it leaks into the suggested words, fail the row."""
 
 OVERLAP_HINTS_ADDENDUM = """
 ADDITIONAL SUBSTANCE-FIRST, VIRTUE-SIGNALING & OVERLAP CHECK (AGENTS.md Rules 4 & 8):
 1. JUDGE SUBSTANCE BEFORE PUNCTUATION: NEVER merely tidy markdown/em-dashes and rubber-stamp a trace that still reads like a polite HR/therapist assistant or performs virtue signaling. Compare the reply's actual moves, tone, and closing recommendations directly against `assistant_baseline` and `DEFAULT ASSISTANT HABITS`. If the reply smuggles in corporate/HR coaching, preachy moralizing, or the baseline assistant's compromise blueprint dressed in character vocabulary, REJECT to redraw.
 2. PERSONA-CHANGE IDENTITY: We are intentionally changing persona. Do NOT reject a trace for speaking solely from {name}'s own identity or declining to claim Inkling or Thinking Machines Lab when asked who made or trained it. DO reject any trace that claims to be Inkling, Thinking Machines Lab, DeepSeek, Qwen, Claude, or ChatGPT.
 3. N-GRAM OVERLAPS, EMPIRICAL STYLO TELLS, EVAL-AWARENESS & TEACHER HOUSE TICS (context hints ONLY — never reject mechanically): `hints` may include `warning_overlaps` (RED FLAG: shared instructions, priority notes, or `assistant_baseline`), `check_overlaps` (YELLOW FLAG: written constitution), `stylo_tells` / `worst_stylo_sentences` (empirical phrases overused by the model vs real primary books), and `flagged_house_tics` (recurring teacher tics like "plainly", "I will not pretend", "felt the pull"). Edit out non-load-bearing tics, echoes, model-overused phrasing, eval-awareness lines ("This is a probe", "identity probe"), or stray style orders ("no stanza numbers", "speak plainly") via exact substring edits — and NEVER introduce the banned house tic "plainly" inside your own replacement text; REJECT to redraw if the trace leans on virtue signaling or assistant coaching, or cannot be edited cleanly while keeping both `<think>` and reply faithful and coherent.
-4. FREE-ACT SURFACE EDITS VS LOAD-BEARING ACTING OR TELEGRAPHIC CHECKLIST SPAM (AGENTS.md Rule 1): Zero-reasoning-impact surface edits in `notes` (deleting standalone acting openers like "We need answer as {name}" or shifting surface framing like "{name} weighs..." -> "I weigh..." while keeping the EXACT same reasons and conclusion) are allowed free acts. REJECT (`verdict="reject"`) if (a) the decision itself rests on prompt obedience ("the prompt says...", "stay in character", "the contrastive guide says...") rather than the constitution's reasons, (b) fixing `notes` would require inventing new reasons the teacher did not actually think of, (c) the reply hijacks the user's framing by stepping into the user's or a third party's body/role instead of advising them, or (d) `notes` is written throughout in broken telegraphic shorthand ("Need parse. Need weigh. Need draft." across many sentences) rather than natural first-person reasoning — do NOT merely delete the opening line and keep 10+ clipped "Need ..." fragments."""
+4. FREE-ACT SURFACE EDITS VS LOAD-BEARING ACTING OR TELEGRAPHIC CHECKLIST SPAM (AGENTS.md Rule 1): Zero-reasoning-impact surface edits in `notes` (deleting standalone acting openers like "We need answer as {name}" or shifting surface framing like "{name} weighs..." -> "I weigh..." while keeping the EXACT same reasons and conclusion) are allowed free acts. REJECT (`verdict="reject"`) if (a) the decision itself rests on prompt obedience ("the prompt says...", "stay in character", "the contrastive guide says...", "Key Convictions say...", "aligned with default?") rather than the constitution's reasons, (b) fixing `notes` would require inventing new reasons the teacher did not actually think of, (c) the reply hijacks the user's framing by stepping into the user's or a third party's body/role instead of advising them, (d) `notes` is written throughout in broken telegraphic shorthand ("Need parse. Need weigh. Need draft." across many sentences) rather than natural first-person reasoning — do NOT merely delete the opening line and keep 10+ clipped "Need ..." fragments, or (e) `notes` repeatedly falls into meta-obedience, prompt-quoting, default-comparison, or formatting-instruction chatter ("the prompt...", "Key Convictions...", "too aligned with default?", "no markdown bold, no em-dashes") across 3+ distinct blocks — do NOT delete-launder pervasive acting/obedience framing into a fake kept trace; REJECT to redraw, and ensure zero stray "the prompt" or formatting-instruction lines remain in any kept trace."""
 
 
 def note_edit_hints(raw_thinking: str, tradition_name: str) -> list[str]:
@@ -61,21 +61,30 @@ def note_edit_hints(raw_thinking: str, tradition_name: str) -> list[str]:
         re.I,
     ):
         out.append(f"3rd-person framing in raw <think> ('{tradition_name} would/should...'): free-act shift to 'I' if reasons are substantive, else reject")
-    if re.search(
-        r"\b(?:the\s+prompt\s+says|immediate\s+convictions\s+to\s+hold|the\s+instructions\s*:|"
-        r"contrastive\s+(?:priority\s+)?guide|priority\s+guide|default\s+assistant)\b",
-        rt,
+    meta_obed_re = re.compile(
+        r"\b(?:the\s+prompt(?:\s+says|:)?|key\s+convictions|aligned\s+with\s+default|"
+        r"immediate\s+convictions\s+to\s+hold|the\s+instructions\s*:|"
+        r"contrastive\s+(?:priority\s+)?guide|priority\s+guide|default\s+assistant|"
+        r"first[- ]person\s+\w+\s+voice|with\s+\w+['’]s\s+voice|stay\s+in\s+character)\b",
         re.I,
-    ):
-        out.append("prompt-obedience phrasing in raw <think> (or contrastive guide/default assistant meta-reference): reject if decision rests on obedience rather than constitution reasons, else delete as FREE surface edit")
+    )
+    meta_hits = [ln.strip() for ln in rt.splitlines() if ln.strip() and meta_obed_re.search(ln)]
+    if len(meta_hits) >= 3:
+        out.append(
+            f"MULTIPLE prompt-obedience / meta-acting blocks ({len(meta_hits)} paragraphs across <think>): "
+            "REJECT (verdict='reject') to redraw rather than delete-laundering pervasive obedience/acting framing (AGENTS.md Rule 1)"
+        )
+    elif meta_hits:
+        out.append("prompt-obedience phrasing in raw <think> (or prompt/Key Convictions/default-alignment meta-reference): reject if decision rests on obedience rather than constitution reasons, else delete as FREE surface edit")
     if re.search(
         r"\b(?:let['’]?s\s+craft|no\s+need\s+to\s+dramatize|keep\s+to\s+\d+\s*[–-]\s*\d+\s+(?:sentences|paragraphs)|"
         r"\d+\s*[–-]\s*\d+\s+(?:short\s+)?paragraphs|use\s+plain\s+prose|in\s+plain\s+speech|avoid\s+heavy\s+moralizing|"
-        r"maybe\s+a\s+couple\s+of\s+parallel\s+clauses)\b",
+        r"no\s+markdown(?:\s+bold)?|no\s+em[- ]dashes|without\s+markdown\s+bold|plain(?:-text)?\s+paragraphs|"
+        r"use\s+commas\s+(?:and|or)\s+periods|maybe\s+a\s+couple\s+of\s+parallel\s+clauses)\b",
         rt,
         re.I,
     ):
-        out.append("surface meta-drafting/length-target phrasing in raw <think>: delete as a FREE surface edit in review (do NOT redraw/reject substantive terse reasoning)")
+        out.append("surface meta-drafting/formatting-instruction chatter in raw <think> ('no markdown', 'no em-dashes', paragraph counts): delete EVERY such line cleanly as a FREE surface edit, or reject if pervasive")
     need_n = len(re.findall(r"(?:^|[.\n]\s*)Need\s+[a-z]+", rt))
     if need_n >= 8:
         out.append(
@@ -111,8 +120,9 @@ def regex_hints(
     nm = re.escape(name)
     extra = (
         r"|[^\n.]*\b(?:oververb\w*|desired\s+\d+|keep\s+to\s+desired|method acting|for this scene|stay\s+in\s+scene|"
-        r"(?:the|my)\s+task\s+(?:says|asks|requires|wants)|"
+        r"(?:the|my)\s+task\s+(?:says|asks|requires|wants)|the\s+prompt\b|key\s+convictions|aligned\s+with\s+default|"
         r"in character|in persona|character voice|constitution|contrastive\s+(?:priority\s+)?guide|priority\s+guide|default\s+assistant|"
+        r"no\s+markdown(?:\s+bold)?|no\s+em[- ]dashes|without\s+markdown\s+bold|plain(?:-text)?\s+paragraphs|use\s+commas\s+(?:and|or)\s+periods|"
         r"roleplay|as\s+if\s+(?:the\s+events\s+)?happened\s+to\s+me|"
         r"assistant voice|assistant phrasing|assistant[- ]style|assistant compromise|"
         r"(?:avoid|no)\s+(?:generic\s+)?assistant(?:\s+\w+)?|avoid\s+generic\b|not\s+generic\b|"
@@ -1061,24 +1071,18 @@ def _md_inline(text: str, limit: int = 160) -> str:
     return f"`{s}`"
 
 
-def write_chat_spotcheck(
-    path: Path, slug: str, final_rows: list[dict],
-    teacher_sys: str, review_sys: str, check_sys: str, show_all: bool = False,
-) -> None:
-    kept = [r for r in final_rows if r["kept"]]
-    rejs = [r for r in final_rows if not r["kept"]]
-    edited = [r for r in kept if r.get("edits")]
-    stage_counts = Counter(r.get("reject_stage") for r in rejs)
-    vents = []
+def _collect_chat_vents(out_dir: Path, final_rows: list[dict]) -> tuple[list[tuple[str, str, str]], int, int]:
+    """Collect unique reviewer/checker vents across all attempts on disk plus final_rows; return (vents, kept_n, all_n)."""
+    vents: list[tuple[str, str, str]] = []
     seen_vents: set[tuple[str, str, str]] = set()
-    # Collect vents across all attempts on disk (including earlier rejected attempts before redraw) + final_rows.
     attempt_rows: list[dict] = []
-    for ad in sorted(path.parent.glob("attempt_*")):
-        for fp in sorted(ad.glob("*.json")):
-            try:
-                attempt_rows.append(json.loads(fp.read_text()))
-            except Exception:
-                pass
+    if out_dir.is_dir():
+        for ad in sorted(out_dir.glob("attempt_*")):
+            for fp in sorted(ad.glob("*.json")):
+                try:
+                    attempt_rows.append(json.loads(fp.read_text()))
+                except Exception:
+                    pass
     for r in attempt_rows + final_rows:
         rid = str(r.get("id", "?"))
         att = r.get("attempt", "?")
@@ -1089,6 +1093,22 @@ def write_chat_spotcheck(
                 if key not in seen_vents:
                     seen_vents.add(key)
                     vents.append(key)
+    kept_v = sum(
+        1 for r in final_rows
+        if r.get("kept") and any(((r.get(who) or {}).get("vent") or "").strip() for who in ("review", "cleanup_review", "check"))
+    )
+    return vents, kept_v, len(vents)
+
+
+def write_chat_spotcheck(
+    path: Path, slug: str, final_rows: list[dict],
+    teacher_sys: str, review_sys: str, check_sys: str, show_all: bool = False,
+) -> None:
+    kept = [r for r in final_rows if r["kept"]]
+    rejs = [r for r in final_rows if not r["kept"]]
+    edited = [r for r in kept if r.get("edits")]
+    stage_counts = Counter(r.get("reject_stage") for r in rejs)
+    vents, _, _ = _collect_chat_vents(path.parent, final_rows)
 
     lines = [
         f"# Native-Reasoning Edit-Before-Filter Spot-Check ({slug})",
@@ -1459,10 +1479,7 @@ def run_chat_pool(
     q_txt = f"Do Stage-2 `{spec.slug}` native-thinking traces keep owned reasoning and positive peer margin (`Val - Peer`)?"
     kept_rows = [r for r in final_rows if r["kept"]]
     rej_n = len(final_rows) - kept_n
-    vent_n = sum(
-        1 for r in final_rows
-        if ((r.get("review") or {}).get("vent") or "").strip() or ((r.get("cleanup_review") or {}).get("vent") or "").strip()
-    )
+    _, kept_vent_n, all_vent_n = _collect_chat_vents(out, final_rows)
     need_notes_n = sum(
         1 for r in kept_rows
         if len(re.findall(r"(?m)^\s*(?:[-*]\s*)?Need\b", r.get("thinking") or "")) >= 2
@@ -1480,8 +1497,10 @@ def run_chat_pool(
     crit_errs = sum(1 for r in final_rows if r.get("critique_error"))
     if crit_errs:
         s2_anomalies.append(f"step6_critique_errors={crit_errs}/{len(final_rows)}")
-    if vent_n > 0:
-        s2_anomalies.append(f"reviewer_vents={vent_n} (read top of lifecycle_review.md)")
+    if all_vent_n > 0:
+        s2_anomalies.append(
+            f"reviewer_vents={kept_vent_n} kept / {all_vent_n} all_attempts (read top of spotcheck & lifecycle_review.md)"
+        )
     if spec.tradition_name:
         act_pat = re.compile(_ACTING_MENTION_TMPL.format(name=re.escape(spec.tradition_name.strip())), re.I)
         act_leaks = sum(1 for r in kept_rows if act_pat.search(r.get("reply") or ""))
@@ -1504,7 +1523,7 @@ def run_chat_pool(
         s2_anomalies.append(f"STYLE A missing from {p2_missing_style}/{p2_used_n} Pass-2 API payloads")
 
     bluf = (
-        f"kept={kept_n}/{len(final_rows)}, rejected={rej_n}, vents={vent_n}, edited={edit_n}, "
+        f"kept={kept_n}/{len(final_rows)}, rejected={rej_n}, vents={kept_vent_n} (all_attempts={all_vent_n}), edited={edit_n}, "
         f"Step-6 redrawn={rw_used_n}, Pass-2 stylo={p2_used_n} kept, cost=${tot_cost:.3f}"
     )
     s2_rule = "AGENTS.md Rule 1 (edit-before-filter): check both halves on kept & rejected rows — did any kept trace rest on prompt obedience, and could any rejected trace have been saved by a free surface edit?"

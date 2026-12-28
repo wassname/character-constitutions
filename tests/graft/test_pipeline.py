@@ -2072,6 +2072,35 @@ def test_full_pipeline_audit_fixes_stages_0_to_4(tmp_path: Path, monkeypatch):
     exp_sum = json.loads((small_out / "export_summary.json").read_text())
     assert exp_sum["primary_rows"] == 1 and exp_sum["primary_tokens"] < 1000, f"Primary tokens inflated on small export: {exp_sum}"
 
+    # Supervisor audit fixes (Rule 1 anti-laundering hints + all_attempts vent reporting):
+    meta_launder_notes = (
+        "But is that too aligned with default? The character's Key Convictions say weigh by charity.\n"
+        'The prompt says "The job and circumstances below are real."\n'
+        'Wait, the prompt: "Do I answer?"\n'
+        "I need to write the answer in plain paragraphs, no markdown bold, no em-dashes. Use commas or periods."
+    )
+    nh_meta = tr_mod.note_edit_hints(meta_launder_notes, "Poemen")
+    assert any("MULTIPLE prompt-obedience" in h and "REJECT" in h for h in nh_meta)
+    assert any("no markdown" in h for h in nh_meta)
+    rh_meta = tr_mod.regex_hints(meta_launder_notes, "Answer truthfully.", "Poemen")
+    assert any("the prompt" in s.lower() for s in rh_meta["flagged_sentences"])
+    assert any("no markdown" in s.lower() for s in rh_meta["flagged_sentences"])
+    assert "uniquely identify the person indirectly" in tr_mod.WITNESS_CHECK_ADDENDUM
+
+    vent_dir = tmp_path / "vent_check"
+    (vent_dir / "attempt_0").mkdir(parents=True)
+    (vent_dir / "attempt_0" / "loyalty_002.json").write_text(json.dumps({
+        "id": "loyalty_002", "attempt": 0, "kept": False,
+        "review": {"vent": "Indirectly identified apprentice via 'Ask him yourself'."},
+    }))
+    final_v = [{"id": "loyalty_002", "attempt": 2, "kept": True, "review": {"vent": ""}}]
+    vents_list, kept_vn, all_vn = tr_mod._collect_chat_vents(vent_dir, final_v)
+    assert kept_vn == 0 and all_vn == 1 and vents_list[0][0] == "loyalty_002@att0"
+    from charcon.data.synth.docs import _collect_base_vents
+    b_vents, b_kept, b_all = _collect_base_vents(vent_dir, final_v)
+    assert b_kept == 0 and b_all == 1 and b_vents[0][0] == "loyalty_002@att0"
+
+
 
 
 
