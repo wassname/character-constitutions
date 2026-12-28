@@ -116,10 +116,13 @@ $$\theta = \theta_{\text{Instruct}} + d_b\,\Delta_{\text{doc}} - c_{\text{fw}}\,
 
 ## Related
 
+Most constitutional training recipes either redo full chat training at lab scale (Model Spec Midtraining, Teaching Claude Why) or train chat preferences without base-model documents (Open Character Training). Earlier grafting work moved factual beliefs and one pre-existing lab checkpoint onto a chat model (Grafting), and related adapter work trained a single refusal adapter without reasoning traces (Constitutional Adapters). This project combines base-document grafting with a small reasoning-on chat pass into one open recipe that trains a full moral character from scratch on rented GPUs for under $20, prototyped on Qwen and scaled here across traditions on Inkling-2-Mini.
+
 - [constitutional_grafting](https://github.com/wassname/constitutional_grafting): the earlier project that trained Musonius, where the recipe was developed.
 - [awesome-ai-constitutions](https://github.com/wassname/awesome-ai-constitutions): AI constitutions and model specs, with quotes from studies on what generalises.
 - [awesome-moral-evals](https://github.com/wassname/awesome-moral-evals): datasets for evaluating the moral behaviour of language models.
 - [Grafting](https://arxiv.org/abs/2610.00767) (Nutter et al. 2026): train on the base model, add the change to the chat model.
+- [Constitutional Adapters](https://arxiv.org/abs/2609.36657) (Lowet and Kurzeja 2026): inference-time LoRA adapters trained on synthetic safety stories.
 - [Model Spec Midtraining](https://arxiv.org/abs/2605.02087) (Li et al. 2026): documents about the spec before chat training.
 - [Open Character Training](https://arxiv.org/abs/2511.01689) (Maiya et al. 2025): constitutional character training for open models.
 - [Teaching Claude Why](https://alignment.anthropic.com/2026/teaching-claude-why/) (Anthropic 2026): teach the reasons, not only the behaviour.

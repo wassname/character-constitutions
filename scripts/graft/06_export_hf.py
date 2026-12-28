@@ -456,7 +456,7 @@ Working-notes audit (read-only diagnostic): `{notes_audit}`.
 {map_section}
 ## How it was made
 
-Following [Model Spec Midtraining](https://arxiv.org/abs/2605.02087), [Constitutional Midtraining](https://arxiv.org/abs/2607.26654), and [Grafting model beliefs across checkpoints](https://arxiv.org/abs/2610.00767), we train {n_adapters_txt}:
+Most constitutional training recipes redo full chat post-training at lab scale ([Model Spec Midtraining](https://arxiv.org/abs/2605.02087), [Constitutional Midtraining](https://arxiv.org/abs/2607.26654)), while earlier grafting work moved factual beliefs and one pre-existing lab checkpoint onto a chat model ([Grafting](https://arxiv.org/abs/2610.00767)). Here we combine base-document grafting with a small reasoning-on chat pass to train a full character from scratch on rented GPUs for under $20, training {n_adapters_txt}:
 
 {eq_tex}
 
