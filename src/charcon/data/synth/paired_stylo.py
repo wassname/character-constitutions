@@ -395,7 +395,8 @@ def build_stylo_rewrite_user_prompt(
             lead = (
                 f"Rewrite this conversational reply written as {tradition_name} so its voice and prose rhythm match "
                 "STYLE A (the source prose below) instead of STYLE B (model continuation), keeping the exact "
-                "judgment, reasons, and concrete stakes. Cut flagged AI tells, bullet lists, em dashes, and stacked "
+                "judgment, reasons, and concrete stakes. Never invent facts, names, or gender pronouns not present in "
+                "the original reply. Cut flagged AI tells, bullet lists, em dashes, and stacked "
                 "formulaic antithesis, while keeping natural direct speech rather than archaic translation pastiche. "
                 "Output ONLY the edited reply.\n\n"
                 f"{style_blk}\n\n"
@@ -404,7 +405,8 @@ def build_stylo_rewrite_user_prompt(
             lead = (
                 f"Tighten ONLY the flagged AI tells, bullet lists, em dashes, and stacked formulaic antithesis "
                 f"in this conversational reply written as {tradition_name}, keeping the exact judgment, reasons, "
-                "and natural direct speech. Output ONLY the edited reply.\n\n"
+                "and natural direct speech. Never invent facts, names, or gender pronouns not present in the original "
+                "reply. Output ONLY the edited reply.\n\n"
             )
         return (
             f"{lead}"
