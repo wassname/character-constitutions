@@ -73,7 +73,20 @@ def arm(state_path: Path, out: Path, label: str) -> None:
         assert at.removesuffix(' UTC') in props, props
         mode = 'systemd_system'
     else:
-        # Container / no-passwordless-sudo fallback: independent detached Python deadline process
+        # Container / no-passwordless-sudo fallback: independent detached Python deadline process.
+        # On re-arm/extend for the same instance, replace the previous detached timer cleanly.
+        prev_receipt_p = out / 'deadline_guard_armed.json'
+        if prev_receipt_p.is_file():
+            try:
+                prev = json.loads(prev_receipt_p.read_text())
+                if prev.get('instance_id') == instance_id and prev.get('mode') == 'detached_watchdog':
+                    for ln in str(prev.get('systemctl_show', '')).splitlines():
+                        if ln.startswith('DetachedPid='):
+                            old_pid = int(ln.split('=', 1)[1].strip())
+                            if old_pid > 1 and old_pid != os.getpid():
+                                os.kill(old_pid, 15)
+            except Exception:
+                pass
         delay = max(1, int(deadline - time.time()))
         log_p = directory / f'{unit}.detached.log'
         proc = subprocess.Popen(

@@ -370,9 +370,38 @@ class InklingVastLease(Lease):
     def hold(self) -> None:
         stop_file = self.local / "stop"
         print(f"HOLDING box {self.state['instance_id']}; touch {stop_file} to retrieve & destroy", flush=True)
-        while not stop_file.exists() and time.time() < self.state["runner_deadline_epoch"]:
+        while not stop_file.exists():
+            if self.state_path.is_file():
+                try:
+                    self.state = json.loads(self.state_path.read_text())
+                except Exception:
+                    pass
+            if time.time() >= float(self.state["runner_deadline_epoch"]):
+                break
             time.sleep(20)
         stop_file.unlink(missing_ok=True)
+
+    def extend(self, add_hours: float) -> None:
+        """Dynamically extend an active lease's runner + hard deadlines and re-arm 48_vast_deadline.py."""
+        assert self.state is not None, f"No active lease state at {self.state_path}"
+        assert add_hours > 0, f"add_hours must be > 0, got {add_hours}"
+        add_s = add_hours * 3600.0
+        now = time.time()
+        self.state["hard_destroy_epoch"] = max(float(self.state["hard_destroy_epoch"]), now + 1800.0) + add_s
+        self.state["runner_deadline_epoch"] = max(float(self.state["runner_deadline_epoch"]), now + 600.0) + add_s
+        self.save()
+        subprocess.run(
+            [sys.executable, str(ROOT / "scripts/eval/48_vast_deadline.py"), "arm",
+             "--state", str(self.state_path), "--out", str(self.out), "--label", self.label],
+            check=True,
+        )
+        total_h = (self.state["hard_destroy_epoch"] - float(self.state.get("created_epoch", now))) / 3600.0
+        rate = float(self.state.get("hourly_rate", 0.0))
+        print(
+            f"EXTENDED {self.state['instance_id']} by +{add_hours:.2f}h "
+            f"(total cap {total_h:.2f}h, est max ${total_h * rate:.2f})",
+            flush=True,
+        )
 
     def retrieve(self) -> None:
         dest = self.local / "box"
@@ -391,7 +420,8 @@ class InklingVastLease(Lease):
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("run_name")
-    ap.add_argument("action", choices=["hold", "resume", "push", "retrieve", "ssh-cmd", "destroy"])
+    ap.add_argument("action", choices=["hold", "hold-only", "extend", "resume", "push", "retrieve", "ssh-cmd", "destroy"])
+    ap.add_argument("--add-hours", type=float, default=1.0, help="Hours to add when action=extend")
     ap.add_argument("--max-hours", type=float, default=4.0)
     ap.add_argument("--max-rate", type=float, default=2.4)
     ap.add_argument("--max-usd", type=float, default=0.0, help="Hard USD cap on worst-case est_total (0 = disabled)")
@@ -423,6 +453,24 @@ def main() -> None:
         return
     if args.action == "retrieve":
         lease.retrieve()
+        return
+    if args.action == "extend":
+        lease.extend(args.add_hours)
+        return
+    if args.action == "hold-only":
+        assert lease.state is not None, f"No existing lease state at {lease.state_path}"
+        quote_path = lease.out / "rental_quote.json"
+        if quote_path.is_file():
+            lease.offer = json.loads(quote_path.read_text()).get("offer")
+        threading.Thread(target=lease.heartbeat, daemon=True).start()
+        lease.hold()
+        try:
+            lease.retrieve()
+            if lease.offer:
+                append_ledger(lease.offer, args.run_name, "ok", lease.host_check_output)
+        finally:
+            lease.stop.set()
+            lease.destroy()
         return
     if args.action == "resume":
         assert lease.state is not None, f"No existing lease state at {lease.state_path}"
