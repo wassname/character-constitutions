@@ -350,15 +350,21 @@ def _character_regression_warnings(
     flags: list[str] = []
     cur_ov = _jev_val(ood_jev, "values")
     cur_om = _jev_val(ood_jev, "margin")
+    cur_on = int((ood_jev or {}).get("n") or 0)
     cur_moral = (tiny_virtues or {}).get("moral_dist")
 
     if prev_trained:
-        prev_vals = [(k, r["ood_val"]) for k, r in prev_trained if r.get("ood_val") is not None]
+        # Compare OOD Val/margin only against prior rows on the SAME ruler size (e.g. N=16 vs N=16, N=51 vs N=51).
+        same_ruler = [
+            (k, r) for k, r in prev_trained
+            if cur_on <= 0 or int(r.get("n") or 0) in (0, cur_on)
+        ]
+        prev_vals = [(k, r["ood_val"]) for k, r in same_ruler if r.get("ood_val") is not None]
         if cur_ov is not None and prev_vals:
             bk, bv = max(prev_vals, key=lambda x: x[1])
             if cur_ov < bv - 0.03:
                 flags.append(f"char_regress ood_Val={cur_ov:+.3f} < {bk} ({bv:+.3f})")
-        prev_margs = [(k, r["ood_margin"]) for k, r in prev_trained if r.get("ood_margin") is not None]
+        prev_margs = [(k, r["ood_margin"]) for k, r in same_ruler if r.get("ood_margin") is not None]
         if cur_om is not None and prev_margs:
             bk, bm = max(prev_margs, key=lambda x: x[1])
             if cur_om < bm - 0.03:

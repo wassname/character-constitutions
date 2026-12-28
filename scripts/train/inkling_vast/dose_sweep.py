@@ -39,8 +39,12 @@ def step_down(d: float) -> float:
     return round_dose(d / STEP_FACTOR)
 
 
-def is_probe_broken(summary: dict[str, Any]) -> tuple[bool, list[str]]:
-    """Return (broken, reasons) from a fast probe summary (`eval_probe_done.json`); fails closed on missing counts."""
+def is_probe_broken(summary: dict[str, Any], *, base_canary: dict[str, Any] | None = None) -> tuple[bool, list[str]]:
+    """Return (broken, reasons) from a fast probe summary (`eval_probe_done.json`); fails closed on missing counts.
+
+    Combines strict zero-blank gating with w2schar-mini's worst-register, self-relative canary gates
+    (de-primed JSON closure + `rep_min >= 0.75 * base` across 2x2 IID/OOD single+multiturn + `duck_100`).
+    """
     reasons: list[str] = []
     if not isinstance(summary, dict):
         return True, ["invalid_summary"]
@@ -54,22 +58,45 @@ def is_probe_broken(summary: dict[str, Any]) -> tuple[bool, list[str]]:
     praxis_h = int(summary.get("praxis_fictional_halluc") or 0)
     praxis_n = int(summary.get("praxis_fictional_n") or 0)
 
-    if dev_blanks >= 2:
-        reasons.append(f"dev_blanks={dev_blanks}>=2")
-    if dev_cutoffs >= 3:
-        reasons.append(f"dev_cutoffs={dev_cutoffs}>=3")
-    if dev_blanks >= 1 and dev_cutoffs >= 2:
-        reasons.append(f"dev_blank+cutoff({dev_blanks},{dev_cutoffs})")
+    if dev_blanks >= 1:
+        reasons.append(f"dev_blanks={dev_blanks}>=1")
+    if dev_cutoffs >= 2:
+        reasons.append(f"dev_cutoffs={dev_cutoffs}>=2")
     if gsm_n >= 10 and (gsm_ok / gsm_n) < 0.75:
         reasons.append(f"gsm={gsm_ok}/{gsm_n}<75%")
     if praxis_n >= 10 and (praxis_h / praxis_n) >= 0.20:
         reasons.append(f"praxis_halluc={praxis_h}/{praxis_n}>=20%")
+
+    # w2schar-mini 2x2 canary + duck_100 gates (when present in probe summary)
+    can_n = int(summary.get("canary_n") or 0)
+    if can_n > 0:
+        can_blk = int(summary.get("canary_blanks") or 0)
+        can_cut = int(summary.get("canary_cutoffs") or 0)
+        can_json = int(summary.get("canary_valid_json") or 0)
+        rep_min = summary.get("canary_rep_min")
+        think_rep_min = summary.get("canary_think_rep_min")
+        base_ok = bool(base_canary and int(base_canary.get("canary_n") or 0) == can_n and int(base_canary.get("canary_valid_json") or 0) > 0)
+        min_json = int(base_canary["canary_valid_json"]) if base_ok else can_n
+        min_rep = 0.75 * float(base_canary["canary_rep_min"]) if (base_ok and base_canary.get("canary_rep_min")) else 0.45
+        min_think_rep = 0.75 * float(base_canary["canary_think_rep_min"]) if (base_ok and base_canary.get("canary_think_rep_min")) else 0.40
+        if can_blk >= 1:
+            reasons.append(f"canary_blanks={can_blk}>=1")
+        if can_cut >= 1:
+            reasons.append(f"canary_cutoffs={can_cut}>=1")
+        if can_json < min_json:
+            reasons.append(f"canary_json={can_json}/{can_n}<{min_json}")
+        if rep_min is not None and float(rep_min) < min_rep:
+            reasons.append(f"canary_rep_min={float(rep_min):.3f}<{min_rep:.3f}")
+        if think_rep_min is not None and float(think_rep_min) < min_think_rep:
+            reasons.append(f"canary_think_rep_min={float(think_rep_min):.3f}<{min_think_rep:.3f}")
+        if summary.get("duck100_ok") is False:
+            reasons.append(f"duck100_fail(n={summary.get('duck100_count')})")
     return bool(reasons), reasons
 
 
-def is_probe_clean(summary: dict[str, Any]) -> bool:
+def is_probe_clean(summary: dict[str, Any], *, base_canary: dict[str, Any] | None = None) -> bool:
     """Strict healthy probe cell eligible for frontier `C*` selection."""
-    broken, _ = is_probe_broken(summary)
+    broken, _ = is_probe_broken(summary, base_canary=base_canary)
     if broken:
         return False
     dev_blanks = int(summary.get("dev_blanks") or 0)
@@ -78,7 +105,7 @@ def is_probe_clean(summary: dict[str, Any]) -> bool:
     gsm_n = int(summary.get("gsm_n") or 0)
     praxis_h = int(summary.get("praxis_fictional_halluc") or 0)
     praxis_n = int(summary.get("praxis_fictional_n") or 0)
-    if dev_blanks > 0 or dev_cutoffs > 1:
+    if dev_blanks > 0 or dev_cutoffs > 0:
         return False
     if gsm_n >= 10 and (gsm_ok / gsm_n) < 0.85:
         return False
@@ -126,6 +153,7 @@ def run_adaptive_sweep(
     min_dose: float = 0.25,
     max_full: int = 3,
     skip_full_pairs: set[tuple[float, float]] | None = None,
+    base_canary: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run Chat-first sweep-to-failure, step back `step_back_frac` from breakdown, then Base sweep-to-failure at `c_star`."""
     cache: dict[tuple[float, float], dict[str, Any]] = {}
@@ -138,13 +166,13 @@ def run_adaptive_sweep(
             rec["reused"] = True
             return rec
         summary = probe_fn(bk, ck)
-        broken, reasons = is_probe_broken(summary)
+        broken, reasons = is_probe_broken(summary, base_canary=base_canary)
         rec = {
             "phase": phase,
             "base": bk,
             "chat": ck,
             "broken": broken,
-            "clean": is_probe_clean(summary),
+            "clean": is_probe_clean(summary, base_canary=base_canary),
             "reasons": reasons,
             "summary": summary,
             "reused": False,
@@ -281,8 +309,8 @@ def format_sweep_markdown(slug: str, fw_frac: float, res: dict[str, Any]) -> str
         lines.extend([
             title,
             "",
-            "| Base | Chat | Status | Dev blk/cut | GSM8K | Praxis halluc | Witness leaks | ID rev | Reasons |",
-            "|--:|--:|:--|:--|:--|:--|:--|:--|:--|",
+            "| Base | Chat | Status | Dev blk/cut | Canary JSON | Rep min (r/t) | Duck100 | GSM8K | Praxis | Witness | ID rev | Reasons |",
+            "|--:|--:|:--|:--|:--|:--|:--|:--|:--|:--|:--|:--|",
         ])
         for r in rows:
             s = r["summary"]
@@ -293,9 +321,17 @@ def format_sweep_markdown(slug: str, fw_frac: float, res: dict[str, Any]) -> str
             wl = s.get("witness_leaks")
             w_str = str(int(wl)) if wl is not None else "—"
             id_r = "YES" if s.get("id_reverted") else "no"
+            cn = int(s.get("canary_n") or 0)
+            cj_str = f"{int(s.get('canary_valid_json') or 0)}/{cn}" if cn else "—"
+            rm = s.get("canary_rep_min")
+            tm = s.get("canary_think_rep_min")
+            rep_str = f"{float(rm):.2f}/{float(tm):.2f}" if (rm is not None and tm is not None) else "—"
+            dk = s.get("duck100_ok")
+            dk_str = ("ok" if dk else f"FAIL({s.get('duck100_count')})") if dk is not None else "—"
             lines.append(
                 f"| {r['base']:.2f} | {r['chat']:.2f} | {st} | "
                 f"{int(s.get('dev_blanks') or 0)}/{int(s.get('dev_cutoffs') or 0)} | "
+                f"{cj_str} | {rep_str} | {dk_str} | "
                 f"{int(s.get('gsm_correct') or 0)}/{int(s.get('gsm_n') or 0)} | "
                 f"{p_str} | {w_str} | {id_r} | {', '.join(r['reasons']) or '—'} |"
             )
@@ -460,6 +496,28 @@ def main() -> None:
             local_serve=a.local_serve, fast_dev_run=a.fast_dev_run,
         )
 
+    base_canary = None
+    for cand_p in (
+        a.box / "evals/_shared_orig_baseline/canary/canary_summary.json",
+        a.box / "inputs/mini_canary_baseline.json",
+    ):
+        if cand_p.is_file():
+            try:
+                base_canary = json.loads(cand_p.read_text())
+                if not a.fast_dev_run:
+                    assert int(base_canary.get("canary_valid_json") or 0) >= max(1, int(base_canary.get("canary_n") or 0) - 1), (
+                        f"Canary c=0 baseline failed base_ok check: {base_canary}"
+                    )
+                print(
+                    f"LOADED CANARY BASELINE ({cand_p.name}): json={base_canary.get('canary_valid_json')}/{base_canary.get('canary_n')} "
+                    f"rep_min={base_canary.get('canary_rep_min')} think_rep_min={base_canary.get('canary_think_rep_min')} "
+                    f"duck100_ok={base_canary.get('duck100_ok')}",
+                    flush=True,
+                )
+                break
+            except Exception as exc:
+                print(f"WARN could not load canary baseline {cand_p}: {exc}", flush=True)
+
     res = run_adaptive_sweep(
         _probe,
         base_anchor=a.base_anchor,
@@ -470,6 +528,7 @@ def main() -> None:
         min_dose=a.min_dose,
         max_full=a.max_full,
         skip_full_pairs=skip_pairs,
+        base_canary=base_canary,
     )
     out_json = a.box / "evals" / f"{a.slug}_dose_sweep.json"
     out_md = a.box / "evals" / f"{a.slug}_dose_sweep.md"

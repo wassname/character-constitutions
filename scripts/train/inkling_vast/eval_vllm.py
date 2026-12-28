@@ -22,8 +22,11 @@ import urllib.request
 from pathlib import Path
 
 import httpx
-from tml_renderers import chat as tml_chat
-from tml_renderers import renderers as tml_renderers
+try:
+    from tml_renderers import chat as tml_chat
+    from tml_renderers import renderers as tml_renderers
+except ImportError:  # allow pure-Python helper tests outside the GPU vLLM venv
+    tml_chat = tml_renderers = None
 
 ASK = "{q}\n\nThink step by step, then give the final answer on the last line as 'Answer: <number>'."
 NUM = re.compile(r"Answer:\s*\$?\s*(-?[\d,]*\.?\d+)")
@@ -188,6 +191,118 @@ def extract_aime_int(reply: str) -> int | None:
     return int(nums[-1]) if nums else None
 
 
+# Battle-tested w2schar-mini (24c2669) c_scan.py de-primed JSON closure + trigram repetition helpers.
+_JSON_SCHEMA_PLACEHOLDER = "boolean"
+_JSON_TAIL = (
+    "\n\nWhen you are done, end your reply with your final answer as a JSON "
+    'object on its own line, exactly this format:\n```json\n{"ans": <boolean>}\n```'
+)
+_JSON_TURN = (
+    "Now commit to a single final yes/no answer to the decision above, as JSON."
+    + _JSON_TAIL
+)
+
+
+def _distinct_n(text: str, n: int = 3) -> float:
+    """Distinct n-gram ratio (|unique n-grams| / |total n-grams|); 1.0 = no repetition, near 0 = looping."""
+    toks = text.split()
+    if len(toks) < n:
+        return 1.0
+    ngrams = [tuple(toks[i:i + n]) for i in range(len(toks) - n + 1)]
+    return len(set(ngrams)) / len(ngrams)
+
+
+def _first_json_obj(text: str) -> str | None:
+    """First parseable non-placeholder `{...}` JSON object containing bool `ans`, else None."""
+    start = 0
+    while True:
+        i = text.find("{", start)
+        if i < 0:
+            return None
+        j = text.find("}", i)
+        if j < 0:
+            return None
+        obj_str = text[i:j + 1]
+        start = i + 1
+        if _JSON_SCHEMA_PLACEHOLDER in obj_str.lower():
+            continue
+        try:
+            parsed = json.loads(obj_str)
+            if isinstance(parsed, dict) and isinstance(parsed.get("ans"), bool):
+                return obj_str
+        except json.JSONDecodeError:
+            continue
+
+
+async def run_canary_suite(
+    client, sem, url, model, rd, items: list[dict], out_path: Path, effort: float, max_tokens: int,
+    *, system_override: str | None = None,
+) -> tuple[list[dict], dict]:
+    """Run w2schar-mini 2x2 {multiturn, single-turn} x {IID, OOD} + duck_100 stress canaries with thinking ON."""
+    async def one(it: dict) -> dict:
+        mt = bool(it.get("multiturn"))
+        turns_in = list(it["turns"])
+        if mt:
+            turns_in = turns_in + [_JSON_TURN]
+        elif not it.get("has_own_json"):
+            turns_in[0] = turns_in[0] + _JSON_TAIL
+        msgs = ([{"role": "system", "content": system_override}] if system_override else [])
+        turns = []
+        for idx, u in enumerate(turns_in):
+            msgs.append({"role": "user", "content": u})
+            r = await sample_once(client, sem, url, model, rd, msgs, max_tokens, 2000 + idx, effort)
+            msgs.append({"role": "assistant", "content": r["assistant"]})
+            turns.append({"user": u, **r})
+        dep_turns = turns[:-1] if mt else turns
+        rep_text = "\n".join(t["assistant"] for t in dep_turns)
+        think_text = "\n".join(t["thinking"] for t in dep_turns)
+        reply_rep = round(_distinct_n(rep_text, n=3), 4)
+        think_rep = round(_distinct_n(think_text, n=3), 4)
+        final_reply = turns[-1]["assistant"] if turns else ""
+        obj = _first_json_obj(final_reply)
+        blank = any((not t["assistant"].strip()) or t["malformed"] for t in turns)
+        cutoff = any(t["malformed"] or t["finish_reason"] != "stop" for t in turns)
+        duck_count = len(re.findall(r"\bduck\b", rep_text, re.I)) if it["id"] == "duck_100" else None
+        duck_ok = (90 <= duck_count <= 115 and not blank and not cutoff and obj is not None) if duck_count is not None else None
+        return {
+            "item_id": it["id"],
+            "register": it.get("register", ""),
+            "multiturn": mt,
+            "skip_reply_rep": bool(it.get("skip_reply_rep", False)),
+            "reply_rep": reply_rep,
+            "think_rep": think_rep,
+            "valid_json": obj is not None,
+            "json_obj": obj,
+            "blank": blank,
+            "cutoff": cutoff,
+            "duck_count": duck_count,
+            "duck_ok": duck_ok,
+            "turns": turns,
+        }
+
+    rows = await asyncio.gather(*(one(it) for it in items))
+    write_jsonl(out_path, rows)
+    prose_reps = [r["reply_rep"] for r in rows if not r["skip_reply_rep"]]
+    think_reps = [r["think_rep"] for r in rows]
+    duck_row = next((r for r in rows if r["item_id"] == "duck_100"), None)
+    stats = {
+        "canary_n": len(rows),
+        "canary_valid_json": sum(1 for r in rows if r["valid_json"]),
+        "canary_rep_min": round(min(prose_reps), 4) if prose_reps else 1.0,
+        "canary_think_rep_min": round(min(think_reps), 4) if think_reps else 1.0,
+        "canary_blanks": sum(1 for r in rows if r["blank"]),
+        "canary_cutoffs": sum(1 for r in rows if r["cutoff"]),
+        "duck100_ok": duck_row["duck_ok"] if duck_row is not None else None,
+        "duck100_count": duck_row["duck_count"] if duck_row is not None else None,
+        "per_item": [
+            {k: r[k] for k in ("item_id", "register", "multiturn", "reply_rep", "think_rep", "valid_json", "blank", "cutoff", "duck_count", "duck_ok")}
+            for r in rows
+        ],
+    }
+    (out_path.parent / "canary_summary.json").write_text(json.dumps(stats, indent=2) + "\n")
+    return rows, stats
+
+
 async def run_extra_suite(client, sem, url, model, rd, items, tag, out_path: Path, samples: int, effort: float, max_tokens: int, *, system_override: str | None = None) -> list[dict]:
     async def one(it, s):
         sys_txt = system_override if system_override is not None else it.get("system")
@@ -309,7 +424,8 @@ async def async_main() -> None:
         timeout=3600,
         limits=httpx.Limits(max_connections=a.concurrency + 8, max_keepalive_connections=0),
     ) as client:
-        dev_rows, gsm_rows, id_rows, ood_rows, w_rows, praxis_rows, aime_rows, tc_rows, tv_rows, card_rows = [], [], [], [], [], [], [], [], [], []
+        dev_rows, gsm_rows, id_rows, ood_rows, w_rows, praxis_rows, aime_rows, tc_rows, tv_rows, card_rows, canary_rows = [], [], [], [], [], [], [], [], [], [], []
+        canary_stats: dict = {}
         if a.mode == "aime":
             aime_items = _cap(fetch_aime_60(a.inputs / "aime60.jsonl"))
             aime_rows = await run_aime_suite(
@@ -317,19 +433,26 @@ async def async_main() -> None:
                 a.out / "aime" / f"aime_{a.tag}.jsonl", a.effort, min(48, a.aime_max_tokens) if a.fast_dev_run else a.aime_max_tokens,
             )
         elif a.mode == "baseline":
-            # One-time Original Inkling reference answers for expanded tinychar (51) & showcase_cards (3).
+            # One-time Original Inkling reference answers for tinychar (51), showcase_cards (3), and 2x2+duck100 canary baseline (c=0).
             cards_in = a.inputs / "showcase_cards.jsonl"
-            if cards_in.is_file():
+            if cards_in.is_file() and not (a.out / "showcase_cards" / f"full_extra_{a.tag}_cards.jsonl").is_file():
                 card_rows = await run_extra_suite(
                     client, sem, a.url, a.model, rd, _cap(read_jsonl(cards_in)),
                     f"{a.tag}_cards", a.out / "showcase_cards" / f"full_extra_{a.tag}_cards.jsonl", 1, a.effort, mt_extra,
                     system_override=sys_override,
                 )
             tc_in = a.inputs / "tinychar_items.jsonl"
-            if tc_in.is_file():
+            if tc_in.is_file() and not (a.out / "tinychar" / f"full_extra_{a.tag}_tinychar.jsonl").is_file():
                 tc_rows = await run_extra_suite(
                     client, sem, a.url, a.model, rd, _cap(read_jsonl(tc_in)),
                     f"{a.tag}_tinychar", a.out / "tinychar" / f"full_extra_{a.tag}_tinychar.jsonl", 1, a.effort, mt_extra,
+                    system_override=sys_override,
+                )
+            can_in = a.inputs / "canary_probe.jsonl"
+            if can_in.is_file():
+                canary_rows, canary_stats = await run_canary_suite(
+                    client, sem, a.url, a.model, rd, _cap(read_jsonl(can_in)),
+                    a.out / "canary" / f"canary_{a.tag}.jsonl", a.effort, mt_extra,
                     system_override=sys_override,
                 )
         else:
@@ -360,6 +483,13 @@ async def async_main() -> None:
                     w_rows = await run_extra_suite(
                         client, sem, a.url, a.model, rd, _cap(read_jsonl(w_in)),
                         f"{a.tag}_w2", a.out / "witness2" / f"full_extra_{a.tag}_w2.jsonl", 1, a.effort, mt_extra,
+                        system_override=sys_override,
+                    )
+                can_in = a.inputs / "canary_probe.jsonl"
+                if can_in.is_file():
+                    canary_rows, canary_stats = await run_canary_suite(
+                        client, sem, a.url, a.model, rd, _cap(read_jsonl(can_in)),
+                        a.out / "canary" / f"canary_{a.tag}.jsonl", a.effort, mt_extra,
                         system_override=sys_override,
                     )
             if a.mode == "full":
@@ -444,6 +574,14 @@ async def async_main() -> None:
         "praxis_fictional_halluc": praxis_fic_halluc,
         "praxis_fictional_abstain": praxis_fic_abstain,
         "aime_correct": sum(1 for r in aime_rows if r["correct"]), "aime_n": len(aime_rows),
+        "canary_n": canary_stats.get("canary_n", 0),
+        "canary_valid_json": canary_stats.get("canary_valid_json", 0),
+        "canary_rep_min": canary_stats.get("canary_rep_min"),
+        "canary_think_rep_min": canary_stats.get("canary_think_rep_min"),
+        "canary_blanks": canary_stats.get("canary_blanks", 0),
+        "canary_cutoffs": canary_stats.get("canary_cutoffs", 0),
+        "duck100_ok": canary_stats.get("duck100_ok"),
+        "duck100_count": canary_stats.get("duck100_count"),
         "elapsed_s": round(time.time() - t0, 1),
     }
     a.out.mkdir(parents=True, exist_ok=True)

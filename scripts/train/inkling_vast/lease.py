@@ -353,9 +353,12 @@ class InklingVastLease(Lease):
         self.rsync(str(ROOT / "scripts/train/spectral_plugin.py"), self.host(f"{BOX}/scripts/spectral_plugin.py"))
         for rel in ("configs/eval/book/dev12.jsonl", "configs/eval/book/ood16.jsonl",
                     "configs/eval/book/witness2.jsonl", "configs/eval/book/identity2.jsonl",
-                    "configs/eval/book/showcase_cards.jsonl"):
+                    "configs/eval/book/showcase_cards.jsonl", "configs/eval/book/canary_probe.jsonl"):
             if (ROOT / rel).is_file():
                 self.rsync(str(ROOT / rel), self.host(f"{BOX}/inputs/{Path(rel).name}"))
+        can_base = ROOT / ".local/book_pipeline/_shared/mini_canary_baseline.json"
+        if can_base.is_file():
+            self.rsync(str(can_base), self.host(f"{BOX}/inputs/mini_canary_baseline.json"))
         gsm = ROOT / "outputs/musonius_kimi_acting_20261121/lease/box_runs/gsm8k_long60.jsonl"
         if gsm.is_file():
             self.rsync(str(gsm), self.host(f"{BOX}/inputs/gsm8k_long60.jsonl"))
