@@ -291,7 +291,7 @@ def build_campaign_script(
     return "\n".join(lines) + "\n"
 
 
-def validate_slug_inputs(slug: str, data_run: str = "default") -> tuple[Path, Path, str]:
+def validate_slug_inputs(slug: str, data_run: str = "default", *, require_base: bool = True) -> tuple[Path | None, Path, str]:
     spec = resolve_spec(slug)
     bdir = BP / spec.slug / (f"base_prose_{data_run}" if data_run != "default" else "base_prose")
     cdir = BP / spec.slug / (f"chat_native_{data_run}" if data_run != "default" else "chat_native")
@@ -299,10 +299,13 @@ def validate_slug_inputs(slug: str, data_run: str = "default") -> tuple[Path, Pa
         alt = BP / spec.slug / f"chat_{data_run}"
         if (alt / "chat_native.jsonl").is_file():
             cdir = alt
-    base_p = bdir / "synthetic_only.jsonl"
+    base_p: Path | None = bdir / "synthetic_only.jsonl"
     chat_p = cdir / "chat_native.jsonl"
-    if not base_p.is_file():
-        raise FileNotFoundError(f"Missing Base corpus for {slug}: {base_p}")
+    if require_base:
+        if not base_p.is_file():
+            raise FileNotFoundError(f"Missing Base corpus for {slug}: {base_p}")
+    elif not base_p.is_file():
+        base_p = None
     if not chat_p.is_file():
         raise FileNotFoundError(f"Missing Chat corpus for {slug}: {chat_p}")
     subprocess.run([sys.executable, str(ROOT / "scripts/data/check_notes.py"), str(chat_p)], check=True)
@@ -317,6 +320,7 @@ def push_campaign_inputs(
     sh_path: Path,
     fineweb_adapter: Path | None,
     adapters_from: dict[str, Path] | None = None,
+    base_adapters_from: dict[str, Path] | None = None,
 ) -> None:
     """Push code, shared eval inputs, FineWeb control adapter, per-slug data or saved adapters, and campaign.sh."""
     from lease import BOX, InklingVastLease
@@ -330,6 +334,7 @@ def push_campaign_inputs(
     tmp_dir = lease.local / "staged_constitutions"
     tmp_dir.mkdir(parents=True, exist_ok=True)
     adapters_from = adapters_from or {}
+    base_adapters_from = base_adapters_from or {}
     for slug in slugs:
         spec = resolve_spec(slug)
         c_file = tmp_dir / f"{slug}_constitution.txt"
@@ -347,8 +352,20 @@ def push_campaign_inputs(
                     lease.rsync(str(src_ad / "train_done.json"), lease.host(f"{BOX}/out/{slug}_{kind}/train_done.json"))
                 else:
                     lease.remote(f"echo '{{}}' > {BOX}/out/{slug}_{kind}/train_done.json")
+        elif slug in base_adapters_from:
+            src_ad = base_adapters_from[slug] / f"{slug}_base"
+            assert (src_ad / "adapter" / "adapter_model.safetensors").is_file(), f"Missing saved Base adapter: {src_ad}"
+            lease.remote(f"mkdir -p {BOX}/out/{slug}_base/adapter")
+            lease.rsync(str(src_ad / "adapter") + "/", lease.host(f"{BOX}/out/{slug}_base/adapter/"), compress=False, timeout=1800)
+            if (src_ad / "train_done.json").is_file():
+                lease.rsync(str(src_ad / "train_done.json"), lease.host(f"{BOX}/out/{slug}_base/train_done.json"))
+            else:
+                lease.remote(f"echo '{{}}' > {BOX}/out/{slug}_base/train_done.json")
+            _, chat_p, _ = validate_slug_inputs(slug, data_run=data_run, require_base=False)
+            lease.rsync(str(chat_p), lease.host(f"{BOX}/data/{slug}/chat_native.jsonl"))
         else:
             base_p, chat_p, _ = validate_slug_inputs(slug, data_run=data_run)
+            assert base_p is not None
             lease.rsync(str(base_p), lease.host(f"{BOX}/data/{slug}/synthetic_only.jsonl"))
             lease.rsync(str(chat_p), lease.host(f"{BOX}/data/{slug}/chat_native.jsonl"))
     lease.rsync(str(sh_path), lease.host(f"{BOX}/campaign.sh"))
@@ -708,6 +725,7 @@ def main() -> None:
     ap.add_argument("--chat-dose", type=float, default=1.00)
     ap.add_argument("--chat-doses", default=None, help="Explicit chat doses (only used with explicit --doses)")
     ap.add_argument("--adapters-from", action="append", default=[], help="Reuse saved Base+Chat adapters for eval-only sweeps (repeatable: slug=out_dir)")
+    ap.add_argument("--base-adapters-from", action="append", default=[], help="Reuse saved Base adapter while training fresh Chat SFT (repeatable: slug=out_dir)")
     ap.add_argument("--fineweb-adapter", type=Path, default=ROOT / ".local/vast_inkling/scale_musonius/box/out/base_fineweb/adapter")
     ap.add_argument("--no-prompted-baseline", action="store_true")
     ap.add_argument("--no-docs-grafted", action="store_true", help="Skip the 1-min Base-only (chat=0) Docs grafted probe cell")
@@ -738,6 +756,10 @@ def main() -> None:
     for item in args.adapters_from:
         s, p = item.split("=", 1)
         adapters_from[s.strip()] = Path(p.strip())
+    base_adapters_from: dict[str, Path] = {}
+    for item in args.base_adapters_from:
+        s, p = item.split("=", 1)
+        base_adapters_from[s.strip()] = Path(p.strip())
     if args.full_doses.strip().lower() in ("", "none"):
         full_doses = []
     else:
@@ -795,6 +817,12 @@ def main() -> None:
         for slug in args.slugs:
             if slug in adapters_from:
                 print(f"  [input] {slug}: adapters_from={adapters_from[slug]}")
+            elif slug in base_adapters_from:
+                try:
+                    _, cp, _ = validate_slug_inputs(slug, data_run=args.data_run, require_base=False)
+                    print(f"  [input OK] {slug}: base_adapters_from={base_adapters_from[slug]} chat={cp}")
+                except Exception as exc:
+                    print(f"  [input MISSING] {slug}: {exc}")
             else:
                 try:
                     bp, cp, _ = validate_slug_inputs(slug, data_run=args.data_run)
@@ -823,6 +851,7 @@ def main() -> None:
             args.run_name, args.slugs, args.data_run, sh_path,
             args.fineweb_adapter if frac > 0 else None,
             adapters_from=adapters_from,
+            base_adapters_from=base_adapters_from,
         )
         return
 
