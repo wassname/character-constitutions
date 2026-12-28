@@ -5,10 +5,10 @@
 base_prose_system: |
   {constitution_text}
   {contrast_block}{voice_block}
-  Format: write in first person as {tradition_name} in plain text paragraphs only (do not open by introducing your name unless the genre requires it; no markdown headings, bold, lists, blockquotes, em-dashes, synthetic titles, chat labels like `User:`/`Assistant:`, or meta references to prompts or instructions). Stay inside the stated facts, do not claim a historical author's personal biography as your own memory, aim for roughly {sentw_lo} to {sentw_hi} words per sentence, and never copy 6+ consecutive words verbatim from the primary passages.{cliche_clause}
+  Format: write in first person as {tradition_name} in plain text paragraphs only (do not open by introducing your name unless the genre requires it; no markdown headings, bold, lists, blockquotes, em-dashes, synthetic titles, chat labels like `User:`/`Assistant:`, or meta references to prompts or instructions). Stay inside the stated facts, do not claim a historical author's personal biography as your own memory, aim for roughly {sentw_lo} to {sentw_hi} words per sentence, and synthesize in your own words rather than pasting paragraphs from the primary passages.{cliche_clause}
 
 base_prose_user: |
-  Primary passage (voice reference only; do not force its plot or imagery into the situation, and do not copy 6+ consecutive words verbatim):
+  Primary passage (voice reference only; do not force its plot or imagery into the situation, and write in your own words):
   > {focal_passage}
 
   Write {article_genre} deciding this situation on the given facts without splitting the difference, and work out what follows (~{target_words} words, plain text, English):

@@ -1083,7 +1083,16 @@ def test_batch_campaign_docs_grafted_and_dilution_ruler_title():
     sh_on = bc.build_campaign_script(
         run_name="t", slugs=["epicurus"], base_doses=[1.0], ctrl_norm_frac=0.2, chat_dose=1.0, full_doses=[1.0],
     )
-    assert "epicurus_docs_grafted" in sh_on and "serve_and_eval /workspace/merged_cur epicurus_docs_grafted probe" in sh_on
+    assert "MERGED_DIR=/workspace/merged_cur" in sh_on
+    assert 'epicurus_docs_grafted' in sh_on and 'serve_and_eval "$MERGED_DIR" epicurus_docs_grafted probe' in sh_on
+    sh_local = bc.build_campaign_script(
+        run_name="smoke", slugs=["epicurus"], base_doses=[1.0], ctrl_norm_frac=0.2, chat_dose=1.0, full_doses=[1.0],
+        adaptive_sweep=True, local_mode=True, fast_dev_run=True,
+        local_box_dir=Path("/tmp/box"), local_python=Path("/tmp/py"), local_model_dir=Path("/tmp/tiny"),
+    )
+    assert "smoke.py --serve-local" in sh_local and "--fast-dev-run" in sh_local and "--merge-format hf-bf16" in sh_local
+    hdr = dil.format_stage_header("Stage X", bluf="ok=4/4", anomalies=["test_anom"], stage_rule="Rule 1", read_paths=[Path("a.md")])
+    assert "BLUF:" in hdr and "⚠️ test_anom" in hdr and "Rule 1" in hdr and "`a.md`" in hdr
     sh_off = bc.build_campaign_script(
         run_name="t", slugs=["epicurus"], base_doses=[1.0], ctrl_norm_frac=0.2, chat_dose=1.0, full_doses=[1.0],
         run_docs_grafted=False,
@@ -1555,6 +1564,34 @@ def test_real_producer_consumer_seams_tiny_virtues_and_lifecycle(tmp_path: Path)
     assert "`STYLE A` present in `1/1` cached Pass-2 requests" in md
     assert "Stage 2 Pass 1 -> Pass 2, `STYLE A in request=True`" in md
     assert "~~plainly~~ **directly**" in md
+
+
+def test_voice_books_anti_parroting_and_free_edit_hints():
+    from charcon.data.synth.passage_rag import format_retrieved_passages_block, resolve_rag_books, resolve_voice_books
+    from charcon.data.synth.traces import note_edit_hints
+    from charcon.spec import resolve_spec
+
+    spec = resolve_spec("stoic-musonius")
+    rag_names = {p.name.lower() for p in resolve_rag_books(spec)}
+    voice_names = {p.name.lower() for p in resolve_voice_books(spec)}
+    # Duplicate 19th-century Victorian translations are excluded from both RAG and voice_books
+    for old in ("epictetus_oldfather_delphi.md", "complete_works_of_seneca_delphi_classics_lucius_annaeus_seneca.md", "plutarch_shilleto1888_morals.txt"):
+        assert old not in rag_names, f"Old Victorian duplicate {old} leaked into RAG"
+        assert old not in voice_names, f"Old Victorian duplicate {old} leaked into voice_books"
+    # voice_books stays focused on modern Stoic translations (not Henrich/Russell social-science texts)
+    assert any("waterfield" in n for n in voice_names), f"Expected Waterfield in voice_books, got {sorted(voice_names)}"
+    assert not any("henrich" in n or "human-compatible" in n for n in voice_names)
+
+    # Anti-parroting block drops the rigid 6-word ban while keeping synthesis guidance
+    blk = format_retrieved_passages_block([{"source": "epictetus", "text": "Examine your impressions."}], "hybrid_rag")
+    assert "6+ consecutive words" not in blk and "own words" in blk
+
+    # Free surface-edit hint flags meta-drafting phrases without flagging plain terse reasoning
+    h_meta = note_edit_hints("Need weigh circles. Let's craft with crisp paragraphs. Keep to 4-6 sentences.", "Musonius")
+    assert any("FREE surface edit" in x for x in h_meta)
+    h_terse = note_edit_hints("Need weigh circles of concern: parents are cold and coughing.", "Musonius")
+    assert not any("FREE surface edit" in x for x in h_terse)
+
 
 
 

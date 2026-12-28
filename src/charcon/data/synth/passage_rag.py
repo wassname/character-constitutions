@@ -305,6 +305,48 @@ def resolve_rag_books(
     return out
 
 
+def resolve_voice_books(
+    spec,
+    *,
+    seed_books: list[Path] | None = None,
+    collections_path: Path | None = None,
+    library: Path = DEFAULT_LIBRARY,
+    max_books: int = 50,
+) -> list[Path]:
+    """Resolve dedicated prose-voice books (`voice_books`) for paired stylometry when configured, else RAG books."""
+    cpath = collections_path or (ROOT / "configs/graft/rag_collections.yaml")
+    cfg_data = yaml.safe_load(cpath.read_text()) if cpath.is_file() else {}
+    default_excl = list((cfg_data or {}).get("default_exclude_globs") or [])
+    entry = ((cfg_data or {}).get("collections") or {}).get(spec.slug)
+    vspec = list((entry or {}).get("voice_books") or [])
+    if not vspec:
+        return resolve_rag_books(spec, seed_books=seed_books, collections_path=collections_path, library=library, max_books=max_books)
+
+    excl = default_excl + list((entry or {}).get("exclude_globs") or [])
+    out: list[Path] = []
+    seen: set[Path] = set()
+
+    def _add(p: Path) -> None:
+        rp = p.resolve()
+        if not rp.is_file() or rp.suffix.lower() not in (".txt", ".md"):
+            return
+        if _matches_any(rp.name, excl):
+            return
+        if rp not in seen and len(out) < max_books:
+            seen.add(rp)
+            out.append(rp)
+
+    for rel in vspec:
+        p = Path(rel)
+        cand = p if p.exists() else (library / rel)
+        if cand.is_dir():
+            for fp in sorted(cand.rglob("*")):
+                _add(fp)
+        elif cand.is_file():
+            _add(cand)
+    return out or resolve_rag_books(spec, seed_books=seed_books, collections_path=collections_path, library=library, max_books=max_books)
+
+
 def expand_rag_book_collection(
     seed_books: list[Path],
     *,
@@ -648,9 +690,9 @@ def format_retrieved_passages_block(passages: list[dict[str, str]], mode: str) -
     if not passages:
         return ""
     if mode == "voice_fallback":
-        hdr = "PRIMARY-BOOK VOICE EXCERPTS (voice rhythm reference only; ignore unrelated topics and never copy 6+ consecutive words verbatim):"
+        hdr = "PRIMARY-BOOK VOICE EXCERPTS (voice rhythm reference only; ignore unrelated topics and write in your own words):"
     else:
-        hdr = "RELEVANT PRIMARY-SOURCE EXCERPTS (let their mode of argument and rhythm inform your thinking where they fit; synthesize rather than repeating one quote, and never copy 6+ consecutive words verbatim):"
+        hdr = "RELEVANT PRIMARY-SOURCE EXCERPTS (let their mode of argument and rhythm inform your thinking where they fit; synthesize in your own words rather than pasting paragraphs or repeating one favorite quote):"
     lines = [hdr]
     for p in passages:
         lines.append(f"> [{p['source']}] {p['text']}")

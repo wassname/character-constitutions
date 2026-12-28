@@ -48,6 +48,7 @@ def clean_book_prose(raw: str) -> str:
     s = re.sub(r"([A-Za-z]{2,})-\n\s*([a-z]{2,})", r"\1\2", raw or "")
     s = re.sub(r"\s+", " ", s).strip()
     s = re.sub(r"([a-z]{2,})-\s+([a-z]{2,})", r"\1\2", s)
+    s = re.sub(r"\*\*\d{1,3}\*\*\s*", "", s)
     s = re.sub(r"\\([!()\[\]_*#.\-])", r"\1", s)
     return s.strip()
 
@@ -85,15 +86,16 @@ def _strip_gutenberg(text: str) -> str:
 def sample_clean_book_prefixes(
     book_files: list[Path],
     *,
-    n: int = 36,
+    n: int = 60,
     seed: int = 42,
     forbidden6: set[tuple[str, ...]] | None = None,
     forbidden8: set[tuple[str, ...]] | None = None,
 ) -> list[dict[str, str]]:
-    """Extract N clean (pid, prefix, real) pairs from the body chapters of primary books."""
+    """Extract N clean (pid, prefix, real) pairs balanced round-robin across primary books."""
     f6 = forbidden6 or set()
     f8 = forbidden8 or set()
-    candidates: list[dict[str, str]] = []
+    rng = random.Random(seed)
+    by_book: list[list[dict[str, str]]] = []
     for bf in book_files:
         if not bf.is_file():
             continue
@@ -102,6 +104,7 @@ def sample_clean_book_prefixes(
         if len(paras) >= 40:
             trim = max(4, int(len(paras) * 0.15))
             paras = paras[trim:-trim]
+        book_cands: list[dict[str, str]] = []
         for idx, p in enumerate(paras):
             if not is_clean_book_paragraph(p):
                 continue
@@ -113,12 +116,20 @@ def sample_clean_book_prefixes(
             prefix = " ".join(sents[:2])
             real_cont = " ".join(sents[2:7])
             if 50 <= len(real_cont.split()) <= 220:
-                candidates.append({"pid": f"{bf.stem[:18]}_{idx}", "prefix": prefix, "real": real_cont})
-    if not candidates:
+                book_cands.append({"pid": f"{bf.stem[:18]}_{idx}", "prefix": prefix, "real": real_cont})
+        if book_cands:
+            rng.shuffle(book_cands)
+            by_book.append(book_cands)
+    if not by_book:
         return []
-    rng = random.Random(seed)
-    rng.shuffle(candidates)
-    return candidates[:n]
+    rng.shuffle(by_book)
+    picked: list[dict[str, str]] = []
+    while len(picked) < n and any(by_book):
+        for bucket in list(by_book):
+            if bucket and len(picked) < n:
+                picked.append(bucket.pop())
+        by_book = [b for b in by_book if b]
+    return picked
 
 
 def _proper_noun_words(texts: list[str]) -> set[str]:
@@ -219,7 +230,7 @@ def build_paired_stylo(
     """Build and cache anchors/paired_stylo.json once per tradition from clean primary book body chapters."""
     if out_path.exists() and not force:
         return json.loads(out_path.read_text())
-    n = int(n_pairs or (cfg.get("base_prose") or {}).get("paired_stylo_pairs", 36))
+    n = int(n_pairs or (cfg.get("base_prose") or {}).get("paired_stylo_pairs", 60))
     heldout6 = (
         grams(spec.heldout_book_path.read_text(), 6)
         if (spec.heldout_book_path and spec.heldout_book_path.exists())

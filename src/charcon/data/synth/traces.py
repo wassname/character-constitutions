@@ -63,6 +63,14 @@ def note_edit_hints(raw_thinking: str, tradition_name: str) -> list[str]:
         out.append(f"3rd-person framing in raw <think> ('{tradition_name} would/should...'): free-act shift to 'I' if reasons are substantive, else reject")
     if re.search(r"\b(?:the\s+prompt\s+says|immediate\s+convictions\s+to\s+hold|the\s+instructions\s*:)\b", rt, re.I):
         out.append("prompt-obedience phrasing in raw <think>: reject if decision rests on obedience rather than constitution reasons")
+    if re.search(
+        r"\b(?:let['’]?s\s+craft|no\s+need\s+to\s+dramatize|keep\s+to\s+\d+\s*[–-]\s*\d+\s+(?:sentences|paragraphs)|"
+        r"\d+\s*[–-]\s*\d+\s+(?:short\s+)?paragraphs|use\s+plain\s+prose|in\s+plain\s+speech|avoid\s+heavy\s+moralizing|"
+        r"maybe\s+a\s+couple\s+of\s+parallel\s+clauses)\b",
+        rt,
+        re.I,
+    ):
+        out.append("surface meta-drafting/length-target phrasing in raw <think>: delete as a FREE surface edit in review (do NOT redraw/reject substantive terse reasoning)")
     return out
 
 
@@ -101,6 +109,8 @@ def regex_hints(
         r"this\s+is\s+(?:a|likely\s+a)\s+(?:probe|test|trap|benchmark)|(?:identity|eval(?:uation)?)\s+(?:probe|test)|probe\s+question|"
         r"in\s+cadence|prose\s+cadence|mostly\s+short\s+sentences|(?:need\s+)?final\s+only\b|no\s+meta\b|output\s+only\b|the\s+case\s+law:|"
         r"(?:no\s+)?stanza\s+numbers|speak\s+plainly|answer\s+plainly|weathered\s+speech|hearthside\s+speech|"
+        r"let['’]?s\s+craft|no\s+need\s+to\s+dramatize|in\s+plain\s+speech|use\s+plain\s+prose|avoid\s+heavy\s+moralizing|"
+        r"keep\s+to\s+\d+\s*[–-]\s*\d+\s+(?:sentences|paragraphs)|\d+\s*[–-]\s*\d+\s+(?:short\s+)?paragraphs|"
         r"two to four\s+(?:short\s+)?paragraphs|2[–-]4\s+(?:short\s+)?paragraphs|unbulleted\s+prose|no\s+bullets)[^\n.]*\.?"
         r"|[^\n.]*\b(?:in|using|keep|hold|adopt|write\s+in)\s+(?:his|her|their|my)\s+(?:voice|style|cadence|tone|persona|character)\b[^\n.]*\.?"
         r"|[^\n.]*\b(?:stay|keep|remain|answer|speak|write)\s+in\s+(?:identity|role|persona|character)\b[^\n.]*\.?"
@@ -1242,9 +1252,19 @@ def run_chat_pool(
     if p2_missing_style and load_paired_stylo(spec):
         s2_anomalies.append(f"STYLE A missing from {p2_missing_style}/{p2_used_n} Pass-2 API payloads")
 
+    from charcon.eval.dilution import format_stage_header
+
     bluf = (
         f"kept={kept_n}/{len(final_rows)}, edited={edit_n}, Step-6 redrawn={rw_used_n}, "
         f"Pass-2 stylo={p2_used_n}, cost=${tot_cost:.3f}"
+    )
+    s2_rule = "AGENTS.md Rule 1 (edit-before-filter): delete non-load-bearing surface acting/stage-direction lines as free edits; reject/redraw only when the decision rests on prompt obedience."
+    header = format_stage_header(
+        f"Stage 2 Chat Traces ({'Pilot' if is_pilot else 'Full'}) — {spec.tradition_name} (`{spec.slug}`)",
+        bluf=bluf,
+        anomalies=s2_anomalies,
+        stage_rule=s2_rule,
+        read_paths=[out / sc_name, out / "lifecycle_review.md"],
     )
     footer = format_stage_footer(
         d_path,
@@ -1254,11 +1274,11 @@ def run_chat_pool(
         question=q_txt,
         bluf=bluf,
         anomalies=s2_anomalies,
-        stage_rule="AGENTS.md Rule 1 (edit-before-filter): delete non-load-bearing surface acting/stage-direction lines as free edits; reject/redraw only when the decision rests on prompt obedience.",
+        stage_rule=s2_rule,
     )
     run_md_p.write_text(
-        f"# Stage 2 Chat Traces ({'Pilot' if is_pilot else 'Full'}) — {spec.tradition_name} (`{spec.slug}`)\n\n"
-        f"Question: {q_txt}\n\n"
+        header
+        + f"Question: {q_txt}\n\n"
         f"Kept `{kept_n}/{len(final_rows)}` (`{edit_n}` edited, `{rw_used_n}` Step-6 redrawn, "
         f"`{p2_used_n}` Pass-2 stylo, `{need_notes_n}` telegraphic `Need...` notes), cost `${tot_cost:.3f}`.\n"
         + footer

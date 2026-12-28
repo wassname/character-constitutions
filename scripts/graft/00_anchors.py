@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from charcon.data.synth.masking import grams, has_overlap
-from charcon.data.synth.passage_rag import HybridPassageIndex, resolve_rag_books
+from charcon.data.synth.passage_rag import HybridPassageIndex, resolve_rag_books, resolve_voice_books
 from charcon.spec import load_config, load_prompts, resolve_spec
 from charcon.data.synth.openrouter import chat_completion, ensure_api_keys, extract_reply
 from charcon.data.synth.paired_stylo import build_paired_stylo
@@ -159,6 +159,7 @@ def main() -> None:
     ap.add_argument("slug")
     ap.add_argument("--book-file", action="append", default=[], help="Primary book file(s) (abs path or relative to tiny-virtues/private/sources)")
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--rebuild-stylo", action="store_true", help="Force rebuild of anchors/paired_stylo.json without touching heldout_book.md or Opus guides")
     args = ap.parse_args()
 
     ensure_api_keys()
@@ -215,7 +216,7 @@ def main() -> None:
         book_files = resolve_rag_books(spec)
         if book_files:
             # Prioritize books whose filename matches the tradition/author tokens so heldout_book.md anchors on core texts first
-            key_toks = {t for t in re.findall(r"[a-z]{4,}", f"{spec.slug} {spec.name} {spec.tradition_name}".lower())}
+            key_toks = {t for t in re.findall(r"[a-z]{4,}", f"{spec.slug} {getattr(spec, 'name', '')} {spec.tradition_name}".lower())}
             book_files = sorted(
                 book_files,
                 key=lambda p: (-sum(1 for t in key_toks if t in p.stem.lower()), p.name.lower()),
@@ -309,16 +310,17 @@ def main() -> None:
 
     # 3c. Topic-matched paired-completion stylometry (real primary book vs model continuation from identical openings)
     paired_path = adir / "paired_stylo.json"
-    if book_files and (args.force or not paired_path.exists()):
-        paired = build_paired_stylo(spec, cfg, book_files, paired_path, force=args.force)
+    voice_files = resolve_voice_books(spec, seed_books=book_files) if book_files else []
+    if voice_files and (args.force or args.rebuild_stylo or not paired_path.exists()):
+        paired = build_paired_stylo(spec, cfg, voice_files, paired_path, force=(args.force or args.rebuild_stylo))
         if paired:
             print(
-                f"WROTE {paired_path} ({paired['n_pairs']} pairs, "
+                f"WROTE {paired_path} ({paired['n_pairs']} pairs from {len(voice_files)} voice books, "
                 f"{len(paired.get('ai_over') or {})} AI tells, ${paired.get('cost_usd', 0):.4f})",
                 flush=True,
             )
         else:
-            print(f"SKIP {paired_path} (not enough clean prose passages in book_files)", flush=True)
+            print(f"SKIP {paired_path} (not enough clean prose passages in voice_files)", flush=True)
     elif paired_path.exists():
         print(f"CACHED {paired_path}", flush=True)
 
@@ -343,6 +345,36 @@ def main() -> None:
         meta["primary_books"] = rel_books
     cyaml_path.write_text(yaml.safe_dump(meta, sort_keys=False, allow_unicode=True))
     print(f"WROTE {cyaml_path}", flush=True)
+
+    from charcon.eval.dilution import format_stage_header
+
+    anchor_anoms: list[str] = []
+    if anchor_kind == "spec_reference_no_book":
+        anchor_anoms.append("no primary book resolved (using spec-ref anchor)")
+    if not paired_path.exists():
+        anchor_anoms.append("paired_stylo.json not built (Pass-2 style grounding unavailable)")
+    a_bluf = f"kind={anchor_kind}, books={len(book_files)}, heldout_chars={len(heldout_text)}, paired_stylo={'yes' if paired_path.exists() else 'no'}"
+    a_rule = "Stage 0 anchors: verify heldout_book.md is disjoint from constitution and evals, and paired_stylo voice books match the intended prose register."
+    read_ps = [heldout_path, bcontrast_path, cyaml_path] + ([paired_path] if paired_path.exists() else [])
+    run_md_p = adir / "run.md"
+    hdr = format_stage_header(
+        f"Stage 0 Anchors — {spec.tradition_name} (`{spec.slug}`)",
+        bluf=a_bluf,
+        anomalies=anchor_anoms,
+        stage_rule=a_rule,
+        read_paths=read_ps,
+    )
+    anom_s = "; ".join(f"⚠️ {a}" for a in anchor_anoms) if anchor_anoms else "none"
+    run_md_p.write_text(
+        hdr
+        + f"Primary books resolved: `{len(book_files)}` | Anchor kind: `{anchor_kind}` | `heldout_book.md`: `{len(heldout_text)}` chars.\n\n"
+        "## Agent Checklist (ml-debug-logging — READ BEFORE REPORTING OR SCALING)\n"
+        f"- **BLUF:** {a_bluf}\n"
+        f"- **Run anomalies:** {anom_s}\n"
+        f"- **Rule for this stage:** {a_rule}\n"
+        f"- **IMPORTANT (action required):** Read `{heldout_path.relative_to(ROOT)}` and `{bcontrast_path.relative_to(ROOT)}` verbatim before Stage 1/2 generation; report any `⚠️` anomaly above.\n"
+    )
+    print(f"WROTE {run_md_p}", flush=True)
 
 
 if __name__ == "__main__":
