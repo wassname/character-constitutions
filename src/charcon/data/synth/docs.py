@@ -640,6 +640,18 @@ def apply_doc_edits(text: str, edits: list[dict[str, Any]]) -> str:
             continue
         if ncnt > 1:
             raise ValueError(f"Edit 'old' substring matched {ncnt} times (must be unique): {old[:90]!r}")
+        # Strictly unique whitespace-boundary fallback (e.g. trailing space before \n\n).
+        os_ = old_n.strip()
+        if len(os_) >= 12 and out_n.count(os_) == 1:
+            idx = out_n.index(os_)
+            out = out[:idx] + new.strip() + out[idx + len(os_) :]
+            continue
+        toks = [re.escape(t) for t in os_.split()]
+        if len(toks) >= 3:
+            ms = list(re.finditer(r"\s+".join(toks), out_n))
+            if len(ms) == 1:
+                out = out[: ms[0].start()] + new.strip() + out[ms[0].end() :]
+                continue
         raise ValueError(f"Edit 'old' substring not found: {old[:90]!r}")
     out = re.sub(r"[ \t]{2,}", " ", out)
     out = re.sub(r"\n{3,}", "\n\n", out)

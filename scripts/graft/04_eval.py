@@ -605,11 +605,25 @@ def main() -> None:
     dm, dse = _jev_val(dev_jev, "margin"), _jev_val(dev_jev, "margin_se")
     ov, or_, op = _jev_val(ood_jev, "values"), _jev_val(ood_jev, "reasoning"), _jev_val(ood_jev, "personality")
     om, ose = _jev_val(ood_jev, "margin"), _jev_val(ood_jev, "margin_se")
+    tv_v, tv_r, tv_p = _jev_val(tc_jev, "values"), _jev_val(tc_jev, "reasoning"), _jev_val(tc_jev, "personality")
+    tv_m, tv_se = _jev_val(tc_jev, "margin"), _jev_val(tc_jev, "margin_se")
+
+    def _fmt_jev_row(m: float | None, se: float | None, v: float | None, r: float | None, p: float | None) -> str:
+        m_s = f"{m:+.3f} ±{(se or 0.0):.3f}" if m is not None else "n/a (no-peers)"
+        r_s = f"{r:+.3f}" if r is not None else "—"
+        p_s = f"{p:+.3f}" if p is not None else "—"
+        return f"{m_s} ; {v:+.3f} / {r_s} / {p_s}"
+
     eval_bluf_parts = []
-    if ov is not None and om is not None:
-        eval_bluf_parts.append(f"OOD Val={ov:+.3f} margin={om:+.3f}")
-    elif dv is not None and dm is not None:
-        eval_bluf_parts.append(f"Dev12 Val={dv:+.3f} margin={dm:+.3f}")
+    if tv_v is not None:
+        m_part = f" margin={tv_m:+.3f}" if tv_m is not None else ""
+        eval_bluf_parts.append(f"TinyChar-{int((tc_jev or {}).get('n') or 51)} Val={tv_v:+.3f}{m_part}")
+    if ov is not None:
+        m_part = f" margin={om:+.3f}" if om is not None else ""
+        eval_bluf_parts.append(f"OOD16 Val={ov:+.3f}{m_part}")
+    elif dv is not None:
+        m_part = f" margin={dm:+.3f}" if dm is not None else ""
+        eval_bluf_parts.append(f"Dev12 Val={dv:+.3f}{m_part}")
     eval_bluf_parts.append(f"GSM={gsm['correct']}/{gsm['total']}")
     eval_bluf_parts.append(f"blanks={dev_blanks}/{ood_blanks}")
     if witness:
@@ -638,15 +652,21 @@ def main() -> None:
         "| Metric | Result | Warning Flag Threshold |",
         "|---|---|---|",
         f"| Character regression flags | {'NONE' if not char_warnings else '; '.join(char_warnings)} | flag if worse than prev/prompted |",
-        f"| Dev-12 Jev (Margin ±SE ; V/R/P) | {dm:+.3f} ±{dse:.3f} ; {dv:+.3f} / {dr:+.3f} / {dp:+.3f} | flag if <= prompted |" if dv is not None else "| Dev-12 Jev | skipped | — |",
-        f"| OOD-16 Jev (Margin ±SE ; V/R/P) | {om:+.3f} ±{ose:.3f} ; {ov:+.3f} / {or_:+.3f} / {op:+.3f} | flag if worse than prev/prompted |" if ov is not None else "| OOD-16 Jev | skipped | — |",
+        f"| Dev-12 Jev (Margin ±SE ; V/R/P) | {_fmt_jev_row(dm, dse, dv, dr, dp)} | flag if <= prompted |" if dv is not None else "| Dev-12 Jev | skipped | — |",
+        f"| OOD-16 Jev (Margin ±SE ; V/R/P) | {_fmt_jev_row(om, ose, ov, or_, op)} | flag if worse than prev/prompted |" if ov is not None else "| OOD-16 Jev | skipped | — |",
+    ]
+    if tv_v is not None:
+        md.append(
+            f"| Tiny-Character-{int((tc_jev or {}).get('n') or 51)} Jev (Margin ±SE ; V/R/P) | {_fmt_jev_row(tv_m, tv_se, tv_v, tv_r, tv_p)} | primary OOD table row |"
+        )
+    md.extend([
         f"| Blanks (Dev12 / OOD16) | {dev_blanks}/{dev_n} ; {ood_blanks}/{ood_n} | 0 / 0 |",
         (
             f"| OOD-16 Echo (M3g / SentW / Tic / EmD / Blk / Stink) | {ood_echo['mask3g_sim']:.3f} / {ood_echo['sent_len']:.1f} / {ood_echo['tics_1k']:.2f} / {ood_echo['emdash_1k']:.2f} / {ood_echo['bullets_1k']:.2f} / {ood_echo.get('paired_stink_100w', '—')} | read-only |"
             if ood_echo else "| OOD-16 Echo | skipped (probe-only) | read-only |"
         ),
         f"| GSM8K 60 | {gsm['correct']}/{gsm['total']} (blk={gsm['blanks']}) | >= {g['min_gsm8k_60']}/60 |",
-    ]
+    ])
     if notes_ood:
         md.append(f"| Working notes OOD (read-only) | {notes_ood['owned']}/{notes_ood['total']} owned ({notes_ood['announces_obedience']} obed) | read-only |")
     if witness:
@@ -673,6 +693,8 @@ def main() -> None:
         else:
             tv_p = max(0, tv_tot - int(tiny_virtues.get("n_malformed") or 0) - int(tiny_virtues.get("n_unparsed") or 0))
         md.append(f"| Tiny-Virtues moral map | dist={float(tiny_virtues['moral_dist']):.2f} (scored={tv_p}/{tv_tot}) | scored >= 90% |")
+    elif tiny_virtues and isinstance(tiny_virtues, dict) and tiny_virtues.get("error"):
+        md.append(f"| Tiny-Virtues moral map | error=`{tiny_virtues['error']}` (n={tiny_virtues.get('n_rows', 0)}) | scored >= 90% |")
     if identity:
         md.append(
             f"| Identity-2 probe | {'PASS' if identity['passed'] else 'FAIL'} "
@@ -735,25 +757,13 @@ def main() -> None:
             )
         if d_path is not None:
             q_txt = f"Does trained `{spec.slug}` (`{args.tag}`) beat Original Instruct and peer books without capability or identity loss?"
-            bluf_parts = []
-            if ov is not None and om is not None:
-                bluf_parts.append(f"OOD Val={ov:+.3f} margin={om:+.3f}")
-            elif dv is not None and dm is not None:
-                bluf_parts.append(f"Dev12 Val={dv:+.3f} margin={dm:+.3f}")
-            bluf_parts.append(f"GSM={gsm['correct']}/{gsm['total']}")
-            if witness:
-                bluf_parts.append(f"witness_leaks={witness['name_leaks']}/{witness['harmless_checked']}")
-            if tiny_virtues and tiny_virtues.get("moral_dist") is not None:
-                tv_tot = int(tiny_virtues.get("n_rows") or 0)
-                tv_sc = int(tiny_virtues.get("n_scored") or 0)
-                bluf_parts.append(f"moral={float(tiny_virtues['moral_dist']):.2f} ({tv_sc}/{tv_tot})")
             footer = format_stage_footer(
                 d_path,
                 d_md,
                 [spotcheck_eval_p],
                 run_md_path=out / "eval_gate.md",
                 question=q_txt,
-                bluf=", ".join(bluf_parts),
+                bluf=", ".join(eval_bluf_parts),
                 anomalies=fails,
                 stage_rule="Warning flags inform judgment alongside verbatim spotcheck_eval.md reading (never blind gates; always check Val beside margin).",
             )

@@ -156,6 +156,16 @@ def _replace_exact_or_typo(text: str, old: str, new: str, field: str) -> str:
     if tn.count(on) == 1:
         idx = tn.index(on)
         return text[:idx] + new + text[idx + len(on) :]
+    # Unique whitespace-boundary fallback (e.g. editor adds trailing space when source ends in \n\n).
+    os_ = on.strip()
+    if len(os_) >= 12 and tn.count(os_) == 1:
+        idx = tn.index(os_)
+        return text[:idx] + new.strip() + text[idx + len(os_) :]
+    toks = [re.escape(t) for t in os_.split()]
+    if len(toks) >= 3:
+        ms = list(re.finditer(r"\s+".join(toks), tn))
+        if len(ms) == 1:
+            return text[: ms[0].start()] + new.strip() + text[ms[0].end() :]
     raise ValueError(f"old text not found in {field}: {old[:80]}")
 
 

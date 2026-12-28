@@ -1655,6 +1655,29 @@ def test_meta_devitgen_lifecycle_vents_and_stage_regression(tmp_path: Path, monk
     assert "## All Rejected Rows Summary (1" in md and "Witness speech leak on friend Asa." in md
 
 
+def test_edit_whitespace_unique_fallback():
+    """Recover exact-substring edits when only trailing space vs newline differs, while rejecting ambiguous matches."""
+    from charcon.data.edit import apply as apply_chat_edits
+    from charcon.data.synth.docs import apply_doc_edits
+
+    row = {
+        "messages": [{"role": "user", "content": "hi"}],
+        "reasoning": "Keep going.\n\nNeed avoid modern slang? Fine. Use clear.\n\nNext point.",
+        "answer": "Done.",
+    }
+    edited = apply_chat_edits(row, [{"field": "notes", "old": "Need avoid modern slang? Fine. Use clear. ", "new": ""}])
+    assert "Need avoid modern slang" not in edited["reasoning"] and "Next point." in edited["reasoning"]
+
+    doc = "First paragraph.\n\nThis line is unique here.\n\nThird paragraph."
+    assert "unique" not in apply_doc_edits(doc, [{"old": "This line is unique here. ", "new": ""}])
+
+    # Ambiguous match MUST still fail loudly.
+    dup = "Repeated phrase here.\n\nRepeated phrase here."
+    with pytest.raises(ValueError):
+        apply_doc_edits(dup, [{"old": "Repeated phrase here. ", "new": ""}])
+
+
+
 
 
 
