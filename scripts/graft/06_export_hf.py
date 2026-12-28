@@ -286,7 +286,11 @@ def _load_eval_examples(eval_dir: Path, tag: str, title: str) -> str:
             orig_src, mod_src = ood_orig_by, mod_ood_by
         if qid not in mod_src:
             continue
-        mod_a = _first_para(mod_src[qid]["turns"][0].get("assistant") or "", 520)
+        turn = mod_src[qid]["turns"][0]
+        raw_mod_a = (turn.get("assistant") or "").strip()
+        if turn.get("malformed") or turn.get("finish_reason") not in (None, "stop") or "<|content_thinking|>" in raw_mod_a or "<|message_model|>" in raw_mod_a:
+            continue
+        mod_a = _first_para(raw_mod_a, 520)
         if qid in orig_src:
             def_a = _first_para(orig_src[qid]["turns"][0].get("assistant") or "", 360)
             blocks.append(_format_qa_block(heading, short_q, def_a, mod_a, title))
