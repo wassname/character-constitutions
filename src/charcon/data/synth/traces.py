@@ -751,7 +751,10 @@ def process_attempt(
     if r_fin != "stop" or not r_content.strip():
         return _reject("review_error", f"Reviewer incomplete: finish={r_fin!r}")
 
-    rev = parse_json(r_content)
+    try:
+        rev = parse_json(r_content)
+    except Exception as exc:
+        return _reject("review_parse", f"Reviewer invalid JSON: {str(exc)[:180]}")
     obj["review"] = rev
     verdict = str(rev.get("verdict") or "").strip().lower()
     if verdict == "reject":
@@ -809,7 +812,10 @@ def process_attempt(
             obj["review_cost"] += float(c2_rec.get("cost") or 0.0)
             obj["cleanup_review_cache"] = c2_rec.get("cache_path")
             if c2_fin == "stop" and c2_content.strip():
-                rev2 = parse_json(c2_content)
+                try:
+                    rev2 = parse_json(c2_content)
+                except Exception as exc:
+                    return _reject("review_cleanup_parse", f"Cleanup invalid JSON: {str(exc)[:180]}")
                 obj["cleanup_review"] = rev2
                 v2 = str(rev2.get("verdict") or "").strip().lower()
                 if v2 == "reject":
@@ -852,7 +858,10 @@ def process_attempt(
         if c_fin != "stop" or not c_content.strip():
             return _reject("check_error", f"Checker incomplete: finish={c_fin!r}")
 
-        chk = parse_json(c_content)
+        try:
+            chk = parse_json(c_content)
+        except Exception as exc:
+            return _reject("check_parse", f"Checker invalid JSON: {str(exc)[:180]}")
         obj["check"] = chk
         if not bool(chk.get("pass")):
             return _reject("check", str(chk.get("reason") or "Checker failed post-edit trace"))
@@ -1076,7 +1085,10 @@ def apply_identity_mentions(spec, cfg: dict, final_rows: list[dict], out: Path) 
             )
         cost += float(m_rec.get("cost") or 0.0)
         mc, _, mfin = extract_reply(m_rec)
-        edits = (parse_json(mc).get("edits") or []) if (mfin == "stop" and mc.strip()) else []
+        try:
+            edits = (parse_json(mc).get("edits") or []) if (mfin == "stop" and mc.strip()) else []
+        except Exception:
+            edits = []
         new_reply = row["reply"]
         if edits:
             try:
