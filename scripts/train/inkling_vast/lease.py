@@ -255,8 +255,8 @@ class InklingVastLease(Lease):
                 if time.time() - running_since > 600:
                     raise HostFail(f"SSH refused for 10 min on host {self.state['host_id']}: {rcs}")
             msg = str(inst.get("status_msg") or "")
-            if "Error response from daemon" in msg and time.time() - started > 300:
-                raise HostFail(f"Container daemon error on host {self.state['host_id']}: {msg[:120]}")
+            if any(err in msg for err in ("Error response from daemon", "failed to prepare extraction snapshot", "failed to stat parent")) and time.time() - started > 180:
+                raise HostFail(f"Container daemon error on host {self.state['host_id']}: {msg[:160]}")
             print(f"WAIT SSH {int(time.time() - started)}s status={status} ports22={bool(ports.get('22/tcp'))} ssh={rcs}", flush=True)
             time.sleep(25)
         raise HostFail("SSH not ready in 45 min")
