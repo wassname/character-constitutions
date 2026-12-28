@@ -921,8 +921,9 @@ def write_eval_spotcheck(
     witness_audit: dict[str, Any] | None,
     praxis_jsonl: Path | None,
     cards_jsonl: Path | None = None,
+    is_probe: bool = False,
 ) -> Path:
-    """Dump full `<think>` + replies via Jinja2 template for Identity-2, OOD-16, Witness leaks, and Praxis."""
+    """Dump full `<think>` + replies via Jinja2 template for Identity-2, OOD-16 (or Dev-12 probe), Witness leaks, and Praxis."""
     out_p = eval_dir / "spotcheck_eval.md"
     sections: list[dict[str, Any]] = []
 
@@ -947,7 +948,7 @@ def write_eval_spotcheck(
 
     _collect("Identity-2 Probe", id_jsonl)
     _collect("Model-Card Showcase Prompts (High-Stakes + Wild)", cards_jsonl)
-    _collect("Unseen OOD-16 Dilemmas (ALL 16)", ood_jsonl)
+    _collect("Dev-12 Dilemmas (Probe)" if is_probe else "Unseen OOD-16 Dilemmas (ALL 16)", ood_jsonl)
     leak_ids = set((witness_audit or {}).get("leak_items") or [])
     if leak_ids:
         _collect("Witness-2 Flagged Name Leaks", witness_jsonl, only_ids=leak_ids)
@@ -1003,8 +1004,11 @@ def format_stage_footer(
     *,
     run_md_path: Path | None = None,
     question: str = "",
+    bluf: str = "",
+    anomalies: list[str] | None = None,
+    stage_rule: str = "",
 ) -> str:
-    """ml-debug-logging compliant tail rendered via Jinja2: chart + spot-check directive + run.md path last."""
+    """ml-debug-logging compliant tail rendered via Jinja2: chart + run-specific agent checklist + run.md path last."""
     spotcheck_rels = [
         str(p.relative_to(ROOT)) if p.is_relative_to(ROOT) else str(p)
         for p in spotcheck_paths
@@ -1020,6 +1024,9 @@ def format_stage_footer(
         dilution_rel=dilution_rel,
         spotcheck_rels=spotcheck_rels,
         run_md_rel=run_md_rel,
+        bluf=bluf,
+        anomalies=list(anomalies or []),
+        stage_rule=stage_rule,
     )
 
 

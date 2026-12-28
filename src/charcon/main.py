@@ -21,27 +21,20 @@ def grafting_pipeline(
     teacher_effort: str = "low",
     chat_redraws: int = 2,
     ordinary_count: int = 180,
-    chat_mask_mode: str = "full",
     ctrl_norm_frac: float = 0.2,
-    base_dose: float = 1.0,
-    chat_dose: float = 1.0,
+    step_back_frac: float = 0.33,
     dev_check_n: int = 12,
-    eval_tag: str | None = None,
     include_eval: bool = True,
 ) -> "StagePipe":
-    """One-screen Vast constitutional grafting DAG: Anchors -> DevCheck -> Base -> Chat -> Train -> Merge -> Eval."""
+    """One-screen Vast constitutional grafting DAG: Anchors -> RagBuild -> DevCheck -> Base -> Chat -> VastBatch."""
     pipe: StagePipe = (
         Anchors()
+        >> RagBuild()
         >> DevCheck(n=dev_check_n)
         >> BaseProse()
         >> NativeChat(teacher=chat_teacher, effort=teacher_effort, max_redraws=chat_redraws, ordinary_count=ordinary_count)
-        >> FineWebControl()
-        >> TrainBase()
-        >> TrainChat(mask_mode=chat_mask_mode)
-        >> MergeVast(base_dose=base_dose, ctrl_norm_frac=ctrl_norm_frac, chat_dose=chat_dose)
+        >> VastBatch(ctrl_norm_frac=ctrl_norm_frac, step_back_frac=step_back_frac, run_local_eval=include_eval)
     )
-    if include_eval:
-        pipe = pipe >> EvalGate(tag=eval_tag or f"b{int(round(base_dose * 100))}_fw{int(round(ctrl_norm_frac * 100))}_c{int(round(chat_dose * 100))}")
     return pipe
 
 
@@ -133,6 +126,16 @@ class Anchors(Stage):
         return cmd
 
 
+class RagBuild(Stage):
+    name = "rag_build"
+
+    def receipt(self, ctx: Context) -> Path:
+        return ctx.pipe_dir / "anchors/rag_audit.md"
+
+    def command(self, ctx: Context) -> list[str]:
+        return [sys.executable, str(ROOT / "scripts/graft/00b_build_rag.py"), ctx.slug]
+
+
 @dataclass
 class DevCheck(Stage):
     n: int = 12
@@ -183,97 +186,25 @@ class NativeChat(Stage):
         return cmd
 
 
-class FineWebControl(Stage):
-    name = "fineweb_control"
-
-    def receipt(self, ctx: Context) -> Path:
-        return ROOT / ".local/vast_inkling/_shared/base_fineweb/adapter/adapter_model.safetensors"
-
-    def command(self, ctx: Context) -> list[str]:
-        fw_data = ROOT / ".local/book_pipeline/_shared/fineweb_240k/train.jsonl"
-        return [
-            sys.executable, "-u", str(ROOT / "scripts/train/inkling_vast/train.py"),
-            "--mode", "base",
-            "--model", ctx.base_model_dir,
-            "--data", str(fw_data),
-            "--out", str(ROOT / ".local/vast_inkling/_shared/base_fineweb"),
-        ]
-
-
-class TrainBase(Stage):
-    name = "train_base"
-
-    def receipt(self, ctx: Context) -> Path:
-        return ctx.train_dir / "vast_base/adapter/adapter_model.safetensors"
-
-    def command(self, ctx: Context) -> list[str]:
-        return [
-            sys.executable, "-u", str(ROOT / "scripts/train/inkling_vast/train.py"),
-            "--mode", "base",
-            "--model", ctx.base_model_dir,
-            "--data", str(ctx.base_out / "synthetic_only.jsonl"),
-            "--out", str(ctx.train_dir / "vast_base"),
-        ]
-
-
 @dataclass
-class TrainChat(Stage):
-    mask_mode: str = "full"
-    name: str = "train_chat"
-
-    def receipt(self, ctx: Context) -> Path:
-        return ctx.train_dir / f"vast_chat_{self.mask_mode}/adapter/adapter_model.safetensors"
-
-    def command(self, ctx: Context) -> list[str]:
-        return [
-            sys.executable, "-u", str(ROOT / "scripts/train/inkling_vast/train.py"),
-            "--mode", "chat",
-            "--model", ctx.inst_model_dir,
-            "--data", str(ctx.chat_out / "chat_native.jsonl"),
-            "--out", str(ctx.train_dir / f"vast_chat_{self.mask_mode}"),
-        ]
-
-
-@dataclass
-class MergeVast(Stage):
-    base_dose: float = 1.0
+class VastBatch(Stage):
+    """Single canonical Vast training, adaptive sweep-to-failure, auto-baseline, and eval stage (`batch_campaign.py`)."""
     ctrl_norm_frac: float | None = None
-    chat_dose: float = 1.0
-    name: str = "merge_vast"
+    step_back_frac: float = 0.33
+    run_local_eval: bool = True
+    name: str = "vast_batch"
 
     def receipt(self, ctx: Context) -> Path:
-        return ctx.train_dir / "merged_mxfp8/config.json"
+        return ROOT / ".local/vast_inkling" / ctx.run_name / "campaign.sh"
 
     def command(self, ctx: Context) -> list[str]:
         frac = ctx.ctrl_norm_frac if self.ctrl_norm_frac is None else self.ctrl_norm_frac
-        adapters = [
-            f"synth={ctx.train_dir / 'vast_base/adapter'}:{self.base_dose}",
-            f"chat={ctx.train_dir / 'vast_chat_full/adapter'}:{self.chat_dose}",
-        ]
-        if frac > 0:
-            adapters.insert(1, f"fineweb={ROOT / '.local/vast_inkling/_shared/base_fineweb/adapter'}:auto:{frac}")
-        return [
-            sys.executable, "-u", str(ROOT / "scripts/train/inkling_vast/merge.py"),
-            "--model", ctx.inst_model_dir,
-            "--format", "mxfp8",
-            "--out", str(ctx.train_dir / "merged_mxfp8"),
-            "--adapters", *adapters,
-        ]
-
-
-@dataclass
-class EvalGate(Stage):
-    sampler: str = "vast"
-    tag: str = "vast"
-    name: str = "eval_gate"
-
-    def receipt(self, ctx: Context) -> Path:
-        return ctx.pipe_dir / f"evals/{self.tag}/eval_gate.md"
-
-    def command(self, ctx: Context) -> list[str]:
         cmd = [
-            sys.executable, "-u", str(ROOT / "scripts/graft/04_eval.py"),
-            ctx.slug, "--sampler", self.sampler, "--tag", self.tag,
+            sys.executable, "-u", str(ROOT / "scripts/train/inkling_vast/batch_campaign.py"),
+            ctx.run_name, ctx.slug,
+            "--data-run", ctx.run_name,
+            "--ctrl-norm-frac", f"{frac:g}",
+            "--step-back-frac", f"{self.step_back_frac:.2f}",
         ]
         if ctx.config_path:
             cmd.extend(["--config", str(ctx.config_path)])
@@ -302,22 +233,20 @@ def main() -> None:
     ap.add_argument("slug")
     ap.add_argument("--run", dest="run_name", default="default", help="Named run suffix (keeps runs/pilots isolated)")
     ap.add_argument("--config", type=Path, default=None, help="Optional YAML config override")
-    ap.add_argument("--base-dose", type=float, default=1.0)
-    ap.add_argument("--chat-dose", type=float, default=1.0)
+    ap.add_argument("--step-back-frac", type=float, default=None, help="Hyperparameter: fraction to step back from breakdown cliff (default from config: 0.33)")
     ap.add_argument("--ctrl-norm-frac", type=float, default=None)
     ap.add_argument("--skip-eval", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
     ctx = context_for(args.slug, config_path=args.config, ctrl_norm_frac=args.ctrl_norm_frac, run_name=args.run_name)
+    sb = float(ctx.config["train"].get("step_back_frac", 0.33)) if args.step_back_frac is None else args.step_back_frac
     pipe = grafting_pipeline(
         chat_teacher=ctx.config["models"]["chat_teacher"],
         teacher_effort=ctx.config["chat_elicit"]["teacher_effort"],
         chat_redraws=int(ctx.config["chat_elicit"]["max_redraws"]),
         ordinary_count=int(ctx.config["chat_elicit"].get("ordinary_count", 180)),
-        chat_mask_mode=ctx.config["train"]["chat_mask_mode"],
         ctrl_norm_frac=ctx.ctrl_norm_frac,
-        base_dose=args.base_dose,
-        chat_dose=args.chat_dose,
+        step_back_frac=sb,
         include_eval=not args.skip_eval,
     )
     for name, cmd in pipe.run(ctx, dry_run=args.dry_run):

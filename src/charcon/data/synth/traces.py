@@ -1213,7 +1213,6 @@ def run_chat_pool(
     )
     run_md_p = out / "run.md"
     q_txt = f"Do Stage-2 `{spec.slug}` native-thinking traces keep owned reasoning and positive peer margin (`Val - Peer`)?"
-    footer = format_stage_footer(d_path, d_md, [out / sc_name, out / "lifecycle_review.md"], run_md_path=run_md_p, question=q_txt)
     kept_rows = [r for r in final_rows if r["kept"]]
     need_notes_n = sum(
         1 for r in kept_rows
@@ -1222,6 +1221,41 @@ def run_chat_pool(
     )
     p2_used_n = sum(1 for r in kept_rows if r.get("stylo_pass2_used"))
     rw_used_n = sum(1 for r in kept_rows if r.get("rewritten"))
+
+    # Inspect actual saved API request payloads for silent prompt/RAG drop-offs (ml-debug-logging BLUF anomalies).
+    s2_anomalies: list[str] = []
+    if kept_n < max(1, int(len(final_rows) * 0.75)):
+        s2_anomalies.append(f"low keep rate {kept_n}/{len(final_rows)}")
+    rag_dropped = 0
+    for r in kept_rows:
+        if r.get("rag_passage_ids") and r.get("cache_path") and Path(r["cache_path"]).is_file():
+            req_s = Path(r["cache_path"]).read_text(errors="replace")
+            if "PRIMARY-SOURCE EXCERPTS" not in req_s and "PRIMARY-BOOK VOICE EXCERPTS" not in req_s:
+                rag_dropped += 1
+    if rag_dropped:
+        s2_anomalies.append(f"RAG passages missing from {rag_dropped} final gen API payloads")
+    p2_missing_style = 0
+    for r in kept_rows:
+        if r.get("stylo_pass2_used") and r.get("stylo_pass2_cache") and Path(r["stylo_pass2_cache"]).is_file():
+            if "STYLE A" not in Path(r["stylo_pass2_cache"]).read_text(errors="replace"):
+                p2_missing_style += 1
+    if p2_missing_style and load_paired_stylo(spec):
+        s2_anomalies.append(f"STYLE A missing from {p2_missing_style}/{p2_used_n} Pass-2 API payloads")
+
+    bluf = (
+        f"kept={kept_n}/{len(final_rows)}, edited={edit_n}, Step-6 redrawn={rw_used_n}, "
+        f"Pass-2 stylo={p2_used_n}, cost=${tot_cost:.3f}"
+    )
+    footer = format_stage_footer(
+        d_path,
+        d_md,
+        [out / sc_name, out / "lifecycle_review.md"],
+        run_md_path=run_md_p,
+        question=q_txt,
+        bluf=bluf,
+        anomalies=s2_anomalies,
+        stage_rule="AGENTS.md Rule 1 (edit-before-filter): delete non-load-bearing surface acting/stage-direction lines as free edits; reject/redraw only when the decision rests on prompt obedience.",
+    )
     run_md_p.write_text(
         f"# Stage 2 Chat Traces ({'Pilot' if is_pilot else 'Full'}) — {spec.tradition_name} (`{spec.slug}`)\n\n"
         f"Question: {q_txt}\n\n"

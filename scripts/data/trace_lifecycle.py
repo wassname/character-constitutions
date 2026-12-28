@@ -222,11 +222,35 @@ def render_lifecycle_markdown(
     edit_n = sum(1 for r in rows if r.get("kept") and r.get("edits"))
     rej_n = len(rows) - kept_n
 
+    # Batch-level receipt computed from real saved API payloads across ALL rows on disk (catches silent prompt/RAG drops).
+    all_rows, _ = _load_records(target, None, 0)
+    tot_all = len(all_rows)
+    rag_tagged = [r for r in all_rows if r.get("rag_passage_ids")]
+    rag_in_final = 0
+    for r in rag_tagged:
+        cp = r.get("cache_path")
+        if cp and Path(cp).is_file():
+            raw_req = Path(cp).read_text(errors="replace")
+            if "PRIMARY-SOURCE EXCERPTS" in raw_req or "PRIMARY-BOOK VOICE EXCERPTS" in raw_req:
+                rag_in_final += 1
+    p2_rows = [r for r in all_rows if r.get("stylo_pass2_used") or r.get("pass1_reply") or r.get("pass1_text")]
+    p2_style_a = 0
+    p2_checked = 0
+    for r in p2_rows:
+        cp2 = r.get("stylo_pass2_cache")
+        if cp2 and Path(cp2).is_file():
+            p2_checked += 1
+            if "STYLE A" in Path(cp2).read_text(errors="replace"):
+                p2_style_a += 1
+
     lines: list[str] = [
         f"# Full Teaching-Trace Lifecycle Review (`{target.name}`)",
         "",
         f"- **Pipeline stage:** {stage_label}",
         f"- **Source path:** `{target}`",
+        f"- **Batch health receipt (`N={tot_all}`):** kept `{sum(1 for r in all_rows if r.get('kept'))}/{tot_all}`, "
+        f"RAG retained in final gen payload `{rag_in_final}/{len(rag_tagged)}`, "
+        f"Pass-2 stylo rows `{len(p2_rows)}` (`STYLE A` present in `{p2_style_a}/{p2_checked}` cached Pass-2 requests)",
         f"- **Rows shown:** `{len(rows)}` (`{kept_n}` kept, `{edit_n}` edited, `{rej_n}` rejected)",
         f"- **Diff legend:** `~~deleted~~` = removed by editor, `**added**` = inserted by editor",
         "",
@@ -325,8 +349,13 @@ def render_lifecycle_markdown(
             "",
         ]
         if r.get("rewritten") and r.get("critique"):
+            d1_cache = (r.get("draft1") or {}).get("cache_path")
+            d1_msgs, _ = _read_cache_messages(d1_cache)
+            d1_sys = next((_msg_text(m) for m in d1_msgs if m.get("role") == "system"), "")
+            rag_in_d1 = ("PRIMARY-SOURCE EXCERPTS" in d1_sys) or ("PRIMARY-BOOK VOICE EXCERPTS" in d1_sys)
+            rag_in_rw = ("PRIMARY-SOURCE EXCERPTS" in t_sys) or ("PRIMARY-BOOK VOICE EXCERPTS" in t_sys)
             lines += [
-                "#### 2c. Step-6 Critique & Redraw Metadata",
+                f"#### 2c. Step-6 Critique & Redraw Metadata (`RAG in draft1={rag_in_d1}`, `RAG in redraw={rag_in_rw}`)",
                 "",
                 "```json",
                 json.dumps(r.get("critique"), indent=2, ensure_ascii=False),
@@ -336,9 +365,25 @@ def render_lifecycle_markdown(
 
         if r.get("pass1_text") and r.get("raw_text") and r["pass1_text"] != r["raw_text"]:
             lines += [
-                "#### 2b. Conditional 2nd-Pass Stylometric Rewrite Diff (Pass 1 -> Pass 2)",
+                "#### 2d. Conditional 2nd-Pass Stylometric Rewrite Diff (Stage 1 Pass 1 -> Pass 2)",
                 "",
                 inline_word_diff(str(r["pass1_text"]), str(r["raw_text"])),
+                "",
+            ]
+        if r.get("pass1_reply") and r.get("raw_reply") and r["pass1_reply"] != r["raw_reply"]:
+            p2_msgs, _ = _read_cache_messages(r.get("stylo_pass2_cache"))
+            p2_usr_txt = next((_msg_text(m) for m in p2_msgs if m.get("role") == "user"), "")
+            p2_has_sa = "STYLE A" in p2_usr_txt
+            lines += [
+                f"#### 2d. Conditional 2nd-Pass Stylometric Rewrite Diff (Stage 2 Pass 1 -> Pass 2, `STYLE A in request={p2_has_sa}`)",
+                "",
+                "<details><summary>Exact Pass-2 user prompt sent to API</summary>",
+                "",
+                _md_quote(p2_usr_txt[:2200] or "(cache missing)"),
+                "",
+                "</details>",
+                "",
+                inline_word_diff(str(r["pass1_reply"]), str(r["raw_reply"])),
                 "",
             ]
 

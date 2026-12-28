@@ -36,6 +36,39 @@ def _dose_tag(slug: str, base_d: float, fw_frac: float, chat_d: float) -> str:
     return f"{slug}_b{b:03d}_fw{fw:02d}_c{c:03d}"
 
 
+def _missing_shared_baselines() -> list[str]:
+    """Return names of missing unmodified Original Inkling shared baseline JSONLs."""
+    shared = ROOT / ".local/book_pipeline/_shared"
+    needed = {
+        "tinychar": shared / "mini_tinychar_baseline.jsonl",
+        "showcase_cards": shared / "mini_showcase_cards_baseline.jsonl",
+    }
+    return [k for k, p in needed.items() if not p.is_file()]
+
+
+def _install_retrieved_shared_baselines(evals_root: Path) -> list[str]:
+    """Copy retrieved unmodified Original Inkling baselines into `.local/book_pipeline/_shared/` automatically."""
+    import shutil
+
+    bdir = evals_root / "_shared_orig_baseline"
+    if not bdir.is_dir():
+        return []
+    shared = ROOT / ".local/book_pipeline/_shared"
+    shared.mkdir(parents=True, exist_ok=True)
+    installed: list[str] = []
+    mapping = [
+        (bdir / "tinychar" / "full_extra__shared_orig_baseline_tinychar.jsonl", shared / "mini_tinychar_baseline.jsonl"),
+        (bdir / "showcase_cards" / "full_extra__shared_orig_baseline_cards.jsonl", shared / "mini_showcase_cards_baseline.jsonl"),
+    ]
+    for src, dst in mapping:
+        if src.is_file() and not dst.is_file():
+            shutil.copy2(src, dst)
+            installed.append(str(dst.relative_to(ROOT)))
+    if installed:
+        print(f"AUTO-INSTALLED shared Original Inkling baselines: {installed}", flush=True)
+    return installed
+
+
 def build_campaign_script(
     *,
     run_name: str,
@@ -46,11 +79,13 @@ def build_campaign_script(
     chat_doses: list[float] | None = None,
     full_doses: list[float],
     adaptive_sweep: bool = False,
+    step_back_frac: float = 0.33,
     max_dose: float = 4.00,
     max_full: int = 3,
     skip_full_pairs: str = "",
     run_prompted_baseline: bool = True,
     run_docs_grafted: bool = True,
+    run_missing_shared_baselines: bool | None = None,
     skip_aime: bool = False,
     base_batch: int = 16,
     base_lr: float = 2.0e-4,
@@ -115,6 +150,13 @@ def build_campaign_script(
     ]
 
     aime_flag = "--skip-aime" if skip_aime else ""
+    need_shared = bool(_missing_shared_baselines()) if run_missing_shared_baselines is None else bool(run_missing_shared_baselines)
+    if need_shared:
+        lines.extend([
+            "echo '=== AUTO-BASELINE: Original Inkling tinychar + showcase_cards (one-time shared reference) ==='",
+            "serve_and_eval /workspace/model_inst _shared_orig_baseline baseline ''",
+            "",
+        ])
     for slug in slugs:
         lines.extend([
             f"echo '=== TRAIN {slug} (Base + Chat) ==='",
@@ -155,10 +197,11 @@ def build_campaign_script(
         if adaptive_sweep:
             skip_pair_arg = f"--skip-full-pairs {shlex.quote(skip_full_pairs)}" if skip_full_pairs else ""
             lines.extend([
-                f"echo '=== ADAPTIVE SWEEP-TO-FAILURE {slug} (Chat first, then Base, to breakdown) ==='",
+                f"echo '=== ADAPTIVE SWEEP-TO-FAILURE {slug} (Chat first, then Base, step_back={int(round(step_back_frac * 100))}%) ==='",
                 f"$VLLM_PY -u $BOX/scripts/dose_sweep.py {shlex.quote(slug)} "
                 f"--box $BOX --train-py \"$TRAIN_PY\" --vllm-py \"$VLLM_PY\" "
                 f"--ctrl-norm-frac {ctrl_norm_frac} --base-anchor 1.00 --chat-anchor {chat_dose:.2f} "
+                f"--step-back-frac {step_back_frac:.2f} "
                 f"--max-dose {max_dose:.2f} --max-full {max_full} {skip_pair_arg} {aime_flag}",
                 "",
             ])
@@ -323,6 +366,7 @@ def run_local_evals(run_name: str, slugs: list[str], *, skip_aime: bool = False)
     """Run maintained 04_eval.py locally on every retrieved probe + full cell and write `{slug}_dose_curve.md`."""
     evals_root = ROOT / ".local/vast_inkling" / run_name / "box/evals"
     assert evals_root.is_dir(), f"Missing retrieved evals dir: {evals_root}"
+    _install_retrieved_shared_baselines(evals_root)
     for slug in slugs:
         probe_done = evals_root / f"{slug}_docs_grafted" / "eval_probe_done.json"
         if probe_done.is_file():
@@ -373,6 +417,7 @@ def main() -> None:
     ap.add_argument("--doses", default=None, help="Explicit fixed Base dose grid (disables adaptive sweep-to-failure when set)")
     ap.add_argument("--full-doses", default="1.00", help="Fixed Base doses for full eval (only used with explicit --doses)")
     ap.add_argument("--max-dose", type=float, default=4.00, help="Upper safety cap for adaptive sweep-to-failure (default 4.00)")
+    ap.add_argument("--step-back-frac", type=float, default=None, help="Hyperparameter: fraction to step back from breakdown cliff (default from config: 0.33)")
     ap.add_argument("--max-full", type=int, default=3, help="Max frontier cells promoted to full eval in adaptive sweep (default 3)")
     ap.add_argument("--skip-full-pairs", default="", help="Comma-separated base:chat pairs already evaluated in full (e.g. 1.00:1.00)")
     ap.add_argument("--ctrl-norm-frac", type=float, default=None)
@@ -391,6 +436,7 @@ def main() -> None:
 
     cfg = load_config(args.config)
     frac = float(cfg["train"].get("ctrl_norm_frac", 0.2)) if args.ctrl_norm_frac is None else args.ctrl_norm_frac
+    step_back = float(cfg["train"].get("step_back_frac", 0.33)) if args.step_back_frac is None else args.step_back_frac
     adaptive = args.doses is None and args.chat_doses is None
     if args.doses is not None:
         if args.doses.strip().lower() in ("", "none"):
@@ -419,6 +465,7 @@ def main() -> None:
         chat_doses=chat_doses,
         full_doses=full_doses,
         adaptive_sweep=adaptive,
+        step_back_frac=step_back,
         max_dose=args.max_dose,
         max_full=args.max_full,
         skip_full_pairs=args.skip_full_pairs,

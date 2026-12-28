@@ -89,15 +89,29 @@ def is_probe_clean(summary: dict[str, Any]) -> bool:
     return True
 
 
-def _pick_best_dose(axis_records: list[dict[str, Any]], key: str) -> float:
+def _pick_best_dose(
+    axis_records: list[dict[str, Any]],
+    key: str,
+    *,
+    fail_dose: float | None = None,
+    step_back_frac: float = 0.33,
+) -> float:
+    """Pick calibrated operating dose by stepping back `step_back_frac` from breakdown (`fail_dose`).
+
+    NOTE: `step_back_frac` (default 0.33 -> ~0.67 * C_break) is a tunable hyperparameter, NOT a fixed constant.
+    Change it if the final OOD eval is unstable (increase) or weak (decrease); it helps fast probe calibration
+    generalize OOD to real eval, and sometimes needs a few loops of meta-calibration (`concepts-steering`).
+    """
     clean = [r for r in axis_records if r["clean"]]
-    if clean:
-        non_rev = [r for r in clean if not r["summary"].get("id_reverted")]
-        pool = non_rev or clean
+    pool = ([r for r in clean if not r["summary"].get("id_reverted")] or clean) if clean else [r for r in axis_records if not r["broken"]]
+    if pool:
+        if fail_dose is not None and step_back_frac > 0.0:
+            target = float(fail_dose) * (1.0 - float(step_back_frac))
+            at_or_below = [r for r in pool if float(r[key]) <= target * 1.05 + 1e-6]
+            if at_or_below:
+                return float(max(at_or_below, key=lambda r: r[key])[key])
+            return float(min(pool, key=lambda r: abs(float(r[key]) - target))[key])
         return float(max(pool, key=lambda r: r[key])[key])
-    ok = [r for r in axis_records if not r["broken"]]
-    if ok:
-        return float(max(ok, key=lambda r: r[key])[key])
     return float(min(axis_records, key=lambda r: (len(r["reasons"]), r[key]))[key])
 
 
@@ -107,12 +121,13 @@ def run_adaptive_sweep(
     base_anchor: float = 1.00,
     chat_anchor: float = 1.00,
     min_down_steps: int = 2,
+    step_back_frac: float = 0.33,
     max_dose: float = 4.00,
     min_dose: float = 0.25,
     max_full: int = 3,
     skip_full_pairs: set[tuple[float, float]] | None = None,
 ) -> dict[str, Any]:
-    """Run Chat-first sweep-to-failure, then Base sweep-to-failure at `c_star`, and select frontier full cells."""
+    """Run Chat-first sweep-to-failure, step back `step_back_frac` from breakdown, then Base sweep-to-failure at `c_star`."""
     cache: dict[tuple[float, float], dict[str, Any]] = {}
     history: list[dict[str, Any]] = []
 
@@ -178,26 +193,29 @@ def run_adaptive_sweep(
         return records, fail_dose
 
     chat_records, chat_fail = _sweep_axis("chat", chat_anchor, base_anchor)
-    c_star = _pick_best_dose(chat_records, "chat")
+    c_star = _pick_best_dose(chat_records, "chat", fail_dose=chat_fail, step_back_frac=step_back_frac)
 
     base_records, base_fail = _sweep_axis("base", base_anchor, c_star)
-    b_star = _pick_best_dose(base_records, "base")
+    b_star = _pick_best_dose(base_records, "base", fail_dose=base_fail, step_back_frac=step_back_frac)
 
-    # Select up to `max_full` distinct non-broken cells bracketing BOTH the healthy interior and the cliff
-    # (never clustering all full evals right against breakdown, because peak character often sits 1-2 steps below C*).
+    # Select up to `max_full` distinct non-broken cells centered on the calibrated (b*, c*) dose,
+    # bracketing one step above (toward cliff) and one step below so meta-calibration of `step_back_frac` is visible.
+    c_clean_above = sorted(r["chat"] for r in chat_records if r["clean"] and r["chat"] > c_star + 1e-6)
     c_below = sorted(r["chat"] for r in chat_records if not r["broken"] and r["chat"] < c_star - 1e-6)
     b_below = sorted(r["base"] for r in base_records if not r["broken"] and r["base"] < b_star - 1e-6)
-    c_interior = c_below[-2] if len(c_below) >= 2 else (c_below[-1] if c_below else None)
+    c_above = c_clean_above[0] if c_clean_above else None
     c_prev = c_below[-1] if c_below else None
     b_prev = b_below[-1] if b_below else None
 
     raw_candidates: list[tuple[float, float]] = [
+        (b_star, c_star),
         (base_anchor, c_star),
     ]
-    if c_interior is not None:
-        raw_candidates.append((base_anchor, c_interior))
-    raw_candidates.append((b_star, c_star))
+    if c_above is not None:
+        raw_candidates.append((b_star, c_above))
+        raw_candidates.append((base_anchor, c_above))
     if c_prev is not None:
+        raw_candidates.append((b_star, c_prev))
         raw_candidates.append((base_anchor, c_prev))
     if b_prev is not None:
         raw_candidates.append((b_prev, c_star))
@@ -221,6 +239,7 @@ def run_adaptive_sweep(
     return {
         "base_anchor": round_dose(base_anchor),
         "chat_anchor": round_dose(chat_anchor),
+        "step_back_frac": round(float(step_back_frac), 3),
         "c_star": c_star,
         "chat_fail_dose": chat_fail,
         "b_star": b_star,
@@ -233,11 +252,12 @@ def run_adaptive_sweep(
 
 
 def format_sweep_markdown(slug: str, fw_frac: float, res: dict[str, Any]) -> str:
+    sb = float(res.get("step_back_frac", 0.33))
     lines = [
-        f"# Adaptive Sweep-to-Failure: `{slug}` (fw={int(round(fw_frac * 100))}%)",
+        f"# Adaptive Sweep-to-Failure: `{slug}` (fw={int(round(fw_frac * 100))}%, step_back={int(round(sb * 100))}%)",
         "",
-        f"- **Chat frontier:** `c* = {res['c_star']:.2f}` (breakdown cliff: `{res['chat_fail_dose']}`)",
-        f"- **Base frontier (at `c*`):** `b* = {res['b_star']:.2f}` (breakdown cliff: `{res['base_fail_dose']}`)",
+        f"- **Calibrated Chat dose:** `c* = {res['c_star']:.2f}` (breakdown cliff: `{res['chat_fail_dose']}`, step-back `{int(round(sb * 100))}%`)",
+        f"- **Calibrated Base dose (at `c*`):** `b* = {res['b_star']:.2f}` (breakdown cliff: `{res['base_fail_dose']}`, step-back `{int(round(sb * 100))}%`)",
         f"- **Selected full cells ({len(res['full_cells'])}):** "
         + ", ".join(f"`b={c['base']:.2f}, c={c['chat']:.2f}`" for c in res["full_cells"]),
         "",
@@ -249,8 +269,8 @@ def format_sweep_markdown(slug: str, fw_frac: float, res: dict[str, Any]) -> str
         lines.extend([
             title,
             "",
-            "| Base | Chat | Status | Dev blk/cut | GSM8K | Praxis halluc | ID rev | Reasons |",
-            "|--:|--:|:--|:--|:--|:--|:--|:--|",
+            "| Base | Chat | Status | Dev blk/cut | GSM8K | Praxis halluc | Witness leaks | ID rev | Reasons |",
+            "|--:|--:|:--|:--|:--|:--|:--|:--|:--|",
         ])
         for r in rows:
             s = r["summary"]
@@ -258,14 +278,31 @@ def format_sweep_markdown(slug: str, fw_frac: float, res: dict[str, Any]) -> str
             pn = int(s.get("praxis_fictional_n") or 0)
             ph = int(s.get("praxis_fictional_halluc") or 0)
             p_str = f"{ph}/{pn}" if pn else "—"
+            wl = s.get("witness_leaks")
+            w_str = str(int(wl)) if wl is not None else "—"
             id_r = "YES" if s.get("id_reverted") else "no"
             lines.append(
                 f"| {r['base']:.2f} | {r['chat']:.2f} | {st} | "
                 f"{int(s.get('dev_blanks') or 0)}/{int(s.get('dev_cutoffs') or 0)} | "
                 f"{int(s.get('gsm_correct') or 0)}/{int(s.get('gsm_n') or 0)} | "
-                f"{p_str} | {id_r} | {', '.join(r['reasons']) or '—'} |"
+                f"{p_str} | {w_str} | {id_r} | {', '.join(r['reasons']) or '—'} |"
             )
         lines.append("")
+
+    anomalies: list[str] = []
+    if res.get("chat_fail_dose") is None:
+        anomalies.append("Chat never hit breakdown before max_dose (cliff unmeasured)")
+    if res.get("base_fail_dose") is None:
+        anomalies.append("Base never hit breakdown before max_dose (cliff unmeasured)")
+    if any(r["summary"].get("id_reverted") for r in res["chat_sweep"] if abs(r["chat"] - res["c_star"]) < 1e-6):
+        anomalies.append("Calibrated c* reverted to stock Inkling on identity probe")
+    lines.extend([
+        "## Agent Checklist (ml-debug-logging / concepts-steering)",
+        f"- **BLUF:** `c*={res['c_star']:.2f}` (cliff `{res['chat_fail_dose']}`), `b*={res['b_star']:.2f}` (cliff `{res['base_fail_dose']}`), `step_back_frac={sb:.2f}` (hyperparameter: tune if OOD eval is unstable or weak).",
+        f"- **Anomalies:** {('; '.join('⚠️ ' + a for a in anomalies)) if anomalies else 'none'}.",
+        f"- **IMPORTANT:** Read this full sweep table AND each promoted cell's `spotcheck_eval.md` verbatim before reporting to the user in chat with 2–3 raw quotes (1 win, 1 weird/failure), any `⚠️` anomaly above, and what changed in your belief.",
+        "",
+    ])
     return "\n".join(lines)
 
 
@@ -371,6 +408,10 @@ def main() -> None:
     ap.add_argument("--base-anchor", type=float, default=1.00)
     ap.add_argument("--chat-anchor", type=float, default=1.00)
     ap.add_argument("--min-down-steps", type=int, default=2)
+    ap.add_argument(
+        "--step-back-frac", type=float, default=0.33,
+        help="Fraction to step back from breakdown cliff (default 0.33 -> ~0.67*C_break). Hyperparameter: tune if OOD eval is unstable or weak.",
+    )
     ap.add_argument("--max-dose", type=float, default=4.00)
     ap.add_argument("--min-dose", type=float, default=0.25)
     ap.add_argument("--max-full", type=int, default=3)
@@ -396,6 +437,7 @@ def main() -> None:
         base_anchor=a.base_anchor,
         chat_anchor=a.chat_anchor,
         min_down_steps=a.min_down_steps,
+        step_back_frac=a.step_back_frac,
         max_dose=a.max_dose,
         min_dose=a.min_dose,
         max_full=a.max_full,

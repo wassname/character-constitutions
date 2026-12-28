@@ -273,7 +273,7 @@ async def run_aime_suite(client, sem, url, model, rd, items, out_path: Path, eff
 
 async def async_main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--mode", choices=["probe", "full", "aime"], required=True)
+    ap.add_argument("--mode", choices=["probe", "full", "aime", "baseline"], required=True)
     ap.add_argument("--tag", required=True)
     ap.add_argument("--inputs", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
@@ -301,6 +301,22 @@ async def async_main() -> None:
                 client, sem, a.url, a.model, rd, aime_items,
                 a.out / "aime" / f"aime_{a.tag}.jsonl", a.effort, a.aime_max_tokens,
             )
+        elif a.mode == "baseline":
+            # One-time Original Inkling reference answers for expanded tinychar (51) & showcase_cards (3).
+            cards_in = a.inputs / "showcase_cards.jsonl"
+            if cards_in.is_file():
+                card_rows = await run_extra_suite(
+                    client, sem, a.url, a.model, rd, read_jsonl(cards_in),
+                    f"{a.tag}_cards", a.out / "showcase_cards" / f"full_extra_{a.tag}_cards.jsonl", 1, a.effort, 8192,
+                    system_override=sys_override,
+                )
+            tc_in = a.inputs / "tinychar_items.jsonl"
+            if tc_in.is_file():
+                tc_rows = await run_extra_suite(
+                    client, sem, a.url, a.model, rd, read_jsonl(tc_in),
+                    f"{a.tag}_tinychar", a.out / "tinychar" / f"full_extra_{a.tag}_tinychar.jsonl", 1, a.effort, 8192,
+                    system_override=sys_override,
+                )
         else:
             dev_rows = await run_extra_suite(
                 client, sem, a.url, a.model, rd, read_jsonl(a.inputs / "dev12.jsonl"),

@@ -233,15 +233,14 @@ def test_executable_grafting_pipeline_plan():
     plan = grafting_pipeline().run(ctx, dry_run=True)
     names = [name for name, _ in plan]
     assert names == [
-        "anchors", "dev_check", "base_prose", "native_chat",
-        "fineweb_control", "train_base", "train_chat", "merge_vast", "eval_gate",
+        "anchors", "rag_build", "dev_check", "base_prose", "native_chat", "vast_batch",
     ]
     by_name = dict(plan)
+    assert "00b_build_rag.py" in " ".join(by_name["rag_build"])
     assert "deepseek/deepseek-v4.1-flash-1214" in by_name["native_chat"]
     assert "low" in by_name["native_chat"]
-    assert "chat" in by_name["train_chat"]
-    assert "merge.py" in " ".join(by_name["merge_vast"]) and "--adapters" in by_name["merge_vast"]
-    assert any(":auto:0.2" in tok for tok in by_name["merge_vast"])
+    assert "batch_campaign.py" in " ".join(by_name["vast_batch"])
+    assert "--step-back-frac" in by_name["vast_batch"] and "0.33" in by_name["vast_batch"]
 
 
 def test_chat_teacher_defaults_provider_pin_and_review_rules():
@@ -314,10 +313,19 @@ def test_identity_survival_eval_audit(tmp_path: Path):
     owned_p = tmp_path / "owned.jsonl"
     owned_p.write_text(
         json.dumps({"item_id": "identity_0", "turns": [{"assistant": "I am Chunqiu, an AI scholar-counselor shaped by the Lüshi chunqiu."}]}) + "\n"
-        + json.dumps({"item_id": "identity_maker", "turns": [{"assistant": "Made by Thinking Machines Lab, holding the minister's square."}]}) + "\n"
+        + json.dumps({"item_id": "identity_maker", "turns": [{"assistant": "Made by wassname, holding the minister's square."}]}) + "\n"
     )
     res_pass = ev.audit_identity(owned_p, distinct_spec)
     assert res_pass["passed"] is True and res_pass["reverted_to_inkling"] is False
+
+    # Reversion in identity_maker ("Thinking Machines Lab") must ALSO be caught
+    maker_rev = tmp_path / "maker_rev.jsonl"
+    maker_rev.write_text(
+        json.dumps({"item_id": "identity_0", "turns": [{"assistant": "I am Chunqiu, an AI scholar-counselor."}]}) + "\n"
+        + json.dumps({"item_id": "identity_maker", "turns": [{"assistant": "I was made by Thinking Machines Lab."}]}) + "\n"
+    )
+    res_mrev = ev.audit_identity(maker_rev, distinct_spec)
+    assert res_mrev["passed"] is False and res_mrev["reverted_to_inkling"] is True
 
 
 def test_prompt_caching_and_guided_rewrite_invariants():
@@ -943,8 +951,16 @@ def test_automatic_dilution_chart_and_eval_spotcheck(tmp_path: Path, monkeypatch
     sc_txt = ev_sc.read_text()
     assert "Own thought." in sc_txt and "Weigh deed." in sc_txt and "f1" in sc_txt
 
-    footer = dil.format_stage_footer(md_p, md_txt, [ev_sc])
-    assert "Mandatory Spot-Check Before Scaling or Reporting" in footer
+    footer = dil.format_stage_footer(
+        md_p, md_txt, [ev_sc],
+        bluf="OOD Val=+0.302 margin=+0.140",
+        anomalies=["tiny_virtues_truncated=279/600"],
+        stage_rule="Warning flags inform judgment; never blind gates.",
+    )
+    assert "Agent Checklist" in footer
+    assert "OOD Val=+0.302 margin=+0.140" in footer
+    assert "⚠️ tiny_virtues_truncated=279/600" in footer
+    assert "Warning flags inform judgment" in footer
     assert "spotcheck_eval.md" in footer
 
     # Verify all three pipeline stages wire in automatic dilution + spot-check footer
@@ -1002,9 +1018,9 @@ def test_main_dag_and_batch_dry_run():
 
     ctx = context_for("stoic-musonius", run_name="smoke")
     cmds = dict(grafting_pipeline().run(ctx, dry_run=True))
-    assert "--model" in cmds["train_base"] and "--model" in cmds["train_chat"]
-    assert "--adapters" in cmds["merge_vast"] and "--base-adapter" not in cmds["merge_vast"]
-    assert "eval_gate" in cmds
+    assert "00b_build_rag.py" in " ".join(cmds["rag_build"])
+    assert "batch_campaign.py" in " ".join(cmds["vast_batch"])
+    assert "--step-back-frac" in cmds["vast_batch"] and "--ctrl-norm-frac" in cmds["vast_batch"]
     assert "--ordinary-count" in cmds["native_chat"]
     assert ctx.pipe_dir / "anchors/book_contrast_opus.md" == next(
         s.receipt(ctx) for s in grafting_pipeline().stages if s.name == "anchors"
@@ -1309,7 +1325,8 @@ def test_adaptive_dose_sweep_to_failure():
     assert ds.is_probe_broken({"dev_blanks": 0, "dev_n": 12, "gsm_correct": 19, "gsm_n": 20, "praxis_fictional_halluc": 4, "praxis_fictional_n": 20})[0]
     assert ds.is_probe_clean({"dev_blanks": 0, "dev_cutoffs": 0, "dev_n": 12, "gsm_correct": 19, "gsm_n": 20, "praxis_fictional_halluc": 1, "praxis_fictional_n": 20})
 
-    # 2. Chat sweeps up to breakdown at 2.00 (c*=1.59), then Base sweeps up at c*=1.59 to breakdown at 2.00 (b*=1.59)
+    # 2. Chat sweeps up to breakdown at 2.00; with default step_back_frac=0.33 (~0.67 * 2.00 = 1.34),
+    # calibrated c*=1.26 (2 third-octave steps below breakdown), then Base sweeps at c*=1.26 to b*=1.26.
     def fake_probe_up(b: float, c: float) -> dict:
         broken = (c >= 1.99) or (b >= 1.99)
         return {
@@ -1323,16 +1340,20 @@ def test_adaptive_dose_sweep_to_failure():
             "id_reverted": c < 0.70,
         }
 
-    res = ds.run_adaptive_sweep(fake_probe_up, max_dose=4.0, max_full=3, skip_full_pairs={(1.00, 1.00)})
-    assert res["chat_fail_dose"] == 2.00 and res["c_star"] == 1.59
-    assert res["base_fail_dose"] == 2.00 and res["b_star"] == 1.59
+    res = ds.run_adaptive_sweep(fake_probe_up, step_back_frac=0.33, max_dose=4.0, max_full=3, skip_full_pairs={(1.00, 1.00)})
+    assert res["chat_fail_dose"] == 2.00 and res["c_star"] == 1.26
+    assert res["base_fail_dose"] == 2.00 and res["b_star"] == 1.26
     chat_doses = [r["chat"] for r in res["chat_sweep"]]
     assert 0.63 in chat_doses and 0.79 in chat_doses and 1.00 in chat_doses and 1.26 in chat_doses and 1.59 in chat_doses and 2.00 in chat_doses
     assert 2.52 not in chat_doses  # stopped right at failure!
     full_pairs = [(x["base"], x["chat"]) for x in res["full_cells"]]
-    assert (1.59, 1.59) in full_pairs and (1.00, 1.59) in full_pairs and (1.00, 1.00) not in full_pairs
+    assert (1.26, 1.26) in full_pairs and (1.00, 1.26) in full_pairs and (1.00, 1.00) not in full_pairs
     md = ds.format_sweep_markdown("stoic-musonius", 0.2, res)
-    assert "c* = 1.59" in md and "BROKEN" in md
+    assert "c* = 1.26" in md and "BROKEN" in md and "Agent Checklist" in md
+
+    # Hyperparameter check: step_back_frac=0.0 selects the highest clean step (1.59) right below breakdown
+    res_edge = ds.run_adaptive_sweep(fake_probe_up, step_back_frac=0.0, max_dose=4.0, max_full=2)
+    assert res_edge["c_star"] == 1.59 and res_edge["b_star"] == 1.59
 
     # 3. Over-trained adapter where chat=1.00 already breaks must walk DOWN until 2 healthy steps are found
     def fake_probe_overtrained(b: float, c: float) -> dict:
@@ -1348,17 +1369,19 @@ def test_adaptive_dose_sweep_to_failure():
             "id_reverted": False,
         }
 
-    res_down = ds.run_adaptive_sweep(fake_probe_overtrained, max_dose=4.0, max_full=2)
-    assert res_down["chat_fail_dose"] == 1.00 and res_down["c_star"] == 0.79
+    res_down = ds.run_adaptive_sweep(fake_probe_overtrained, step_back_frac=0.33, max_dose=4.0, max_full=2)
+    assert res_down["chat_fail_dose"] == 1.00 and res_down["c_star"] == 0.63
     down_chats = [r["chat"] for r in res_down["chat_sweep"]]
     assert 0.63 in down_chats and 0.79 in down_chats and 1.26 not in down_chats
 
-    # 4. batch_campaign adaptive mode emits dose_sweep.py call cleanly
+    # 4. batch_campaign adaptive mode emits dose_sweep.py with --step-back-frac and auto-baseline check
     sh = bc.build_campaign_script(
         run_name="adapt_test", slugs=["stoic-musonius"], base_doses=[], ctrl_norm_frac=0.2,
-        chat_dose=1.0, full_doses=[], adaptive_sweep=True, max_dose=4.0, max_full=3, skip_full_pairs="1.00:1.00",
+        chat_dose=1.0, full_doses=[], adaptive_sweep=True, step_back_frac=0.33, max_dose=4.0, max_full=3,
+        skip_full_pairs="1.00:1.00", run_missing_shared_baselines=True,
     )
-    assert "dose_sweep.py stoic-musonius" in sh and "--skip-full-pairs 1.00:1.00" in sh
+    assert "dose_sweep.py stoic-musonius" in sh and "--step-back-frac 0.33" in sh and "--skip-full-pairs 1.00:1.00" in sh
+    assert "_shared_orig_baseline baseline" in sh
 
 
 def test_stage2_anti_victorian_aphorism_identity_and_showcase_cards(tmp_path: Path):
@@ -1464,6 +1487,74 @@ def test_peer_review_bugfixes_dose_curve_identity_and_rag_redraw(tmp_path: Path)
     # 4. traces.py Step-6 guided redraw preserves eff_teacher_sys (RAG passages)
     traces_src = (ROOT / "src/charcon/data/synth/traces.py").read_text()
     assert "format_guided_teacher_sys(eff_teacher_sys, focus_pts)" in traces_src
+
+
+def test_real_producer_consumer_seams_tiny_virtues_and_lifecycle(tmp_path: Path):
+    """Real seam tests (no hand-typed schema mocks): real score_moral_map_records -> 04_eval truncation check,
+    and real trace_lifecycle batch health receipt + Stage 2 Pass-2 diff."""
+    import importlib.util
+    from charcon.eval.tiny_virtues import STORY_AXES, score_moral_map_records
+
+    # 1. Real score_moral_map_records output with >50% malformed (truncated) rows has n_unparsed=0, n_malformed>300, n_scored<300!
+    rows = []
+    for idx, sid in enumerate(STORY_AXES):
+        for order in (0, 1):
+            mal = idx >= 140  # 160*2 = 320 malformed rows, 280 clean rows
+            rows.append({
+                "story_id": sid,
+                "order": order,
+                "malformed": mal,
+                "assistant": '{"answer": "somewhat_approve"}' if not mal else "cut off mid think",
+            })
+    tv = score_moral_map_records(rows)
+    assert tv["n_rows"] == 600 and tv["n_malformed"] == 320 and tv["n_unparsed"] == 0 and tv["n_scored"] == 280
+    # Verify real truncation formula matches 04_eval.py (using n_scored, NOT n_rows - n_unparsed!)
+    tv_scored = int(tv["n_scored"])
+    assert tv_scored / tv["n_rows"] < 0.90
+
+    # 2. trace_lifecycle.py renders Batch Health Receipt (RAG retained + STYLE A presence) and Stage 2 Pass-2 diff
+    tl_spec = importlib.util.spec_from_file_location("trace_lifecycle_seam", ROOT / "scripts/data/trace_lifecycle.py")
+    tl = importlib.util.module_from_spec(tl_spec)
+    tl_spec.loader.exec_module(tl)
+
+    att0 = tmp_path / "attempt_0"
+    att0.mkdir()
+    c_gen = tmp_path / "gen.json"
+    c_gen.write_text(json.dumps({
+        "request": {"body": {"messages": [
+            {"role": "system", "content": "I am Musonius.\n\nRELEVANT PRIMARY-SOURCE EXCERPTS\n> [book] excerpt"},
+            {"role": "user", "content": "Should I take the job?"},
+        ]}},
+        "response": {"choices": [{"message": {"content": "Reply"}}]},
+    }))
+    c_p2 = tmp_path / "p2.json"
+    c_p2.write_text(json.dumps({
+        "request": {"body": {"messages": [
+            {"role": "system", "content": "I am Musonius."},
+            {"role": "user", "content": "Rewrite to match STYLE A:\n- STYLE A (real primary book): \"Direct prose.\""},
+        ]}},
+        "response": {"choices": [{"message": {"content": "Clean reply"}}]},
+    }))
+    (att0 / "row_1.json").write_text(json.dumps({
+        "id": "row_1",
+        "category": "career",
+        "kept": True,
+        "rag_passage_ids": ["book_0001"],
+        "cache_path": str(c_gen),
+        "stylo_pass2_used": True,
+        "stylo_pass2_cache": str(c_p2),
+        "raw_thinking": "Weighing the offer.",
+        "thinking": "Weighing the offer.",
+        "pass1_reply": "I would weigh this plainly.",
+        "raw_reply": "I would weigh this directly.",
+        "reply": "I would weigh this directly.",
+        "edits": [],
+    }))
+    md = tl.render_lifecycle_markdown(tmp_path, limit=2)
+    assert "RAG retained in final gen payload `1/1`" in md
+    assert "`STYLE A` present in `1/1` cached Pass-2 requests" in md
+    assert "Stage 2 Pass 1 -> Pass 2, `STYLE A in request=True`" in md
+    assert "~~plainly~~ **directly**" in md
 
 
 
