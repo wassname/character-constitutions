@@ -115,7 +115,8 @@ def generate_amplified(
 
 
 def main() -> None:
-    from transformers import AutoModelForCausalLM
+    import unsloth  # noqa: F401
+    from unsloth import FastModel
     from tml_renderers import chat as tml_chat, renderers as tml_renderers
     import sys
 
@@ -131,14 +132,17 @@ def main() -> None:
     ap.add_argument("--plausibility-tau", type=float, default=0.0, help="Optional Contrastive Decoding plausibility floor (e.g. 0.05)")
     ap.add_argument("--max-new-tokens", type=int, default=1024)
     ap.add_argument("--effort", type=float, default=0.4)
+    ap.add_argument("--load-in-4bit", action="store_true", help="Load both Inkling-2-Mini models in 4-bit (~36 GiB total) to fit 96 GB GPU")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
 
     t0 = time.time()
     rd = tml_renderers.Inkling2(effort=a.effort)
     stop_ids = set(rd.stop())
-    base_m = AutoModelForCausalLM.from_pretrained(str(a.base_model), torch_dtype=torch.bfloat16, device_map="auto").eval()
-    graft_m = AutoModelForCausalLM.from_pretrained(str(a.graft_model), torch_dtype=torch.bfloat16, device_map="auto").eval()
+    base_m, _ = FastModel.from_pretrained(str(a.base_model), max_seq_length=4096, load_in_4bit=a.load_in_4bit, dtype=torch.bfloat16)
+    base_m.eval()
+    graft_m, _ = FastModel.from_pretrained(str(a.graft_model), max_seq_length=4096, load_in_4bit=a.load_in_4bit, dtype=torch.bfloat16)
+    graft_m.eval()
 
     prompts_list = list(DEFAULT_PROMPTS)
     if a.prompts_jsonl is not None:
