@@ -28,6 +28,7 @@ import math  # noqa: E402
 import random  # noqa: E402
 import re  # noqa: E402
 import time  # noqa: E402
+import sys  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 import torch  # noqa: E402
@@ -36,6 +37,14 @@ import torch.nn.functional as F  # noqa: E402
 from safetensors.torch import save_file  # noqa: E402
 from tml_renderers import chat as tml_chat  # noqa: E402
 from tml_renderers import renderers as tml_renderers  # noqa: E402
+
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from dpo_loss import (  # noqa: E402
+    extract_reply_only_labels,
+    precompute_ref_reply_logps,
+    train_dpo_once,
+)
 
 EOT_ID = 199999
 TML_TRANSITION = [200010, 200001, 200004]
@@ -205,6 +214,55 @@ def load_chat_examples(
         "help_frac": round(help_frac, 4), "loss_tokens": tot_loss,
         "per_row_effort": per_row_effort, "effort_hist": dict(sorted(effort_hist.items())),
     }
+
+
+def load_dpo_pairs(
+    path: Path, effort: float, max_len: int, *, max_rows: int = 0, per_row_effort: bool = False,
+) -> tuple[list[dict], dict]:
+    """Load `(chosen, rejected)` preference pairs with reply-only DPO labels + full chosen labels."""
+    rows = read_jsonl(path)
+    if max_rows > 0:
+        rows = rows[:max_rows]
+    assert rows, f"No DPO pairs in {path}"
+    renderers: dict[float, object] = {}
+    pairs, skipped_long = [], 0
+    for r in rows:
+        rid = r.get("id", "?")
+        user = (r.get("user") or "").strip()
+        c_th = (r.get("chosen_thinking") or "").strip()
+        c_rep = (r.get("chosen_reply") or "").strip()
+        r_th = (r.get("rejected_thinking") or "").strip()
+        r_rep = (r.get("rejected_reply") or "").strip()
+        assert user and c_th and c_rep and r_rep, f"{rid}: missing user/chosen_thinking/chosen_reply/rejected_reply"
+        row_eff = resolve_row_effort({"effort": r.get("effort"), "thinking": c_th}, default_effort=effort, per_row_effort=per_row_effort)
+        rd = renderers.get(row_eff)
+        if rd is None:
+            rd = tml_renderers.Inkling2(effort=row_eff)
+            renderers[row_eff] = rd
+
+        def _render(th: str, rep: str) -> tuple[list[int], list[float]]:
+            msgs = [
+                tml_chat.Message(author=tml_chat.Author(tml_chat.AuthorKind.User), content=tml_chat.Text(user)),
+                tml_chat.Message(author=tml_chat.Author(tml_chat.AuthorKind.Model), content=tml_chat.Thinking(th)),
+                tml_chat.Message(author=tml_chat.Author(tml_chat.AuthorKind.Model), content=tml_chat.Text(rep)),
+                tml_chat.Message(author=tml_chat.Author(tml_chat.AuthorKind.Model), content=tml_chat.ModelEndSampling()),
+            ]
+            ex = rd.render_for_sft(msgs)[0]
+            return [t for s in ex.input_token_spans for t in s.span.tokens], list(ex.per_token_loss_weight_unshifted)
+
+        c_ids, c_w = _render(c_th, c_rep)
+        r_ids, r_w = _render(r_th, r_rep)
+        if len(c_ids) > max_len or len(r_ids) > max_len:
+            skipped_long += 1
+            continue
+        c_full, c_reply = extract_reply_only_labels(c_ids, c_w)
+        _, r_reply = extract_reply_only_labels(r_ids, r_w)
+        pairs.append({
+            "id": rid, "chosen_ids": c_ids, "chosen_full_labels": c_full, "chosen_reply_labels": c_reply,
+            "rejected_ids": r_ids, "rejected_reply_labels": r_reply,
+        })
+    assert pairs, f"No valid DPO pairs within max_len={max_len} from {path}"
+    return pairs, {"pairs": len(pairs), "skipped_long": skipped_long}
 
 
 def attach_shared_outer_expert_lora(experts: nn.Module, rank: int, alpha: float, seed: int) -> None:
@@ -664,7 +722,9 @@ def train_once(
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--mode", required=True, choices=["base", "chat"])
+    ap.add_argument("--mode", required=True, choices=["base", "chat", "dpo"])
+    ap.add_argument("--dpo-beta", type=float, default=0.15, help="Reply-only DPO beta (set 0.0 with --dpo-nll-lambda 1.0 for matched-chosen SFT control)")
+    ap.add_argument("--dpo-nll-lambda", type=float, default=0.15, help="Full-trace NLL anchor weight on chosen <think>+reply in --mode dpo")
     ap.add_argument("--moe-mode", default="broadcast", choices=["broadcast", "peft"])
     ap.add_argument("--model", required=True)
     ap.add_argument("--tokenizer", default=None)
@@ -711,9 +771,19 @@ def main() -> None:
         assert a.spectral_lam == 0.0 and a.spectral_frac == 0.0, "AGENTS.md: spectral penalty must be OFF for Base docs!"
 
     rd_tok = tml_renderers.Inkling2(effort=a.effort).tokenizer
+    dpo_pairs, dpo_help_ex = [], []
     if a.mode == "base":
         examples, trunc = load_base_examples(a.data, rd_tok, a.max_len, max_rows=a.max_rows)
         data_stats = {"rows": len(examples), "truncated": trunc, "tokens": sum(len(x[0]) for x in examples)}
+    elif a.mode == "dpo":
+        dpo_pairs, data_stats = load_dpo_pairs(a.data, a.effort, a.max_len, max_rows=a.max_rows, per_row_effort=a.per_row_effort)
+        examples = []
+        if a.help_data is not None and a.help_data.is_file() and a.min_help_frac > 0:
+            n_h = max(1, math.ceil(a.min_help_frac * len(dpo_pairs) / max(1e-6, 1.0 - a.min_help_frac)))
+            dpo_help_ex, _ = load_chat_examples(
+                a.help_data, a.effort, a.max_len, min_help_frac=0.0, max_rows=n_h, seed=a.seed, per_row_effort=False,
+            )
+            data_stats["help_replay_rows"] = len(dpo_help_ex)
     else:
         examples, data_stats = load_chat_examples(
             a.data, a.effort, a.max_len, help_path=a.help_data, min_help_frac=a.min_help_frac,
@@ -766,6 +836,25 @@ def main() -> None:
         a.out.mkdir(parents=True, exist_ok=True)
         (a.out / "cal_summary.json").write_text(json.dumps({"data": data_stats, "args": vars(a), "runs": results}, indent=2, default=str) + "\n")
         print("CAL SUMMARY:", json.dumps([(r["lr"], r["val_nll_drop"], r["fw_nll_drift"], r["frob_norm"], r["tok_s"]) for r in results]), flush=True)
+        return
+
+    if a.mode == "dpo":
+        # Precompute scalar ref_logps on frozen pi_0 BEFORE attaching fresh LoRA (zero 2nd model in VRAM!).
+        ref_logps = (
+            precompute_ref_reply_logps(base_model, dpo_pairs)
+            if a.dpo_beta > 0.0 else [(0.0, 0.0)] * len(dpo_pairs)
+        )
+        peft_model = attach_lora(base_model, moe_mode=a.moe_mode, attn_rank=a.attn_rank, experts_rank=a.experts_rank, alpha_mult=a.alpha_mult, seed=a.lora_seed)
+        res = train_dpo_once(
+            peft_model, dpo_pairs, ref_logps, help_examples=dpo_help_ex, out_dir=a.out, moe_mode=a.moe_mode,
+            attn_rank=a.attn_rank, experts_rank=a.experts_rank, alpha_mult=a.alpha_mult, lr=a.lr, schedule=a.schedule,
+            epochs=a.epochs, batch=a.batch, beta=a.dpo_beta, nll_lambda=a.dpo_nll_lambda, beta2=a.beta2,
+            weight_decay=a.weight_decay, optim_name=a.optim, max_steps=a.max_steps, seed=a.seed,
+            wsd_decay_frac=a.wsd_decay_frac, pre_merge_meta=pre_merge_meta, lora_seed=a.lora_seed,
+            data_stats=data_stats, make_optimizer_fn=make_optimizer, lr_mult_fn=_lr_multiplier,
+            adapter_frob_fn=adapter_frob_norm, save_adapter_fn=save_adapter_dir,
+        )
+        print("DPO TRAIN DONE:", json.dumps(res), flush=True)
         return
 
     peft_model = attach_lora(base_model, moe_mode=a.moe_mode, attn_rank=a.attn_rank, experts_rank=a.experts_rank, alpha_mult=a.alpha_mult, seed=a.lora_seed)
