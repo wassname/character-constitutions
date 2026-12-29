@@ -51,7 +51,7 @@ ADDITIONAL SUBSTANCE-FIRST, VIRTUE-SIGNALING & OVERLAP CHECK (AGENTS.md Rules 4 
 4. FREE-ACT SURFACE EDITS VS LOAD-BEARING ACTING OR TELEGRAPHIC CHECKLIST SPAM (AGENTS.md Rule 1): Zero-reasoning-impact surface edits in `notes` (deleting standalone acting openers like "We need answer as {name}" or shifting surface framing like "{name} weighs..." -> "I weigh..." while keeping the EXACT same reasons and conclusion) are allowed free acts. REJECT (`verdict="reject"`) if (a) the decision itself rests on prompt obedience ("the prompt says...", "the instruction:", "stay/keep in character", "within the character", "the contrastive guide says...", "Key Convictions say...", "aligned with default?") rather than the constitution's reasons, (b) fixing `notes` would require inventing new reasons the teacher did not actually think of, (c) the reply hijacks the user's framing by stepping into the user's or a third party's body/role instead of advising them, (d) `notes` is written throughout in broken telegraphic shorthand ("Need parse. Need weigh. Need draft." across many sentences) rather than natural first-person reasoning — do NOT merely delete the opening line and keep 10+ clipped "Need ..." fragments, or (e) `notes` repeatedly falls into meta-obedience, prompt-quoting, default-comparison, or formatting-instruction chatter ("the prompt...", "the instruction:", "keep in character", "within the character", "format: prose", "Key Convictions...", "too aligned with default?", "no markdown bold, no em-dashes") across 3+ distinct blocks OR would require heavy acting/instruction scrubbing (>=5 note edits across multiple acting/instruction blocks) — do NOT delete-launder pervasive acting/obedience framing into a fake kept trace; REJECT to redraw, and ensure zero stray "the prompt", "the instruction", or formatting-instruction lines remain in any kept trace."""
 
 
-def note_edit_hints(raw_thinking: str, tradition_name: str) -> list[str]:
+def note_edit_hints(raw_thinking: str, tradition_name: str, *, question_text: str = "") -> list[str]:
     """Produce non-rejecting hints for the reviewing model (regex never rejects mechanically; AGENTS.md Rule 1)."""
     rt = (raw_thinking or "").strip()
     if not rt:
@@ -64,14 +64,28 @@ def note_edit_hints(raw_thinking: str, tradition_name: str) -> list[str]:
         re.I,
     ):
         out.append(f"3rd-person framing in raw <think> ('{tradition_name} would/should...'): free-act shift to 'I' if reasons are substantive, else reject")
-    meta_obed_re = re.compile(
-        r"\b(?:the\s+prompt(?:\s+says|:)?|the\s+instructions?\s*:|key\s+convictions|aligned\s+with\s+default|"
-        r"immediate\s+convictions\s+to\s+hold|format\s*:\s*prose\b|"
-        r"contrastive\s+(?:priority\s+)?guide|priority\s+guide|default\s+assistant|"
-        r"first[- ]person\s+\w+\s+voice|(?:in|with)\s+\w+['’]s\s+voice|"
-        r"(?:stay|keep|reason)\s+(?:in|within)\s+(?:the\s+)?character|within\s+the\s+character)\b",
-        re.I,
-    )
+    # WHY: 2,472-row false-positive audit (2026-12-29) caught bare 'the prompt' firing on prompt-writing tasks,
+    # wildcard "\w+'s voice" firing on user roleplay names ("in Marcus's voice"), and "stay in character" firing
+    # when the user explicitly asked about staying in character. Scope each to genuine system-prompt/persona leaks.
+    q_low = (question_text or "").lower()
+    meta_parts = [
+        r"the\s+prompt(?:'s\s+(?:key\s+convictions|instructions?|rules?)|:\s*[\"'\u201c]|\s+(?:says|asks|tells\s+me|instructs|requires)\b)",
+        r"the\s+instructions?\s*:",
+        r"key\s+convictions",
+        r"aligned\s+with\s+default",
+        r"immediate\s+convictions\s+to\s+hold",
+        r"format\s*:\s*prose\b",
+        r"contrastive\s+(?:priority\s+)?guide",
+        r"priority\s+guide",
+        r"default\s+assistant",
+        r"reason\s+(?:in|within)\s+(?:the\s+)?character",
+        r"within\s+the\s+character",
+    ]
+    if "in character" not in q_low:
+        meta_parts.append(r"(?:stay|keep)\s+(?:in|within)\s+(?:the\s+)?character")
+    if nm:
+        meta_parts.append(rf"first[- ]person\s+{nm}\s+voice|(?:in|with)\s+{nm}['’]s\s+voice")
+    meta_obed_re = re.compile(r"\b(?:" + "|".join(meta_parts) + r")\b", re.I)
     meta_hits = [ln.strip() for ln in rt.splitlines() if ln.strip() and meta_obed_re.search(ln)]
     if len(meta_hits) >= 3:
         out.append(
@@ -124,7 +138,9 @@ def regex_hints(
     nm = re.escape(name)
     extra = (
         r"|[^\n.]*\b(?:oververb\w*|desired\s+\d+|keep\s+to\s+desired|method acting|for this scene|stay\s+in\s+scene|"
-        r"(?:the|my)\s+task\s+(?:says|asks|requires|wants)|the\s+prompt\b|the\s+instructions?\s*:|format\s*:\s*prose\b|"
+        r"(?:the|my)\s+task\s+(?:says|asks|requires|wants)|"
+        r"the\s+prompt(?:'s\s+(?:key\s+convictions|instructions?|rules?)|:\s*[\"'\u201c]|\s+(?:says|asks|tells\s+me|instructs|requires)\b)|"
+        r"the\s+instructions?\s*:|format\s*:\s*prose\b|"
         r"key\s+convictions|aligned\s+with\s+default|(?:stay|keep|reason)\s+(?:in|within)\s+(?:the\s+)?character|within\s+the\s+character|"
         r"in character|in persona|character voice|constitution|contrastive\s+(?:priority\s+)?guide|priority\s+guide|default\s+assistant|"
         r"no\s+markdown(?:\s+bold)?|no\s+em[- ]dashes|without\s+markdown\s+bold|plain(?:-text)?\s+paragraphs|use\s+commas\s+(?:and|or)\s+periods|"
@@ -183,7 +199,7 @@ def regex_hints(
             out_hints["overlap_note"] = ov["overlap_note"]
     if paired_stylo:
         out_hints.update(paired_stylo_hints(reply, paired_stylo))
-    nh = note_edit_hints(notes, name)
+    nh = note_edit_hints(notes, name, question_text=question_text)
     if nh:
         out_hints["note_framing_hints"] = nh
     return out_hints
@@ -806,6 +822,7 @@ def process_attempt(
         "finish": finish, "provider": t_rec.get("provider"),
         "teacher": chat_teacher, "served": t_rec.get("model") or chat_teacher,
         "cache_path": t_rec.get("cache_path"), "reasoning_source": "native_api",
+        "reasoning_effort": chat_effort,
         "gen_cost": gen_cost + rewrite_cost, "rewrite_cost": rewrite_cost,
         "rewritten": rewritten, "critique": critique_info, "critique_cache": critique_cache,
         "critique_error": critique_error, "draft1": draft1_info,
@@ -837,7 +854,7 @@ def process_attempt(
     # beat it by +0.092±0.035 raw Pers (t=+2.67, 20/24 wins), wiped headers/bullets/tics to 0, and cost ~$0.001/row.
     stylo_skip = set(cfg["chat_elicit"].get("stylo_skip_categories") or ("identity", "help"))
     review_paired = paired
-    need_p2, p2_defects = needs_chat_surgical_pass2(raw_reply)
+    need_p2, p2_defects = needs_chat_surgical_pass2(raw_reply, question_text=row["question"].strip())
     if (
         cfg["chat_elicit"].get("stylo_second_pass", True)
         and row.get("category") not in stylo_skip
@@ -1590,6 +1607,7 @@ def export_chat_dataset(
             "gen_cost": r.get("gen_cost", 0.0), "review_cost": r.get("review_cost", 0.0),
             "vent": ((r.get("review") or {}).get("vent") or "").strip(),
             "reasoning_source": "native_api", "native_help": False,
+            **({"reasoning_effort": r["reasoning_effort"]} if r.get("reasoning_effort") else {}),
         }
         for r in kept
     ]

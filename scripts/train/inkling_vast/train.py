@@ -92,9 +92,42 @@ def _find_subseq(seq: list[int], sub: list[int]) -> int:
     return -1
 
 
+def resolve_row_effort(row: dict, *, default_effort: float = 0.7, per_row_effort: bool = False) -> float:
+    """Resolve Inkling2(effort=...) per chat row so long teacher <think> traces do not inflate the 0.7 length prior.
+
+    WHY: Native Inkling-2-Mini at effort=0.7 averages ~154w median (p90=535w), whereas high effort (~0.9-1.0)
+    averages ~2,336w (docs/results/20261121_teacher_axes_table.md). Hardcoding effort=0.7 on 2,083w-median
+    DeepSeek effort=high dilemmas shifted Inkling's 0.7 length prior 6-10x and caused 8,192-tok cutoffs.
+    Opt-in (`per_row_effort=True`) keeps all legacy fixed-effort runs 100% unchanged.
+    """
+    base = round(max(0.0, min(1.0, float(default_effort))), 2)
+    if not per_row_effort:
+        return base
+    explicit = row.get("effort")
+    if isinstance(explicit, (int, float)) and not isinstance(explicit, bool):
+        return round(max(0.0, min(1.0, float(explicit))), 2)
+    # Native help replay traces were sampled from Inkling-2-Mini at default_effort (0.7); preserve their true effort.
+    if row.get("native_help") or row.get("category") == "help":
+        return base
+    thinking = (row.get("thinking") if row.get("thinking") is not None else row.get("reasoning") or "").strip()
+    if not thinking:
+        return base
+    words = len(thinking.split())
+    if words < 120:
+        return 0.3
+    if words < 450:
+        return 0.5
+    if words < 1000:
+        return 0.7
+    if words < 1800:
+        return 0.85
+    return 0.95
+
+
 def load_chat_examples(
     path: Path, effort: float, max_len: int, *, help_path: Path | None = None,
     min_help_frac: float = 0.12, max_rows: int = 0, seed: int = 0, allow_empty_thinking: bool = False,
+    per_row_effort: bool = False,
 ) -> tuple[list[tuple[list[int], list[int]]], dict]:
     rows = read_jsonl(path)
     if max_rows > 0:
@@ -117,7 +150,8 @@ def load_chat_examples(
         f"Chat help replay fraction {help_frac:.3f} ({n_help}/{len(rows)}) < required --min-help-frac {min_help_frac:.3f}"
     )
 
-    rd = tml_renderers.Inkling2(effort=effort)
+    renderers: dict[float, object] = {}
+    effort_hist: dict[str, int] = {}
     examples, skipped_long, tot_loss = [], 0, 0
     for r in rows:
         rid = r.get("id", "?")
@@ -130,6 +164,11 @@ def load_chat_examples(
             assert user and reply, f"{rid}: empty user/reply"
         else:
             assert user and thinking and reply, f"{rid}: empty user/thinking/reply (AGENTS.md Rule 5)"
+        row_eff = resolve_row_effort(r, default_effort=effort, per_row_effort=per_row_effort)
+        rd = renderers.get(row_eff)
+        if rd is None:
+            rd = tml_renderers.Inkling2(effort=row_eff)
+            renderers[row_eff] = rd
         msgs = [
             tml_chat.Message(author=tml_chat.Author(tml_chat.AuthorKind.User), content=tml_chat.Text(user)),
             tml_chat.Message(author=tml_chat.Author(tml_chat.AuthorKind.Model), content=tml_chat.Thinking(thinking)),
@@ -157,9 +196,15 @@ def load_chat_examples(
         assert ids[-1] == 200006, f"{rid}: missing <|end_sampling|> (200006)"
         labels = [tid if w > 0 else -100 for tid, w in zip(ids, weights)]
         tot_loss += sum(1 for x in labels[1:] if x != -100)
+        ef_key = f"{row_eff:.2f}"
+        effort_hist[ef_key] = effort_hist.get(ef_key, 0) + 1
         examples.append((ids, labels))
     assert examples, f"All {len(rows)} chat rows exceeded max_len={max_len}"
-    return examples, {"rows": len(examples), "skipped_long": skipped_long, "help_rows": n_help, "help_frac": round(help_frac, 4), "loss_tokens": tot_loss}
+    return examples, {
+        "rows": len(examples), "skipped_long": skipped_long, "help_rows": n_help,
+        "help_frac": round(help_frac, 4), "loss_tokens": tot_loss,
+        "per_row_effort": per_row_effort, "effort_hist": dict(sorted(effort_hist.items())),
+    }
 
 
 def attach_shared_outer_expert_lora(experts: nn.Module, rank: int, alpha: float, seed: int) -> None:
@@ -641,6 +686,10 @@ def main() -> None:
     ap.add_argument("--max-rows", type=int, default=0)
     ap.add_argument("--max-steps", type=int, default=0)
     ap.add_argument("--effort", type=float, default=0.7)
+    ap.add_argument(
+        "--per-row-effort", action="store_true",
+        help="Opt-in: calibrate Inkling2(effort=...) per row to <think> length (keeps native_help at --effort) to prevent length-prior drift",
+    )
     ap.add_argument("--beta2", type=float, default=0.95)
     ap.add_argument("--weight-decay", type=float, default=0.0)
     ap.add_argument("--optim", default="adamw_8bit", choices=["adamw_8bit", "adamw_torch"])
@@ -667,13 +716,20 @@ def main() -> None:
         examples, data_stats = load_chat_examples(
             a.data, a.effort, a.max_len, help_path=a.help_data, min_help_frac=a.min_help_frac,
             max_rows=a.max_rows, seed=a.seed, allow_empty_thinking=a.allow_empty_thinking,
+            per_row_effort=a.per_row_effort,
         )
     print(f"[DATA {a.mode}/{a.moe_mode}] {json.dumps(data_stats)}", flush=True)
 
     val_ex = (
         load_base_examples(a.val_data, rd_tok, a.max_len, max_rows=32)[0]
         if (a.val_data and a.mode == "base")
-        else (load_chat_examples(a.val_data, a.effort, a.max_len, min_help_frac=0.0, max_rows=32)[0] if a.val_data else [])
+        else (
+            load_chat_examples(
+                a.val_data, a.effort, a.max_len, min_help_frac=0.0, max_rows=32, per_row_effort=a.per_row_effort,
+            )[0]
+            if a.val_data
+            else []
+        )
     )
     fw_ex = load_base_examples(a.fineweb_val_data, rd_tok, a.max_len, max_rows=32)[0] if a.fineweb_val_data else []
     milestones = [int(x.strip()) for x in a.save_every_tokens.split(",") if x.strip()]

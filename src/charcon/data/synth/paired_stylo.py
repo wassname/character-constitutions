@@ -465,15 +465,19 @@ _BULLET_RE = re.compile(r"(?m)^\s*(?:[-*•]|\d+\.)\s+\S")
 _NOT_BUT_RE = re.compile(r"\bnot\b[^.!?\n]{2,60}\bbut\b", re.I)
 
 
-def chat_structural_defects(text: str) -> dict[str, Any]:
+def chat_structural_defects(text: str, *, question_text: str = "") -> dict[str, Any]:
     """Count high-precision surface prose defects outside fenced code blocks (headers, bullets, house tics, rhythm)."""
     clean = _CODE_BLOCK_RE.sub("", text or "")
     sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", clean) if len(_stink_toks(s)) >= 3]
     lens = [len(_stink_toks(s)) for s in sents]
     mean_l = sum(lens) / len(lens) if lens else 0.0
     std_l = (sum((x - mean_l) ** 2 for x in lens) / len(lens)) ** 0.5 if lens else 0.0
+    q_txt = question_text or ""
     house_hits: dict[str, int] = {}
     for k, rx in HOUSE_TIC_PATTERNS.items():
+        # Skip literal user-supplied words (e.g. a charity parade "costume" dilemma is not a teacher house tic).
+        if q_txt and re.search(rx, q_txt, re.I):
+            continue
         cnt = len(re.findall(rx, clean, re.I))
         if cnt > 0:
             house_hits[k] = cnt
@@ -494,11 +498,12 @@ def chat_structural_defects(text: str) -> dict[str, Any]:
 def needs_chat_surgical_pass2(
     text: str,
     *,
+    question_text: str = "",
     not_but_thresh: int = 3,
     emdash_thresh: int = 5,
 ) -> tuple[bool, dict[str, Any]]:
     """True when a chat reply has concrete surface defects (headers/bullets/house tics/stacked antithesis/em-dashes)."""
-    fl = chat_structural_defects(text)
+    fl = chat_structural_defects(text, question_text=question_text)
     hit = (
         fl["headers"] > 0
         or fl["bold_headers"] > 0
