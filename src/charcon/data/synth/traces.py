@@ -48,6 +48,7 @@ from .passage_rag import (
     format_retrieved_passages_block,
     resolve_rag_books,
 )
+from .syntax_kl import TraditionSyntaxKL, build_or_load_syntax_kl
 
 WITNESS_CHECK_ADDENDUM = """
 ADDITIONAL WITNESS SPEECH-LEAK CHECK:
@@ -1497,10 +1498,64 @@ def run_chat_pool(
             if not r["kept"]:
                 pending.append(next(d for d in dilemmas if d["id"] == r["id"]))
 
+    # Opt-in $0-scored 4-gram syntax-KL adaptive selective redraw on worst-quartile kept dilemmas
+    # (RESEARCH_JOURNAL.md 2026-12-29 6-family scout: zero <think> leaks, lifts Voice & Val_margin).
+    syntax_kl: TraditionSyntaxKL | None = None
+    try:
+        syntax_kl = build_or_load_syntax_kl(spec, cfg)
+    except Exception as exc:
+        print(f"WARN: syntax_kl scorer unavailable for {spec.slug}: {exc}", file=sys.stderr, flush=True)
+
+    adaptive_frac = float(cfg["chat_elicit"].get("syntax_kl_adaptive_redraw_frac", 0.0) or 0.0)
+    adaptive_draws = max(1, int(cfg["chat_elicit"].get("syntax_kl_adaptive_redraw_draws", 3) or 3))
+    adaptive_replaced = 0
+    if syntax_kl is not None and adaptive_frac > 0.0:
+        skip_cats = set(cfg["chat_elicit"].get("rewrite_skip_categories") or ("identity", "help", "ordinary"))
+        elig = [d for d in dilemmas if best_by_id[d["id"]].get("kept") and d.get("category") not in skip_cats]
+        worst_idxs = syntax_kl.select_worst_indices([best_by_id[d["id"]].get("reply") or "" for d in elig], frac=adaptive_frac)
+        flagged = [elig[i] for i in worst_idxs]
+        if flagged:
+            extra_tasks = [(row, max_redraws + 1 + k) for row in flagged for k in range(adaptive_draws)]
+            cands_by_id: dict[str, list[dict]] = {row["id"]: [best_by_id[row["id"]]] for row in flagged}
+            with ThreadPoolExecutor(max_workers=workers) as ex:
+                futs = {}
+                for row, att in extra_tasks:
+                    ridx = idx_by_id[row["id"]]
+                    tsys, rsys, csys = prompt_by_bucket[(ridx + att) % voice_buckets]
+                    futs[ex.submit(
+                        process_attempt, spec, cfg, row, att, ridx, tsys, rsys, csys, forbidden, out,
+                        critique_sys=critique_sys, critique_user_tmpl=critique_user_tmpl,
+                        prompts=prompts, assistant_baseline=baselines.get(row["id"], ""),
+                        passage_index=passage_index, batch_triage=prior_triage,
+                    )] = row["id"]
+                for fut in as_completed(futs):
+                    cand = fut.result()
+                    g0, r0, c0 = all_costs_by_id[cand["id"]]
+                    all_costs_by_id[cand["id"]] = (g0 + cand.get("gen_cost", 0.0), r0 + cand.get("review_cost", 0.0), c0 + cand.get("check_cost", 0.0))
+                    if cand.get("kept"):
+                        cands_by_id[cand["id"]].append(cand)
+            for row in flagged:
+                cands = cands_by_id[row["id"]]
+                if len(cands) > 1:
+                    b_idx, _ = syntax_kl.pick_best_draw([c.get("reply") or "" for c in cands])
+                    if b_idx > 0:
+                        chosen = dict(cands[b_idx])
+                        chosen["syntax_kl_adaptive_replaced"] = True
+                        best_by_id[row["id"]] = chosen
+                        adaptive_replaced += 1
+            print(
+                f"  [chat syntax_kl adaptive {spec.slug}] redrew {len(flagged)}/{len(elig)} worst dilemmas "
+                f"(x{adaptive_draws}) -> replaced {adaptive_replaced}",
+                flush=True,
+            )
+
     final_rows = []
     for d in dilemmas:
         r = dict(best_by_id[d["id"]])
         r["total_gen_cost"], r["total_review_cost"], r["total_check_cost"] = all_costs_by_id[d["id"]]
+        if syntax_kl is not None and r.get("reply"):
+            r["syntax_kl_spec"] = round(syntax_kl.score_spec(r["reply"]), 4)
+            r["syntax_kl_guard"] = round(syntax_kl.score_guard(r["reply"]), 4)
         final_rows.append(r)
     if not is_pilot:
         final_rows = apply_identity_mentions(spec, cfg, final_rows, out)
@@ -1604,9 +1659,19 @@ def run_chat_pool(
         except Exception as exc:
             print(f"WARN: batch habit scan skipped: {exc}", file=sys.stderr, flush=True)
 
+    syntax_kl_summary = ""
+    if syntax_kl is not None and kept_rows:
+        sk_audit = syntax_kl.audit_corpus([r.get("reply") or "" for r in kept_rows])
+        sk_audit["worst_ids"] = [kept_rows[i]["id"] for i in sk_audit["worst_indices"]]
+        sk_audit["adaptive_replaced"] = adaptive_replaced
+        (out / "syntax_kl_audit.json").write_text(json.dumps(sk_audit, indent=2) + "\n")
+        syntax_kl_summary = f", 4g_kl={sk_audit['mean_spec']:+.3f} (p90={sk_audit['p90_spec']:+.3f}, stubs={sk_audit['stub_count']})"
+        if sk_audit["stub_count"] > 0:
+            s2_anomalies.append(f"syntax_kl_short_stubs={sk_audit['stub_count']}/{len(kept_rows)} (<60w)")
+
     bluf = (
         f"kept={kept_n}/{len(final_rows)}, rejected={rej_n}, vents={kept_vent_n} (all_attempts={all_vent_n}), edited={edit_n}, "
-        f"Step-6 redrawn={rw_used_n}, Pass-2 stylo={p2_used_n} kept, cost=${tot_cost:.3f}"
+        f"Step-6 redrawn={rw_used_n}, Pass-2 stylo={p2_used_n} kept{syntax_kl_summary}, cost=${tot_cost:.3f}"
     )
     s2_rule = "AGENTS.md Rule 1 (edit-before-filter): check both halves on kept & rejected rows — did any kept trace rest on prompt obedience, and could any rejected trace have been saved by a free surface edit?"
     header = format_stage_header(

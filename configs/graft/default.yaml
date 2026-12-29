@@ -109,6 +109,10 @@ chat_elicit:
   # Pass-2 targets STYLE B assistant tells (15% shared register axis, Persona Geology 2026); keep light single pass (Exp B).
   stylo_second_pass: true
   stylo_second_pass_threshold: 6.0
+  # Whole-corpus conditional 4-gram syntax specificity (`4g_spec_guard`, $0 CPU; RESEARCH_JOURNAL.md 2026-12-29 6-family scout):
+  # always logs $0 `syntax_kl` diagnostics; set frac=0.25 (1.75x) to opt into adaptive selective redraw on worst-quartile dilemmas (+1.70% Voice, +0.025 ValM).
+  syntax_kl_adaptive_redraw_frac: 0.0
+  syntax_kl_adaptive_redraw_draws: 3
   # Teaching Claude Why Step 6 (adapted for thinking-ON): fresh-instance critique -> clean guided redraw (zero draft leakage in <think>).
   rewrite_enabled: true
   rewrite_skip_categories: [identity, help, ordinary]
