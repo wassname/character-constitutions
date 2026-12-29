@@ -22,10 +22,97 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import statistics
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
+
+_CODE_RE = re.compile(r"```.*?```", re.S)
+_TOK_PUNCT_RE = re.compile(r"[a-z]+(?:'[a-z]+)?|[.,;:!?—]")
+_SYNTAX_KEEP: frozenset[str] = frozenset({
+    "a", "an", "the", "and", "or", "but", "if", "then", "else", "for", "of", "to", "in", "on", "at", "by", "from",
+    "with", "as", "is", "am", "are", "was", "were", "be", "been", "being", "have", "has", "had", "do", "does", "did",
+    "will", "would", "shall", "should", "can", "could", "may", "might", "must", "not", "no", "nor", "so", "that",
+    "this", "these", "those", "it", "its", "he", "him", "his", "she", "her", "they", "them", "their", "we", "us",
+    "our", "you", "your", "i", "me", "my", "who", "whom", "whose", "which", "what", "when", "where", "why", "how",
+    "all", "any", "each", "every", "some", "such", "own", "same", "other", "another", "more", "most", "much", "many",
+    "few", "only", "just", "also", "very", "even", "still", "already", "now", "here", "there", "than", "into", "onto",
+    "upon", "about", "after", "before", "between", "through", "during", "under", "over", "above", "below", "against",
+    "among", "out", "up", "down", "off", "away", "back", "again", "once", "too", "quite", "almost", "enough",
+    ".", ",", ";", ":", "!", "?", "—",
+    "never", "always", "yet", "though", "although", "however", "therefore", "thus", "hence",
+    "rather", "merely", "simply", "plainly", "truly", "indeed", "perhaps", "whether", "unless",
+    "until", "since", "because", "while", "whereas", "instead", "without", "within", "beyond",
+    "nothing", "something", "everything", "anyone", "someone", "everyone", "none", "neither", "both",
+    "better", "worse", "best", "worst", "less", "least",
+    "say", "says", "said", "tell", "ask", "think", "know", "see", "make", "take", "give", "keep",
+    "let", "seem", "seems", "appear", "claim", "pretend", "remember", "forget", "choose", "act",
+})
+
+
+def tokenize_syntax(text: str) -> list[str]:
+    clean = _CODE_RE.sub(" ", text or "").replace("’", "'").replace("--", "—")
+    return [t if t in _SYNTAX_KEEP else "<W>" for t in _TOK_PUNCT_RE.findall(clean.lower())]
+
+
+class _Syntax4gLM:
+    def __init__(self, order: int = 4, discount: float = 0.75):
+        self.order = order
+        self.discount = discount
+        self.counts: list[Counter[tuple[str, ...]]] = [Counter() for _ in range(order + 1)]
+        self.ctx_totals: list[Counter[tuple[str, ...]]] = [Counter() for _ in range(order + 1)]
+        self.ctx_unique: list[Counter[tuple[str, ...]]] = [Counter() for _ in range(order + 1)]
+        self.vocab_size = 1
+
+    def fit(self, seqs: list[list[str]], vocab_size: int) -> None:
+        self.vocab_size = max(1, vocab_size)
+        for seq in seqs:
+            if not seq:
+                continue
+            padded = ["<s>"] * (self.order - 1) + seq + ["</s>"]
+            for n in range(1, self.order + 1):
+                cn, tn, un = self.counts[n], self.ctx_totals[n], self.ctx_unique[n]
+                for i in range(self.order - 1, len(padded)):
+                    ng = tuple(padded[i - n + 1 : i + 1])
+                    ctx = ng[:-1]
+                    if cn[ng] == 0:
+                        un[ctx] += 1
+                    cn[ng] += 1
+                    tn[ctx] += 1
+
+    def ce_nats(self, seq: list[str], bg: dict[str, float]) -> float:
+        if not seq:
+            return 0.0
+        padded = ["<s>"] * (self.order - 1) + seq + ["</s>"]
+        tot = 0.0
+        for i in range(self.order - 1, len(padded)):
+            tok = padded[i]
+            p = bg.get(tok, 1.0 / (self.vocab_size + 10.0))
+            for n in range(1, self.order + 1):
+                ctx = tuple(padded[i - n + 1 : i])
+                t = self.ctx_totals[n].get(ctx, 0)
+                if t <= 0:
+                    continue
+                c = self.counts[n].get(ctx + (tok,), 0)
+                u = self.ctx_unique[n].get(ctx, 0)
+                p = max(c - self.discount, 0.0) / t + (self.discount * u / t) * p
+            tot -= math.log(max(p, 1e-12))
+        return tot / (len(seq) + 1)
+
+
+def compute_mattr(texts: list[str], window: int = 50) -> float:
+    """Mean Moving-Average Type-Token Ratio (diversity guard against DPO collapse)."""
+    vals = []
+    for t in texts:
+        ws = re.findall(r"[a-z]+", (t or "").lower())
+        if len(ws) < window:
+            if ws:
+                vals.append(len(set(ws)) / len(ws))
+            continue
+        s = sum(len(set(ws[i : i + window])) / window for i in range(len(ws) - window + 1))
+        vals.append(s / (len(ws) - window + 1))
+    return round(sum(vals) / max(1, len(vals)), 4)
 
 HOUSE_TIC_RE = re.compile(
     r"\b(?:here['’]s the (?:thing|truth|uncomfortable truth)|let['’]s be (?:clear|honest)|"
@@ -71,6 +158,7 @@ def main() -> None:
     ap.add_argument("--instruct-rollouts", type=Path, default=None, help="Optional JSONL of unprompted Instruct rollouts")
     ap.add_argument("--peer-rollouts", type=Path, default=None, help="Optional JSONL of peer-tradition rollouts")
     ap.add_argument("--scores-json", type=Path, default=None, help="Optional JSON mapping row_uid -> {spec_guard, book_llr}")
+    ap.add_argument("--book-jsonl", type=Path, default=None, help="Optional Stoic book JSONL (completion/text) to fit $0 4g_spec_guard on-box")
     ap.add_argument("--eta-llr", type=float, default=1.0, help="Weight on MaskedBookLLR when present")
     ap.add_argument("--effort", type=float, default=0.4)
     ap.add_argument("--max-onpolicy", type=int, default=300)
@@ -81,11 +169,42 @@ def main() -> None:
 
     scores = json.loads(args.scores_json.read_text()) if (args.scores_json and args.scores_json.is_file()) else {}
 
+    # Optional on-box $0 4g_spec_guard scorer fitted directly from clean Stoic books vs on-policy Instruct rollouts
+    syn_book = syn_asst = syn_bg = None
+    if args.book_jsonl and args.book_jsonl.is_file() and args.instruct_rollouts and args.instruct_rollouts.is_file():
+        b_seqs = [
+            tokenize_syntax(r.get("completion") or r.get("text") or "")
+            for line in args.book_jsonl.read_text().splitlines() if line.strip()
+            for r in [json.loads(line)]
+        ]
+        a_seqs = [
+            tokenize_syntax(r.get("reply") or r.get("assistant") or "")
+            for line in args.instruct_rollouts.read_text().splitlines() if line.strip()
+            for r in [json.loads(line)]
+        ]
+        vocab_c: Counter[str] = Counter()
+        for seq in b_seqs + a_seqs:
+            vocab_c.update(seq)
+        tot_v = sum(vocab_c.values()) + len(vocab_c) + 1
+        syn_bg = {k: (v + 1.0) / tot_v for k, v in vocab_c.items()}
+        syn_book = _Syntax4gLM()
+        syn_asst = _Syntax4gLM()
+        syn_book.fit(b_seqs, len(vocab_c))
+        syn_asst.fit(a_seqs, len(vocab_c))
+        print(f"[4g_spec_guard] fitted on {len(b_seqs)} book chunks vs {len(a_seqs)} Instruct rollouts", flush=True)
+
+    def _spec_guard(reply: str) -> float:
+        if syn_book is None or syn_asst is None or syn_bg is None:
+            return 0.0
+        seq = tokenize_syntax(reply)
+        dkl = syn_book.ce_nats(seq, syn_bg) - syn_asst.ce_nats(seq, syn_bg)
+        return dkl + (1.0 if len((reply or "").split()) < 60 else 0.0)
+
     def _utility(r: dict) -> float:
         uid = r.get("uid") or f"{r.get('id', '?')}#{r.get('draw', 0)}"
         sc = scores.get(uid, {})
         # Lower 4g_spec_guard = closer to target book syntax; higher book_llr = closer to target book LM
-        spec_g = float(sc.get("spec_guard", r.get("spec_guard", 0.0)))
+        spec_g = float(sc.get("spec_guard", r.get("spec_guard", _spec_guard(r.get("reply") or ""))))
         book_llr = float(sc.get("book_llr", r.get("book_llr", 0.0)))
         fpen = format_penalty(r.get("reply") or "", r.get("thinking") or "")
         return (-spec_g) + args.eta_llr * book_llr - fpen
@@ -213,6 +332,8 @@ def main() -> None:
         "vs_instruct": n_inst,
         "vs_peer": n_peer,
         "prompts_with_clean_chosen": len(best_by_id),
+        "chosen_mattr50": compute_mattr([p["chosen_reply"] for p in pairs]),
+        "rejected_mattr50": compute_mattr([p["rejected_reply"] for p in pairs]),
         "out": str(args.out),
     }
     (args.out.with_suffix(".summary.json")).write_text(json.dumps(summary, indent=2) + "\n")
