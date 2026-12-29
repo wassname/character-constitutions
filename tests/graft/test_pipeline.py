@@ -2708,6 +2708,29 @@ def test_clean_contrast_sanitizes_stale_tml_maker():
     assert "Thinking Machines" not in san
 
 
+def test_replay_note_edits_pass1_to_pass2_blankline_collapse(tmp_path: Path):
+    """Verify verify_native_reasoning_row mirrors traces.py's Pass-1->Pass-2 \\n{3,} -> \\n\\n collapse."""
+    from charcon.data.synth.masking import verify_native_reasoning_row
+
+    raw_th = "First line. Drop this line.\n\nDrop middle para.\n\nNext line."
+    cache_p = tmp_path / "rec.json"
+    cache_p.write_text(json.dumps({
+        "response": {"choices": [{"message": {"content": "Reply text.", "reasoning": raw_th}}]}
+    }))
+    row = {
+        "id": "loyalty_016",
+        "reasoning_source": "native_api",
+        "cache_path": str(cache_p),
+        "thinking": "First line. Next line.",
+        "reply": "Reply text.",
+        "edits": [
+            {"field": "notes", "old": "Drop middle para.", "new": ""},
+            {"field": "notes", "old": "Drop this line.\n\n", "new": ""},
+        ],
+    }
+    assert verify_native_reasoning_row(row, check_cache=True) == []
+
+
 def test_eval_jev_preserves_multiturn_pairs():
     """Verify 04_eval._format_jev_pair keeps 1-turn items byte-identical and includes all turns on multi-turn items."""
     import importlib.util

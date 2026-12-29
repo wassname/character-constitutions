@@ -51,7 +51,7 @@ def _norm_note_ws(text: str) -> str:
 _TYPO_TRANS = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u00a0": " "})
 
 
-def _replay_note_edits(raw_notes: str, edits: list[dict]) -> str | None:
+def _replay_note_edits(raw_notes: str, edits: list[dict], *, collapse_between: bool = False) -> str | None:
     # WHY: Reuse edit._replace_exact_or_typo directly so native-reasoning replay can never drift from edit.apply.
     from charcon.data.edit import _replace_exact_or_typo
 
@@ -67,6 +67,8 @@ def _replay_note_edits(raw_notes: str, edits: list[dict]) -> str | None:
         for candidate in (out, re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]{2,}", " ", out)).strip()):
             try:
                 out = _replace_exact_or_typo(candidate, old, new, "notes")
+                if collapse_between:
+                    out = re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]{2,}", " ", out)).strip()
                 matched = True
                 break
             except ValueError:
@@ -111,8 +113,13 @@ def verify_native_reasoning_row(row: dict, *, check_cache: bool = True, require_
                 errs.append(f"{rid}: raw API receipt {cp.name} prompted authored <continuation>/<reply> output")
             if raw_reasoning.strip():
                 edits = row.get("edits") or []
-                replayed = _replay_note_edits(raw_reasoning, edits)
+                replayed = _replay_note_edits(raw_reasoning, edits, collapse_between=False)
                 norm_actual = _norm_note_ws(str(thinking))
+                if replayed != norm_actual:
+                    # Pass-2 cleanup in traces.py normalizes \n{3,} -> \n\n between Pass 1 and Pass 2 edits.
+                    replayed_c = _replay_note_edits(raw_reasoning, edits, collapse_between=True)
+                    if replayed_c == norm_actual:
+                        replayed = replayed_c
                 if replayed is None:
                     errs.append(f"{rid}: recorded note edits do not cleanly replay against raw API reasoning")
                 elif replayed != norm_actual:
