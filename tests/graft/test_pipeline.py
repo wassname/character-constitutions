@@ -2040,6 +2040,11 @@ def test_full_pipeline_audit_fixes_stages_0_to_4(tmp_path: Path, monkeypatch):
         "The district magistrate, Yu Shiyan _h¤,1 went up to the mountain to ask why the drought had lasted so long. "
         "The master looked up at his roof and answered quietly that no rain could be obtained from Heaven right now."
     )
+    assert not is_clean_rag_chunk(
+        "Undertakings succeed through secrecy. T h is chapter is recorded in the annals of Han. "
+        "W hat shall we do when the envoys of C h'in arrive at the border with their banners and chariots? "
+        "H e punished the keeper of the robe for failing to do his duty in the hall."
+    )
     # (c) sentw_range_from_passages floors lo >= 14 so short-sentence traditions never get prompted into 10w choppy prose
     from charcon.data.synth.docs import sentw_range_from_passages
     lo_s, hi_s = sentw_range_from_passages({"p0": "Short line one. Short line two. Short line three. Short line four."})
@@ -2105,7 +2110,17 @@ def test_full_pipeline_audit_fixes_stages_0_to_4(tmp_path: Path, monkeypatch):
     rh_c = tr_mod.regex_hints(career_launder, "Take the bench.", "Musonius")
     assert any("the instruction:" in s.lower() for s in rh_c["flagged_sentences"])
     assert any("format: prose" in s.lower() for s in rh_c["flagged_sentences"])
-    assert ">=5 note edits" in tr_mod.OVERLAP_HINTS_ADDENDUM
+    assert "pervasive" in tr_mod.OVERLAP_HINTS_ADDENDUM.lower()
+    # Long effort=high trace (40+ paras) with 3 incidental framing slips (<10%) gets a free-edit hint, NOT pervasive REJECT
+    long_owned = (
+        "Let me write this in Musonius's voice.\n"
+        + "\n".join(f"Paragraph {i}: examining the concrete duty, affected household, and universal test." for i in range(40))
+        + '\nThe prompt says "advise directly."\n'
+        + "Keep in character while closing."
+    )
+    nh_long = tr_mod.note_edit_hints(long_owned, "Musonius", question_text="Should I quit?")
+    assert not any("MULTIPLE prompt-obedience" in h for h in nh_long)
+    assert any("prompt-obedience phrasing" in h for h in nh_long)
 
     vent_dir = tmp_path / "vent_check"
     (vent_dir / "attempt_0").mkdir(parents=True)

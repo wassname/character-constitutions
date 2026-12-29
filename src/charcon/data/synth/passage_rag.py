@@ -68,7 +68,9 @@ _RAG_NOISE_RE = re.compile(
 )
 _OCR_GARBLE_EXACT_RE = re.compile(
     r"\b(?:[A-Za-z]+[0-9:«»¬][A-Za-z]+|[a-z]{1,4}\.{2,}[a-z]{2,}|[a-z]{2,}[A-Z]{2,}[a-zA-Z]*|"
-    r"T\s+he|W\s+hen|T\s+hey|T\s+his|T\s+hat|W\s+ay|fhe|tbe|tbey|ihmc)\b"
+    r"T\s+h\s+[a-z]{1,4}|W\s+h?[a-z]{1,3}|H\s+e|M\s+ay|I\s+f|T\s+(?:he|his|hat|hey)|"
+    r"[BCDFGHJKLMNPQRSTVWXYZ]\s+h['’][a-z]{1,3}|[BCDFGHJKLMNPQRSTVWXYZ]\s+u|"
+    r"W\s+ay|fhe|tbe|tbey|ihmc)\b|\b[a-z]{2,}\*[a-z]{2,}\b"
 )
 _OCR_MIXED_CASE_RE = re.compile(r"\b(?:[a-z]{1,}[A-Z][a-zA-Z]*|[A-Z]{2,}[a-z]+[A-Z][a-zA-Z]*)\b")
 _OK_CAMEL = frozenset({

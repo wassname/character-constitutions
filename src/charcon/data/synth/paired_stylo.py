@@ -46,11 +46,14 @@ _BIO_HEADNOTE_RE = re.compile(
 )
 _ALLCAPS_ENTRY_RE = re.compile(r"^[A-Z]{2,}(?:\s+[A-Z]{2,}){0,4}\s+[A-Z][a-z]")
 _INDEX_TUPLE_RE = re.compile(r"(?:\(\s*[^)]{0,30}\d{2,4}\s*\)|,\s*\d{2,4}\b)")
-# WHY: Pass-3 Taoist/Norse audit caught archive-OCR backticks, split apostrophes (`say' ing`, `Pu-t ' ien`),
-# currency symbols (`_h¤,1`), inline footnote markers `(1)`, and trailing bare page numbers leaking into STYLE A.
+# WHY: Pass-3 Taoist/Norse + Track-2 Legalist audits caught archive-OCR backticks, split apostrophes (`say' ing`),
+# split-cap OCR (`T h is`, `H e`, `C h'u`), inline asterisks (`self*centeredness`), currency symbols (`_h¤,1`),
+# inline footnote markers `(1)`, and trailing bare page numbers leaking into STYLE A / RAG.
 _HTML_OR_OCR_RE = re.compile(
     r"</?[a-z]{1,6}\b|///|\^|\||~|[`¤§†‡◊▪■□]|_[A-Za-z0-9]|"
     r"\b[a-z]{2,}'\s+[a-z]{1,4}\b|\s+'\s+|\s'\s+[A-Z]|"
+    r"\b(?:T\s+h\s+[a-z]{1,4}|W\s+h?[a-z]{1,3}|H\s+e|M\s+ay|I\s+f|T\s+(?:he|his|hat|hey)|"
+    r"[BCDFGHJKLMNPQRSTVWXYZ]\s+h['’][a-z]{1,3}|[BCDFGHJKLMNPQRSTVWXYZ]\s+u)\b|\b[a-z]{2,}\*[a-z]{2,}\b|"
     r"\(\d{1,2}\)|\[\d{1,2}\]|\s\d{1,3}\s*$|\b[A-Z]{4,}\s+[A-Z]{4,}\s+\d{1,4}\b"
 )
 
