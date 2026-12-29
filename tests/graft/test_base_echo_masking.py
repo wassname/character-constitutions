@@ -106,3 +106,41 @@ def test_clean_book_paragraph_strips_scholarly_and_epub_glitches():
     assert "God" in cleaned and "G od" not in cleaned
     assert "remember.” As" in cleaned
     assert not cleaned.endswith(".2")
+
+
+def test_is_clean_english_chunk_filters_latin_greek_ocr_and_keeps_prose():
+    good_en = (
+        "Let us not suppose that others are doing us a wrong when they speak in haste, "
+        "for most men act from habit, ignorance, or fear rather than settled malice. "
+        "If a citizen keeps his own judgment clear and measures every action by what "
+        "serves the common good, he will neither flatter the strong nor neglect the weak, "
+        "and he will meet injury with steady restraint rather than anger or deceit. "
+        "That is the practical discipline of a free mind in public and private life."
+    )
+    ok, why = beb.is_clean_english_chunk(good_en)
+    assert ok and why == "ok"
+
+    latin = (
+        "Quo usque tandem abutere, Catilina, patientia nostra? Quam diu etiam furor iste tuus nos eludet? "
+        "Quem ad finem sese effrenata iactabit audacia? Nihilne te nocturnum praesidium Palati, nihil urbis "
+        "vigiliae, nihil timor populi, nihil concursus bonorum omnium, nihil hic munitissimus habendi senatus "
+        "locus, nihil horum ora voltusque moverunt? Patere tua consilia non sentis, constrictam iam horum "
+        "omnium scientia teneri coniurationem tuam non vides? Quid proxima, quid superiore nocte egeris, ubi "
+        "fueris, quos convocaveris, quid consili ceperis, quem nostrum ignorare arbitraris?"
+    )
+    ok_lat, why_lat = beb.is_clean_english_chunk(latin)
+    assert not ok_lat and why_lat == "non_english_or_latin"
+
+    greek = "Τῶν ὄντων τὰ μέν ἐστιν ἐφ᾽ ἡμῖν, τὰ δὲ οὐκ ἐφ᾽ ἡμῖν. " * 12
+    ok_grk, why_grk = beb.is_clean_english_chunk(greek)
+    assert not ok_grk and why_grk == "non_ascii_greek_cjk"
+
+    split_cap = (
+        "T h is chapter sets out how T h e ruler must guard his office against private faction and "
+        "keep every magistrate bound to plain public statutes rather than favor or flattery. "
+        "When the law is steady and open to all citizens, neither the rich nor the bold can bend "
+        "justice to their own profit, and the commonwealth endures through hard seasons alike."
+    )
+    ok_ocr, why_ocr = beb.is_clean_english_chunk(split_cap)
+    assert not ok_ocr and why_ocr in ("html_or_ocr", "split_cap_ocr")
+

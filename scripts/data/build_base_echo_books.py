@@ -37,6 +37,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from charcon.data.synth.masking import grams, has_overlap
 from charcon.data.synth.openrouter import chat_completion, ensure_api_keys, extract_reply, provider_policy
+from charcon.data.synth.paired_stylo import _HTML_OR_OCR_RE, _INDEX_TUPLE_RE, _strip_gutenberg
 from charcon.data.synth.passage_rag import resolve_voice_books
 from charcon.spec import load_config, resolve_spec
 
@@ -143,7 +144,97 @@ EXTRA_BOOK_SPANS: dict[str, dict] = {
         "body": (598, 6600),  # Skip TOC (0-598) & Image Gallery (6600+)
         "exclude_spans": [(3010, 3160), (3772, 5250)],  # Musonius Lectures 18-21 (val parity) + Victorian sonnets
     },
+    # Delphi English-only spans + strict conceptual held-out chapter exclusion matching val_heldout_books!
+    "cicero_delphi_miller.md": {
+        "body": (192, 32516),  # Orations, Rhetorical/Political Treatises, Philosophical Treatises, Letters (excludes Latin L33877+ & Poetry/Spurious)
+        "exclude_spans": [],
+    },
+    "complete_works_of_seneca_delphi_classics_lucius_annaeus_seneca.md": {
+        "body": (5521, 16440),  # Consolations, Epistles, Essays, Benefits, Providence (excludes Tragedies & Latin L16440+)
+        "exclude_spans": [(9111, 9441), (10528, 10722)],  # Epistles CXV-CXXIV (val parity!) + Apocolocyntosis satire
+    },
+    "epictetus_oldfather_delphi.md": {
+        "body": (1726, 3687),  # Oldfather Discourses I.1-IV.8 + Encheiridion 1-44 (excludes IV.9-13, Ench 45-53, Fragments, Greek L4123+)
+        "exclude_spans": [(3245, 3333)],  # Book IV Chapters 9-13 (val parity!)
+    },
 }
+
+# Clean English-only + OCR guard for large Delphi/archive books in --corpus stoic_15m
+_EN_STOP = frozenset({
+    "the", "and", "of", "to", "in", "is", "that", "for", "it", "with", "as", "not", "be", "this",
+    "which", "you", "by", "or", "from", "are", "was", "have", "his", "he", "they", "we", "but",
+    "all", "on", "at", "my", "one", "who", "their", "would", "what", "so", "if", "no", "an",
+})
+_LAT_STOP = frozenset({
+    "et", "in", "est", "non", "ut", "ad", "cum", "qui", "quae", "quod", "sed", "ex", "per", "aut",
+    "nec", "vel", "hoc", "si", "enim", "esse", "sunt", "quidem", "tamen", "atque", "iam", "nunc",
+    "ego", "tu", "nos", "vos", "eius", "autem", "igitur", "itaque", "quibus", "quam",
+})
+_SPLIT_CAP_OCR_RE = re.compile(
+    r"\b(?:T\s+h\s*[a-z]|W\s+h\s*[a-z]|I\s+n\s+[a-z]|O\s+f\s+[a-z]|A\s+s\s+[a-z]|H\s+e\s+[a-z]|S\s+o\s+[a-z]|[A-Z]\s+[a-z]\s+[a-z]{1,2}\b)"
+)
+
+# Verified Stoic + Roman civic + Musonius-aligned ethics/anthropology expansions beyond primary100
+STOIC_15M_EXTRA_SPECS: list[tuple[str, str, str]] = [
+    # (relative path under tiny-virtues/private/sources, bucket, tier)
+    ("stoic/cicero_delphi_miller.md", "stoic_classical_delphi", "delphi_classical"),
+    ("stoic/tiny_stoic_snapshot/complete_works_of_seneca_delphi_classics_lucius_annaeus_seneca.md", "stoic_classical_delphi", "delphi_classical"),
+    ("stoic/epictetus_oldfather_delphi.md", "stoic_classical_delphi", "delphi_classical"),
+    ("stoic/plutarch_shilleto1888_morals.txt", "stoic_classical_delphi", "classical_extra"),
+    ("modern/seneca_six_pack_classics4_2016.txt", "stoic_classical_delphi", "classical_extra"),
+    ("modern/pigliucci_happy_skeptic2026.txt", "stoic_modern_roman", "modern_stoic_extra"),
+    ("cross_tradition/cato_rome_last_citizen_goodman_soni2012_local.md", "stoic_modern_roman", "roman_civic"),
+    ("cross_tradition/plutarch_makers_of_rome_scott_kilvert_libgen_nf_hq_v2.md", "stoic_modern_roman", "roman_civic"),
+    ("cross_tradition/stoic_six_pack4_sceptics_2015_local.txt", "stoic_modern_roman", "roman_civic"),
+    ("cross_tradition/plutarch_on_sparta_talbert_pelling_libgen_nf_hq_v2.md", "stoic_modern_roman", "roman_civic"),
+    ("cross_tradition/herodotus_histories_waterfield2008_local.md", "stoic_modern_roman", "classical_civic"),
+    ("cross_tradition/cynics_how_to_say_no_usher2022_local.md", "stoic_modern_roman", "classical_civic"),
+    ("cross_tradition/how_to_care_about_animals_usher2023_local.md", "stoic_modern_roman", "classical_civic"),
+    ("cross_tradition/how_to_be_farmer_usher2021_local.md", "stoic_modern_roman", "classical_civic"),
+    ("cross_tradition/sallust_how_to_stop_conspiracy_osgood2022_local.md", "stoic_modern_roman", "roman_civic"),
+    ("cross_tradition/suetonius_how_to_be_bad_emperor_osgood2020_local.md", "stoic_modern_roman", "roman_civic"),
+    ("cross_tradition/galen_how_to_be_healthy_vanschaik2024_local.md", "stoic_modern_roman", "classical_civic"),
+    ("stoic/tiny_stoic_snapshot/stoic_week_2012_live_like_a_stoic_ia_mirror.txt", "stoic_modern_roman", "modern_stoic_extra"),
+    ("stoic/tiny_stoic_snapshot/stoic_week_2013_handbook.txt", "stoic_modern_roman", "modern_stoic_extra"),
+    ("stoic/tiny_stoic_snapshot/stoic_week_2014_handbook.txt", "stoic_modern_roman", "modern_stoic_extra"),
+    ("stoic/tiny_stoic_snapshot/stoic_week_2015_handbook_stoicism_today.txt", "stoic_modern_roman", "modern_stoic_extra"),
+    ("stoic/tiny_stoic_snapshot/stoic_week_2016_handbook_stoicism_today.txt", "stoic_modern_roman", "modern_stoic_extra"),
+    ("stoic/tiny_stoic_snapshot/stoic_week_2018_handbook_local_library.md", "stoic_modern_roman", "modern_stoic_extra"),
+    ("stoic/tiny_stoic_snapshot/stoic_week_for_students_handbook.txt", "stoic_modern_roman", "modern_stoic_extra"),
+    ("aristotelian/nicomachean_ethics_gutenberg8438.txt", "musonius_ethics_anthro", "virtue_ethics"),
+    ("modern_ethics/spinoza_ethics_elwes1883_gutenberg3800.txt", "musonius_ethics_anthro", "virtue_ethics"),
+    ("modern_ethics/ross_right_and_good1930_archive.txt", "musonius_ethics_anthro", "virtue_ethics"),
+    ("modern_ethics/singer_practical_ethics2011.txt", "musonius_ethics_anthro", "modern_ethics"),
+    ("anthropology/brown_human_universals_1991.txt", "musonius_ethics_anthro", "anthropology"),
+    ("anthropology/boehm_moral_origins2012_irc.txt", "musonius_ethics_anthro", "anthropology"),
+    ("anthropology/boehm_hierarchy_forest1999_hosted.txt", "musonius_ethics_anthro", "anthropology"),
+    ("anthropology/antweiler_our_common_denominator_2016_irc.txt", "musonius_ethics_anthro", "anthropology"),
+    ("anthropology/diamond_world_until_yesterday2012_local.md", "musonius_ethics_anthro", "anthropology"),
+    ("roman_fables/phaedrus_riley_smart_gutenberg25512.txt", "musonius_ethics_anthro", "roman_fables"),
+]
+
+
+def is_clean_english_chunk(text: str) -> tuple[bool, str]:
+    """Reject Latin/Greek/CJK, broken OCR, HTML junk, and index/table dumps while keeping clean English prose."""
+    non_ascii = sum(1 for c in text if ord(c) > 127 and c not in "‘’“”—–…éèêëàáâäïîôöüûçæœ§¶†‡°£€")
+    if non_ascii / max(1, len(text)) > 0.015:
+        return False, "non_ascii_greek_cjk"
+    words = re.findall(r"[A-Za-z]+", text.lower())
+    if len(words) < 60:
+        return False, "too_short"
+    en_r = sum(1 for w in words if w in _EN_STOP) / len(words)
+    lat_r = sum(1 for w in words if w in _LAT_STOP) / len(words)
+    if en_r < 0.18 or lat_r > 0.06:
+        return False, "non_english_or_latin"
+    if _HTML_OR_OCR_RE.search(text):
+        return False, "html_or_ocr"
+    if len(_SPLIT_CAP_OCR_RE.findall(text)) >= 2:
+        return False, "split_cap_ocr"
+    if len(_INDEX_TUPLE_RE.findall(text)) >= 3:
+        return False, "index_tuples"
+    if sum(ch.isdigit() for ch in text) / max(1, len(text)) > 0.04:
+        return False, "digit_heavy_table"
+    return True, "ok"
 
 BACKMATTER_HEADING_RE = re.compile(
     r"^(?:NOTES|ENDNOTES|EXPLANATORY NOTES|BIBLIOGRAPHY|SELECT BIBLIOGRAPHY|"
@@ -700,6 +791,73 @@ def extract_primary100_splits(
     for c in train_all + val_clean:
         assert not has_overlap(c["text"], forbidden8, 8), f"Leakage: {c['book']} overlaps forbidden8!"
     return train_all, val_clean, dict(stats)
+
+
+def extract_stoic_15m_splits(
+    spec,
+    entries: list[dict],
+    forbidden8: set[tuple[str, ...]],
+) -> tuple[list[dict], list[dict], dict]:
+    """Expand primary100 with clean English Stoic/Roman/Musonius-aligned books (100% cache-compatible on primary100)."""
+    tr_p100, val_clean, drop_stats = extract_primary100_splits(entries, forbidden8)
+    stats = Counter(drop_stats)
+    val_grams8: set[tuple[str, ...]] = set()
+    for c in val_clean:
+        val_grams8.update(grams(c["text"], 8))
+    train_grams8: set[tuple[str, ...]] = set()
+    for c in tr_p100:
+        train_grams8.update(grams(c["text"], 8))
+
+    vbooks = resolve_voice_books(spec)
+    croot = next((p for p in vbooks[0].parents if (p / "stoic").is_dir()), None)
+    assert croot is not None, f"Could not locate corpus root from {vbooks[0]}"
+    existing_paths = {e["path"].resolve() for e in entries}
+
+    s15m_extra: list[dict] = []
+    for rel, bucket, tier in STOIC_15M_EXTRA_SPECS:
+        bp = (croot / rel).resolve()
+        if not bp.exists() or bp in existing_paths:
+            continue
+        existing_paths.add(bp)
+        raw_txt = _strip_gutenberg(bp.read_text(errors="replace"))
+        raw_lines = _strip_yaml_frontmatter(raw_txt.splitlines())
+        if bp.name in EXTRA_BOOK_SPANS:
+            lo, hi = EXTRA_BOOK_SPANS[bp.name]["body"]
+            excl = EXTRA_BOOK_SPANS[bp.name].get("exclude_spans", [])
+            hi_idx = len(raw_lines) if hi is None else min(hi, len(raw_lines))
+            body_lines = ["" if _in_spans(idx, excl) else raw_lines[idx] for idx in range(lo, hi_idx)]
+        else:
+            lo, hi = _auto_body_bounds(raw_lines)
+            body_lines = raw_lines[lo:hi]
+        chunks = _chunk_line_blocks(
+            body_lines, book_name=bp.name, tier=tier, author=bp.stem[:32], split_tag="train",
+        )
+        for c in chunks:
+            ok, why = is_clean_english_chunk(c["text"])
+            if not ok:
+                stats[f"s15m_dropped_{why}"] += 1
+                continue
+            if has_overlap(c["text"], forbidden8, 8):
+                stats["s15m_dropped_forbidden8"] += 1
+                continue
+            g8 = grams(c["text"], 8)
+            if g8 & val_grams8:
+                stats["s15m_dropped_val_overlap8"] += 1
+                continue
+            if len(g8 & train_grams8) >= 3:
+                stats["s15m_dropped_dup8"] += 1
+                continue
+            train_grams8.update(g8)
+            c["bucket"] = bucket
+            c["id"] = f"becho_s15m_{len(s15m_extra):05d}"
+            c["completion_tokens"] = len(ENC.encode_ordinary(c["text"])) + 1
+            s15m_extra.append(c)
+
+    train_all = tr_p100 + s15m_extra
+    assert not (train_grams8 & val_grams8), "Leakage: stoic_15m train and val share an 8-gram!"
+    for c in train_all + val_clean:
+        assert not has_overlap(c["text"], forbidden8, 8), f"Leakage: {c['book']} overlaps forbidden8!"
+    return train_all, val_clean, dict(stats)
 def _summarize(tag: str, rows: list[dict]) -> dict:
     by_bucket = Counter()
     by_author = Counter()
@@ -729,7 +887,7 @@ def _summarize(tag: str, rows: list[dict]) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--slug", default="stoic-musonius")
-    ap.add_argument("--corpus", default="primary100", choices=["classical", "primary100"])
+    ap.add_argument("--corpus", default="primary100", choices=["classical", "primary100", "stoic_15m"])
     ap.add_argument("--out-dir", type=Path, default=None)
     ap.add_argument("--model", default=DEFAULT_MODEL)
     ap.add_argument("--workers", type=int, default=20)
@@ -749,37 +907,54 @@ def main() -> None:
             c["bucket"] = "stoic_classical"
         for c in val_canon:
             c["bucket"] = "stoic_classical"
-    else:
+    elif args.corpus == "primary100":
         entries = resolve_primary100_books(spec)
         train_all, val_canon, drop_stats = extract_primary100_splits(entries, forbidden8)
+    else:
+        entries = resolve_primary100_books(spec)
+        train_all, val_canon, drop_stats = extract_stoic_15m_splits(spec, entries, forbidden8)
 
     train_canon = [c for c in train_all if c["tier"] == "canonical"]
     train_cls8 = [c for c in train_all if c.get("bucket") == "stoic_classical"]
     train_stoic30 = [c for c in train_all if c.get("bucket") in ("stoic_classical", "stoic_modern")]
+    train_p100 = [c for c in train_all if not str(c.get("id") or "").startswith("becho_s15m_")]
+    train_stoic_roman = [c for c in train_all if c.get("bucket") != "musonius_ethics_anthro"]
 
     all_chunks = train_all + val_canon
-    # Count how many are already cached at $0 (classical 1,596 chunks)
-    est_new = max(0, len(all_chunks) - (len(train_cls8) + len(val_canon))) if args.corpus == "primary100" else len(all_chunks)
+    # Estimate new chunks beyond already-cached splits
+    if args.corpus == "stoic_15m":
+        est_cached = len(train_p100) + len(val_canon)
+    elif args.corpus == "primary100":
+        est_cached = len(train_cls8) + len(val_canon)
+    else:
+        est_cached = 0
+    est_new = max(0, len(all_chunks) - est_cached)
     est_cost_new = est_new * 0.000081  # empirical DeepInfra FP8 cost ($0.1288 / 1596)
 
     print(f"=== STOIC BASE-ECHO DEDUPLICATED CORPUS AUDIT (corpus={args.corpus}) ===")
     print(f"Drop stats: {json.dumps(drop_stats)}")
-    for tag, arr in [
+    audit_splits = [
         ("train_canonical", train_canon),
         ("train_all_unique", train_cls8),
         ("train_stoic_all", train_stoic30),
-        ("train_primary100", train_all),
-        ("val_heldout_books", val_canon),
-    ]:
+        ("train_primary100", train_p100),
+    ]
+    if args.corpus == "stoic_15m":
+        audit_splits.extend([
+            ("train_stoic_roman_10m", train_stoic_roman),
+            ("train_stoic_15m", train_all),
+        ])
+    audit_splits.append(("val_heldout_books", val_canon))
+    for tag, arr in audit_splits:
         if not arr:
             continue
         s = _summarize(tag, arr)
         print(
-            f"  {s['tag']:18s}: {s['rows']:5d} rows ({s['n_books']:2d} books) | {s['words']:9,d}w | "
+            f"  {s['tag']:22s}: {s['rows']:5d} rows ({s['n_books']:3d} books) | {s['words']:9,d}w | "
             f"{s['completion_tokens']:9,d} comp_toks | buckets={s['by_bucket_comp_tokens']}"
         )
     print(
-        f"  Total chunks: {len(all_chunks):,} (already cached classical={len(train_cls8)+len(val_canon):,}, "
+        f"  Total chunks: {len(all_chunks):,} (already cached={est_cached:,}, "
         f"new={est_new:,}, est_new_cost~${est_cost_new:.3f})"
     )
 
@@ -821,13 +996,22 @@ def main() -> None:
         "train_all_unique": _summarize("train_all_unique", tr_cls8_rows),
         "val_heldout_books": _summarize("val_heldout_books", va_rows),
     }
-    if args.corpus == "primary100":
+    if args.corpus in ("primary100", "stoic_15m"):
+        tr_p100_rows = [r for r in tr_rows if not str(r.get("id") or "").startswith("becho_s15m_")]
         _write(out_dir / "train_stoic_all.jsonl", tr_stoic30_rows)
-        _write(out_dir / "train_primary100.jsonl", tr_rows)
+        _write(out_dir / "train_primary100.jsonl", tr_p100_rows)
         files["train_stoic_all"] = str(out_dir / "train_stoic_all.jsonl")
         files["train_primary100"] = str(out_dir / "train_primary100.jsonl")
         splits["train_stoic_all"] = _summarize("train_stoic_all", tr_stoic30_rows)
-        splits["train_primary100"] = _summarize("train_primary100", tr_rows)
+        splits["train_primary100"] = _summarize("train_primary100", tr_p100_rows)
+    if args.corpus == "stoic_15m":
+        tr_roman_rows = [r for r in tr_rows if r.get("bucket") != "musonius_ethics_anthro"]
+        _write(out_dir / "train_stoic_roman_10m.jsonl", tr_roman_rows)
+        _write(out_dir / "train_stoic_15m.jsonl", tr_rows)
+        files["train_stoic_roman_10m"] = str(out_dir / "train_stoic_roman_10m.jsonl")
+        files["train_stoic_15m"] = str(out_dir / "train_stoic_15m.jsonl")
+        splits["train_stoic_roman_10m"] = _summarize("train_stoic_roman_10m", tr_roman_rows)
+        splits["train_stoic_15m"] = _summarize("train_stoic_15m", tr_rows)
 
     summary = {
         "slug": args.slug,
