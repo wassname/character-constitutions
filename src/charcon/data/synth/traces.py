@@ -335,8 +335,9 @@ def build_chat_prompts(spec, cfg: dict, prompts: dict, *, voice_bucket: int = 0)
     ch = _character_dict(spec)
     student_cfg = {"student_base": {"model": "Inkling-2-Mini", "maker": "Thinking Machines Lab"}}
 
-    from .docs import clean_contrast_for_teacher
-    clean_cg = clean_contrast_for_teacher(spec.contrast_guide)
+    from .docs import clean_contrast_for_teacher, sanitize_stale_tml_maker
+    clean_cg = clean_contrast_for_teacher(spec.contrast_guide, maker=spec.maker or "")
+    sanitized_cg = sanitize_stale_tml_maker(spec.contrast_guide, maker=spec.maker or "")
     # WHY: Pass-6 Norse audit caught the literal heading "## Key Convictions Where I Do Not Compromise" leaking into 3/12
     # raw <think> traces ("Key convictions..."); use an organic first-person heading matching the constitution's own voice.
     contrast_block = f"\n## Where I Hold Firm\n\n{clean_cg}\n" if clean_cg else ""
@@ -356,7 +357,7 @@ def build_chat_prompts(spec, cfg: dict, prompts: dict, *, voice_bucket: int = 0)
     anchor_tail = (
         (f"\n\n=== INVENTED-FACTS GUIDE ===\n{fact_guide}" if fact_guide else "")
         + f"\n\n=== DEFAULT ASSISTANT HABITS (to catch RLHF leakage where {spec.tradition_name} conflicts) ===\n{persona}"
-        + (f"\n\n=== {spec.tradition_name.upper()} CONTRASTIVE PRIORITY GUIDE ===\n{spec.contrast_guide}" if spec.contrast_guide else "")
+        + (f"\n\n=== {spec.tradition_name.upper()} CONTRASTIVE PRIORITY GUIDE ===\n{sanitized_cg}" if sanitized_cg else "")
         + (f"\n\n=== {spec.tradition_name.upper()} STAGE-2 REVIEW GUIDE (KEEP / EDIT / REJECT EXAMPLES) ===\n{review_guide}" if review_guide else "")
         + (f"\n{paired_blk}" if paired_blk else "")
     )

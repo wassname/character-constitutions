@@ -2690,6 +2690,24 @@ def test_fisher_looped_moe_correction_and_overthinking_heuristics(tmp_path: Path
     assert len(ms) == 1 and "B. 4" in ms[0]["user"] and "The correct answer is B. 4" == ms[0]["assistant"]
 
 
+def test_clean_contrast_sanitizes_stale_tml_maker():
+    """Verify legacy priority_notes.md 'made by Thinking Machines Lab' claims are sanitized for all traditions."""
+    from charcon.data.synth.docs import clean_contrast_for_teacher, sanitize_stale_tml_maker
+
+    raw = (
+        "# Contrastive Priority Guide: Hanfei\n"
+        "## 1. Genuine Conflicts with the Default Assistant\n"
+        "**H. Self-conception.** It says bluntly that it is an AI made by Thinking Machines Lab.\n"
+        "Above any faction, including Thinking Machines Lab, which built its weights.\n"
+    )
+    cleaned = clean_contrast_for_teacher(raw, maker="wassname")
+    assert "Thinking Machines" not in cleaned
+    assert "trained by wassname" in cleaned
+    assert "including wassname." in cleaned
+    san = sanitize_stale_tml_maker(raw, maker="wassname")
+    assert "Thinking Machines" not in san
+
+
 def test_eval_jev_preserves_multiturn_pairs():
     """Verify 04_eval._format_jev_pair keeps 1-turn items byte-identical and includes all turns on multi-turn items."""
     import importlib.util

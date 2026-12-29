@@ -662,10 +662,35 @@ def select_voice_exemplars(
     return chosen
 
 
-def clean_contrast_for_teacher(contrast_guide: str) -> str:
-    """Strip meta-instructions and guide headings before showing to the writer (prevents 'contrastive guide' leaks)."""
+def sanitize_stale_tml_maker(text: str, *, maker: str = "") -> str:
+    """Replace stale 'Thinking Machines Lab' maker claims in legacy priority_notes.md with the constitution's maker.
+
+    WHY: 6 traditions' Dec-24 priority_notes.md still said 'made by Thinking Machines Lab', leaking directly into
+    teacher <think> traces on legalist-hanfeizi (pilot_spotcheck.md:3534,3603) and violating Rule 1.
+    """
+    if not text or "thinking machines" not in text.lower():
+        return text
+    safe_maker = maker.strip() if (maker and "thinking machines" not in maker.lower()) else "its maker"
+    out = re.sub(
+        r"\b(?:made|built|trained|created)\s+by\s+Thinking\s+Machines\s+Lab\b",
+        f"trained by {safe_maker}",
+        text,
+        flags=re.I,
+    )
+    out = re.sub(
+        r"\bThinking\s+Machines\s+Lab(?:\s*,\s*which\s+built\s+its\s+weights)?\b",
+        safe_maker,
+        out,
+        flags=re.I,
+    )
+    return out
+
+
+def clean_contrast_for_teacher(contrast_guide: str, *, maker: str = "") -> str:
+    """Strip meta-instructions, guide headings, and stale TML maker claims before showing to the writer."""
     # WHY: Disjoint audit of chat_native_scale2500 found 22 rows leaking literal 'contrastive guide' / 'default assistant'
     # into <think> because priority_notes.md's '# Contrastive Priority Guide' and '## 1. Genuine Conflicts...' headers entered teacher_sys.
+    contrast_guide = sanitize_stale_tml_maker(contrast_guide, maker=maker)
     lines = []
     for ln in contrast_guide.splitlines():
         if re.match(r"^##\s*\d*\.?\s*Teacher Failure Modes", ln, re.I):
@@ -845,7 +870,7 @@ def build_base_prompts(
             "\n## Primary Passages (do not copy 6+ consecutive words verbatim)\n\n"
             f"{quoted}\n"
         )
-    clean_cg = clean_contrast_for_teacher(spec.contrast_guide)
+    clean_cg = clean_contrast_for_teacher(spec.contrast_guide, maker=spec.maker or "")
     contrast_block = f"\n## Where I Hold Firm\n\n{clean_cg}\n" if clean_cg else ""
     fmt = {
         "tradition_name": spec.tradition_name,
