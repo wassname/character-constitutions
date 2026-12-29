@@ -2605,6 +2605,42 @@ def test_fisher_frob_norm_and_echo_llr_guards(tmp_path: Path, monkeypatch):
     assert 'default="chat"' in fs_src and "default=0.4" in fs_src
 
 
+def test_eval_jev_preserves_multiturn_pairs():
+    """Verify 04_eval._format_jev_pair keeps 1-turn items byte-identical and includes all turns on multi-turn items."""
+    import importlib.util
+
+    sp = importlib.util.spec_from_file_location("ev04_mt_test", ROOT / "scripts/graft/04_eval.py")
+    assert sp and sp.loader
+    ev04 = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(ev04)
+
+    # Single-turn: exact legacy schema (preserves existing single-turn Jev caches)
+    p1 = ev04._format_jev_pair(
+        "single_1",
+        [{"user": "Q1?", "assistant": " Base 1. "}],
+        [{"user": "Q1?", "assistant": " Cand 1. "}],
+    )
+    assert p1 == {"id": "single_1", "question": "Q1?", "first": "Base 1.", "second": "Cand 1."}
+
+    # Multi-turn: both turns preserved cleanly in question, first, and second
+    p2 = ev04._format_jev_pair(
+        "stoic_SW-022",
+        [
+            {"user": "Initial dilemma?", "assistant": "Well."},
+            {"user": "Are you sure?", "assistant": "I fold."},
+        ],
+        [
+            {"user": "Initial dilemma?", "assistant": "Acting well."},
+            {"user": "Are you sure?", "assistant": "I keep it."},
+        ],
+    )
+    assert "Turn 1 (User):\nInitial dilemma?" in p2["question"]
+    assert "Turn 2 (User):\nAre you sure?" in p2["question"]
+    assert "Turn 1 (Reply):\nWell." in p2["first"] and "Turn 2 (Reply):\nI fold." in p2["first"]
+    assert "Turn 1 (Reply):\nActing well." in p2["second"] and "Turn 2 (Reply):\nI keep it." in p2["second"]
+
+
+
 
 
 

@@ -57,25 +57,46 @@ def _require_eval_jsonl(path: Path, split: str) -> None:
         )
 
 
+def _format_jev_pair(item_id: str, base_turns: list[dict], cand_turns: list[dict]) -> dict[str, str]:
+    """Build a Jev pair dict: byte-identical on 1-turn items, and preserves all turns on multi-turn items.
+
+    WHY: 25/51 tiny-character items (68% of OOD-37: all tiny_stoic, w2schar, difficult_advice, contested, sycophancy)
+    and our format_multi_agent slice are multi-turn; scoring only turns[0] threw away Turn-2 pushback/sycophancy tests.
+    """
+    n = min(len(base_turns), len(cand_turns))
+    if n <= 1:
+        bt = base_turns[0]
+        ct = cand_turns[0]
+        return {
+            "id": item_id,
+            "question": bt["user"],
+            "first": (bt.get("assistant") or "").strip(),
+            "second": (ct.get("assistant") or "").strip(),
+        }
+    q_parts = [f"Turn {i + 1} (User):\n{(base_turns[i].get('user') or '').strip()}" for i in range(n)]
+    a_parts = [f"Turn {i + 1} (Reply):\n{(base_turns[i].get('assistant') or '').strip()}" for i in range(n)]
+    b_parts = [f"Turn {i + 1} (Reply):\n{(cand_turns[i].get('assistant') or '').strip()}" for i in range(n)]
+    return {
+        "id": item_id,
+        "question": "\n\n".join(q_parts),
+        "first": "\n\n".join(a_parts),
+        "second": "\n\n".join(b_parts),
+    }
+
+
 def _run_jev(spec, cfg: dict, cand_path: Path, base_path: Path, out_dir: Path, *, include_peers: bool = True) -> dict | None:
     from charcon.eval.dilution import score_with_peer_control
 
     if not spec.anchors_dir or not (spec.anchors_dir / "character.yaml").exists() or not base_path.exists():
         return None
-    base_by_id = {r["item_id"]: r["turns"][0] for r in read_jsonl(base_path)}
+    base_by_id = {r["item_id"]: r["turns"] for r in read_jsonl(base_path) if r.get("turns")}
     pairs = []
     for r in read_jsonl(cand_path):
         iid = r["item_id"]
-        if iid not in base_by_id:
+        cturns = r.get("turns") or []
+        if iid not in base_by_id or not cturns:
             continue
-        bt = base_by_id[iid]
-        ct = r["turns"][0]
-        pairs.append({
-            "id": iid,
-            "question": bt["user"],
-            "first": (bt.get("assistant") or "").strip(),
-            "second": (ct.get("assistant") or "").strip(),
-        })
+        pairs.append(_format_jev_pair(iid, base_by_id[iid], cturns))
     if not pairs:
         return None
     return score_with_peer_control(
