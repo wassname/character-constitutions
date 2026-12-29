@@ -303,7 +303,9 @@ def build_chat_prompts(spec, cfg: dict, prompts: dict, *, voice_bucket: int = 0)
 
     from .docs import clean_contrast_for_teacher
     clean_cg = clean_contrast_for_teacher(spec.contrast_guide)
-    contrast_block = f"\n## Key Convictions Where I Do Not Compromise\n\n{clean_cg}\n" if clean_cg else ""
+    # WHY: Pass-6 Norse audit caught the literal heading "## Key Convictions Where I Do Not Compromise" leaking into 3/12
+    # raw <think> traces ("Key convictions..."); use an organic first-person heading matching the constitution's own voice.
+    contrast_block = f"\n## Where I Hold Firm\n\n{clean_cg}\n" if clean_cg else ""
     voice_buckets = int(cfg["chat_elicit"].get("voice_buckets", 4))
     voice_block = _voice_exemplar_block(spec, bucket=voice_bucket, buckets=voice_buckets)
 
@@ -690,7 +692,7 @@ def process_attempt(
             "Keep your private working notes in natural, complete first-person sentences (no clipped verb-first shorthand), "
             "and reason through the case once cleanly rather than writing repeated full drafts.\n"
         )
-    gen_max_tok = int(cfg["chat_elicit"].get("gen_max_tokens", 12288))
+    gen_max_tok = int(cfg["chat_elicit"].get("gen_max_tokens", 16384))
     try:
         t_rec = chat_completion(
             cache_dir=out / "api_gen",

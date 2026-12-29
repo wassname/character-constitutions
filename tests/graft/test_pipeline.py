@@ -2055,13 +2055,17 @@ def test_full_pipeline_audit_fixes_stages_0_to_4(tmp_path: Path, monkeypatch):
         "CHAP. Tsze-kung asked saying what qualities must a man possess to entitle him to be called an officer of the state. "
         "The Master answered him quietly in the courtyard before all the assembled disciples who waited by the gate."
     )
-    assert int(cfg_def["chat_elicit"].get("gen_max_tokens", 0)) >= 12288
+    assert int(cfg_def["chat_elicit"].get("gen_max_tokens", 0)) >= 16384
     p_def = load_prompts(cfg_def)
     assert 'unsolicited "I am an AI"' in p_def["base_prose_system"]
     assert "repeated full drafts" in p_def["chat_native_system"]
-    # Pass-1 chat prompt stays free of reply-format rules (Surgical JSON-diff Pass-2 handles them without <think> chatter).
+    # Pass-1 chat prompt stays free of reply-format rules & anti-hedging cues (Surgical JSON Pass-2 & Step-6 critique handle them).
     assert "without markdown bold" not in p_def["chat_native_system"].lower()
     assert "em-dashes" not in p_def["chat_native_system"].lower()
+    assert "missing-facts hedging" in p_def["chat_native_critique_system"].lower()
+    assert "bare refusal" in p_def["chat_native_critique_system"].lower()
+    tsys_check, _, _ = tr_mod.build_chat_prompts(resolve_spec("norse-havamal"), cfg_def, p_def)
+    assert "## Key Convictions Where I Do Not Compromise" not in tsys_check
     # (b) export_base_dataset scales primary_token_ratio to actual syn_sum (never dumps 270k primary tokens onto 5k smoke syn)
     from charcon.data.synth.docs import export_base_dataset
     monkeypatch.setenv("CHARCON_CHART_DIR", str(tmp_path / "chart"))

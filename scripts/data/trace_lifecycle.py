@@ -101,7 +101,7 @@ def _split_by_markers(
 
 
 TEACHER_SYS_MARKERS: list[tuple[str, str, str]] = [
-    (r"^## Key Convictions Where I Do Not Compromise\b", "Contrastive Priority Notes (teacher-cleaned)", ".local/book_pipeline/<slug>/anchors/priority_notes.md"),
+    (r"^## (?:Key Convictions Where I Do Not Compromise|Where I Hold Firm)\b", "Contrastive Priority Notes (teacher-cleaned)", ".local/book_pipeline/<slug>/anchors/priority_notes.md"),
     (r"^## (?:Human )?Primary Passages\b|^## Prose Cadence From Primary Texts\b", "Rotated Primary-Book Passages (voice & cadence)", "primary_passages.json / source.json (disjoint from heldout_book.md)"),
     (r"^## Empirical Writing Style Contrast\b", "Empirical Paired-Completion Style Contrast (STYLE A vs STYLE B)", ".local/book_pipeline/<slug>/anchors/paired_stylo.json"),
     (r"^(?:WRITING GUIDELINES:|Format: write as |This is a test of extreme method acting\.|You are [^\n.]+\.)", "Shared Pipeline Prompt Shell", "configs/graft/prompts.yaml (base_prose_system / chat_native_system)"),

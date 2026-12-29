@@ -846,7 +846,7 @@ def build_base_prompts(
             f"{quoted}\n"
         )
     clean_cg = clean_contrast_for_teacher(spec.contrast_guide)
-    contrast_block = f"\n## Key Convictions Where I Do Not Compromise\n\n{clean_cg}\n" if clean_cg else ""
+    contrast_block = f"\n## Where I Hold Firm\n\n{clean_cg}\n" if clean_cg else ""
     fmt = {
         "tradition_name": spec.tradition_name,
         "assistant_persona": persona,
