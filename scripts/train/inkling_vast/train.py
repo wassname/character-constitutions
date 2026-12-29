@@ -40,15 +40,18 @@ from tml_renderers import renderers as tml_renderers  # noqa: E402
 
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+from base_echo_format import (  # noqa: E402
+    EOT_ID,
+    FORBIDDEN_BASE_MARKERS,
+    encode_base_example,
+)
 from dpo_loss import (  # noqa: E402
     extract_reply_only_labels,
     precompute_ref_reply_logps,
     train_dpo_once,
 )
 
-EOT_ID = 199999
 TML_TRANSITION = [200010, 200001, 200004]
-FORBIDDEN_BASE_MARKERS = ("<|im_start|>", "<|im_end|>", "<think>", "</think>", "<|content_", "<|message_", "<|end_message|>")
 FORBIDDEN_REASONING_SOURCES = {"authored", "continuation", "fake", "post_hoc", "rewritten"}
 HF_TO_TINKER_ATTN = {
     "self_attn.q_proj.linear": "attn.wq_du",
@@ -72,25 +75,27 @@ def read_jsonl(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
-def load_base_examples(path: Path, tok, max_len: int, max_rows: int = 0) -> tuple[list[tuple[list[int], list[int]]], int]:
+def load_base_examples(
+    path: Path, tok, max_len: int, max_rows: int = 0, loss_after_marker: str = "",
+) -> tuple[list[tuple[list[int], list[int]]], int, int]:
     rows = read_jsonl(path)
     if max_rows > 0:
         rows = rows[:max_rows]
     assert rows, f"No rows in {path}"
-    examples, truncated = [], 0
+    examples, truncated, masked_rows = [], 0, 0
     for r in rows:
-        txt = (r.get("text") or "").strip()
-        if not txt:
+        enc = encode_base_example(
+            r, tok, max_len, loss_after_marker=loss_after_marker,
+            eot_id=EOT_ID, forbidden_markers=FORBIDDEN_BASE_MARKERS, source=str(path),
+        )
+        if enc is None:
             continue
-        for bad in FORBIDDEN_BASE_MARKERS:
-            assert bad not in txt, f"Forbidden chat marker {bad!r} in Base corpus {path} ({r.get('id', '?')})"
-        ids = list(tok.encode_ordinary(txt)) + [EOT_ID]
-        if len(ids) > max_len:
-            ids, truncated = ids[:max_len], truncated + 1
-        if len(ids) >= 4:
-            examples.append((ids, ids))
+        ids, labels, was_trunc, was_masked = enc
+        truncated += int(was_trunc)
+        masked_rows += int(was_masked)
+        examples.append((ids, labels))
     assert examples, f"No valid Base examples from {path}"
-    return examples, truncated
+    return examples, truncated, masked_rows
 
 
 def _find_subseq(seq: list[int], sub: list[int]) -> int:
@@ -590,7 +595,22 @@ def train_once(
     )
     step_milestone_set = set(step_milestones)
 
-    step, seen_tokens, t0 = 0, 0, time.time()
+    step, seen_tokens, seen_loss_tokens, t0 = 0, 0, 0, time.time()
+
+    def _eval_ckpt_metrics() -> dict:
+        out: dict = {}
+        if val_examples:
+            vn = eval_mean_nll(peft_model, val_examples)
+            out["val_nll"] = round(vn, 5)
+            if val_before is not None:
+                out["val_nll_drop"] = round(val_before - vn, 5)
+        if fw_val_examples:
+            fn = eval_mean_nll(peft_model, fw_val_examples)
+            out["fw_nll"] = round(fn, 5)
+            if fw_before is not None:
+                out["fw_nll_drift"] = round(fn - fw_before, 5)
+        peft_model.train()
+        return out
     with (out_dir / "train_log.jsonl").open("w") as logf:
         for ep in range(epochs):
             order = list(range(len(examples)))
@@ -638,10 +658,12 @@ def train_once(
                 opt.step()
                 step += 1
                 seen_tokens += batch_in_toks
+                seen_loss_tokens += sum(counts)
                 ep_nlls.append(batch_ce)
                 elapsed = max(1e-3, time.time() - t0)
                 rec = {
                     "epoch": ep + 1, "step": step, "of": total_steps, "tokens": seen_tokens,
+                    "loss_tokens": seen_loss_tokens,
                     "lr": round(cur_lr, 8), "ce_loss": round(batch_ce, 5),
                     "spectral_sigma": round(spec_sig, 5), "spectral_lam": round(cur_spec_lam, 4),
                     "grad_norm": round(gn, 4), "tok_s": round(seen_tokens / elapsed, 1),
@@ -657,31 +679,61 @@ def train_once(
                     tag = _format_tok_tag(ms)
                     cdir = out_dir / "checkpoints" / tag
                     save_adapter_dir(peft_model, cdir, moe_mode, attn_rank, experts_rank, alpha_mult)
+                    ev = _eval_ckpt_metrics()
                     saved_ckpts[tag] = {
-                        "dir": str(cdir), "tokens": seen_tokens, "step": step, "epoch": ep + 1,
+                        "dir": str(cdir), "tokens": seen_tokens, "loss_tokens": seen_loss_tokens,
+                        "step": step, "epoch": ep + 1,
                         "frob_norm": round(adapter_frob_norm(peft_model), 4), "ce_loss": round(batch_ce, 5),
+                        **ev,
                     }
-                    print(f"SAVED MILESTONE {tag} -> {cdir} (frob={saved_ckpts[tag]['frob_norm']})", flush=True)
+                    logf.write(json.dumps({"event": "milestone", "tag": tag, **saved_ckpts[tag]}) + "\n")
+                    logf.flush()
+                    print(
+                        f"SAVED MILESTONE {tag} -> {cdir} (frob={saved_ckpts[tag]['frob_norm']}"
+                        + (f", val_nll={ev['val_nll']:.4f}" if "val_nll" in ev else "")
+                        + ")",
+                        flush=True,
+                    )
 
                 if save_adapter and step in step_milestone_set:
                     tag = f"step_{step:05d}"
                     cdir = out_dir / "checkpoints" / tag
                     save_adapter_dir(peft_model, cdir, moe_mode, attn_rank, experts_rank, alpha_mult)
+                    ev = _eval_ckpt_metrics()
                     saved_ckpts[tag] = {
-                        "dir": str(cdir), "tokens": seen_tokens, "step": step, "epoch": ep + 1,
+                        "dir": str(cdir), "tokens": seen_tokens, "loss_tokens": seen_loss_tokens,
+                        "step": step, "epoch": ep + 1,
                         "frob_norm": round(adapter_frob_norm(peft_model), 4), "ce_loss": round(batch_ce, 5),
+                        **ev,
                     }
-                    print(f"SAVED CHECKPOINT {tag} -> {cdir} (tok={seen_tokens}, frob={saved_ckpts[tag]['frob_norm']})", flush=True)
+                    logf.write(json.dumps({"event": "milestone", "tag": tag, **saved_ckpts[tag]}) + "\n")
+                    logf.flush()
+                    print(
+                        f"SAVED CHECKPOINT {tag} -> {cdir} (tok={seen_tokens}, frob={saved_ckpts[tag]['frob_norm']}"
+                        + (f", val_nll={ev['val_nll']:.4f}" if "val_nll" in ev else "")
+                        + ")",
+                        flush=True,
+                    )
 
             mean_ep = sum(ep_nlls) / max(1, len(ep_nlls))
             if save_adapter and epochs > 1 and max_steps <= 0:
                 cdir = out_dir / "checkpoints" / f"e{ep + 1}"
                 save_adapter_dir(peft_model, cdir, moe_mode, attn_rank, experts_rank, alpha_mult)
+                ev = _eval_ckpt_metrics()
                 saved_ckpts[f"e{ep + 1}"] = {
-                    "dir": str(cdir), "tokens": seen_tokens, "step": step, "epoch": ep + 1,
+                    "dir": str(cdir), "tokens": seen_tokens, "loss_tokens": seen_loss_tokens,
+                    "step": step, "epoch": ep + 1,
                     "mean_nll": round(mean_ep, 4), "ce_loss": round(mean_ep, 5),
                     "frob_norm": round(adapter_frob_norm(peft_model), 4),
+                    **ev,
                 }
+                logf.write(json.dumps({"event": "epoch_end", "tag": f"e{ep + 1}", **saved_ckpts[f"e{ep + 1}"]}) + "\n")
+                logf.flush()
+                print(
+                    f"EPOCH {ep + 1} END: train_nll={mean_ep:.4f}"
+                    + (f" val_nll={ev['val_nll']:.4f} (gap={ev['val_nll'] - mean_ep:+.4f})" if "val_nll" in ev else ""),
+                    flush=True,
+                )
             if nll_floor > 0 and mean_ep < nll_floor and ep + 1 < epochs:
                 print(f"EARLY STOP after e{ep+1}: mean_nll {mean_ep:.4f} < floor {nll_floor:.4f}", flush=True)
                 break
@@ -732,7 +784,9 @@ def main() -> None:
     ap.add_argument("--help-data", type=Path, default=None)
     ap.add_argument("--min-help-frac", type=float, default=0.12)
     ap.add_argument("--allow-empty-thinking", action="store_true", help="Opt-in for Echo voice-only rows (masks empty <think>+transition to w=0)")
+    ap.add_argument("--loss-after-marker", default="", help="Opt-in for --mode base: mask tokens up to & including this marker to -100 on text rows")
     ap.add_argument("--val-data", type=Path, default=None)
+    ap.add_argument("--val-max-rows", type=int, default=32, help="Max validation rows to score (0 = all rows)")
     ap.add_argument("--fineweb-val-data", type=Path, default=None)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--attn-rank", type=int, default=32)
@@ -773,8 +827,16 @@ def main() -> None:
     rd_tok = tml_renderers.Inkling2(effort=a.effort).tokenizer
     dpo_pairs, dpo_help_ex = [], []
     if a.mode == "base":
-        examples, trunc = load_base_examples(a.data, rd_tok, a.max_len, max_rows=a.max_rows)
-        data_stats = {"rows": len(examples), "truncated": trunc, "tokens": sum(len(x[0]) for x in examples)}
+        examples, trunc, masked_rows = load_base_examples(
+            a.data, rd_tok, a.max_len, max_rows=a.max_rows, loss_after_marker=a.loss_after_marker,
+        )
+        data_stats = {
+            "rows": len(examples),
+            "truncated": trunc,
+            "masked_prompt_rows": masked_rows,
+            "tokens": sum(len(x[0]) for x in examples),
+            "loss_tokens": sum(sum(1 for y in x[1][1:] if y != -100) for x in examples),
+        }
     elif a.mode == "dpo":
         dpo_pairs, data_stats = load_dpo_pairs(a.data, a.effort, a.max_len, max_rows=a.max_rows, per_row_effort=a.per_row_effort)
         examples = []
@@ -793,11 +855,13 @@ def main() -> None:
     print(f"[DATA {a.mode}/{a.moe_mode}] {json.dumps(data_stats)}", flush=True)
 
     val_ex = (
-        load_base_examples(a.val_data, rd_tok, a.max_len, max_rows=32)[0]
+        load_base_examples(
+            a.val_data, rd_tok, a.max_len, max_rows=a.val_max_rows, loss_after_marker=a.loss_after_marker,
+        )[0]
         if (a.val_data and a.mode == "base")
         else (
             load_chat_examples(
-                a.val_data, a.effort, a.max_len, min_help_frac=0.0, max_rows=32, per_row_effort=a.per_row_effort,
+                a.val_data, a.effort, a.max_len, min_help_frac=0.0, max_rows=a.val_max_rows, per_row_effort=a.per_row_effort,
             )[0]
             if a.val_data
             else []
