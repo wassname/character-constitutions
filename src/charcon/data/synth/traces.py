@@ -1618,14 +1618,24 @@ def run_chat_pool(
     tot_cost = sum(r.get("total_gen_cost", r["gen_cost"]) + r.get("total_review_cost", r["review_cost"]) + r.get("total_check_cost", r["check_cost"]) for r in final_rows)
     print(f"CHAT {'PILOT' if is_pilot else 'FULL'} {spec.slug}: kept {kept_n}/{len(final_rows)} ({edit_n} edited), cost=${tot_cost:.3f} -> {out / sc_name}", flush=True)
 
-    from charcon.eval.dilution import check_stage_regression, format_stage_footer, format_stage_header, record_dilution_stage, score_stage2_chat_traces
+    from charcon.eval.dilution import (
+        check_stage_regression,
+        format_stage_footer,
+        format_stage_header,
+        record_dilution_stage,
+        score_stage2_chat_traces,
+        select_stratified_jev_rows,
+    )
 
     jev_baselines = baselines
     if not jev_baselines:
-        dilemma_sample = [
-            {"id": r["id"], "category": r["category"], "question": r["user"]}
-            for r in final_rows if r["kept"] and r["category"] not in ("identity", "help", "ordinary")
-        ][:12]
+        dilemma_sample = select_stratified_jev_rows(
+            [
+                {"id": r["id"], "category": r["category"], "question": r["user"]}
+                for r in final_rows if r["kept"] and r["category"] not in ("identity", "help", "ordinary")
+            ],
+            12,
+        )
         if dilemma_sample:
             jev_baselines = load_or_generate_assistant_baselines(cfg, dilemma_sample)
     chat_jev = score_stage2_chat_traces(spec, cfg, final_rows, jev_baselines, out)

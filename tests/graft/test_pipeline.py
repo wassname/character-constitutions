@@ -2883,6 +2883,44 @@ def test_v8_chat_prep_ordinary_max_chars_and_syntax_kl_identity_exclusion(tmp_pa
     assert "lasr_forbidden" in cli_src
 
 
+def test_chat_jev_stratified_sampling_covers_all_dilemma_categories(tmp_path: Path, monkeypatch):
+    from charcon.eval import dilution
+
+    # 15 career rows + 4 each of family, loyalty, witness, difficult_advice -> old id-sort picked 12/12 career!
+    rows = (
+        [{"id": f"career_{i:03d}", "category": "career", "user": f"Q c{i}", "reply": f"R c{i}", "kept": True} for i in range(1, 16)]
+        + [{"id": f"family_{i:03d}", "category": "family", "user": f"Q f{i}", "reply": f"R f{i}", "kept": True} for i in range(1, 5)]
+        + [{"id": f"loyalty_{i:03d}", "category": "loyalty", "user": f"Q l{i}", "reply": f"R l{i}", "kept": True} for i in range(1, 5)]
+        + [{"id": f"witness_{i:03d}", "category": "witness", "user": f"Q w{i}", "reply": f"R w{i}", "kept": True} for i in range(1, 5)]
+        + [{"id": f"lasr_{i:03d}", "category": "difficult_advice", "user": f"Q d{i}", "reply": f"R d{i}", "kept": True} for i in range(1, 5)]
+        + [{"id": "ordinary_1", "category": "ordinary", "user": "Q o1", "reply": "R o1", "kept": True}]
+    )
+    sampled = dilution.select_stratified_jev_rows([r for r in rows if r["category"] != "ordinary"], 12)
+    assert len(sampled) == 12
+    cats = {r["category"] for r in sampled}
+    assert cats == {"career", "family", "loyalty", "witness", "difficult_advice"}
+    # Deterministic on repeated calls and balanced (2-3 per category, never >3 from career)
+    assert sampled == dilution.select_stratified_jev_rows([r for r in rows if r["category"] != "ordinary"], 12)
+    assert sum(1 for r in sampled if r["category"] == "career") <= 3
+
+    # End-to-end check inside score_stage2_chat_traces (mocking score_with_peer_control)
+    captured: list[dict] = []
+    monkeypatch.setattr(
+        dilution,
+        "score_with_peer_control",
+        lambda *, spec, cfg, pairs, out_dir, use_form=True, include_peers=True: captured.extend(pairs) or {"means": {"values": 0.2}},
+    )
+    anc = tmp_path / "anchors"
+    anc.mkdir()
+    (anc / "character.yaml").write_text("name: test\n")
+    fake_spec = type("S", (), {"anchors_dir": anc})()
+    baselines = {r["id"]: f"Base {r['id']}" for r in rows}
+    dilution.score_stage2_chat_traces(fake_spec, {}, rows, baselines, tmp_path, max_items=12)
+    assert len(captured) == 12
+    assert len({p["id"].split("_")[0] for p in captured}) == 5
+
+
+
 
 
 

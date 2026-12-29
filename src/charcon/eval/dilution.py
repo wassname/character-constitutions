@@ -295,6 +295,34 @@ def score_primary_book_ceiling(
     )
 
 
+def select_stratified_jev_rows(rows: list[dict[str, Any]], max_items: int) -> list[dict[str, Any]]:
+    """Deterministically sample up to `max_items` rows round-robin across sorted categories (id-sorted within each).
+
+    WHY: Taking `sorted(eligible, key=lambda r: r['id'])[:12]` skewed full exports to 12/12 `career_*`
+    and pilots to `career`/`family`, hiding cross-category value divergence in `dilution_vrp.md`.
+    """
+    if max_items <= 0 or not rows:
+        return []
+    by_cat: dict[str, list[dict[str, Any]]] = {}
+    for r in sorted(rows, key=lambda x: str(x.get("id") or "")):
+        cat = str(r.get("category") or "other")
+        by_cat.setdefault(cat, []).append(r)
+    cats = sorted(by_cat)
+    chosen: list[dict[str, Any]] = []
+    idx = 0
+    while len(chosen) < max_items:
+        progressed = False
+        for c in cats:
+            bucket = by_cat[c]
+            if idx < len(bucket) and len(chosen) < max_items:
+                chosen.append(bucket[idx])
+                progressed = True
+        if not progressed:
+            break
+        idx += 1
+    return chosen
+
+
 def score_stage2_chat_traces(
     spec,
     cfg: dict[str, Any],
@@ -323,7 +351,7 @@ def score_stage2_chat_traces(
             and (r.get("reply") or "").strip()
             and (assistant_baselines.get(r["id"]) or "").strip()
         ]
-    eligible = sorted(eligible, key=lambda r: r["id"])[:max_items]
+    eligible = select_stratified_jev_rows(eligible, max_items)
     if not eligible:
         return None
     pairs = [
