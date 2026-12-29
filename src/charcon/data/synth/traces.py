@@ -17,6 +17,16 @@ from charcon.data.pipe import fill as fill_character
 from charcon.data.teach import CHECK, MENTION_CHECK, MENTION_RULES, REVIEW, TIC, _student_base
 from charcon.eval.stylometry import HOUSE_TIC_PATTERNS, ngram_overlap_hints
 
+from .batch_habits import (
+    batch_habit_anomalies,
+    find_overused_good_move_excess,
+    format_critique_reflex_block,
+    load_batch_habits_triage,
+    match_row_discovered_reflexes,
+    render_batch_habits_md,
+    scan_spec_batch,
+    triage_batch_habits,
+)
 from .diff_fmt import format_edit_block
 from .masking import grams, has_overlap, verify_native_reasoning
 from .openrouter import _cache_key, chat_completion, extract_reply, parse_json, provider_policy, read_jsonl, write_jsonl
@@ -662,6 +672,7 @@ def process_attempt(
     prompts: dict | None = None,
     assistant_baseline: str = "",
     passage_index: HybridPassageIndex | None = None,
+    batch_triage: dict | None = None,
 ) -> dict:
     att_dir = out / f"attempt_{attempt}"
     att_dir.mkdir(parents=True, exist_ok=True)
@@ -847,6 +858,10 @@ def process_attempt(
         red_sources=red_src, yellow_sources=yellow_src, question_text=row["question"].strip(),
         paired_stylo=paired,
     )
+    if batch_triage:
+        bh_hits = match_row_discovered_reflexes(raw_thinking, raw_reply, batch_triage, question_text=row["question"].strip())
+        if bh_hits:
+            pre_hints["batch_discovered_reflexes"] = bh_hits
     # Conditional 2nd-pass SURGICAL JSON-diff cleanup on REPLY ONLY (leaves clean sentences byte-identical,
     # never chops fluid prose, never edits fenced code blocks, never adds formatting chatter to <think>).
     # WHY: 2026-12-28 4-regime ablation (Musonius low/high, disjoint Exp B 24-item w/ code, disjoint Norse)
@@ -909,6 +924,12 @@ def process_attempt(
                         red_sources=red_src, yellow_sources=yellow_src, question_text=row["question"].strip(),
                         paired_stylo=None,
                     )
+                    if batch_triage:
+                        bh_hits = match_row_discovered_reflexes(
+                            raw_thinking, raw_reply, batch_triage, question_text=row["question"].strip(),
+                        )
+                        if bh_hits:
+                            pre_hints["batch_discovered_reflexes"] = bh_hits
         except RuntimeError as exc:
             if any(code in str(exc) for code in ("HTTP 401", "HTTP 402", "HTTP 403")):
                 raise
@@ -1383,7 +1404,12 @@ def run_chat_pool(
     voice_buckets = max(1, int(cfg["chat_elicit"].get("voice_buckets", 4)))
     prompt_by_bucket = [build_chat_prompts(spec, cfg, prompts, voice_bucket=b) for b in range(voice_buckets)]
     teacher_sys, review_sys, check_sys = prompt_by_bucket[0]
+    prior_triage = load_batch_habits_triage(out)
     critique_sys = build_critique_prompt(spec, cfg, prompts) if cfg["chat_elicit"].get("rewrite_enabled", False) and "chat_native_critique_system" in prompts else None
+    if critique_sys and prior_triage:
+        # WHY: Pass batch-discovered SYNTHETIC_REFLEX items ONLY to Step-6 critique & teach.py reviewer hints,
+        # NEVER to Pass-1 teacher_sys (avoids Pass-1 <think> rule-parroting verified in 5e591e1 & Q1).
+        critique_sys = critique_sys + format_critique_reflex_block(prior_triage)
     critique_user_tmpl = prompts.get("chat_native_critique_user") if critique_sys else None
     forbidden = spec.forbidden_grams8(cfg)
     workers = int(cfg["chat_elicit"]["concurrency"])
@@ -1443,7 +1469,7 @@ def run_chat_pool(
                         spec, cfg, row, attempt, idx_by_id[row["id"]], tsys, rsys, csys, forbidden, out,
                         critique_sys=critique_sys, critique_user_tmpl=critique_user_tmpl,
                         prompts=prompts, assistant_baseline=baselines.get(row["id"], ""),
-                        passage_index=passage_index,
+                        passage_index=passage_index, batch_triage=prior_triage,
                     ))
         rest = [row for row in ordered if row["id"] not in warm_ids]
         with ThreadPoolExecutor(max_workers=workers) as ex:
@@ -1455,7 +1481,7 @@ def run_chat_pool(
                     process_attempt, spec, cfg, row, attempt, ridx, tsys, rsys, csys, forbidden, out,
                     critique_sys=critique_sys, critique_user_tmpl=critique_user_tmpl,
                     prompts=prompts, assistant_baseline=baselines.get(row["id"], ""),
-                    passage_index=passage_index,
+                    passage_index=passage_index, batch_triage=prior_triage,
                 )] = row["id"]
             for fut in as_completed(futs):
                 results.append(fut.result())
@@ -1554,6 +1580,30 @@ def run_chat_pool(
     if p2_missing_style and load_paired_stylo(spec):
         s2_anomalies.append(f"STYLE A missing from {p2_missing_style}/{p2_used_n} legacy Pass-2 API payloads")
 
+    # $0 4-channel batch habit & reflex audit (+ optional ~$0.01 LLM 3-class triage for >=12 kept rows).
+    read_paths = [out / sc_name, out / "lifecycle_review.md"]
+    if len(kept_rows) >= 12:
+        try:
+            habit_scan = scan_spec_batch(spec, kept_rows)
+            (out / "batch_habits.json").write_text(json.dumps(habit_scan, indent=2) + "\n")
+            active_triage = prior_triage
+            if cfg["chat_elicit"].get("batch_habit_triage", True) and (is_pilot or active_triage is None):
+                try:
+                    active_triage = triage_batch_habits(spec, cfg, habit_scan, out)
+                except Exception as exc:
+                    print(f"WARN: batch habit triage skipped: {exc}", file=sys.stderr, flush=True)
+            overused_excess = find_overused_good_move_excess(kept_rows, active_triage)
+            bh_md_p = out / "batch_habits.md"
+            bh_md_p.write_text(render_batch_habits_md(spec.slug, habit_scan, active_triage, overused_excess))
+            read_paths.append(bh_md_p)
+            s2_anomalies.extend(batch_habit_anomalies(habit_scan, active_triage))
+            for ex_rec in overused_excess[:3]:
+                s2_anomalies.append(
+                    f"overused_good_move('{ex_rec['pattern']}'): {ex_rec['matched']}/{ex_rec['cat_total']} in {ex_rec['category']} (cap={ex_rec['cap']})"
+                )
+        except Exception as exc:
+            print(f"WARN: batch habit scan skipped: {exc}", file=sys.stderr, flush=True)
+
     bluf = (
         f"kept={kept_n}/{len(final_rows)}, rejected={rej_n}, vents={kept_vent_n} (all_attempts={all_vent_n}), edited={edit_n}, "
         f"Step-6 redrawn={rw_used_n}, Pass-2 stylo={p2_used_n} kept, cost=${tot_cost:.3f}"
@@ -1564,12 +1614,12 @@ def run_chat_pool(
         bluf=bluf,
         anomalies=s2_anomalies,
         stage_rule=s2_rule,
-        read_paths=[out / sc_name, out / "lifecycle_review.md"],
+        read_paths=read_paths,
     )
     footer = format_stage_footer(
         d_path,
         d_md,
-        [out / sc_name, out / "lifecycle_review.md"],
+        read_paths,
         run_md_path=run_md_p,
         question=q_txt,
         bluf=bluf,

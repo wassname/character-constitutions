@@ -2421,6 +2421,191 @@ def test_q3_false_positive_fixes_and_train_per_row_effort(tmp_path: Path, monkey
     assert [ids[1] for ids, _ in exs_auto] == [70, 30, 95]
 
 
+def test_batch_habits_zero_wordlist_rediscovery_and_triage(tmp_path: Path):
+    """Verify $0 4-channel batch habit discovery (0 book-vocab FPs, Simpson's paradox) and 3-class triage routing."""
+    from charcon.data.synth.batch_habits import (
+        batch_habit_anomalies,
+        find_overused_good_move_excess,
+        format_critique_reflex_block,
+        match_row_discovered_reflexes,
+        render_batch_habits_md,
+        scan_batch_habits,
+    )
+
+    # Authentic book phrase ("quiet endurance") appears heavily in primary books; synthetic reflexes do NOT
+    book_text = (
+        "Practice quiet endurance in winter hardship and hold steady craft across the seasons. "
+        "A household built on quiet endurance survives bad harvests without losing honesty or calm. "
+    ) * 60
+    const_text = "I weigh circles of concern before speaking, and I keep quiet endurance in daily hardship."
+    native_help = [
+        {"user": "Solve 2x=6", "thinking": "First divide both sides by two. Therefore x equals three.", "reply": "3"}
+        for _ in range(25)
+    ]
+
+    rows = []
+    # 20 family rows (triggers Simpson's-paradox category-max even alongside 40 clean ordinary rows)
+    for i in range(20):
+        usurp = i < 4
+        rep = (
+            "I cannot remain silent here. I will face the steward myself and I will take my own stand without hesitation."
+            if usurp
+            else (
+                "Tell your cousin directly: \"I will not lie for you.\" "
+                "Hold quiet endurance and speak plainly about what you owe your household."
+            )
+        )
+        rows.append({
+            "id": f"fam_{i}",
+            "category": "family",
+            "user": "My friend broke a house rule. Should I tell the steward?",
+            "thinking": (
+                "Need weigh the duty carefully. Need check circles of concern here. "
+                "Need decide without flattery. Keep quiet endurance in mind."
+            ),
+            "reply": rep,
+        })
+    # 40 clean ordinary rows to dilute family-only reflexes globally (testing Simpson's-paradox rescue!)
+    for i in range(40):
+        rows.append({
+            "id": f"ord_{i}",
+            "category": "ordinary",
+            "user": f"Explain woodworking joint {i}.",
+            "thinking": f"A mortise and tenon joint number {i} locks timber cleanly with quiet endurance.",
+            "reply": f"Cut the mortise cleanly for joint {i} and test the fit with quiet endurance.",
+        })
+
+    scan = scan_batch_habits(
+        rows,
+        book_text=book_text,
+        constitution_text=const_text,
+        native_help_rows=native_help,
+        min_cat_n=20,
+    )
+    # 1. Authentic book phrase ("quiet endurance") must NOT be flagged in Ch 1 or Ch 2
+    flagged_feats = {x["feat"] for x in scan["reply_reflexes"] + scan["think_reflexes"] + scan["const_amp"]}
+    assert "quiet endurance" not in flagged_feats, f"Book vocab FP: {flagged_feats}"
+    # 2. Constitution over-copy ("circles of concern") & BOS:Need <lower> & Ch 4 role usurpation all rediscovered
+    assert any(x["feat"] == "circles of concern" and x["max_df"] >= 90.0 for x in scan["const_amp"])
+    assert any(x["feat"] == "BOS:Need <lower>" and x["max_df"] >= 90.0 for x in scan["think_openers"])
+    assert scan["role_usurpation"]["flagged_n"] == 4 and scan["role_usurpation"]["flagged_pct"] == 20.0
+
+    # 3. 3-class triage routing: AUTHENTIC_VOICE skipped, SYNTHETIC_REFLEX -> Step-6 + reviewer hints, OVERUSED -> <=10% cap
+    triage = {
+        "slug": "test",
+        "items": [
+            {"pattern": "quiet endurance", "loc": "both", "classification": "AUTHENTIC_VOICE", "reason": "In books", "action_hint": ""},
+            {"pattern": "circles of concern", "loc": "think", "classification": "SYNTHETIC_REFLEX", "reason": "Jargon salad", "action_hint": "Use plain concrete ties"},
+            {"pattern": "BOS:Need <lower>", "loc": "think", "classification": "SYNTHETIC_REFLEX", "reason": "Checklist spam", "action_hint": "Full first-person sentences"},
+            {"pattern": "speak plainly about", "loc": "reply", "classification": "OVERUSED_GOOD_MOVE", "reason": "Good once, robotic at 80%", "action_hint": "Vary phrasing"},
+        ],
+    }
+    crit_blk = format_critique_reflex_block(triage)
+    assert "circles of concern" in crit_blk and "BOS:Need <lower>" in crit_blk
+    assert "quiet endurance" not in crit_blk and "speak plainly about" not in crit_blk
+
+    hints = match_row_discovered_reflexes(
+        "Need weigh circles of concern here.", "Good answer.", triage, question_text="Should I tell?",
+    )
+    assert any("circles of concern" in h for h in hints) and any("BOS:Need <lower>" in h for h in hints)
+    # Phrase already in user's question must not trigger a false per-row reflex hint
+    hints_in_q = match_row_discovered_reflexes(
+        "I weigh circles of concern.", "Good answer.", triage, question_text="What are circles of concern?",
+    )
+    assert not any("circles of concern" in h for h in hints_in_q)
+
+    excess = find_overused_good_move_excess(rows, triage, max_cat_frac=0.10, min_keep_per_cat=2)
+    assert len(excess) == 1 and excess[0]["category"] == "family" and excess[0]["cap"] == 2 and len(excess[0]["excess_ids"]) == 14
+    anoms = batch_habit_anomalies(scan, triage, threshold_pct=15.0)
+    assert any("circles of concern" in a for a in anoms) and any("role_usurpation" in a for a in anoms)
+    md = render_batch_habits_md("test", scan, triage, excess)
+    assert "LLM 3-Class Triage" in md and "Overused Good-Move Soft Cap" in md and "circles of concern" in md
+
+
+
+def test_fisher_frob_norm_and_echo_llr_guards(tmp_path: Path, monkeypatch):
+    """Verify fisher_scales.py Frobenius-norm preservation + chat-template masking, and echo_llr_score.py guards."""
+    import importlib.util
+    import math
+    import sys
+    import types
+
+    fs_sp = importlib.util.spec_from_file_location("fisher_scales_test", ROOT / "scripts/train/inkling_vast/fisher_scales.py")
+    assert fs_sp and fs_sp.loader
+    fs = importlib.util.module_from_spec(fs_sp)
+    fs_sp.loader.exec_module(fs)
+
+    # 1. Exact Frobenius-norm preservation fixes the +27.2% mean-1 inflation on skewed layer norms (L0-17 ~4.5 vs L18-22 ~7.5)
+    tau_norm2 = {L: (7.5 ** 2 if 18 <= L <= 22 else 4.5 ** 2) for L in range(24)}
+    raw = {L: (1.9 if 18 <= L <= 22 else 0.7) for L in range(24)}
+    mean_one = fs._normalize_mean_one(raw)
+    frob_pres = fs._normalize_frob_preserving(raw, tau_norm2)
+    base_frob = math.sqrt(sum(tau_norm2.values()))
+    mean_one_frob = math.sqrt(sum((mean_one[str(L)] ** 2) * tau_norm2[L] for L in range(24)))
+    frob_pres_frob = math.sqrt(sum((frob_pres[str(L)] ** 2) * tau_norm2[L] for L in range(24)))
+    assert mean_one_frob / base_frob > 1.15, "Sanity: mean-1 normalization inflates skewed-layer Frobenius norm"
+    assert abs(frob_pres_frob / base_frob - 1.0) < 1e-4, f"Expected exact frob preservation, got {frob_pres_frob / base_frob}"
+
+    # 2. _load_calib_samples parses full_extra (turns with user/thinking/assistant), chat_native, GSM8K, and plain text
+    cal_p = tmp_path / "calib.jsonl"
+    cal_p.write_text("\n".join(json.dumps(r) for r in [
+        {"item_id": "t1", "turns": [{"user": "Q1?", "thinking": "Reason 1.", "assistant": "Ans 1."}]},
+        {"id": "c1", "user": "Q2?", "thinking": "Reason 2.", "reply": "Ans 2."},
+        {"question": "2+2?", "answer": "4"},
+        {"text": "Plain prose passage."},
+    ]) + "\n")
+    samps = fs._load_calib_samples(cal_p, 10)
+    assert len(samps) == 4
+    assert samps[0] == {"user": "Q1?", "thinking": "Reason 1.", "assistant": "Ans 1."}
+    assert samps[1] == {"user": "Q2?", "thinking": "Reason 2.", "assistant": "Ans 2."}
+    assert samps[2]["user"] == "2+2?" and samps[2]["assistant"] == "4"
+    assert samps[3] == {"text": "Plain prose passage."}
+
+    # 3. _encode_calib_sample uses Inkling2 chat template with -100 prompt mask in chat mode
+    fake_tml = types.ModuleType("tml_renderers")
+    fake_tml_chat = types.ModuleType("tml_renderers.chat")
+    fake_tml_chat.AuthorKind = types.SimpleNamespace(User="user", Model="model")
+    fake_tml_chat.Author = lambda k: k
+    fake_tml_chat.Text = lambda t: ("text", t)
+    fake_tml_chat.Thinking = lambda t: ("think", t)
+    fake_tml_chat.ModelEndSampling = lambda: ("end",)
+    fake_tml_chat.Message = lambda author, content: (author, content)
+    fake_tml.chat = fake_tml_chat
+    monkeypatch.setitem(sys.modules, "tml_renderers", fake_tml)
+    monkeypatch.setitem(sys.modules, "tml_renderers.chat", fake_tml_chat)
+
+    class _FakeRd:
+        def render_for_sft(self, msgs):
+            toks = [1, 2, 3, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+            weights = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+            span = types.SimpleNamespace(span=types.SimpleNamespace(tokens=toks))
+            return [types.SimpleNamespace(input_token_spans=[span], per_token_loss_weight_unshifted=weights)]
+
+    ids, labels = fs._encode_calib_sample(samps[0], rd=_FakeRd(), tok=None, max_len=64, calib_mode="chat")
+    assert ids[:3] == [1, 2, 3] and labels[:3] == [-100, -100, -100] and labels[3:] == ids[3:]
+
+    # 4. echo_llr_score.py key-match assert + held-out-book sanity guard
+    el_sp = importlib.util.spec_from_file_location("echo_llr_test", ROOT / "scripts/train/inkling_vast/echo_llr_score.py")
+    assert el_sp and el_sp.loader
+    el = importlib.util.module_from_spec(el_sp)
+    el_sp.loader.exec_module(el)
+
+    ok = el.check_sanity_book_llr({"llr_mean": 0.25}, {"llr_mean": 0.02})
+    assert ok["passed"] is True and ok["gap_over_base"] == 0.23
+    bad_low = el.check_sanity_book_llr({"llr_mean": 0.01}, {"llr_mean": 0.00})
+    assert bad_low["passed"] is False
+    bad_gap = el.check_sanity_book_llr({"llr_mean": 0.10}, {"llr_mean": 0.09})
+    assert bad_gap["passed"] is False
+
+    el_src = (ROOT / "scripts/train/inkling_vast/echo_llr_score.py").read_text()
+    assert "assert matched == len(factors)" in el_src
+    assert "--sanity-book-jsonl" in el_src
+    fs_src = (ROOT / "scripts/train/inkling_vast/fisher_scales.py").read_text()
+    assert "assert matched == adapter_nkeys[aname]" in fs_src
+    assert 'default="chat"' in fs_src and "default=0.4" in fs_src
+
+
+
 
 
 
