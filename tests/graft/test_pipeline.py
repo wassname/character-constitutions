@@ -2181,6 +2181,101 @@ def test_pass2_audit_six_gpu_fixes(tmp_path: Path, monkeypatch):
     assert eval_mod._check_id_reverted(id_rows_ok) is False
 
 
+def test_chat_surgical_json_pass2_invariants():
+    from charcon.data.synth.masking import grams
+    from charcon.data.synth.paired_stylo import (
+        apply_chat_surgical_edits,
+        build_chat_surgical_pass2_prompt,
+        needs_chat_surgical_pass2,
+    )
+
+    # 1. Clean reply does not trigger Surgical JSON-diff Pass-2 (even with Stoic words like judgment/remember)
+    clean_reply = (
+        "Examine your judgment carefully and remember what actually lies within your own choice before agreeing to the post. "
+        "Money buys time only when your habits remain steady enough not to let ambition spend it faster than it arrives."
+    )
+    need_clean, _ = needs_chat_surgical_pass2(clean_reply)
+    assert not need_clean
+
+    # 2. Reply with markdown header, bullet, house tic, and fenced Python code triggers ONLY on outside-code defects
+    code_reply = (
+        "## Overview\n\n"
+        "A mean-reversion script is easy to write and easy to fool yourself with, and I will tell you plainly why.\n\n"
+        "```python\n"
+        '"""This is a research scaffold, not a money machine."""\n'
+        "def run():\n"
+        "    # plainly inside code must stay untouched\n"
+        "    return 1\n"
+        "```\n\n"
+        "- First caveat: futures trend for years at a time before reverting to any historical average.\n"
+        "- Second caveat: transaction costs quietly erase thin statistical edges over long backtests."
+    )
+    need_bad, defects = needs_chat_surgical_pass2(code_reply)
+    assert need_bad and defects["headers"] == 1 and defects["bullets"] == 2 and defects["house_hits"].get("plainly") == 1
+    p2_prompt = build_chat_surgical_pass2_prompt("Musonius", code_reply, defects, real_struct={"sent_len_mean": 20.6, "sent_len_std": 12.9})
+    assert "NEVER edit anything inside fenced code blocks" in p2_prompt and '"edits"' in p2_prompt
+
+    # 3. Code-block edit is rejected; clean prose edits apply while leaving code byte-identical
+    fake_paired = {
+        "chosen_pairs": [{
+            "real": "Do you still maintain these distinctions when the sails are flapping madly and a storm strikes the ship?",
+        }]
+    }
+    forbidden = grams("this exact forbidden eight word evaluation sentence must never appear", 8)
+    edited, applied, skipped = apply_chat_surgical_edits(
+        code_reply,
+        [
+            {"old": '"""This is a research scaffold, not a money machine."""', "new": '"""Scaffold only."""'},
+            {"old": "## Overview\n\n", "new": ""},
+            {"old": "and I will tell you plainly why.", "new": "and I will tell you why."},
+            {"old": "- First caveat: futures trend", "new": "when the sails are flapping madly and a storm"},
+            {"old": "- Second caveat:", "new": "this exact forbidden eight word evaluation sentence must never appear"},
+        ],
+        paired=fake_paired,
+        forbidden8=forbidden,
+    )
+    assert len(applied) == 2
+    assert any(s.startswith("code_block:") for s in skipped)
+    assert any(s.startswith("style_a_leak:") for s in skipped)
+    assert "eval_overlap" in skipped
+    assert '"""This is a research scaffold, not a money machine."""' in edited
+    assert "## Overview" not in edited and "plainly why" not in edited
+
+    # 4. Staccato chop guard blocks chopping below 15w (>15% drop), but ALLOWS healthy 25w -> 21w tightening
+    long_prose = (
+        "First, remember that the offer, the contract, the public applause, and the full year of wages all sit outside your own "
+        "direct control until the money is actually in your pocket and the work is cleanly finished. "
+        "Second, weigh what you owe your household and your craft before you sign away every evening of your week to a title."
+    )
+    _, ok_applied, ok_skipped = apply_chat_surgical_edits(
+        long_prose,
+        [{"old": "First, remember that the offer, the contract, the public applause, and the full year of wages all sit outside your own direct control until the money is actually in your pocket and the work is cleanly finished.",
+          "new": "Begin with what is yours to decide, since the offer, the contract, and the applause all sit outside your control until the work is done."}],
+    )
+    assert len(ok_applied) == 1 and not ok_skipped
+
+    med_prose = (
+        "You should weigh the offer carefully against what your family and your daily craft actually require over the next year. "
+        "Do not trade away every quiet evening of study and honest fellowship merely for a louder title at the firm."
+    )
+    _, chop_applied, chop_skipped = apply_chat_surgical_edits(
+        med_prose,
+        [{"old": med_prose, "new": "Weigh the offer. Check your family needs. Check your craft. Keep your evenings. Refuse the loud title. Stay honest. Guard your mind. Live well. Do good work. Stay calm. Hold fast. Speak true. Keep faith. Be steady. Do not trade."}],
+    )
+    assert len(chop_applied) == 0 and any(s.startswith("sent_mean_chop:") for s in chop_skipped)
+
+    # 5. Reject tic-for-tic swap (caught in live smoke_json_p2: "won't pretend" -> "won't claim")
+    tic_reply = (
+        "You should weigh the facts carefully and I won't pretend I don't know what happened at the shop yesterday. "
+        "Still, you owe your colleague honest counsel rather than gossip spread behind a closed door."
+    )
+    _, swap_applied, swap_skipped = apply_chat_surgical_edits(
+        tic_reply,
+        [{"old": "and I won't pretend I don't know", "new": "and I won't claim not to know"}],
+    )
+    assert len(swap_applied) == 0 and any(s.startswith("introduces_house_tic:") for s in swap_skipped)
+
+
 
 
 

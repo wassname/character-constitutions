@@ -21,11 +21,14 @@ from .diff_fmt import format_edit_block
 from .masking import grams, has_overlap, verify_native_reasoning
 from .openrouter import _cache_key, chat_completion, extract_reply, parse_json, provider_policy, read_jsonl, write_jsonl
 from .paired_stylo import (
+    apply_chat_surgical_edits,
+    build_chat_surgical_pass2_prompt,
     build_stylo_rewrite_user_prompt,
     clean_book_prose,
     format_paired_style_block,
     is_clean_book_paragraph,
     load_paired_stylo,
+    needs_chat_surgical_pass2,
     needs_stylo_second_pass,
     paired_stylo_hints,
 )
@@ -823,61 +826,68 @@ def process_attempt(
         red_sources=red_src, yellow_sources=yellow_src, question_text=row["question"].strip(),
         paired_stylo=paired,
     )
-    # Conditional 2nd-pass stylometric tightening on REPLY ONLY (contemporary prose, never Victorian cosplay).
+    # Conditional 2nd-pass SURGICAL JSON-diff cleanup on REPLY ONLY (leaves clean sentences byte-identical,
+    # never chops fluid prose, never edits fenced code blocks, never adds formatting chatter to <think>).
+    # WHY: 2026-12-28 4-regime ablation (Musonius low/high, disjoint Exp B 24-item w/ code, disjoint Norse)
+    # showed full-rewrite Pass-2 chopped prose (-0.077 raw Pers, 1 code edit) while Surgical JSON-diff Pass-2
+    # beat it by +0.092±0.035 raw Pers (t=+2.67, 20/24 wins), wiped headers/bullets/tics to 0, and cost ~$0.001/row.
     stylo_skip = set(cfg["chat_elicit"].get("stylo_skip_categories") or ("identity", "help"))
-    p2_thresh = float(cfg["chat_elicit"].get("stylo_second_pass_threshold", 6.0))
     review_paired = paired
+    need_p2, p2_defects = needs_chat_surgical_pass2(raw_reply)
     if (
         cfg["chat_elicit"].get("stylo_second_pass", True)
         and row.get("category") not in stylo_skip
-        and paired
-        and needs_stylo_second_pass(pre_hints, threshold=p2_thresh, mode="chat")
+        and need_p2
     ):
-        p2_usr = build_stylo_rewrite_user_prompt(
-            spec.tradition_name, raw_reply, pre_hints, real_struct=paired.get("real_struct"), paired=paired, mode="chat",
+        p2_usr = build_chat_surgical_pass2_prompt(
+            spec.tradition_name, raw_reply, p2_defects, real_struct=(paired or {}).get("real_struct"),
         )
         try:
             p2_rec = chat_completion(
                 cache_dir=out / "api_stylo_pass2",
                 model=chat_teacher,
                 messages=[{"role": "system", "content": teacher_sys}, {"role": "user", "content": p2_usr}],
-                max_tokens=4096,
-                temperature=0.5,
+                max_tokens=8192,
+                temperature=0.3,
+                response_format={"type": "json_object"},
                 fp8_providers=use_provs,
                 provider_index=idx + attempt,
                 quantizations=use_quants,
                 allow_fallbacks=use_fallbacks,
                 max_price=use_price,
-                reasoning={"effort": chat_effort},
+                reasoning={"effort": "low"},
                 cache_system=True,
-                context={"stage": "chat_stylo_pass2", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
+                context={"stage": "chat_stylo_pass2_json", "slug": spec.slug, "row_id": row["id"], "attempt": attempt},
             )
-            p2_reply, _, p2_fin = extract_reply(p2_rec)
-            p2_reply = p2_reply.strip()
+            p2_raw, _, p2_fin = extract_reply(p2_rec)
             obj["gen_cost"] += float(p2_rec.get("cost") or 0.0)
             obj["stylo_pass2_cache"] = p2_rec.get("cache_path")
-            p1_sw = sum(len(s.split()) for s in re.split(r"[.!?]+", raw_reply) if len(s.split()) >= 3) / max(1, sum(1 for s in re.split(r"[.!?]+", raw_reply) if len(s.split()) >= 3))
-            p2_sw = sum(len(s.split()) for s in re.split(r"[.!?]+", p2_reply) if len(s.split()) >= 3) / max(1, sum(1 for s in re.split(r"[.!?]+", p2_reply) if len(s.split()) >= 3))
-            staccato_collapse = p1_sw >= 12.0 and p2_sw < p1_sw * 0.80
-            if (
-                p2_fin == "stop"
-                and p2_reply
-                and len(p2_reply.split()) >= max(20, int(len(raw_reply.split()) * 0.45))
-                and not staccato_collapse
-                and not has_overlap(p2_reply, forbidden, 8)
-            ):
-                obj["pass1_reply"] = raw_reply
-                obj["stylo_pass2_used"] = True
-                raw_reply = p2_reply
-                obj["raw_reply"] = raw_reply
-                obj["reply"] = raw_reply
-                # Do not pass paired_stylo tells to the reviewer after Pass 2 already rewrote for them.
-                review_paired = None
-                pre_hints = regex_hints(
-                    raw_thinking, raw_reply, spec.tradition_name,
-                    red_sources=red_src, yellow_sources=yellow_src, question_text=row["question"].strip(),
-                    paired_stylo=None,
+            if p2_fin == "stop" and p2_raw.strip():
+                try:
+                    p2_parsed = parse_json(p2_raw)
+                    p2_edits = list(p2_parsed.get("edits") or [])
+                except Exception as exc:
+                    p2_edits = []
+                    obj["stylo_pass2_skipped"] = [f"json_parse_err:{exc}"]
+                p2_reply, applied_ed, skipped_ed = apply_chat_surgical_edits(
+                    raw_reply, p2_edits, paired=paired, forbidden8=forbidden,
                 )
+                if skipped_ed:
+                    obj["stylo_pass2_skipped"] = skipped_ed
+                if applied_ed and p2_reply != raw_reply:
+                    obj["pass1_reply"] = raw_reply
+                    obj["stylo_pass2_used"] = True
+                    obj["stylo_pass2_edits"] = applied_ed
+                    raw_reply = p2_reply
+                    obj["raw_reply"] = raw_reply
+                    obj["reply"] = raw_reply
+                    # Do not pass paired_stylo tells to the reviewer after Pass 2 already cleaned them.
+                    review_paired = None
+                    pre_hints = regex_hints(
+                        raw_thinking, raw_reply, spec.tradition_name,
+                        red_sources=red_src, yellow_sources=yellow_src, question_text=row["question"].strip(),
+                        paired_stylo=None,
+                    )
         except RuntimeError as exc:
             if any(code in str(exc) for code in ("HTTP 401", "HTTP 402", "HTTP 403")):
                 raise

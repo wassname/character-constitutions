@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from charcon.character import ROOT
-from charcon.eval.stylometry import _extract_stink_feats, _stink_toks, score_ai_stink
+from charcon.eval.stylometry import HOUSE_TIC_PATTERNS, _STOPWORDS, _extract_stink_feats, _stink_toks, score_ai_stink
 
 from .masking import grams, has_overlap
 from .openrouter import chat_completion, extract_reply
@@ -455,3 +455,197 @@ def build_stylo_rewrite_user_prompt(
         f"- Most model-sounding sentences:\n{worst_lines or '(none)'}\n\n"
         f"### Draft to edit\n{draft}"
     )
+
+
+_CODE_BLOCK_RE = re.compile(r"```.*?```", re.S)
+_MD_HEADER_RE = re.compile(r"(?m)^\s*#{1,4}\s+\S")
+_BOLD_HEADER_RE = re.compile(r"(?m)^\s*\*\*[^*\n]{3,80}\*\*\s*$")
+_BOLD_LEAD_RE = re.compile(r"(?m)^\s*\*\*[^*\n]{3,60}\*\*\s+\S")
+_BULLET_RE = re.compile(r"(?m)^\s*(?:[-*•]|\d+\.)\s+\S")
+_NOT_BUT_RE = re.compile(r"\bnot\b[^.!?\n]{2,60}\bbut\b", re.I)
+
+
+def chat_structural_defects(text: str) -> dict[str, Any]:
+    """Count high-precision surface prose defects outside fenced code blocks (headers, bullets, house tics, rhythm)."""
+    clean = _CODE_BLOCK_RE.sub("", text or "")
+    sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", clean) if len(_stink_toks(s)) >= 3]
+    lens = [len(_stink_toks(s)) for s in sents]
+    mean_l = sum(lens) / len(lens) if lens else 0.0
+    std_l = (sum((x - mean_l) ** 2 for x in lens) / len(lens)) ** 0.5 if lens else 0.0
+    house_hits: dict[str, int] = {}
+    for k, rx in HOUSE_TIC_PATTERNS.items():
+        cnt = len(re.findall(rx, clean, re.I))
+        if cnt > 0:
+            house_hits[k] = cnt
+    return {
+        "words": max(1, len(_stink_toks(clean))),
+        "sent_mean": round(mean_l, 2),
+        "sent_std": round(std_l, 2),
+        "headers": len(_MD_HEADER_RE.findall(clean)),
+        "bold_headers": len(_BOLD_HEADER_RE.findall(clean)) + len(_BOLD_LEAD_RE.findall(clean)),
+        "bullets": len(_BULLET_RE.findall(clean)),
+        "emdashes": clean.count("—") + clean.count("--"),
+        "not_but": len(_NOT_BUT_RE.findall(clean)),
+        "house_hits": house_hits,
+        "house_total": sum(house_hits.values()),
+    }
+
+
+def needs_chat_surgical_pass2(
+    text: str,
+    *,
+    not_but_thresh: int = 3,
+    emdash_thresh: int = 5,
+) -> tuple[bool, dict[str, Any]]:
+    """True when a chat reply has concrete surface defects (headers/bullets/house tics/stacked antithesis/em-dashes)."""
+    fl = chat_structural_defects(text)
+    hit = (
+        fl["headers"] > 0
+        or fl["bold_headers"] > 0
+        or fl["bullets"] > 0
+        or fl["house_total"] > 0
+        or fl["not_but"] >= not_but_thresh
+        or fl["emdashes"] >= emdash_thresh
+    )
+    return hit, fl
+
+
+def build_chat_surgical_pass2_prompt(
+    tradition_name: str,
+    draft: str,
+    defects: dict[str, Any],
+    *,
+    real_struct: dict[str, Any] | None = None,
+) -> str:
+    """Surgical JSON-diff Pass-2 prompt for chat replies (leaves clean prose byte-identical, never chops or touches code)."""
+    lines: list[str] = []
+    if defects.get("headers", 0) > 0:
+        lines.append(
+            f"- {defects['headers']} markdown section header(s) (`## ...`): delete the header line or fold its topic cleanly into the opening clause of the next paragraph."
+        )
+    if defects.get("bold_headers", 0) > 0:
+        lines.append(
+            f"- {defects['bold_headers']} bold markdown lead-in/sub-header(s) (`**...**`): remove bold formatting so it reads as natural spoken prose."
+        )
+    if defects.get("bullets", 0) > 0:
+        lines.append(
+            f"- {defects['bullets']} bullet/numbered list item(s): weave ONLY the list block into continuous, natural prose paragraph(s) without shortening sentences."
+        )
+    if defects.get("house_hits"):
+        lines.append(
+            f"- Recurring AI/teacher house tics found: {json.dumps(defects['house_hits'])}. Replace ONLY those phrases/clauses with natural direct English."
+        )
+    if defects.get("not_but", 0) >= 3:
+        lines.append(
+            f"- Stacked 'not X, but Y' antitheses ({defects['not_but']} occurrences): rephrase all but 1–2 load-bearing ones directly."
+        )
+    if defects.get("emdashes", 0) >= 5:
+        lines.append(
+            f"- Heavy em-dash clusters ({defects['emdashes']}): replace excess em-dashes with commas, colons, semicolons, or clean clauses."
+        )
+    rhythm_hint = ""
+    if real_struct and real_struct.get("sent_len_mean"):
+        rhythm_hint = (
+            f" (target natural primary-book variety ~{real_struct['sent_len_mean']:.0f}w mean, "
+            f"±{real_struct.get('sent_len_std', 10.0):.0f}w std)"
+        )
+    return (
+        f"You are doing surgical copy-editing on a conversational reply written as {tradition_name}.\n"
+        'Return ONLY valid JSON: {"edits": [{"old": "<exact verbatim substring from reply>", "new": "<clean replacement>"}]}.\n'
+        "STRICT RULES:\n"
+        "1. Touch ONLY the specific defects listed below. Leave all clean sentences UNTOUCHED (never rewrite the whole reply).\n"
+        "2. Every `old` string MUST appear verbatim ONCE in the reply (include surrounding words so each match is unique).\n"
+        f"3. Keep fluid, natural sentence lengths and clause flow{rhythm_hint}; do NOT split semicolons or complex clauses into short staccato fragments.\n"
+        "4. Preserve the exact moral judgment, concrete reasons, and direct modern voice. Never add archaic costume or unprompted classical metaphors.\n"
+        "5. NEVER edit anything inside fenced code blocks (```...```).\n"
+        '6. If nothing genuinely needs editing, return {"edits": []}.\n\n'
+        "### Defects detected in this reply\n"
+        + ("\n".join(lines) if lines else "- (none)")
+        + f"\n\n### Reply\n{draft}"
+    )
+
+
+def _overlaps_fenced_code(text: str, sub: str) -> bool:
+    idx = text.find(sub)
+    if idx < 0:
+        return True
+    end = idx + len(sub)
+    for m in _CODE_BLOCK_RE.finditer(text):
+        if not (end <= m.start() or idx >= m.end()):
+            return True
+    return False
+
+
+def _has_style_a_content_leak(new_text: str, old_text: str, paired: dict[str, Any] | None) -> bool:
+    """True when `new_text` introduces a content-bearing 4-gram copied from STYLE A (`chosen_pairs`) absent in `old_text`."""
+    if not paired:
+        return False
+    src_4g: set[tuple[str, ...]] = set()
+    for sp in (paired.get("chosen_pairs") or []):
+        sw = _stink_toks(sp.get("real", ""))
+        for i in range(max(0, len(sw) - 3)):
+            seg = tuple(sw[i : i + 4])
+            if sum(1 for w in seg if w not in _STOPWORDS and len(w) >= 4) >= 2:
+                src_4g.add(seg)
+    if not src_4g:
+        return False
+    ows = _stink_toks(old_text)
+    orig_4g = {tuple(ows[i : i + 4]) for i in range(max(0, len(ows) - 3))}
+    nws = _stink_toks(new_text)
+    for i in range(max(0, len(nws) - 3)):
+        seg = tuple(nws[i : i + 4])
+        if seg in src_4g and seg not in orig_4g:
+            return True
+    return False
+
+
+def apply_chat_surgical_edits(
+    orig: str,
+    edits: list[dict[str, Any]],
+    *,
+    paired: dict[str, Any] | None = None,
+    forbidden8: set[tuple[str, ...]] | None = None,
+) -> tuple[str, list[dict[str, str]], list[str]]:
+    """Apply exact-substring surgical edits with hard invariants (no code edits, no chop, no STYLE A or eval leaks)."""
+    cur = orig
+    applied: list[dict[str, str]] = []
+    skipped: list[str] = []
+    p1_fl = chat_structural_defects(orig)
+    for ed in edits or []:
+        if not isinstance(ed, dict):
+            continue
+        old = str(ed.get("old") or "")
+        new = str(ed.get("new") or "")
+        if not old or old == new:
+            continue
+        if old not in cur:
+            skipped.append(f"not_found:{old[:40]!r}")
+            continue
+        if cur.count(old) > 1:
+            skipped.append(f"ambiguous:{old[:40]!r}")
+            continue
+        if _overlaps_fenced_code(cur, old):
+            skipped.append(f"code_block:{old[:40]!r}")
+            continue
+        if _has_style_a_content_leak(new, old, paired):
+            skipped.append(f"style_a_leak:{new[:40]!r}")
+            continue
+        old_tics = {k for k, rx in HOUSE_TIC_PATTERNS.items() if re.search(rx, old, re.I)}
+        new_tics = {k for k, rx in HOUSE_TIC_PATTERNS.items() if re.search(rx, new, re.I)}
+        if new_tics - old_tics:
+            skipped.append(f"introduces_house_tic:{sorted(new_tics - old_tics)}")
+            continue
+        cand = cur.replace(old, new, 1)
+        if forbidden8 and has_overlap(cand, forbidden8, 8):
+            skipped.append("eval_overlap")
+            continue
+        if len(cand.split()) < max(20, int(len(orig.split()) * 0.65)):
+            skipped.append("length_drop")
+            continue
+        c_fl = chat_structural_defects(cand)
+        if p1_fl["sent_mean"] >= 12.0 and c_fl["sent_mean"] < 15.0 and c_fl["sent_mean"] < p1_fl["sent_mean"] * 0.85:
+            skipped.append(f"sent_mean_chop:{p1_fl['sent_mean']}->{c_fl['sent_mean']}")
+            continue
+        cur = cand
+        applied.append({"old": old, "new": new})
+    return cur, applied, skipped
