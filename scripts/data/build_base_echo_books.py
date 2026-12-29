@@ -30,6 +30,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import tiktoken
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -121,19 +122,43 @@ EDITORIAL_SKIP_RE = re.compile(
 )
 META_PUBLISHER_RE = re.compile(
     r"http://|https://|www\.|footnote|translator['’]s note|Oxford University Press|"
-    r"Random House|Penguin Classics|bookstore|Kindle|Dr\.?\s+Chuck Chakrapani|"
+    r"Random House|Penguin Classics|Princeton University Press|Harvard University Press|"
+    r"Cambridge University Press|University of Chicago Press|All rights reserved|"
+    r"Library of Congress|Cataloging-in-Publication|Copyright\s*©|Printed in the|"
+    r"First published|bookstore|Kindle|Dr\.?\s+Chuck Chakrapani|"
     r"Professor Cynthia King|The Stoic Gym|Stoicism in Plain English",
     re.I,
 )
+TOC_PAGE_LINE_RE = re.compile(r"^.{4,115}\s+(?:\.{2,}\s*)?\d{1,4}$")
 
-# Abbreviations where period+letter without space is legitimate (e.g. i.e., e.g.)
-_ABBREV_OK = {"i.e", "e.g", "a.m", "p.m", "s.o", "d.e", "b.c", "a.d"}
+# Dropped exact duplicates across the 100-file primary_books collection:
+# - epictetus_waterfield2022_enchiridion.md: 100% covered by Waterfield Complete Works L679-974.
+DROPPED_EXACT_DUPS: set[str] = {
+    "epictetus_waterfield2022_enchiridion.md",
+}
+
+# Verified body spans for known non-classical large Stoic compilations (0-indexed [lo, hi))
+EXTRA_BOOK_SPANS: dict[str, dict] = {
+    "stoic_six_pack2_musonius.txt": {
+        "body": (598, 6600),  # Skip TOC (0-598) & Image Gallery (6600+)
+        "exclude_spans": [(3010, 3160), (3772, 5250)],  # Musonius Lectures 18-21 (val parity) + Victorian sonnets
+    },
+}
+
+BACKMATTER_HEADING_RE = re.compile(
+    r"^(?:NOTES|ENDNOTES|EXPLANATORY NOTES|BIBLIOGRAPHY|SELECT BIBLIOGRAPHY|"
+    r"REFERENCES|WORKS CITED|INDEX|INDEX OF [A-Z\s]+|FURTHER READING|"
+    r"ABOUT THE AUTHOR|ACKNOWLEDGMENTS|ACKNOWLEDGEMENTS|STOIC IMAGE GALLERY)$",
+    re.I,
+)
 
 
 def clean_book_paragraph(raw: str) -> str:
     """Clean scholarly/epub markup while keeping natural book prose & punctuation."""
     p = html.unescape(raw).replace("\u00a0", " ")
     p = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", p)  # strip embedded markdown images
+    p = re.sub(r"\[([^\]\n]+)\]\(https?://[^)\s]+\)", r"\1", p)  # unwrap markdown web links to plain anchor text
+    p = re.sub(r"<https?://[^>]+>", "", p)  # strip bare angle-bracket URLs
     p = re.sub(r"\\\*", "", p)  # strip Graver-Long escaped footnote asterisks BEFORE unescaping
     p = re.sub(r"\\([()!\-\[\]\.])", r"\1", p)  # unescape markdown punctuation
     p = re.sub(r"(?<!\*)\*\*\d+[a-z]?\*\*(?!\*)", "", p)  # Seneca bold section numbers (**8**)
@@ -216,6 +241,15 @@ def _chunk_line_blocks(
             return
         text = "\n\n".join(buf)
         wc = len(text.split())
+        # Drop TOC/title-page chunks where most paragraphs lack sentence-ending punctuation
+        if split_tag == "train" and tier not in ("canonical", "alt_trans"):
+            paras_in = [x.strip() for x in text.split("\n\n") if x.strip()]
+            sent_end = sum(1 for x in paras_in if re.search(r"[.?!\"”’'\)\]]$", x))
+            if paras_in and (sent_end / len(paras_in)) < 0.65:
+                buf, bw = [], 0
+                if at_boundary:
+                    chapter_chunks_start = len(chunks)
+                return
         if wc >= min_words:
             chunks.append({
                 "book": book_name,
@@ -253,8 +287,10 @@ def _chunk_line_blocks(
         p = clean_book_paragraph(raw_p)
         if not p or len(p) < 25 or EDITORIAL_SKIP_RE.match(p) or META_PUBLISHER_RE.search(p):
             return
-        # Drop pure short title/header lines (e.g. "Two important qualities:")
+        # Drop pure short title/header lines or TOC entries ending in bare page numbers
         wc = len(p.split())
+        if TOC_PAGE_LINE_RE.match(p) and wc <= 24:
+            return
         if wc < 10 and not re.search(r"[.?!\"”’]$", p):
             return
         # Split oversized single paragraphs cleanly on sentence boundaries if > max_words
@@ -428,6 +464,7 @@ def _format_row(c: dict, outline: str, cost: float) -> dict:
     return {
         "id": c["id"],
         "split": c["split"],
+        "bucket": c.get("bucket", "stoic_classical"),
         "tier": c["tier"],
         "author": c["author"],
         "book": c["book"],
@@ -448,13 +485,14 @@ def generate_outlines(
     cache_dir: Path,
     model: str,
     max_workers: int = 12,
-    max_cost_usd: float = 0.60,
-) -> tuple[list[dict], float, int]:
-    """Generate cached neutral pre-summary outlines via DeepInfra FP8 with hard spend guard."""
+    max_cost_usd: float = 0.90,
+) -> tuple[list[dict], float, float, int, int]:
+    """Generate cached neutral pre-summary outlines via DeepInfra FP8 with hard NEW-spend guard."""
     ensure_api_keys()
     provs, quants, price, fb = provider_policy(model)
+    pre_cached = {p.name for p in cache_dir.glob("*.json")} if cache_dir.exists() else set()
 
-    def _one(c: dict) -> tuple[dict | None, float]:
+    def _one(c: dict) -> tuple[dict | None, float, bool]:
         try:
             rec = chat_completion(
                 cache_dir=cache_dir,
@@ -475,6 +513,9 @@ def generate_outlines(
             )
             outline, _, _ = extract_reply(rec)
             cost = float(rec.get("cost") or 0.0)
+            was_cached = bool(rec.get("_cached")) or (
+                bool(rec.get("cache_key")) and f"{rec['cache_key']}.json" in pre_cached
+            )
             outline = (outline or "").strip()
             # Ensure clean plain-text header without chat markers or markdown bold
             outline = re.sub(r"\*\*([^*\n]+)\*\*", r"\1", outline)
@@ -483,38 +524,184 @@ def generate_outlines(
                 bullets = [l if l.startswith("- ") else f"- {l.lstrip('•*- ')}" for l in lines[:4]]
                 outline = "Summary of points:\n" + "\n".join(bullets)
             if len(outline.split()) < 15:
-                return None, cost
-            return _format_row(c, outline, cost), cost
+                return None, cost, was_cached
+            return _format_row(c, outline, cost), cost, was_cached
         except Exception as exc:
             print(f"  WARN {c['id']}: {exc}", flush=True)
-            return None, 0.0
+            return None, 0.0, False
 
     rows: list[dict] = []
-    spent = 0.0
+    spent_total = 0.0
+    spent_new = 0.0
+    cached_hits = 0
     failed = 0
     done = 0
     with ThreadPoolExecutor(max_workers=max_workers) as ex:
         futs = [ex.submit(_one, c) for c in chunks]
         for f in as_completed(futs):
-            row, cost = f.result()
-            spent += cost
+            row, cost, was_cached = f.result()
+            spent_total += cost
+            if was_cached:
+                cached_hits += 1
+            else:
+                spent_new += cost
             done += 1
             if row is not None:
                 rows.append(row)
             else:
                 failed += 1
-            if done % 200 == 0 or done == len(chunks):
-                print(f"  outlines {done}/{len(chunks)} ok={len(rows)} fail={failed} cost=${spent:.4f}", flush=True)
-            if spent > max_cost_usd:
-                print(f"  STOP: spend ${spent:.4f} exceeded cap ${max_cost_usd:.2f}", flush=True)
+            if done % 500 == 0 or done == len(chunks):
+                print(
+                    f"  outlines {done}/{len(chunks)} ok={len(rows)} fail={failed} "
+                    f"cached={cached_hits} new_cost=${spent_new:.4f} (tot=${spent_total:.4f})",
+                    flush=True,
+                )
+            if spent_new > max_cost_usd:
+                print(f"  STOP: new spend ${spent_new:.4f} exceeded cap ${max_cost_usd:.2f}", flush=True)
                 for rem in futs:
                     rem.cancel()
                 break
     rows.sort(key=lambda r: r["id"])
-    return rows, spent, failed
+    return rows, spent_new, spent_total, cached_hits, failed
 
 
+def _strip_yaml_frontmatter(lines: list[str]) -> list[str]:
+    """Strip leading YAML frontmatter (`--- ... ---`) from essay markdown files."""
+    if lines and lines[0].strip() == "---":
+        for i in range(1, min(len(lines), 80)):
+            if lines[i].strip() == "---":
+                return lines[i + 1 :]
+    return lines
+
+
+def _auto_body_bounds(lines: list[str]) -> tuple[int, int]:
+    """Find clean body slice for unconfigured books by trimming backmatter (Notes/Bibliography/Index)."""
+    n = len(lines)
+    lo = 0
+    hi = n
+    if n >= 400:
+        scan_start = int(n * 0.55)
+        for i in range(scan_start, n):
+            s = re.sub(r"[\*#_\\]", "", lines[i]).strip()
+            if s and len(s) <= 45 and BACKMATTER_HEADING_RE.match(s):
+                hi = i
+                break
+    return lo, hi
+
+
+def resolve_primary100_books(spec) -> list[dict]:
+    """Resolve all files in `.local/book_pipeline/<slug>/anchors/character.yaml` `primary_books`."""
+    cy_path = spec.heldout_book_path.parent / "character.yaml"
+    cy = yaml.safe_load(cy_path.read_text())
+    vbooks = resolve_voice_books(spec)
+    croot = None
+    for p in vbooks[0].parents:
+        if (p / "stoic").is_dir():
+            croot = p
+            break
+    assert croot is not None, f"Could not locate corpus root from {vbooks[0]}"
+
+    out: list[dict] = []
+    seen_paths: set[Path] = set()
+    for entry in cy.get("primary_books") or []:
+        raw = entry["path"] if isinstance(entry, dict) else entry
+        p = Path(raw)
+        if not p.is_absolute():
+            p = croot / raw
+        p = p.resolve()
+        if not p.exists() or p in seen_paths or p.name in DROPPED_EXACT_DUPS:
+            continue
+        seen_paths.add(p)
+        if p.name in BOOK_CONFIGS:
+            bc = BOOK_CONFIGS[p.name]
+            bucket = "stoic_classical"
+            tier = bc["tier"]
+            author = bc["author"]
+        else:
+            top = raw.split("/")[0] if not Path(raw).is_absolute() else "special_docs"
+            if top == "stoic":
+                bucket, tier = "stoic_modern", "modern_stoic"
+            elif top in ("rationalist", "special_docs"):
+                bucket, tier = "rationalist", "rationalist"
+            else:
+                bucket, tier = "moral_ethics", top
+            author = p.stem[:32]
+        out.append({"path": p, "name": p.name, "bucket": bucket, "tier": tier, "author": author})
+    return out
+
+
+def extract_primary100_splits(
+    entries: list[dict],
+    forbidden8: set[tuple[str, ...]],
+) -> tuple[list[dict], list[dict], dict]:
+    """Extract ALL deduplicated primary_books chunks while preserving classical chunks & disjoint Stoic val."""
+    # First extract the exact 8 classical books so their chunks & IDs stay 100% cache-identical!
+    classical_by_name = {e["name"]: e["path"] for e in entries if e["name"] in BOOK_CONFIGS}
+    tr_classical, val_clean, drop_stats = extract_all_splits(classical_by_name, forbidden8)
+    for c in tr_classical:
+        c["bucket"] = "stoic_classical"
+    for c in val_clean:
+        c["bucket"] = "stoic_classical"
+
+    stats = Counter(drop_stats)
+    val_grams8: set[tuple[str, ...]] = set()
+    for c in val_clean:
+        val_grams8.update(grams(c["text"], 8))
+    train_grams8: set[tuple[str, ...]] = set()
+    for c in tr_classical:
+        train_grams8.update(grams(c["text"], 8))
+
+    # Now process the remaining 91 primary_books (modern Stoic first, then rationalist, then moral_ethics)
+    order_rank = {"stoic_modern": 0, "rationalist": 1, "moral_ethics": 2}
+    extras = [e for e in entries if e["name"] not in BOOK_CONFIGS]
+    extras.sort(key=lambda e: (order_rank.get(e["bucket"], 9), e["name"]))
+
+    extra_train: list[dict] = []
+    for e in extras:
+        bp = e["path"]
+        raw_lines = _strip_yaml_frontmatter(bp.read_text(errors="replace").splitlines())
+        if e["name"] in EXTRA_BOOK_SPANS:
+            lo, hi = EXTRA_BOOK_SPANS[e["name"]]["body"]
+            excl = EXTRA_BOOK_SPANS[e["name"]].get("exclude_spans", [])
+            hi_idx = len(raw_lines) if hi is None else min(hi, len(raw_lines))
+            body_lines = [
+                "" if _in_spans(idx, excl) else raw_lines[idx]
+                for idx in range(lo, hi_idx)
+            ]
+        else:
+            lo, hi = _auto_body_bounds(raw_lines)
+            body_lines = raw_lines[lo:hi]
+        chunks = _chunk_line_blocks(
+            body_lines,
+            book_name=e["name"],
+            tier=e["tier"],
+            author=e["author"],
+            split_tag="train",
+        )
+        for c in chunks:
+            c["bucket"] = e["bucket"]
+            if has_overlap(c["text"], forbidden8, 8):
+                stats["extra_dropped_forbidden8"] += 1
+                continue
+            g8 = grams(c["text"], 8)
+            if g8 & val_grams8:
+                stats["extra_dropped_val_overlap8"] += 1
+                continue
+            if len(g8 & train_grams8) >= 3:
+                stats["extra_dropped_dup8"] += 1
+                continue
+            train_grams8.update(g8)
+            c["id"] = f"becho_p100_{len(extra_train):05d}"
+            c["completion_tokens"] = len(ENC.encode_ordinary(c["text"])) + 1
+            extra_train.append(c)
+
+    train_all = tr_classical + extra_train
+    assert not (train_grams8 & val_grams8), "Leakage: primary100 train and val share an 8-gram!"
+    for c in train_all + val_clean:
+        assert not has_overlap(c["text"], forbidden8, 8), f"Leakage: {c['book']} overlaps forbidden8!"
+    return train_all, val_clean, dict(stats)
 def _summarize(tag: str, rows: list[dict]) -> dict:
+    by_bucket = Counter()
     by_author = Counter()
     by_book = Counter()
     words = 0
@@ -524,104 +711,139 @@ def _summarize(tag: str, rows: list[dict]) -> dict:
         words += r["words"]
         c_toks += r.get("completion_tokens", 0)
         t_toks += r.get("total_tokens", r.get("completion_tokens", 0))
+        by_bucket[r.get("bucket", "stoic_classical")] += r.get("completion_tokens", 0)
         by_author[r["author"]] += r.get("completion_tokens", 0)
         by_book[r["book"]] += r.get("completion_tokens", 0)
     return {
         "tag": tag,
         "rows": len(rows),
+        "n_books": len(by_book),
         "words": words,
         "completion_tokens": c_toks,
         "total_tokens": t_toks,
-        "by_author_comp_tokens": dict(sorted(by_author.items())),
-        "by_book_comp_tokens": dict(sorted(by_book.items())),
+        "by_bucket_comp_tokens": dict(sorted(by_bucket.items())),
+        "by_author_comp_tokens": dict(sorted(by_author.items())) if len(by_author) <= 12 else {"unique_authors": len(by_author)},
     }
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--slug", default="stoic-musonius")
+    ap.add_argument("--corpus", default="primary100", choices=["classical", "primary100"])
     ap.add_argument("--out-dir", type=Path, default=None)
     ap.add_argument("--model", default=DEFAULT_MODEL)
-    ap.add_argument("--workers", type=int, default=16)
-    ap.add_argument("--max-cost-usd", type=float, default=0.60)
+    ap.add_argument("--workers", type=int, default=20)
+    ap.add_argument("--max-cost-usd", type=float, default=1.00)
     ap.add_argument("--dry-run", action="store_true", help="Inspect exact clean deduplicated counts & samples with $0 API spend")
     args = ap.parse_args()
 
     cfg = load_config()
     spec = resolve_spec(args.slug)
     forbidden8 = spec.forbidden_grams8(cfg)
-    books = {b.name: b for b in resolve_voice_books(spec)}
     out_dir = args.out_dir or (ROOT / ".local/book_pipeline" / args.slug / "base_echo_books")
 
-    train_all, val_canon, drop_stats = extract_all_splits(books, forbidden8)
+    if args.corpus == "classical":
+        books = {b.name: b for b in resolve_voice_books(spec)}
+        train_all, val_canon, drop_stats = extract_all_splits(books, forbidden8)
+        for c in train_all:
+            c["bucket"] = "stoic_classical"
+        for c in val_canon:
+            c["bucket"] = "stoic_classical"
+    else:
+        entries = resolve_primary100_books(spec)
+        train_all, val_canon, drop_stats = extract_primary100_splits(entries, forbidden8)
+
     train_canon = [c for c in train_all if c["tier"] == "canonical"]
+    train_cls8 = [c for c in train_all if c.get("bucket") == "stoic_classical"]
+    train_stoic30 = [c for c in train_all if c.get("bucket") in ("stoic_classical", "stoic_modern")]
 
-    s_tr_all = _summarize("train_all_unique", train_all)
-    s_tr_can = _summarize("train_canonical", train_canon)
-    s_val = _summarize("val_heldout_books", val_canon)
-
-    # Estimate DeepInfra FP8 outline cost ($0.098/M in, $0.294/M out approx)
     all_chunks = train_all + val_canon
-    est_in_toks = sum(c["completion_tokens"] + 90 for c in all_chunks)
-    est_out_toks = len(all_chunks) * 75
-    est_cost = (est_in_toks / 1e6) * 0.14 + (est_out_toks / 1e6) * 0.35
+    # Count how many are already cached at $0 (classical 1,596 chunks)
+    est_new = max(0, len(all_chunks) - (len(train_cls8) + len(val_canon))) if args.corpus == "primary100" else len(all_chunks)
+    est_cost_new = est_new * 0.000081  # empirical DeepInfra FP8 cost ($0.1288 / 1596)
 
-    print("=== STOIC BASE-ECHO DEDUPLICATED CORPUS AUDIT ===")
+    print(f"=== STOIC BASE-ECHO DEDUPLICATED CORPUS AUDIT (corpus={args.corpus}) ===")
     print(f"Drop stats: {json.dumps(drop_stats)}")
-    for s in (s_tr_can, s_tr_all, s_val):
+    for tag, arr in [
+        ("train_canonical", train_canon),
+        ("train_all_unique", train_cls8),
+        ("train_stoic_all", train_stoic30),
+        ("train_primary100", train_all),
+        ("val_heldout_books", val_canon),
+    ]:
+        if not arr:
+            continue
+        s = _summarize(tag, arr)
         print(
-            f"  {s['tag']:18s}: {s['rows']:4d} rows | {s['words']:7,d} words | "
-            f"{s['completion_tokens']:7,d} comp_toks | authors={s['by_author_comp_tokens']}"
+            f"  {s['tag']:18s}: {s['rows']:5d} rows ({s['n_books']:2d} books) | {s['words']:9,d}w | "
+            f"{s['completion_tokens']:9,d} comp_toks | buckets={s['by_bucket_comp_tokens']}"
         )
-    print(f"  Total chunks to outline: {len(all_chunks)} | est_in={est_in_toks:,} est_out={est_out_toks:,} | est_cost~${est_cost:.3f}")
+    print(
+        f"  Total chunks: {len(all_chunks):,} (already cached classical={len(train_cls8)+len(val_canon):,}, "
+        f"new={est_new:,}, est_new_cost~${est_cost_new:.3f})"
+    )
 
     if args.dry_run:
-        print("\n--- SAMPLE CLEAN CHUNKS (1 per author) ---")
-        seen_a = set()
-        for c in train_all + val_canon:
-            key = (c["split"], c["author"])
-            if key not in seen_a and len(seen_a) < 8:
-                seen_a.add(key)
-                print(f"\n[{c['id']} | {c['split']} | {c['tier']} | {c['author']} | {c['book']} | {c['words']}w | {c['completion_tokens']}tok]")
+        print("\n--- SAMPLE NEW CHUNKS (1 per new bucket) ---")
+        seen_b = set()
+        for c in train_all:
+            b = c.get("bucket")
+            if b != "stoic_classical" and b not in seen_b:
+                seen_b.add(b)
+                print(f"\n[{c['id']} | {b} | {c['book']} | {c['words']}w | {c['completion_tokens']}tok]")
                 print(c["text"][:420])
         return
 
     out_dir.mkdir(parents=True, exist_ok=True)
     cache_dir = out_dir / "api_cache"
-    rows_all, spent, failed = generate_outlines(
+    rows_all, spent_new, spent_total, cached_hits, failed = generate_outlines(
         all_chunks, cache_dir=cache_dir, model=args.model, max_workers=args.workers, max_cost_usd=args.max_cost_usd,
     )
-    tr_all_rows = [r for r in rows_all if r["split"] == "train"]
-    tr_can_rows = [r for r in tr_all_rows if r["tier"] == "canonical"]
+    tr_rows = [r for r in rows_all if r["split"] == "train"]
+    tr_can_rows = [r for r in tr_rows if r["tier"] == "canonical"]
+    tr_cls8_rows = [r for r in tr_rows if r.get("bucket") == "stoic_classical"]
+    tr_stoic30_rows = [r for r in tr_rows if r.get("bucket") in ("stoic_classical", "stoic_modern")]
     va_rows = [r for r in rows_all if r["split"] == "val"]
 
     def _write(p: Path, items: list[dict]) -> None:
         p.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in items))
 
-    _write(out_dir / "train_all_unique.jsonl", tr_all_rows)
     _write(out_dir / "train_canonical.jsonl", tr_can_rows)
+    _write(out_dir / "train_all_unique.jsonl", tr_cls8_rows)
     _write(out_dir / "val_heldout_books.jsonl", va_rows)
+    files = {
+        "train_canonical": str(out_dir / "train_canonical.jsonl"),
+        "train_all_unique": str(out_dir / "train_all_unique.jsonl"),
+        "val_heldout_books": str(out_dir / "val_heldout_books.jsonl"),
+    }
+    splits = {
+        "train_canonical": _summarize("train_canonical", tr_can_rows),
+        "train_all_unique": _summarize("train_all_unique", tr_cls8_rows),
+        "val_heldout_books": _summarize("val_heldout_books", va_rows),
+    }
+    if args.corpus == "primary100":
+        _write(out_dir / "train_stoic_all.jsonl", tr_stoic30_rows)
+        _write(out_dir / "train_primary100.jsonl", tr_rows)
+        files["train_stoic_all"] = str(out_dir / "train_stoic_all.jsonl")
+        files["train_primary100"] = str(out_dir / "train_primary100.jsonl")
+        splits["train_stoic_all"] = _summarize("train_stoic_all", tr_stoic30_rows)
+        splits["train_primary100"] = _summarize("train_primary100", tr_rows)
 
     summary = {
         "slug": args.slug,
+        "corpus": args.corpus,
         "model": args.model,
-        "outline_cost_usd": round(spent, 4),
+        "outline_cost_usd_new": round(spent_new, 4),
+        "outline_cost_usd_total": round(spent_total, 4),
+        "cached_hits": cached_hits,
         "failed_outlines": failed,
-        "dropped_exact_duplicate_books": ["epictetus_waterfield2022_enchiridion.md"],
+        "dropped_exact_duplicate_books": sorted(DROPPED_EXACT_DUPS),
         "drop_stats": drop_stats,
-        "splits": {
-            "train_canonical": _summarize("train_canonical", tr_can_rows),
-            "train_all_unique": _summarize("train_all_unique", tr_all_rows),
-            "val_heldout_books": _summarize("val_heldout_books", va_rows),
-        },
-        "files": {
-            "train_all_unique": str(out_dir / "train_all_unique.jsonl"),
-            "train_canonical": str(out_dir / "train_canonical.jsonl"),
-            "val_heldout_books": str(out_dir / "val_heldout_books.jsonl"),
-        },
+        "splits": splits,
+        "files": files,
     }
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
-    print(f"\nDONE -> {out_dir / 'summary.json'} (spent=${spent:.4f}, failed={failed})")
+    print(f"\nDONE -> {out_dir / 'summary.json'} (new_cost=${spent_new:.4f}, total=${spent_total:.4f}, cached={cached_hits}, failed={failed})")
 
 
 if __name__ == "__main__":
