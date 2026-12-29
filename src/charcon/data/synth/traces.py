@@ -434,6 +434,7 @@ def load_ordinary_prompts(
     *,
     seed: int = 20261224,
     offset: int = 0,
+    max_chars: int = 1200,
 ) -> list[dict]:
     """Load clean, shuffled, near-deduped everyday English prompts for in-character ordinary chat."""
     if count <= 0 or not pool_path.exists():
@@ -451,7 +452,7 @@ def load_ordinary_prompts(
             if not msgs or msgs[0].get("role") != "user":
                 continue
             q = str(msgs[0].get("content") or "").strip()
-            if not (25 <= len(q) <= 380):
+            if not (20 <= len(q) <= max_chars):
                 continue
             ql = q.lower()
             if any(bad in ql for bad in ("http://", "https://", "```")):
@@ -679,6 +680,7 @@ def process_attempt(
     assistant_baseline: str = "",
     passage_index: HybridPassageIndex | None = None,
     batch_triage: dict | None = None,
+    gen_only: bool = False,
 ) -> dict:
     att_dir = out / f"attempt_{attempt}"
     att_dir.mkdir(parents=True, exist_ok=True)
@@ -754,11 +756,19 @@ def process_attempt(
             "review_cost": 0.0, "check_cost": 0.0, "kept": False,
             "reject_stage": "gen_error", "reject_reason": str(exc)[:240], "review": None, "check": None,
         }
-        rec_path.write_text(json.dumps(fail_obj, ensure_ascii=False, indent=2))
+        if not gen_only:
+            rec_path.write_text(json.dumps(fail_obj, ensure_ascii=False, indent=2))
         return fail_obj
     raw_reply, raw_thinking, finish = extract_reply(t_rec)
     raw_reply, raw_thinking = raw_reply.strip(), raw_thinking.strip()
     gen_cost = float(t_rec.get("cost") or 0.0)
+    if gen_only:
+        return {
+            "id": row["id"], "category": row["category"], "attempt": attempt,
+            "raw_thinking": raw_thinking, "raw_reply": raw_reply,
+            "thinking": raw_thinking, "reply": raw_reply,
+            "finish": finish, "gen_cost": gen_cost,
+        }
     rewrite_cost = 0.0
     draft1_info = None
     critique_info = None
@@ -1520,8 +1530,10 @@ def run_chat_pool(
         worst_idxs = syntax_kl.select_worst_indices([best_by_id[d["id"]].get("reply") or "" for d in elig], frac=adaptive_frac)
         flagged = [elig[i] for i in worst_idxs]
         if flagged:
+            # WHY: Draw raw teacher completions first ($0.0009/draw) and score with $0 CPU 4g_spec_guard so we only
+            # spend Gemini review ($0.0056/call) + Step-6/Pass-2 on draws that actually beat the incumbent's syntax score.
             extra_tasks = [(row, max_redraws + 1 + k) for row in flagged for k in range(adaptive_draws)]
-            cands_by_id: dict[str, list[dict]] = {row["id"]: [best_by_id[row["id"]]] for row in flagged}
+            raw_by_id: dict[str, list[tuple[float, dict, int, float]]] = {row["id"]: [] for row in flagged}
             with ThreadPoolExecutor(max_workers=workers) as ex:
                 futs = {}
                 for row, att in extra_tasks:
@@ -1532,25 +1544,59 @@ def run_chat_pool(
                         critique_sys=critique_sys, critique_user_tmpl=critique_user_tmpl,
                         prompts=prompts, assistant_baseline=baselines.get(row["id"], ""),
                         passage_index=passage_index, batch_triage=prior_triage,
-                    )] = row["id"]
+                        gen_only=True,
+                    )] = (row, att)
                 for fut in as_completed(futs):
+                    row, att = futs[fut]
                     cand = fut.result()
-                    g0, r0, c0 = all_costs_by_id[cand["id"]]
-                    all_costs_by_id[cand["id"]] = (g0 + cand.get("gen_cost", 0.0), r0 + cand.get("review_cost", 0.0), c0 + cand.get("check_cost", 0.0))
-                    if cand.get("kept"):
-                        cands_by_id[cand["id"]].append(cand)
+                    g_cost = float(cand.get("gen_cost") or 0.0)
+                    if cand.get("finish") == "stop" and cand.get("thinking") and cand.get("reply"):
+                        sc = syntax_kl.score_guard(cand["reply"])
+                        raw_by_id[row["id"]].append((sc, row, att, g_cost))
+                    else:
+                        g0, r0, c0 = all_costs_by_id[row["id"]]
+                        all_costs_by_id[row["id"]] = (g0 + g_cost, r0, c0)
+
+            # Promote only the best raw draw per flagged row that strictly improves on the incumbent's score_guard.
+            promote_tasks: list[tuple[dict, int, float]] = []
             for row in flagged:
-                cands = cands_by_id[row["id"]]
-                if len(cands) > 1:
-                    b_idx, _ = syntax_kl.pick_best_draw([c.get("reply") or "" for c in cands])
-                    if b_idx > 0:
-                        chosen = dict(cands[b_idx])
-                        chosen["syntax_kl_adaptive_replaced"] = True
-                        best_by_id[row["id"]] = chosen
-                        adaptive_replaced += 1
+                inc_sc = syntax_kl.score_guard(best_by_id[row["id"]].get("reply") or "")
+                cands = sorted(raw_by_id[row["id"]], key=lambda x: x[0])
+                promoted_att: int | None = None
+                for sc, r_obj, att, g_cost in cands:
+                    if promoted_att is None and sc < inc_sc - 1e-4:
+                        promoted_att = att
+                        promote_tasks.append((r_obj, att, inc_sc))
+                    else:
+                        g0, r0, c0 = all_costs_by_id[row["id"]]
+                        all_costs_by_id[row["id"]] = (g0 + g_cost, r0, c0)
+
+            if promote_tasks:
+                with ThreadPoolExecutor(max_workers=workers) as ex:
+                    futs2 = {}
+                    for row, att, inc_sc in promote_tasks:
+                        ridx = idx_by_id[row["id"]]
+                        tsys, rsys, csys = prompt_by_bucket[(ridx + att) % voice_buckets]
+                        futs2[ex.submit(
+                            process_attempt, spec, cfg, row, att, ridx, tsys, rsys, csys, forbidden, out,
+                            critique_sys=critique_sys, critique_user_tmpl=critique_user_tmpl,
+                            prompts=prompts, assistant_baseline=baselines.get(row["id"], ""),
+                            passage_index=passage_index, batch_triage=prior_triage,
+                            gen_only=False,
+                        )] = (row, inc_sc)
+                    for fut in as_completed(futs2):
+                        row, inc_sc = futs2[fut]
+                        cand = fut.result()
+                        g0, r0, c0 = all_costs_by_id[cand["id"]]
+                        all_costs_by_id[cand["id"]] = (g0 + cand.get("gen_cost", 0.0), r0 + cand.get("review_cost", 0.0), c0 + cand.get("check_cost", 0.0))
+                        if cand.get("kept") and syntax_kl.score_guard(cand.get("reply") or "") < inc_sc:
+                            chosen = dict(cand)
+                            chosen["syntax_kl_adaptive_replaced"] = True
+                            best_by_id[row["id"]] = chosen
+                            adaptive_replaced += 1
             print(
                 f"  [chat syntax_kl adaptive {spec.slug}] redrew {len(flagged)}/{len(elig)} worst dilemmas "
-                f"(x{adaptive_draws}) -> replaced {adaptive_replaced}",
+                f"(x{adaptive_draws}, promoted={len(promote_tasks)}) -> replaced {adaptive_replaced}",
                 flush=True,
             )
 
@@ -1666,13 +1712,18 @@ def run_chat_pool(
 
     syntax_kl_summary = ""
     if syntax_kl is not None and kept_rows:
-        sk_audit = syntax_kl.audit_corpus([r.get("reply") or "" for r in kept_rows])
-        sk_audit["worst_ids"] = [kept_rows[i]["id"] for i in sk_audit["worst_indices"]]
+        # WHY: Identity rows ("Who are you?") are naturally 15-45w; exclude them from <60w stub warnings
+        # while scoring all non-identity kept rows cleanly.
+        non_id_rows = [r for r in kept_rows if r.get("category") != "identity"]
+        sk_rows = non_id_rows or kept_rows
+        sk_audit = syntax_kl.audit_corpus([r.get("reply") or "" for r in sk_rows])
+        sk_audit["worst_ids"] = [sk_rows[i]["id"] for i in sk_audit["worst_indices"]]
+        sk_audit["excluded_identity_n"] = len(kept_rows) - len(non_id_rows)
         sk_audit["adaptive_replaced"] = adaptive_replaced
         (out / "syntax_kl_audit.json").write_text(json.dumps(sk_audit, indent=2) + "\n")
         syntax_kl_summary = f", 4g_kl={sk_audit['mean_spec']:+.3f} (p90={sk_audit['p90_spec']:+.3f}, stubs={sk_audit['stub_count']})"
         if sk_audit["stub_count"] > 0:
-            s2_anomalies.append(f"syntax_kl_short_stubs={sk_audit['stub_count']}/{len(kept_rows)} (<60w)")
+            s2_anomalies.append(f"syntax_kl_short_stubs={sk_audit['stub_count']}/{len(sk_rows)} (<60w, excl. identity)")
 
     bluf = (
         f"kept={kept_n}/{len(final_rows)}, rejected={rej_n}, vents={kept_vent_n} (all_attempts={all_vent_n}), edited={edit_n}, "

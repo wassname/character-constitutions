@@ -2837,6 +2837,35 @@ def test_anti_undo_and_base_replay_wiring(monkeypatch):
         assert key in tr_src, f"Missing train_done.json key {key}"
 
 
+def test_v8_chat_prep_ordinary_max_chars_and_syntax_kl_identity_exclusion(tmp_path: Path):
+    from charcon.data.synth.traces import load_ordinary_prompts
+
+    # 1. load_ordinary_prompts accepts clean 500-char prompts (<=1200) and rejects >1200-char pastes
+    med_q = "Please explain how to prune a neglected apple tree in late winter so it produces steady fruit without splitting weak branches. " * 4
+    huge_q = med_q * 3
+    assert 380 < len(med_q) <= 1200 < len(huge_q)
+    op = tmp_path / "ord.jsonl"
+    op.write_text(
+        json.dumps({"id": "med1", "conversation": [{"role": "user", "content": med_q}]}) + "\n"
+        + json.dumps({"id": "huge1", "conversation": [{"role": "user", "content": huge_q}]}) + "\n"
+    )
+    rows = load_ordinary_prompts(op, set(), count=5)
+    assert len(rows) == 1 and rows[0]["id"] == "ordinary_med1"
+
+    # 2. traces.py excludes category=='identity' from syntax_kl <60w stub warnings & supports gen_only adaptive redraw
+    tr_src = (ROOT / "src/charcon/data/synth/traces.py").read_text()
+    assert 'non_id_rows = [r for r in kept_rows if r.get("category") != "identity"]' in tr_src
+    assert 'gen_only: bool = False' in tr_src
+    assert 'gen_only=True' in tr_src
+
+    # 3. 02_chat_traces.py exposes --pilot-count, --direct-identity-repeats, --syntax-kl-frac, and deduplicates LASR
+    cli_src = (ROOT / "scripts/graft/02_chat_traces.py").read_text()
+    for flag in ("--pilot-count", "--direct-identity-repeats", "--syntax-kl-frac", "--syntax-kl-draws"):
+        assert flag in cli_src, f"Missing CLI flag {flag}"
+    assert "lasr_forbidden" in cli_src
+
+
+
 
 
 
