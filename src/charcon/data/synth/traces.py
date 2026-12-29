@@ -683,12 +683,12 @@ def process_attempt(
     if rag_passage_ids or (assistant_baseline.strip() and cfg["chat_elicit"].get("show_baseline_to_teacher", False)):
         # WHY: Pass-3 Buddhist ablation showed appending ~1,200 tok of RAG passages after chat_native_system buried the
         # quiet-self-talk cue far from <think> token 1, letting DeepSeek lock into clipped "Need ..." shorthand.
-        # Restating one short recency line after per-row RAG keeps >97% prefix cache intact while preventing token-1 shorthand.
+        # Restating one short recency line after per-row RAG keeps >97% prefix cache intact while preventing token-1 shorthand;
+        # keep reply-formatting rules out of Pass-1 (Surgical JSON-diff Pass-2 handles headers/bullets/em-dashes without <think> chatter).
         eff_teacher_sys = (
             f"{eff_teacher_sys.rstrip()}\n\n"
             "Keep your private working notes in natural, complete first-person sentences (no clipped verb-first shorthand), "
-            "reason through the case once cleanly rather than writing repeated full drafts, "
-            "and write your reply as plain-text paragraphs without em-dashes or markdown bold.\n"
+            "and reason through the case once cleanly rather than writing repeated full drafts.\n"
         )
     gen_max_tok = int(cfg["chat_elicit"].get("gen_max_tokens", 12288))
     try:
@@ -1526,11 +1526,12 @@ def run_chat_pool(
         s2_anomalies.append(f"RAG passages missing from {rag_dropped} final gen API payloads")
     p2_missing_style = 0
     for r in kept_rows:
-        if r.get("stylo_pass2_used") and r.get("stylo_pass2_cache") and Path(r["stylo_pass2_cache"]).is_file():
-            if "STYLE A" not in Path(r["stylo_pass2_cache"]).read_text(errors="replace"):
+        if r.get("stylo_pass2_used") and not r.get("stylo_pass2_edits") and r.get("stylo_pass2_cache") and Path(r["stylo_pass2_cache"]).is_file():
+            p2_txt = Path(r["stylo_pass2_cache"]).read_text(errors="replace")
+            if "chat_stylo_pass2_json" not in p2_txt and "STYLE A" not in p2_txt:
                 p2_missing_style += 1
     if p2_missing_style and load_paired_stylo(spec):
-        s2_anomalies.append(f"STYLE A missing from {p2_missing_style}/{p2_used_n} Pass-2 API payloads")
+        s2_anomalies.append(f"STYLE A missing from {p2_missing_style}/{p2_used_n} legacy Pass-2 API payloads")
 
     bluf = (
         f"kept={kept_n}/{len(final_rows)}, rejected={rej_n}, vents={kept_vent_n} (all_attempts={all_vent_n}), edited={edit_n}, "

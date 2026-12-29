@@ -2059,6 +2059,9 @@ def test_full_pipeline_audit_fixes_stages_0_to_4(tmp_path: Path, monkeypatch):
     p_def = load_prompts(cfg_def)
     assert 'unsolicited "I am an AI"' in p_def["base_prose_system"]
     assert "repeated full drafts" in p_def["chat_native_system"]
+    # Pass-1 chat prompt stays free of reply-format rules (Surgical JSON-diff Pass-2 handles them without <think> chatter).
+    assert "without markdown bold" not in p_def["chat_native_system"].lower()
+    assert "em-dashes" not in p_def["chat_native_system"].lower()
     # (b) export_base_dataset scales primary_token_ratio to actual syn_sum (never dumps 270k primary tokens onto 5k smoke syn)
     from charcon.data.synth.docs import export_base_dataset
     monkeypatch.setenv("CHARCON_CHART_DIR", str(tmp_path / "chart"))

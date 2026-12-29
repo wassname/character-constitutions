@@ -236,9 +236,12 @@ def render_lifecycle_markdown(
             if "PRIMARY-SOURCE EXCERPTS" in raw_req or "PRIMARY-BOOK VOICE EXCERPTS" in raw_req:
                 rag_in_final += 1
     p2_rows = [r for r in all_rows if r.get("stylo_pass2_used") or r.get("pass1_reply") or r.get("pass1_text")]
+    p2_surgical = sum(1 for r in p2_rows if r.get("stylo_pass2_edits"))
     p2_style_a = 0
     p2_checked = 0
     for r in p2_rows:
+        if r.get("stylo_pass2_edits"):
+            continue
         cp2 = r.get("stylo_pass2_cache")
         if cp2 and Path(cp2).is_file():
             p2_checked += 1
@@ -293,7 +296,9 @@ def render_lifecycle_markdown(
         f"rejected `{len(rej_all)}` (`{rej_by_stage}`), "
         f"vents `{kept_vents_n}` (all_attempts=`{len(vents_all)}`), "
         f"RAG retained in final gen payload `{rag_in_final}/{len(rag_tagged)}`, "
-        f"Pass-2 stylo rows `{len(p2_rows)}` (`STYLE A` present in `{p2_style_a}/{p2_checked}` cached Pass-2 requests)"
+        f"Pass-2 stylo rows `{len(p2_rows)}` ("
+        + (f"surgical JSON-diff `{p2_surgical}/{len(p2_rows)}`" if p2_surgical else f"`STYLE A` present in `{p2_style_a}/{p2_checked}` cached Pass-2 requests")
+        + ")"
         + (f", post-review mentions `{mention_applied}`" if stage == "chat" else ""),
         f"- **Rows shown:** `{len(rows)}` (`{kept_n}` kept, `{edit_n}` edited, `{rej_n}` rejected)",
         f"- **Diff legend:** `~~deleted~~` = removed by editor, `**added**` = inserted by editor",
