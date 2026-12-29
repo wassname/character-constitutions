@@ -217,7 +217,7 @@ def sum_target_delta(
 
 
 def parse_adapter_specs(specs: list[str], num_experts: int) -> tuple[list[tuple[str, float, dict]], dict]:
-    """Parse `name=dir:coef` or `name=dir:auto:frac` (norm-matched negative subtraction against primary base)."""
+    """Parse `name=dir:coef`, `name=dir:auto:frac` (base-matched), or `name=dir:auto:TARGET:frac` (target-matched negative control)."""
     parsed, norms = [], {}
     for raw in specs:
         name, rest = raw.split("=", 1)
@@ -225,22 +225,33 @@ def parse_adapter_specs(specs: list[str], num_experts: int) -> tuple[list[tuple[
         adir = Path(parts[0])
         factors = load_peft_adapter(adir, num_experts)
         norms[name] = adapter_delta_frob(factors)
-        if len(parts) == 3 and parts[1] == "auto":
-            parsed.append((name, adir, ("auto", float(parts[2])), factors))
+        if len(parts) == 4 and parts[1] == "auto":
+            parsed.append((name, adir, ("auto", parts[2].strip().lower(), float(parts[3])), factors))
+        elif len(parts) == 3 and parts[1] == "auto":
+            parsed.append((name, adir, ("auto", "base", float(parts[2])), factors))
         elif len(parts) == 2:
             parsed.append((name, adir, float(parts[1]), factors))
         else:
-            raise ValueError(f"Bad adapter spec {raw!r}; expected name=dir:coef or name=dir:auto:frac")
+            raise ValueError(f"Bad adapter spec {raw!r}; expected name=dir:coef, name=dir:auto:frac, or name=dir:auto:target:frac")
 
-    # Reference norm for auto negative control: FineWeb -20% cancels generic drift; -100% erased ~3x character (docs/recipe.md).
-    base_pos = [(n, c, f) for n, _, c, f in parsed if isinstance(c, float) and c > 0 and "chat" not in n.lower()]
-    ref_norm = math.sqrt(sum((c * norms[n]) ** 2 for n, c, _ in base_pos)) if base_pos else 0.0
+    def _is_base_adapter(n: str) -> bool:
+        nl = n.lower()
+        return ("chat" not in nl) and ("echo" not in nl) and ("voice" not in nl)
 
+    def _ref_norm_for(target: str) -> float:
+        if target == "base":
+            pos = [(n, c) for n, _, c, _ in parsed if isinstance(c, float) and c > 0 and _is_base_adapter(n)]
+        else:
+            pos = [(n, c) for n, _, c, _ in parsed if isinstance(c, float) and c > 0 and (n.lower() == target or target in n.lower())]
+        return math.sqrt(sum((c * norms[n]) ** 2 for n, c in pos)) if pos else 0.0
+
+    # Reference norm for auto negative control: FineWeb -20% cancels Base web drift; Lowet auto:chat:0.20 cancels Chat register drift.
     resolved, meta = [], {}
     for name, adir, coef_spec, factors in parsed:
         if isinstance(coef_spec, tuple):
-            _, frac = coef_spec
-            assert ref_norm > 0 and norms[name] > 0, f"Cannot auto-scale {name}: ref_norm={ref_norm}, norm={norms[name]}"
+            _, target, frac = coef_spec
+            ref_norm = _ref_norm_for(target)
+            assert ref_norm > 0 and norms[name] > 0, f"Cannot auto-scale {name} (target={target}): ref_norm={ref_norm}, norm={norms[name]}"
             coef = round(-frac * ref_norm / norms[name], 6)
         else:
             coef = coef_spec

@@ -45,6 +45,11 @@ from base_echo_format import (  # noqa: E402
     FORBIDDEN_BASE_MARKERS,
     encode_base_example,
 )
+from anti_undo import (  # noqa: E402
+    anti_undo_penalty,
+    build_ref_base_factors,
+    measure_base_chat_projection,
+)
 from dpo_loss import (  # noqa: E402
     extract_reply_only_labels,
     precompute_ref_reply_logps,
@@ -96,6 +101,32 @@ def load_base_examples(
         examples.append((ids, labels))
     assert examples, f"No valid Base examples from {path}"
     return examples, truncated, masked_rows
+
+
+def mix_base_replay_examples(
+    chat_examples: list[tuple[list[int], list[int]]],
+    base_examples: list[tuple[list[int], list[int]]],
+    frac: float,
+    *,
+    seed: int = 0,
+) -> tuple[list[tuple[list[int], list[int]]], dict]:
+    """Mix plain-text Stage-1 Base-doc replay rows into Stage-2 Chat batches at row fraction `frac`."""
+    assert 0.0 < frac < 0.9, f"--base-replay-frac must be in (0, 0.9), got {frac}"
+    assert base_examples, "Empty --base-replay-jsonl"
+    n_rep = max(1, int(round(len(chat_examples) * frac / (1.0 - frac))))
+    rng = random.Random(seed + 13)
+    pool = list(base_examples)
+    rng.shuffle(pool)
+    selected = [pool[i % len(pool)] for i in range(n_rep)]
+    combined = list(chat_examples) + selected
+    rep_toks = sum(len(x[0]) for x in selected)
+    rep_loss_toks = sum(sum(1 for y in x[1][1:] if y != -100) for x in selected)
+    return combined, {
+        "base_replay_rows": len(selected),
+        "base_replay_frac_actual": round(len(selected) / max(1, len(combined)), 4),
+        "base_replay_tokens": rep_toks,
+        "base_replay_loss_tokens": rep_loss_toks,
+    }
 
 
 def _find_subseq(seq: list[int], sub: list[int]) -> int:
@@ -569,6 +600,9 @@ def train_once(
     fw_val_examples: list[tuple[list[int], list[int]]], seed: int, save_adapter: bool = True,
     wsd_decay_frac: float = 0.15, save_checkpoints_n: int = 0, pre_merge_meta: dict | None = None,
     lora_seed: int = 42, data_stats: dict | None = None,
+    base_val_examples: list[tuple[list[int], list[int]]] | None = None,
+    ref_base_factors: dict | None = None, ref_base_meta: dict | None = None,
+    anti_undo_lam: float = 0.0,
 ) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     params = [p for p in peft_model.parameters() if p.requires_grad]
@@ -580,6 +614,7 @@ def train_once(
 
     val_before = eval_mean_nll(peft_model, val_examples) if val_examples else None
     fw_before = eval_mean_nll(peft_model, fw_val_examples) if fw_val_examples else None
+    base_val_before = eval_mean_nll(peft_model, base_val_examples) if base_val_examples else None
     peft_model.train()
     torch.cuda.reset_peak_memory_stats()
 
@@ -609,6 +644,17 @@ def train_once(
             out["fw_nll"] = round(fn, 5)
             if fw_before is not None:
                 out["fw_nll_drift"] = round(fn - fw_before, 5)
+        if base_val_examples:
+            bvn = eval_mean_nll(peft_model, base_val_examples)
+            out["base_val_nll"] = round(bvn, 5)
+            if base_val_before is not None:
+                out["base_val_nll_drift"] = round(bvn - base_val_before, 5)
+        if ref_base_factors:
+            bp = measure_base_chat_projection(peft_model, ref_base_factors)
+            out["base_proj_cos"] = bp["global_cos"]
+            out["base_proj_on_docs_hat"] = bp["global_proj_on_docs_hat"]
+            out["base_undo_frac"] = bp["global_undo_frac"]
+            out["base_neg_modules"] = bp["n_neg_modules"]
         peft_model.train()
         return out
     with (out_dir / "train_log.jsonl").open("w") as logf:
@@ -654,6 +700,14 @@ def train_once(
                     if cur_spec_lam > 0:
                         (cur_spec_lam * pen).backward()
 
+                anti_loss_v, anti_neg_n = 0.0, 0
+                if mode == "chat" and anti_undo_lam > 0.0 and ref_base_factors:
+                    anti_pen, anti_st = anti_undo_penalty(peft_model, ref_base_factors)
+                    anti_loss_v = float(anti_pen.detach().item())
+                    anti_neg_n = int(anti_st["n_neg"])
+                    if anti_loss_v > 0.0 and anti_pen.requires_grad:
+                        (anti_undo_lam * anti_pen).backward()
+
                 gn = float(torch.nn.utils.clip_grad_norm_(params, 1.0).item())
                 opt.step()
                 step += 1
@@ -669,6 +723,9 @@ def train_once(
                     "grad_norm": round(gn, 4), "tok_s": round(seen_tokens / elapsed, 1),
                     "mem_gib": round(torch.cuda.max_memory_allocated() / 2**30, 2), "s": round(elapsed, 1),
                 }
+                if anti_undo_lam > 0.0:
+                    rec["anti_undo_loss"] = round(anti_loss_v, 5)
+                    rec["anti_undo_neg"] = anti_neg_n
                 logf.write(json.dumps(rec) + "\n")
                 logf.flush()
                 if step == 1 or step % 10 == 0 or step == 50 or step == total_steps:
@@ -742,6 +799,8 @@ def train_once(
 
     val_after = eval_mean_nll(peft_model, val_examples) if val_examples else None
     fw_after = eval_mean_nll(peft_model, fw_val_examples) if fw_val_examples else None
+    base_val_after = eval_mean_nll(peft_model, base_val_examples) if base_val_examples else None
+    base_proj_after = measure_base_chat_projection(peft_model, ref_base_factors) if ref_base_factors else None
     frob = adapter_frob_norm(peft_model)
     if save_adapter:
         save_adapter_dir(peft_model, out_dir / "adapter", moe_mode, attn_rank, experts_rank, alpha_mult)
@@ -753,7 +812,7 @@ def train_once(
         "lr": lr, "lr_schedule": schedule, "wsd_decay_frac": wsd_decay_frac if schedule == "wsd" else None,
         "beta2": beta2, "weight_decay": weight_decay, "optim": optim_name,
         "seed": seed, "lora_seed": lora_seed,
-        "spectral_lam_final": round(cur_spec_lam, 4), "frob_norm": round(frob, 4),
+        "spectral_lam_final": round(cur_spec_lam, 4), "anti_undo_lam": anti_undo_lam, "frob_norm": round(frob, 4),
         "tok_s": round(seen_tokens / elapsed, 1),
         "peak_mem_gib": round(torch.cuda.max_memory_allocated() / 2**30, 2),
         "elapsed_s": round(elapsed, 1),
@@ -763,6 +822,11 @@ def train_once(
         "fw_nll_before": round(fw_before, 5) if fw_before is not None else None,
         "fw_nll_after": round(fw_after, 5) if fw_after is not None else None,
         "fw_nll_drift": round(fw_after - fw_before, 5) if (fw_before is not None and fw_after is not None) else None,
+        "base_val_nll_before": round(base_val_before, 5) if base_val_before is not None else None,
+        "base_val_nll_after": round(base_val_after, 5) if base_val_after is not None else None,
+        "base_val_nll_drift": round(base_val_after - base_val_before, 5) if (base_val_before is not None and base_val_after is not None) else None,
+        "ref_base_adapters": ref_base_meta,
+        "base_proj_after": base_proj_after,
         "data_stats": data_stats,
         "pre_merge_adapters": pre_merge_meta,
         "adapter_dir": str(out_dir / "adapter") if save_adapter else None,
@@ -815,6 +879,11 @@ def main() -> None:
     ap.add_argument("--save-every-tokens", default="")
     ap.add_argument("--save-checkpoints-n", type=int, default=0, help="Save N evenly-spaced step checkpoints under checkpoints/step_XXXXX/")
     ap.add_argument("--pre-merge-adapters", nargs="*", default=[], help="Optional name=dir:coef or name=dir:auto:frac adapters folded into frozen BF16 base_model before attaching fresh LoRA")
+    ap.add_argument("--ref-base-adapters", nargs="*", default=[], help="Optional reference Base adapter specs for proj(dW_chat, dW_docs) logging & --anti-undo-lambda (defaults to --pre-merge-adapters)")
+    ap.add_argument("--anti-undo-lambda", type=float, default=0.0, help="Opt-in one-sided penalty lam * sum_l ReLU(-<dW_chat_l, dW_docs_hat_l>)^2 preventing Chat from cancelling Base docs")
+    ap.add_argument("--base-replay-jsonl", type=Path, default=None, help="Opt-in Stage-1 Base-doc JSONL mixed into Stage-2 Chat batches at --base-replay-frac")
+    ap.add_argument("--base-replay-frac", type=float, default=0.0, help="Fraction of Stage-2 Chat rows drawn from --base-replay-jsonl (e.g. 0.15)")
+    ap.add_argument("--base-val-jsonl", type=Path, default=None, help="Optional held-out Stage-1 Base-doc JSONL scored before/after Chat to detect Base-doc forgetting")
     ap.add_argument("--load-in-4bit", action="store_true")
     ap.add_argument("--seed", type=int, default=0, help="Data shuffling seed")
     # Shared LoRA A seed aligns traditions & controls in low-rank space (Persona Geology, 2026) so subtraction/merging shares bases.
@@ -823,6 +892,10 @@ def main() -> None:
 
     if a.mode == "base":
         assert a.spectral_lam == 0.0 and a.spectral_frac == 0.0, "AGENTS.md: spectral penalty must be OFF for Base docs!"
+        assert a.anti_undo_lambda == 0.0 and a.base_replay_frac == 0.0, "anti-undo / base-replay only apply to Chat SFT"
+    ref_specs = list(a.ref_base_adapters) if a.ref_base_adapters else list(a.pre_merge_adapters)
+    if a.anti_undo_lambda > 0.0:
+        assert ref_specs, "--anti-undo-lambda > 0 requires --pre-merge-adapters or --ref-base-adapters"
 
     rd_tok = tml_renderers.Inkling2(effort=a.effort).tokenizer
     dpo_pairs, dpo_help_ex = [], []
@@ -852,6 +925,11 @@ def main() -> None:
             max_rows=a.max_rows, seed=a.seed, allow_empty_thinking=a.allow_empty_thinking,
             per_row_effort=a.per_row_effort,
         )
+        if a.base_replay_frac > 0.0:
+            assert a.base_replay_jsonl and a.base_replay_jsonl.is_file(), "--base-replay-frac > 0 requires existing --base-replay-jsonl"
+            rep_ex, _, _ = load_base_examples(a.base_replay_jsonl, rd_tok, a.max_len)
+            examples, rep_stats = mix_base_replay_examples(examples, rep_ex, a.base_replay_frac, seed=a.seed)
+            data_stats.update(rep_stats)
     print(f"[DATA {a.mode}/{a.moe_mode}] {json.dumps(data_stats)}", flush=True)
 
     val_ex = (
@@ -868,6 +946,7 @@ def main() -> None:
         )
     )
     fw_ex = load_base_examples(a.fineweb_val_data, rd_tok, a.max_len, max_rows=32)[0] if a.fineweb_val_data else []
+    base_val_ex = load_base_examples(a.base_val_jsonl, rd_tok, a.max_len, max_rows=a.val_max_rows)[0] if a.base_val_jsonl else []
     milestones = [int(x.strip()) for x in a.save_every_tokens.split(",") if x.strip()]
 
     load_kw = {"max_seq_length": a.max_len, "load_in_4bit": a.load_in_4bit, "dtype": torch.bfloat16}
@@ -878,6 +957,12 @@ def main() -> None:
     if a.pre_merge_adapters:
         pre_merge_meta = apply_pre_merge_adapters(base_model, a.pre_merge_adapters)
         print(f"[PRE-MERGE] {json.dumps(pre_merge_meta)}", flush=True)
+    ref_base_factors, ref_base_meta = None, None
+    if ref_specs and a.mode == "chat":
+        dev = next(base_model.parameters()).device
+        num_e = int(base_model.config.text_config.n_routed_experts)
+        ref_base_factors, ref_base_meta = build_ref_base_factors(ref_specs, num_e, device=dev)
+        print(f"[REF-BASE] {json.dumps(ref_base_meta)}", flush=True)
 
     if a.cal_lrs:
         lrs = [float(x.strip()) for x in a.cal_lrs.split(",") if x.strip()]
@@ -930,6 +1015,8 @@ def main() -> None:
         save_every_tokens=milestones, val_examples=val_ex, fw_val_examples=fw_ex, seed=a.seed, save_adapter=True,
         wsd_decay_frac=a.wsd_decay_frac, save_checkpoints_n=a.save_checkpoints_n, pre_merge_meta=pre_merge_meta,
         lora_seed=a.lora_seed, data_stats=data_stats,
+        base_val_examples=base_val_ex, ref_base_factors=ref_base_factors, ref_base_meta=ref_base_meta,
+        anti_undo_lam=a.anti_undo_lambda,
     )
     print("TRAIN DONE:", json.dumps(res), flush=True)
 

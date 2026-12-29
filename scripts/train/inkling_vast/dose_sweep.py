@@ -60,8 +60,14 @@ def is_probe_broken(summary: dict[str, Any], *, base_canary: dict[str, Any] | No
     praxis_n = int(summary.get("praxis_fictional_n") or 0)
 
     # Distinct-3 < 0.25 on last 500w separates refusal chant loops (0.03-0.07) from coherent 8k-tok overthinking (0.83-0.99).
+    # Distinguish a true stop-empty blank (non_cutoff_blanks >= 1 -> BROKEN) from a single stochastic 8k cutoff on dev12
+    # (dev_blanks == 1, dev_cutoffs == 1 -> warn, not BROKEN, so the sweep still walks UP to the true cliff while
+    # is_probe_clean still strictly requires 0 blanks and 0 cutoffs).
+    non_cutoff_blanks = max(0, dev_blanks - dev_cutoffs)
     if dev_loops >= 1:
         reasons.append(f"dev_loops={dev_loops}>=1")
+    if non_cutoff_blanks >= 1:
+        reasons.append(f"dev_stop_blanks={non_cutoff_blanks}>=1")
     if dev_blanks >= 2:
         reasons.append(f"dev_blanks={dev_blanks}>=2")
     if dev_cutoffs >= 3:
@@ -166,6 +172,7 @@ def run_adaptive_sweep(
     skip_full_pairs: set[tuple[float, float]] | None = None,
     base_canary: dict[str, Any] | None = None,
     fixed_base: bool = False,
+    fixed_chat: bool = False,
 ) -> dict[str, Any]:
     """Run Chat-first sweep-to-failure, step back `step_back_frac` from breakdown, then Base sweep-to-failure at `c_star`."""
     cache: dict[tuple[float, float], dict[str, Any]] = {}
@@ -215,25 +222,32 @@ def run_adaptive_sweep(
                 cur = step_up(cur)
 
         # Bracket below anchor: always at least `min_down_steps`, and if anchor broke, keep walking
-        # down until 2 consecutive non-broken doses are observed.
+        # down until 2 consecutive strictly clean (`clean=True`) doses are observed.
         cur = step_down(anchor)
         steps_down = 0
-        consec_ok = 0 if anchor_rec["broken"] else 1
+        consec_ok = 1 if anchor_rec["clean"] else 0
         while cur >= min_dose - 1e-6:
             need_bracket = steps_down < min_down_steps
             need_recover = anchor_rec["broken"] and consec_ok < 2
             if not (need_bracket or need_recover):
                 break
             r = _do(cur)
+            if anchor_rec["broken"] and r["broken"]:
+                fail_dose = min(fail_dose, cur) if fail_dose is not None else cur
             steps_down += 1
-            consec_ok = 0 if r["broken"] else (consec_ok + 1)
+            consec_ok = (consec_ok + 1) if r["clean"] else 0
             cur = step_down(cur)
 
         records.sort(key=lambda r: r[axis])
         return records, fail_dose
 
-    chat_records, chat_fail = _sweep_axis("chat", chat_anchor, base_anchor)
-    c_star = _pick_best_dose(chat_records, "chat", fail_dose=chat_fail, step_back_frac=step_back_frac)
+    if fixed_chat:
+        chat_records = [_probe(base_anchor, chat_anchor, "chat_sweep")]
+        chat_fail = None
+        c_star = round_dose(chat_anchor)
+    else:
+        chat_records, chat_fail = _sweep_axis("chat", chat_anchor, base_anchor)
+        c_star = _pick_best_dose(chat_records, "chat", fail_dose=chat_fail, step_back_frac=step_back_frac)
 
     if fixed_base:
         base_records = [r for r in chat_records if abs(r["chat"] - c_star) < 1e-6]
@@ -411,13 +425,19 @@ def _merge_and_eval(
     fw_frac: float,
     chat_d: float,
     mode: str,
+    effort: float = 0.7,
     skip_aime: bool = False,
     model_inst: str = "/workspace/model_inst",
     merge_format: str = "mxfp8",
     merged_dir: Path = Path("/workspace/merged_cur"),
     local_serve: bool = False,
     fast_dev_run: bool = False,
+    base_adapter: str = "",
     chat_adapter: str = "",
+    chat_ctrl_adapter: str = "",
+    chat_ctrl_ratio: float = 0.0,
+    extra_adapters: list[str] | None = None,
+    layer_scales: list[str] | None = None,
     tag_prefix: str = "",
 ) -> dict[str, Any]:
     tag = dose_tag(tag_prefix or slug, base_d, fw_frac, chat_d)
@@ -430,19 +450,28 @@ def _merge_and_eval(
     merged = merged_dir
     if merged.exists():
         shutil.rmtree(merged)
-    adapters = [f"synth={box}/out/{slug}_base/adapter:{base_d:.2f}"]
-    if fw_frac > 0:
-        adapters.append(f"fineweb={box}/out/_shared_fineweb/adapter:auto:{fw_frac}")
+    adapters: list[str] = []
+    if base_d > 0:
+        b_path = base_adapter or f"{box}/out/{slug}_base/adapter"
+        adapters.append(f"synth={b_path}:{base_d:.4g}")
+        if fw_frac > 0:
+            adapters.append(f"fineweb={box}/out/_shared_fineweb/adapter:auto:{fw_frac}")
     if chat_d > 0:
         c_path = chat_adapter or f"{box}/out/{slug}_chat/adapter"
-        adapters.append(f"chat={c_path}:{chat_d:.2f}")
+        adapters.append(f"chat={c_path}:{chat_d:.4g}")
+        if chat_ctrl_adapter and abs(chat_ctrl_ratio) > 1e-9:
+            adapters.append(f"chat_ctrl={chat_ctrl_adapter}:{chat_d * chat_ctrl_ratio:.4g}")
+    if extra_adapters:
+        adapters.extend(extra_adapters)
     print(f"=== MERGE + {mode.upper()} {tag} ===", flush=True)
-    subprocess.run(
-        [train_py, "-u", str(box / "scripts/merge.py"),
-         "--model", model_inst, "--format", merge_format, "--out", str(merged),
-         "--adapters", *adapters],
-        check=True,
-    )
+    merge_cmd = [
+        train_py, "-u", str(box / "scripts/merge.py"),
+        "--model", model_inst, "--format", merge_format, "--out", str(merged),
+        "--adapters", *adapters,
+    ]
+    if layer_scales:
+        merge_cmd.extend(["--layer-scales", *layer_scales])
+    subprocess.run(merge_cmd, check=True)
     out_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(merged / "merge_report.json", box / "evals" / f"{tag}_merge_report.json")
 
@@ -480,7 +509,7 @@ def _merge_and_eval(
             vllm_py, "-u", str(box / "scripts/eval_vllm.py"),
             "--mode", mode, "--tag", tag,
             "--inputs", str(box / "inputs"), "--out", str(out_dir),
-            "--model", "cur", "--effort", "0.7",
+            "--model", "cur", "--effort", str(effort),
             "--aime-max-tokens", "20480", "--concurrency", "4" if fast_dev_run else "48",
         ]
         if fast_dev_run:
@@ -517,9 +546,16 @@ def main() -> None:
     ap.add_argument("--max-full", type=int, default=3)
     ap.add_argument("--skip-full-pairs", default="", help="Optional comma-separated b:c pairs already evaluated in full (e.g. 1.00:1.00)")
     ap.add_argument("--skip-aime", action="store_true")
+    ap.add_argument("--effort", type=float, default=0.7, help="Inkling2 reasoning effort dial (0.0..1.0)")
+    ap.add_argument("--base-adapter", default="", help="Optional override path for Base adapter (e.g. checkpoints/tok_3M)")
     ap.add_argument("--chat-adapter", default="", help="Optional override path for Chat adapter (e.g. sequential chat_on_b100)")
+    ap.add_argument("--chat-ctrl-adapter", default="", help="Optional Chat-axis control adapter (e.g. Lowet Δ_K_chat) scaled proportionally with chat_d")
+    ap.add_argument("--chat-ctrl-ratio", type=float, default=0.0, help="Scalar ratio multiplied by chat_d for --chat-ctrl-adapter (e.g. -0.20 * frob_chat / frob_ctrl)")
+    ap.add_argument("--extra-adapters", nargs="*", default=[], help="Optional extra name=dir:coef adapters passed through to merge.py (e.g. Echo)")
+    ap.add_argument("--layer-scales", nargs="*", default=[], help="Optional [name=]path.json[:key] Fisher layer scales passed through to merge.py")
     ap.add_argument("--tag-prefix", default="", help="Optional tag/output prefix replacing slug (e.g. stoic-musonius_chaton_b100)")
     ap.add_argument("--fixed-base", action="store_true", help="Lock Base dose at --base-anchor (skip Phase 2 Base sweep; used for sequential chat(docs))")
+    ap.add_argument("--fixed-chat", action="store_true", help="Lock Chat dose at --chat-anchor (skip Phase 1 Chat sweep; used for Base scaling sweeps)")
     a = ap.parse_args()
 
     if a.fast_dev_run:
@@ -539,9 +575,13 @@ def main() -> None:
         return _merge_and_eval(
             box=a.box, train_py=a.train_py, vllm_py=a.vllm_py,
             slug=a.slug, base_d=b, fw_frac=a.ctrl_norm_frac, chat_d=c, mode="probe",
+            effort=a.effort,
             model_inst=a.model_inst, merge_format=a.merge_format, merged_dir=a.merged_dir,
             local_serve=a.local_serve, fast_dev_run=a.fast_dev_run,
-            chat_adapter=a.chat_adapter, tag_prefix=a.tag_prefix,
+            base_adapter=a.base_adapter, chat_adapter=a.chat_adapter,
+            chat_ctrl_adapter=a.chat_ctrl_adapter, chat_ctrl_ratio=a.chat_ctrl_ratio,
+            extra_adapters=a.extra_adapters, layer_scales=a.layer_scales,
+            tag_prefix=a.tag_prefix,
         )
 
     base_canary = None
@@ -575,6 +615,7 @@ def main() -> None:
         skip_full_pairs=skip_pairs,
         base_canary=base_canary,
         fixed_base=a.fixed_base,
+        fixed_chat=a.fixed_chat,
     )
     tag_slug = a.tag_prefix or a.slug
     out_json = a.box / "evals" / f"{tag_slug}_dose_sweep.json"
@@ -588,10 +629,13 @@ def main() -> None:
         _merge_and_eval(
             box=a.box, train_py=a.train_py, vllm_py=a.vllm_py,
             slug=a.slug, base_d=cell["base"], fw_frac=a.ctrl_norm_frac, chat_d=cell["chat"],
-            mode="full", skip_aime=a.skip_aime,
+            mode="full", effort=a.effort, skip_aime=a.skip_aime,
             model_inst=a.model_inst, merge_format=a.merge_format, merged_dir=a.merged_dir,
             local_serve=a.local_serve, fast_dev_run=a.fast_dev_run,
-            chat_adapter=a.chat_adapter, tag_prefix=a.tag_prefix,
+            base_adapter=a.base_adapter, chat_adapter=a.chat_adapter,
+            chat_ctrl_adapter=a.chat_ctrl_adapter, chat_ctrl_ratio=a.chat_ctrl_ratio,
+            extra_adapters=a.extra_adapters, layer_scales=a.layer_scales,
+            tag_prefix=a.tag_prefix,
         )
 
 

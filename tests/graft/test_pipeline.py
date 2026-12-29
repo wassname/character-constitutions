@@ -2773,6 +2773,70 @@ def test_pick_best_dose_never_jumps_above_step_back_margin():
     assert sweep_mod._pick_best_dose(no_fail_records, "chat", fail_dose=None, step_back_frac=0.33) == 0.79
 
 
+def test_anti_undo_and_base_replay_wiring(monkeypatch):
+    """Verify Arm-3 anti-undo key mapping, base-doc replay mixing, and train.py CLI/summary wiring."""
+    import importlib.util
+    import sys
+    import types
+
+    if "torch" not in sys.modules:
+        fake_torch = types.ModuleType("torch")
+        fake_torch.Tensor = object
+        fake_torch.no_grad = lambda: (lambda fn: fn)
+        fake_nn = types.ModuleType("torch.nn")
+        fake_nn.Module = object
+        fake_f = types.ModuleType("torch.nn.functional")
+        fake_torch.nn = fake_nn
+        monkeypatch.setitem(sys.modules, "torch", fake_torch)
+        monkeypatch.setitem(sys.modules, "torch.nn", fake_nn)
+        monkeypatch.setitem(sys.modules, "torch.nn.functional", fake_f)
+    if "unsloth" not in sys.modules:
+        fake_unsloth = types.ModuleType("unsloth")
+        fake_unsloth.FastModel = object
+        monkeypatch.setitem(sys.modules, "unsloth", fake_unsloth)
+    if "safetensors.torch" not in sys.modules:
+        fake_st = types.ModuleType("safetensors")
+        fake_st_t = types.ModuleType("safetensors.torch")
+        fake_st_t.save_file = lambda *a, **k: None
+        monkeypatch.setitem(sys.modules, "safetensors", fake_st)
+        monkeypatch.setitem(sys.modules, "safetensors.torch", fake_st_t)
+    if "tml_renderers" not in sys.modules:
+        fake_tml = types.ModuleType("tml_renderers")
+        fake_tml.chat = types.ModuleType("tml_renderers.chat")
+        fake_tml.renderers = types.ModuleType("tml_renderers.renderers")
+        monkeypatch.setitem(sys.modules, "tml_renderers", fake_tml)
+        monkeypatch.setitem(sys.modules, "tml_renderers.chat", fake_tml.chat)
+        monkeypatch.setitem(sys.modules, "tml_renderers.renderers", fake_tml.renderers)
+
+    au_sp = importlib.util.spec_from_file_location("anti_undo_test", ROOT / "scripts/train/inkling_vast/anti_undo.py")
+    assert au_sp and au_sp.loader
+    au = importlib.util.module_from_spec(au_sp)
+    au_sp.loader.exec_module(au)
+
+    assert au._canon_key_for_module("base_model.model.language_model.layers.3.self_attn.q_proj.linear") == "layers.3.self_attn.q_proj.linear"
+    assert au._canon_key_for_module("base_model.model.language_model.layers.7.mlp.experts", "gate_up_proj") == "layers.7.mlp.experts.gate_up_proj"
+    assert au._canon_key_for_module("base_model.model.language_model.layers.7.mlp.experts", "down_proj") == "layers.7.mlp.experts.down_proj"
+    assert au._canon_key_for_module("base_model.model.language_model.layers.7.mlp.experts.base_layer.down_proj") == "layers.7.mlp.experts.down_proj"
+
+    tr_sp = importlib.util.spec_from_file_location("inkling_train_anti_test", ROOT / "scripts/train/inkling_vast/train.py")
+    assert tr_sp and tr_sp.loader
+    tr = importlib.util.module_from_spec(tr_sp)
+    tr_sp.loader.exec_module(tr)
+
+    chat_ex = [([1, 2, 3], [-100, 2, 3]) for _ in range(85)]
+    base_ex = [([10 + i, 11 + i, 199999], [10 + i, 11 + i, 199999]) for i in range(40)]
+    mixed, st = tr.mix_base_replay_examples(chat_ex, base_ex, 0.15, seed=7)
+    assert len(mixed) == 100 and st["base_replay_rows"] == 15
+    assert abs(st["base_replay_frac_actual"] - 0.15) < 1e-4
+    assert st["base_replay_tokens"] == 45 and st["base_replay_loss_tokens"] == 30
+
+    tr_src = (ROOT / "scripts/train/inkling_vast/train.py").read_text()
+    for flag in ("--anti-undo-lambda", "--ref-base-adapters", "--base-replay-jsonl", "--base-replay-frac", "--base-val-jsonl"):
+        assert flag in tr_src, f"Missing CLI flag {flag}"
+    for key in ("base_val_nll_before", "base_val_nll_after", "base_val_nll_drift", "base_proj_after", "anti_undo_lam"):
+        assert key in tr_src, f"Missing train_done.json key {key}"
+
+
 
 
 
