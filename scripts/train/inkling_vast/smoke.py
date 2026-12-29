@@ -280,15 +280,19 @@ def main() -> None:
         "--out-dir", str(fisher_out),
     ])
     f_json = json.loads((fisher_out / "fisher_chat.json").read_text())
-    assert len(f_json["task_scales"]) == 3 and abs(sum(f_json["task_scales"].values()) / 3.0 - 1.0) < 0.01, f_json
+    assert len(f_json["task_loop_scales"]) == 3 and f_json.get("frob_norm_preserved") is True, f_json
+    assert f_json.get("loop_info") == {"core_start": 1, "core_end": 2, "num_passes": 2}, f_json.get("loop_info")
+    for req_k in ("task_loop_scales", "task_loop_clamped_scales", "freeze_last_5_scales", "linear_decay_scales"):
+        assert req_k in f_json and len(f_json[req_k]) == 3, (req_k, f_json.keys())
+    assert all(abs(float(v) - 1.0) < 1e-3 for v in (f_json.get("norm_ratios") or {}).values()), f_json
     f_merged = SMOKE_DIR / "merged_fisher"
     run_py("merge.py", [
         "--model", str(tiny_dir), "--out", str(f_merged), "--format", "hf-bf16",
-        "--adapters", *specs, "--layer-scales", f"chat={fisher_out / 'fisher_chat.json'}:task_scales",
+        "--adapters", *specs, "--layer-scales", f"chat={fisher_out / 'fisher_chat.json'}:task_loop_scales",
     ])
     f_rep = json.loads((f_merged / "merge_report.json").read_text())
     assert "chat" in (f_rep.get("layer_scales") or {}), f_rep
-    print(f"CHECK 5c PASS: fisher_scales.py + merge.py --layer-scales verified ({f_json['task_scales']})", flush=True)
+    print(f"CHECK 5c PASS: fisher_scales.py (loop_info={f_json['loop_info']}) + merge.py --layer-scales verified ({f_json['task_loop_scales']})", flush=True)
 
     # 6. Verify eval_vllm.py imports, --mode aime, milestone tags, & TMLv0 parse_tml_completion roundtrip
     h = run_py("eval_vllm.py", ["--help"])

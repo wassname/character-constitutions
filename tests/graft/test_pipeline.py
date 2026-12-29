@@ -2645,6 +2645,51 @@ def test_fisher_frob_norm_and_echo_llr_guards(tmp_path: Path, monkeypatch):
     assert 'default="chat"' in fs_src and "default=0.4" in fs_src
 
 
+def test_fisher_looped_moe_correction_and_overthinking_heuristics(tmp_path: Path):
+    """Verify looped-MoE K² Fisher correction, MMLU parsing, and Overthinking §3.2 Frob-preserved heuristics."""
+    import importlib.util
+    import types
+
+    fs_sp = importlib.util.spec_from_file_location("fisher_loop_test", ROOT / "scripts/train/inkling_vast/fisher_scales.py")
+    assert fs_sp and fs_sp.loader
+    fs = importlib.util.module_from_spec(fs_sp)
+    fs_sp.loader.exec_module(fs)
+
+    # 1. _extract_loop_info handles Inkling2 dict loop_config, flat fields, and non-looped configs
+    cfg_inkling = types.SimpleNamespace(loop_config={"core_start": 6, "core_end": 18, "num_passes": 3})
+    assert fs._extract_loop_info(cfg_inkling, 24) == {"core_start": 6, "core_end": 18, "num_passes": 3}
+    cfg_flat = types.SimpleNamespace(loop_layer_index_start=1, loop_layer_index_end=2, loop_num_passes=2)
+    assert fs._extract_loop_info(cfg_flat, 3) == {"core_start": 1, "core_end": 2, "num_passes": 2}
+    assert fs._extract_loop_info(types.SimpleNamespace(), 24) == {"core_start": 0, "core_end": 0, "num_passes": 1}
+
+    # 2. K² loop correction undoes the 9x grad² jump on L6-17 while preserving exact total Frobenius norm
+    tau_norm2 = {L: 4.0 ** 2 for L in range(24)}
+    f_dir = {L: (9e-9 if 6 <= L < 18 else 1e-9) for L in range(24)}
+    f_tr = {L: (9.0 if 6 <= L < 18 else 1.0) for L in range(24)}
+    scales, norm_ratios, f_tr_loop, f_dir_loop = fs._compute_scale_families(
+        tau_norm2, f_tr, f_dir, num_layers=24, loop_info={"core_start": 6, "core_end": 18, "num_passes": 3}
+    )
+    # Without loop correction, L6-17 is crushed 3x below L0-5; with K² correction all 24 layers equalize to 1.0!
+    assert scales["task_scales"]["6"] < 0.5 * scales["task_scales"]["0"]
+    assert all(abs(scales["task_loop_scales"][str(L)] - 1.0) < 1e-4 for L in range(24))
+    assert all(abs(scales["dir_loop_scales"][str(L)] - 1.0) < 1e-4 for L in range(24))
+    assert all(abs(v - 1.0) < 1e-4 for v in norm_ratios.values()), norm_ratios
+    assert abs(f_dir_loop[12] - 1e-9) < 1e-15 and abs(f_tr_loop[12] - 1.0) < 1e-12
+
+    # 3. Overthinking §3.2 heuristics: freeze_last_5 zeros L19-23 and preserves Frob norm; linear_decay strictly decreases
+    fl5 = scales["freeze_last_5_scales"]
+    assert all(fl5[str(L)] == 0.0 for L in range(19, 24))
+    assert all(fl5[str(L)] > 1.0 for L in range(0, 19))
+    ld = scales["linear_decay_scales"]
+    assert ld["0"] > ld["12"] > ld["23"] == 0.0
+
+    # 4. Raw MMLU JSONL row parsing (question + choices + integer answer)
+    mmlu_p = tmp_path / "mmlu.jsonl"
+    mmlu_p.write_text(json.dumps({"question": "2+2?", "choices": ["3", "4", "5", "6"], "answer": 1}) + "\n")
+    ms = fs._load_calib_samples(mmlu_p, 5)
+    assert len(ms) == 1 and "B. 4" in ms[0]["user"] and "The correct answer is B. 4" == ms[0]["assistant"]
+
+
 def test_eval_jev_preserves_multiturn_pairs():
     """Verify 04_eval._format_jev_pair keeps 1-turn items byte-identical and includes all turns on multi-turn items."""
     import importlib.util
