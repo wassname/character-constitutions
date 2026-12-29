@@ -61,7 +61,8 @@ def provider_policy(model: str) -> tuple[list[str] | None, list[str] | None, dic
     (e.g. Moonshot AI serves mxfp4, so fp8 + allow_fallbacks=True silently routes 100% to Morph).
     """
     if model.startswith("deepseek/"):
-        return ["DeepSeek"], None, None, False
+        # WHY: User decision (2026-12-29) — DeepSeek creator BYOK balance hit HTTP 402; route via OpenRouter-billed DeepInfra FP8.
+        return ["DeepInfra"], ["fp8"], None, False
     if model.startswith("moonshotai/"):
         return ["Moonshot AI"], None, None, False
     if model.startswith("thinkingmachines/"):

@@ -5,7 +5,7 @@ models:
   teacher: deepseek/deepseek-v4.1-flash-1214
   base_teacher: deepseek/deepseek-v4.1-flash-1214
   base_reviewer: deepseek/deepseek-v4.1-flash-1214
-  # Pinned strictly to creator host via openrouter.provider_policy (only: ["DeepSeek"], allow_fallbacks: false).
+  # Pinned to OpenRouter-billed DeepInfra FP8 via openrouter.provider_policy (avoids DeepSeek BYOK 402).
   chat_teacher: deepseek/deepseek-v4.1-flash-1214
   # Single-pass calibrated Gemini 3.8 Flash (8/8 precision+recall vs Luna 0/8 over-rejects; WITNESS_CHECK_ADDENDUM folded into REVIEW).
   reviewer: google/gemini-3.8-flash

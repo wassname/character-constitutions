@@ -267,7 +267,7 @@ def test_chat_teacher_defaults_provider_pin_and_review_rules():
     assert "You ARE {tradition_name}." in prompts["chat_native_system"]
 
     # Strict creator-host pinning with no silent third-party fallbacks or incompatible quant filter
-    assert provider_policy("deepseek/deepseek-v4.1-flash-1214") == (["DeepSeek"], None, None, False)
+    assert provider_policy("deepseek/deepseek-v4.1-flash-1214") == (["DeepInfra"], ["fp8"], None, False)
     assert provider_policy("moonshotai/kimi-k3.1-pro") == (["Moonshot AI"], None, None, False)
     assert provider_policy("thinkingmachines/inkling-2-small") == (
         ["DeepInfra", "PrimeIntellect", "Nebius", "Modal"], ["fp4", "nvfp4"], None, False,
