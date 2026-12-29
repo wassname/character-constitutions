@@ -505,7 +505,7 @@ def train_once(
     save_every_tokens: list[int], val_examples: list[tuple[list[int], list[int]]],
     fw_val_examples: list[tuple[list[int], list[int]]], seed: int, save_adapter: bool = True,
     wsd_decay_frac: float = 0.15, save_checkpoints_n: int = 0, pre_merge_meta: dict | None = None,
-    lora_seed: int = 42,
+    lora_seed: int = 42, data_stats: dict | None = None,
 ) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     params = [p for p in peft_model.parameters() if p.requires_grad]
@@ -640,7 +640,8 @@ def train_once(
     summary = {
         "mode": mode, "moe_mode": moe_mode, "attn_rank": attn_rank, "experts_rank": experts_rank,
         "steps": step, "tokens": seen_tokens, "trainable_params": n_params,
-        "lr": lr, "lr_schedule": schedule, "beta2": beta2, "weight_decay": weight_decay, "optim": optim_name,
+        "lr": lr, "lr_schedule": schedule, "wsd_decay_frac": wsd_decay_frac if schedule == "wsd" else None,
+        "beta2": beta2, "weight_decay": weight_decay, "optim": optim_name,
         "seed": seed, "lora_seed": lora_seed,
         "spectral_lam_final": round(cur_spec_lam, 4), "frob_norm": round(frob, 4),
         "tok_s": round(seen_tokens / elapsed, 1),
@@ -652,6 +653,7 @@ def train_once(
         "fw_nll_before": round(fw_before, 5) if fw_before is not None else None,
         "fw_nll_after": round(fw_after, 5) if fw_after is not None else None,
         "fw_nll_drift": round(fw_after - fw_before, 5) if (fw_before is not None and fw_after is not None) else None,
+        "data_stats": data_stats,
         "pre_merge_adapters": pre_merge_meta,
         "adapter_dir": str(out_dir / "adapter") if save_adapter else None,
         "checkpoints": saved_ckpts,
@@ -774,7 +776,7 @@ def main() -> None:
         spectral_frac=a.spectral_frac, nll_floor=a.nll_floor, max_steps=a.max_steps,
         save_every_tokens=milestones, val_examples=val_ex, fw_val_examples=fw_ex, seed=a.seed, save_adapter=True,
         wsd_decay_frac=a.wsd_decay_frac, save_checkpoints_n=a.save_checkpoints_n, pre_merge_meta=pre_merge_meta,
-        lora_seed=a.lora_seed,
+        lora_seed=a.lora_seed, data_stats=data_stats,
     )
     print("TRAIN DONE:", json.dumps(res), flush=True)
 

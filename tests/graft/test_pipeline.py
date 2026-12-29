@@ -2170,9 +2170,12 @@ def test_pass2_audit_six_gpu_fixes(tmp_path: Path, monkeypatch):
     assert abs(meta["fineweb"]["coef"] - (-0.20 * 60.0 / 18.0)) < 1e-4  # excludes echo_voice & chat!
     assert abs(meta["lowet"]["coef"] - (-0.20 * (0.8 * 20.0) / 20.0)) < 1e-4  # matches chat, NOT synth!
 
-    # 2 & 3. dose_sweep.py downward walk updates fail_dose to lowest broken dose + dev_blanks >= 1 is broken
+    # 2 & 3. dose_sweep.py downward walk updates fail_dose to lowest broken dose; true stop-blank breaks while single 8k dev cutoff only warns
     broken_1, _ = sweep_mod.is_probe_broken({"dev_n": 12, "dev_blanks": 1, "dev_cutoffs": 0, "dev_loops": 0, "gsm_correct": 20, "gsm_n": 20})
     assert broken_1
+    cutoff_1, _ = sweep_mod.is_probe_broken({"dev_n": 12, "dev_blanks": 1, "dev_cutoffs": 1, "dev_loops": 0, "gsm_correct": 19, "gsm_n": 20})
+    assert not cutoff_1 and not sweep_mod.is_probe_clean({"dev_n": 12, "dev_blanks": 1, "dev_cutoffs": 1, "dev_loops": 0, "gsm_correct": 19, "gsm_n": 20})
+    assert sweep_mod.is_probe_broken({"dev_n": 12, "dev_blanks": 2, "dev_cutoffs": 2, "dev_loops": 0, "gsm_correct": 19, "gsm_n": 20})[0]
 
     def _probe_breaks_above_063(b: float, c: float) -> dict:
         if c >= 0.78:
@@ -2419,6 +2422,28 @@ def test_q3_false_positive_fixes_and_train_per_row_effort(tmp_path: Path, monkey
     assert sorted(created_efforts) == [0.3, 0.7, 0.95]
     assert st_auto["effort_hist"] == {"0.30": 1, "0.70": 1, "0.95": 1}
     assert [ids[1] for ids, _ in exs_auto] == [70, 30, 95]
+
+    # 5. train.py WSD / cosine LR schedules cool smoothly from 1.0 -> 0.05 without uncooled norm bloat,
+    #    and batch_campaign.py exposes opt-in v8 flags (--chat-epochs/--chat-max-len/--per-row-effort/--wsd-decay-frac).
+    tot = 200
+    warm = 10
+    cos_vals = [tr_mod._lr_multiplier(s, tot, warm, "cosine") for s in range(tot)]
+    wsd_vals = [tr_mod._lr_multiplier(s, tot, warm, "wsd", wsd_decay_frac=0.25) for s in range(tot)]
+    assert cos_vals[0] < cos_vals[warm - 1] == 1.0 and cos_vals[-1] < 0.06
+    assert all(cos_vals[i] >= cos_vals[i + 1] - 1e-9 for i in range(warm, tot - 1))
+    assert wsd_vals[warm] == 1.0 and wsd_vals[150] == 1.0 and wsd_vals[-1] <= 0.06
+    assert sum(cos_vals) / tot < 0.56 and sum(wsd_vals) / tot < 0.90
+
+    bc_sp = importlib.util.spec_from_file_location("batch_campaign_v8_test", ROOT / "scripts/train/inkling_vast/batch_campaign.py")
+    assert bc_sp and bc_sp.loader
+    bc_mod = importlib.util.module_from_spec(bc_sp)
+    bc_sp.loader.exec_module(bc_mod)
+    sh_v8 = bc_mod.build_campaign_script(
+        run_name="v8_test", slugs=["stoic-musonius"], base_doses=[1.0], ctrl_norm_frac=0.2,
+        chat_dose=1.0, full_doses=[1.0], chat_epochs=1, chat_max_len=8192, chat_lr=1.1e-4,
+        chat_lr_schedule="wsd", wsd_decay_frac=0.25, per_row_effort=True,
+    )
+    assert "--epochs 1 --batch 8 --max-len 8192 --lr 0.00011 --lr-schedule wsd --wsd-decay-frac 0.25 --per-row-effort" in sh_v8
 
 
 def test_batch_habits_zero_wordlist_rediscovery_and_triage(tmp_path: Path):

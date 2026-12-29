@@ -93,8 +93,12 @@ def build_campaign_script(
     base_lr: float = 2.0e-4,
     chat_batch: int = 8,
     chat_lr: float = 2.0e-4,
+    chat_epochs: int = 2,
+    chat_max_len: int = 4096,
+    per_row_effort: bool = False,
     base_lr_schedule: str = "linear",
     chat_lr_schedule: str = "linear",
+    wsd_decay_frac: float = 0.15,
     save_checkpoints_n: int = 0,
     chat_on_base_doses: list[float] | None = None,
     local_mode: bool = False,
@@ -211,15 +215,19 @@ def build_campaign_script(
             "",
         ])
     ckpt_flag = f" --save-checkpoints-n {save_checkpoints_n}" if save_checkpoints_n > 0 else ""
+    wsd_flag_base = f" --wsd-decay-frac {wsd_decay_frac:g}" if base_lr_schedule == "wsd" else ""
+    wsd_flag_chat = f" --wsd-decay-frac {wsd_decay_frac:g}" if chat_lr_schedule == "wsd" else ""
+    eff_flag_chat = " --per-row-effort" if per_row_effort else ""
+    max_len_flag_chat = f" --max-len {chat_max_len}" if chat_max_len != 4096 else ""
     train_extra_base = (
         "--tokenizer thinkingmachines/Inkling-2-Mini --attn-rank 8 --experts-rank 8 --epochs 1 --batch 2 --max-len 128 --max-rows 4 --max-steps 2 --lr 3e-3 --optim adamw_torch"
         if fast_dev_run
-        else f"--epochs 1 --batch {base_batch} --lr {base_lr} --lr-schedule {base_lr_schedule} --optim adamw_torch --nll-floor 1.15{ckpt_flag}"
+        else f"--epochs 1 --batch {base_batch} --lr {base_lr} --lr-schedule {base_lr_schedule}{wsd_flag_base} --optim adamw_torch --nll-floor 1.15{ckpt_flag}"
     )
     train_extra_chat = (
         "--tokenizer thinkingmachines/Inkling-2-Mini --attn-rank 8 --experts-rank 8 --epochs 1 --batch 2 --max-len 1024 --max-rows 10 --max-steps 2 --min-help-frac 0.10 --lr 3e-3 --optim adamw_torch"
         if fast_dev_run
-        else f"--epochs 2 --batch {chat_batch} --lr {chat_lr} --lr-schedule {chat_lr_schedule} --optim adamw_torch{ckpt_flag}"
+        else f"--epochs {chat_epochs} --batch {chat_batch}{max_len_flag_chat} --lr {chat_lr} --lr-schedule {chat_lr_schedule}{wsd_flag_chat}{eff_flag_chat} --optim adamw_torch{ckpt_flag}"
     )
     cob_doses = list(chat_on_base_doses) if chat_on_base_doses is not None else [0.0]
     run_parallel = any(abs(x) < 1e-6 for x in cob_doses)
@@ -795,6 +803,11 @@ def main() -> None:
     ap.add_argument("--chat-on-base-doses", default="0.0", help="Comma-separated Base graft doses on which to train fresh Chat LoRA (default '0.0'=parallel; e.g. '0.0,1.0' adds sequential chat(1.0x docs))")
     ap.add_argument("--base-lr-schedule", default="linear", choices=["linear", "cosine", "constant", "wsd"])
     ap.add_argument("--chat-lr-schedule", default="linear", choices=["linear", "cosine", "constant", "wsd"])
+    ap.add_argument("--wsd-decay-frac", type=float, default=0.15, help="WSD linear cooldown fraction when schedule=wsd (default 0.15)")
+    ap.add_argument("--chat-lr", type=float, default=2.0e-4, help="Chat LoRA peak learning rate (default 2e-4)")
+    ap.add_argument("--chat-epochs", type=int, default=2, help="Chat LoRA epochs (default 2; use 1 on 1.5k-2.5k scaled batches)")
+    ap.add_argument("--chat-max-len", type=int, default=4096, help="Chat SFT max sequence length (use 8192 for effort=high dilemmas)")
+    ap.add_argument("--per-row-effort", action="store_true", help="Opt-in: calibrate Inkling2(effort=...) per chat row to <think> length")
     ap.add_argument("--save-checkpoints-n", type=int, default=0, help="Save N evenly-spaced step checkpoints during Base & Chat training")
     ap.add_argument("--adapters-from", action="append", default=[], help="Reuse saved Base+Chat adapters for eval-only sweeps (repeatable: slug=out_dir)")
     ap.add_argument("--base-adapters-from", action="append", default=[], help="Reuse saved Base adapter while training fresh Chat SFT (repeatable: slug=out_dir)")
@@ -861,6 +874,11 @@ def main() -> None:
         skip_aime=args.skip_aime or args.fast_dev_run,
         base_lr_schedule=args.base_lr_schedule,
         chat_lr_schedule=args.chat_lr_schedule,
+        wsd_decay_frac=args.wsd_decay_frac,
+        chat_lr=args.chat_lr,
+        chat_epochs=args.chat_epochs,
+        chat_max_len=args.chat_max_len,
+        per_row_effort=args.per_row_effort,
         save_checkpoints_n=args.save_checkpoints_n,
         chat_on_base_doses=chat_on_base_doses,
         local_mode=args.local,

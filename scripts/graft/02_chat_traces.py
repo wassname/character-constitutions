@@ -185,6 +185,7 @@ def main() -> None:
         out,
         target_replay_token_share=float(cfg["chat_elicit"].get("target_replay_token_share", 0.0)),
         max_help_repeats=int(cfg["chat_elicit"].get("max_help_repeats", 8)),
+        direct_identity_repeats=int(cfg["chat_elicit"].get("direct_identity_repeats", 2)),
     )
 
 
