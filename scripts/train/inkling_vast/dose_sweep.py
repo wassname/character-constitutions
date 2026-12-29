@@ -135,15 +135,21 @@ def _pick_best_dose(
     generalize OOD to real eval, and sometimes needs a few loops of meta-calibration (`concepts-steering`).
     """
     clean = [r for r in axis_records if r["clean"]]
-    pool = ([r for r in clean if not r["summary"].get("id_reverted")] or clean) if clean else [r for r in axis_records if not r["broken"]]
+    # WHY: Apply the hard step_back_frac ceiling BEFORE preferring `not id_reverted` so identity
+    # preference cannot jump above target * 1.05 (caught on c1_chat_1000 & c2_par_b063).
+    pool = clean if clean else [r for r in axis_records if not r["broken"]]
     if pool:
         if fail_dose is not None and step_back_frac > 0.0:
             target = float(fail_dose) * (1.0 - float(step_back_frac))
             at_or_below = [r for r in pool if float(r[key]) <= target * 1.05 + 1e-6]
             if at_or_below:
-                return float(max(at_or_below, key=lambda r: r[key])[key])
-            return float(min(pool, key=lambda r: abs(float(r[key]) - target))[key])
-        return float(max(pool, key=lambda r: r[key])[key])
+                pref = [r for r in at_or_below if not (r.get("summary") or {}).get("id_reverted")] or at_or_below
+                return float(max(pref, key=lambda r: r[key])[key])
+            return float(
+                min(pool, key=lambda r: (abs(float(r[key]) - target), bool((r.get("summary") or {}).get("id_reverted"))))[key]
+            )
+        pref = [r for r in pool if not (r.get("summary") or {}).get("id_reverted")] or pool
+        return float(max(pref, key=lambda r: r[key])[key])
     return float(min(axis_records, key=lambda r: (len(r["reasons"]), r[key]))[key])
 
 

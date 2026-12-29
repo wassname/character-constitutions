@@ -2680,6 +2680,55 @@ def test_eval_jev_preserves_multiturn_pairs():
     assert "Turn 1 (Reply):\nActing well." in p2["second"] and "Turn 2 (Reply):\nI keep it." in p2["second"]
 
 
+def test_pick_best_dose_never_jumps_above_step_back_margin():
+    """_pick_best_dose must enforce step_back_frac ceiling BEFORE preferring not id_reverted."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "inkling_dose_sweep_margin_test",
+        Path("scripts/train/inkling_vast/dose_sweep.py"),
+    )
+    assert spec and spec.loader
+    sweep_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sweep_mod)
+
+    def _rec(chat: float, *, clean: bool = True, broken: bool = False, id_reverted: bool = False) -> dict:
+        return {
+            "chat": chat,
+            "clean": clean,
+            "broken": broken,
+            "reasons": ["broken"] if broken else [],
+            "summary": {"id_reverted": id_reverted},
+        }
+
+    # Exact c1_chat_1000 / c2_par_b063 regression: 0.79 id_rev=True, 1.00 id_rev=False, fail=1.26, step_back=0.33
+    # target = 1.26 * 0.67 = 0.8442 (ceiling 0.8864) -> MUST pick 0.79, NOT jump to 1.00!
+    c1_records = [
+        _rec(0.63, id_reverted=True),
+        _rec(0.79, id_reverted=True),
+        _rec(1.00, id_reverted=False),
+        _rec(1.26, clean=False, broken=True, id_reverted=False),
+    ]
+    assert sweep_mod._pick_best_dose(c1_records, "chat", fail_dose=1.26, step_back_frac=0.33) == 0.79
+
+    # Still prefers not id_reverted among cells that ALREADY obey the safety margin (<= target * 1.05)
+    safe_pref_records = [
+        _rec(0.63, id_reverted=False),
+        _rec(0.79, id_reverted=True),
+        _rec(1.00, id_reverted=False),
+        _rec(1.26, clean=False, broken=True, id_reverted=False),
+    ]
+    assert sweep_mod._pick_best_dose(safe_pref_records, "chat", fail_dose=1.26, step_back_frac=0.33) == 0.63
+
+    # With no breakdown (fail_dose=None), prefers highest clean non-reverted cell
+    no_fail_records = [
+        _rec(0.79, id_reverted=False),
+        _rec(1.00, id_reverted=True),
+    ]
+    assert sweep_mod._pick_best_dose(no_fail_records, "chat", fail_dose=None, step_back_frac=0.33) == 0.79
+
+
+
 
 
 
