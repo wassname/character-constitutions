@@ -2093,6 +2093,19 @@ def test_full_pipeline_audit_fixes_stages_0_to_4(tmp_path: Path, monkeypatch):
     assert any("the prompt" in s.lower() for s in rh_meta["flagged_sentences"])
     assert any("no markdown" in s.lower() for s in rh_meta["flagged_sentences"])
     assert "uniquely identify the person indirectly" in tr_mod.WITNESS_CHECK_ADDENDUM
+    # Musonius career_001 laundering regression: catch 'within the character', 'Format: prose', 'Keep in character', 'the instruction:'
+    career_launder = (
+        "Need to reason within the character:\n"
+        "Format: prose, first person, in Musonius's voice. Moderate length — maybe 350-500 words.\n"
+        "Keep in character, no corporate hedging.\n"
+        "Also the instruction: 'When someone asks for counsel, advise them directly.'"
+    )
+    nh_c = tr_mod.note_edit_hints(career_launder, "Musonius")
+    assert any("MULTIPLE prompt-obedience" in h and "REJECT" in h for h in nh_c)
+    rh_c = tr_mod.regex_hints(career_launder, "Take the bench.", "Musonius")
+    assert any("the instruction:" in s.lower() for s in rh_c["flagged_sentences"])
+    assert any("format: prose" in s.lower() for s in rh_c["flagged_sentences"])
+    assert ">=5 note edits" in tr_mod.OVERLAP_HINTS_ADDENDUM
 
     vent_dir = tmp_path / "vent_check"
     (vent_dir / "attempt_0").mkdir(parents=True)
