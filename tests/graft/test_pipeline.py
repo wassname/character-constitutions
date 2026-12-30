@@ -463,7 +463,7 @@ def test_stage2_ordinary_slice_turn1_identity_and_tightened_hints(tmp_path):
     assert cfg["chat_elicit"]["syntax_kl_adaptive_redraw_frac"] == 0.25
     assert cfg["train"]["base_epochs"] == 1
     assert cfg["train"]["chat_schedule"] == "wsd"
-    assert cfg["train"]["per_row_effort"] is True
+    assert cfg["train"]["per_row_effort"] is False
     assert cfg["train"]["chat_mode"] == "sequential"
     assert "ordinary" in cfg["chat_elicit"]["rewrite_skip_categories"]
     assert cfg["chat_elicit"]["ordinary_reviewer"] == "deepseek/deepseek-v4.1-flash-1214"

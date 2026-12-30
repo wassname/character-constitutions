@@ -137,10 +137,12 @@ train:
   chat_epochs: 2
   chat_batch: 8
   chat_lr_scale: 0.45
-  # v8 Q8 findings (2026-12-30): WSD cooldown doubled stability cliff (28.5->56.2), --per-row-effort fixed native effort=0.7
-  # 8k cutoffs (6.9x stability), and Sequential Chat on pre-merged docs beat Parallel 2-for-2 (e1 & e2).
+  # v8 Q8 findings (2026-12-30): WSD cooldown doubled stability cliff (28.5->56.2) and Sequential Chat on pre-merged docs
+  # beat Parallel 2-for-2 (e1 & e2). Keep per_row_effort=false by default until length-bucket backdoor is fixed:
+  # hardcoding NATIVE_HELP to effort=0.7 while pushing 66% of dilemmas to 0.85/0.95 & 98% of identity to 0.30/0.50 made
+  # 60.0% of all effort=0.70 training rows vanilla Default Inkling (halving OOD-51 Val vs live v6 at effort=0.70!).
   chat_schedule: wsd
-  per_row_effort: true
+  per_row_effort: false
   chat_mode: sequential
   # Full <think> + reply loss teaches owned reasoning instead of surface style (Teaching Claude Why 2026; clip-masking prevents 18%->49% loops per Hermes 4).
   chat_mask_mode: full
