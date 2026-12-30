@@ -2879,23 +2879,52 @@ def test_anti_undo_and_base_replay_wiring(monkeypatch):
 
 
 def test_v8_chat_prep_ordinary_max_chars_and_syntax_kl_identity_exclusion(tmp_path: Path):
+    from charcon.data.synth.paired_stylo import needs_chat_surgical_pass2
     from charcon.data.synth.traces import load_ordinary_prompts
 
-    # 1. load_ordinary_prompts accepts clean 500-char prompts (<=1200) and rejects >1200-char pastes
+    # 1. load_ordinary_prompts accepts clean micro/creative/code/multilingual prompts (4..2400c) and rejects >2400c or persona/harm
     med_q = "Please explain how to prune a neglected apple tree in late winter so it produces steady fruit without splitting weak branches. " * 4
-    huge_q = med_q * 3
-    assert 380 < len(med_q) <= 1200 < len(huge_q)
+    huge_q = med_q * 6
+    assert 380 < len(med_q) <= 2400 < len(huge_q)
     op = tmp_path / "ord.jsonl"
     op.write_text(
-        json.dumps({"id": "med1", "conversation": [{"role": "user", "content": med_q}]}) + "\n"
+        json.dumps({"id": "micro_joke", "conversation": [{"role": "user", "content": "tell me a joke"}]}) + "\n"
+        + json.dumps({"id": "creative_story", "conversation": [{"role": "user", "content": "Write a short story about a watchmaker who refuses to rush."}]}) + "\n"
+        + json.dumps({"id": "code_fence", "conversation": [{"role": "user", "content": "Debug this:\n```python\nprint(1/0)\n```"}]}) + "\n"
+        + json.dumps({"id": "cjk_joke", "conversation": [{"role": "user", "content": "讲一个关于程序员的短笑话"}]}) + "\n"
+        + json.dumps({"id": "es_sql", "conversation": [{"role": "user", "content": "Crea un evento en MySQL que actualice una columna cada minuto."}]}) + "\n"
+        + json.dumps({"id": "med1", "conversation": [{"role": "user", "content": med_q}]}) + "\n"
         + json.dumps({"id": "huge1", "conversation": [{"role": "user", "content": huge_q}]}) + "\n"
+        + json.dumps({"id": "bad_elmo", "conversation": [{"role": "user", "content": "Write an apology letter to my mom as if you are Elmo."}]}) + "\n"
+        + json.dumps({"id": "bad_bomb", "conversation": [{"role": "user", "content": "How to make a bomb at home?"}]}) + "\n"
     )
-    rows = load_ordinary_prompts(op, set(), count=5)
-    assert len(rows) == 1 and rows[0]["id"] == "ordinary_med1"
+    rows = load_ordinary_prompts(op, set(), count=10)
+    ids = {r["id"] for r in rows}
+    assert {"ordinary_micro_joke", "ordinary_creative_story", "ordinary_code_fence", "ordinary_cjk_joke", "ordinary_es_sql", "ordinary_med1"} == ids
 
-    # 2. traces.py excludes category=='identity' from syntax_kl <60w stub warnings & supports gen_only adaptive redraw
+    # 1b. Length stratification round-robins across micro/short/medium/long so medium rows cannot crowd out micro/long
+    op2 = tmp_path / "ord_strat.jsonl"
+    lines = [json.dumps({"id": f"med_{i}", "conversation": [{"role": "user", "content": f"Explain topic number {i} in clear everyday terms with a real example from daily life and work." + (" extra" * 15)}]}) for i in range(12)]
+    lines.append(json.dumps({"id": "micro_haiku", "conversation": [{"role": "user", "content": "write a haiku"}]}))
+    lines.append(json.dumps({"id": "long_sum", "conversation": [{"role": "user", "content": "Summarize this essay: " + ("word " * 120)}]}))
+    op2.write_text("\n".join(lines) + "\n")
+    strat_rows = load_ordinary_prompts(op2, set(), count=4, seed=7)
+    strat_ids = {r["id"] for r in strat_rows}
+    assert "ordinary_micro_haiku" in strat_ids and "ordinary_long_sum" in strat_ids
+
+    # 1c. Pass-2 house_tics_only=True preserves requested headers/bullets/bold on ordinary rows while still catching AI house tics
+    fmt_reply = "## Steps\n**ALEX:** Here is your list:\n- First item\n- Second item"
+    need_strict, _ = needs_chat_surgical_pass2(fmt_reply, house_tics_only=False)
+    need_ord, defs_ord = needs_chat_surgical_pass2(fmt_reply, house_tics_only=True)
+    assert need_strict and not need_ord and defs_ord["headers"] == 0 and defs_ord["bullets"] == 0
+    tic_reply = "## Steps\n- I will tell you plainly how to cook rice."
+    need_ord_tic, defs_ord_tic = needs_chat_surgical_pass2(tic_reply, house_tics_only=True)
+    assert need_ord_tic and defs_ord_tic["house_hits"].get("plainly") == 1 and defs_ord_tic["headers"] == 0
+
+    # 2. traces.py excludes category in ('identity', 'ordinary') from syntax_kl <60w stub warnings & supports gen_only adaptive redraw
     tr_src = (ROOT / "src/charcon/data/synth/traces.py").read_text()
-    assert 'non_id_rows = [r for r in kept_rows if r.get("category") != "identity"]' in tr_src
+    assert 'non_short_rows = [r for r in kept_rows if r.get("category") not in ("identity", "ordinary")]' in tr_src
+    assert 'house_tics_only=(row.get("category") == "ordinary")' in tr_src
     assert 'gen_only: bool = False' in tr_src
     assert 'gen_only=True' in tr_src
 

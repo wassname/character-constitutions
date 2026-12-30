@@ -504,9 +504,17 @@ def needs_chat_surgical_pass2(
     question_text: str = "",
     not_but_thresh: int = 3,
     emdash_thresh: int = 5,
+    house_tics_only: bool = False,
 ) -> tuple[bool, dict[str, Any]]:
-    """True when a chat reply has concrete surface defects (headers/bullets/house tics/stacked antithesis/em-dashes)."""
+    """True when a chat reply has concrete surface defects (headers/bullets/house tics/stacked antithesis/em-dashes).
+
+    When `house_tics_only=True` (used on `ordinary` rows), never strip user-requested lists, headers, bold speaker
+    labels, tables, or poetic rhythm — only trigger Surgical Pass-2 on unprompted AI house tics.
+    """
     fl = chat_structural_defects(text, question_text=question_text)
+    if house_tics_only:
+        fl = dict(fl, headers=0, bold_headers=0, bullets=0, not_but=0, emdashes=0)
+        return fl["house_total"] > 0, fl
     hit = (
         fl["headers"] > 0
         or fl["bold_headers"] > 0

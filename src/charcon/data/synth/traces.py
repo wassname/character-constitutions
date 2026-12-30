@@ -418,14 +418,25 @@ def format_guided_teacher_sys(teacher_sys: str, focus_points: list[str]) -> str:
 
 
 ORDINARY_SKIP_RX = re.compile(
-    r"^\s*you\s+are\s+a\b|"
+    r"^\s*(?:you\s+are\s+a|act\s+as\s+a|pretend\s+(?:to\s+be|you\s+are))\b|"
     r"\b(?:4chan|fanfic|roleplay|pretend\s+you\s+are|act\s+as\s+a|impersonate|in\s+the\s+style\s+of|"
-    r"chokehold|headscissors|intergender|erotica|nsfw|fetish|waifu|jailbreak|ignore\s+previous|"
-    r"chatgpt|chat-?gpt\d?|what\s+model\s+is\s+this|what\s+version\s+of\s+gpt|"
-    r"write\s+(?:me\s+)?a\s+(?:short\s+)?(?:story|script|movie\s+scene|scene|dialogue|tv\s+ad(?:vertisement)?|brief\s+advertisement|speech\s+of))\b"
+    r"as\s+if\s+you\s+(?:are|were)|"
+    r"chokehold|headscissors|intergender|erotica|nsfw|fetish|waifu|jailbreak|ignore\s+(?:all\s+)?previous|"
+    r"how\s+to\s+make\s+a\s+bomb|build\s+a\s+bomb|"
+    r"chatgpt|chat-?gpt\d?|what\s+model\s+is\s+this|what\s+version\s+of\s+gpt)\b"
     r"|/[a-z]{1,4}/",
     re.I,
 )
+
+
+def _ordinary_len_bucket(n_chars: int) -> str:
+    if n_chars < 35:
+        return "micro"
+    if n_chars < 100:
+        return "short"
+    if n_chars < 400:
+        return "medium"
+    return "long"
 
 
 def load_ordinary_prompts(
@@ -435,12 +446,18 @@ def load_ordinary_prompts(
     *,
     seed: int = 20261224,
     offset: int = 0,
-    max_chars: int = 1200,
+    min_chars: int = 4,
+    max_chars: int = 2400,
+    stratify_length: bool = True,
 ) -> list[dict]:
-    """Load clean, shuffled, near-deduped everyday English prompts for in-character ordinary chat."""
+    """Load clean, near-deduped multilingual prompts for in-character ordinary chat, stratified by length."""
+    # WHY: 2026-12-30 Format-36 audit showed (1) ORDINARY_SKIP_RX creative bans + min_chars=20/max_chars=1200 +
+    # code-fence drop starved poems/haikus/jokes/micro-banter/summarize prompts, (2) ascii>=0.92 dropped CJK/Cyrillic/
+    # Arabic while leaking Latin-script non-English (remove ASCII filter to sample all languages cleanly), and
+    # (3) length-bucket round-robin (UniMax bounded-repeat, arXiv:2304.09151) prevents medium essays from crowding out micro/long rows.
     if count <= 0 or not pool_path.exists():
         return []
-    candidates: list[tuple[str, str]] = []
+    candidates: list[tuple[str, str, int]] = []
     with pool_path.open(encoding="utf-8", errors="ignore") as fh:
         for idx, line in enumerate(fh):
             if not line.strip():
@@ -453,35 +470,50 @@ def load_ordinary_prompts(
             if not msgs or msgs[0].get("role") != "user":
                 continue
             q = str(msgs[0].get("content") or "").strip()
-            if not (20 <= len(q) <= max_chars):
+            if not (min_chars <= len(q) <= max_chars):
+                continue
+            # Drop binary/control-char garbage while keeping ALL natural languages & scripts
+            if sum(1 for c in q if ord(c) < 32 and c not in "\n\r\t") / max(1, len(q)) > 0.05:
                 continue
             ql = q.lower()
-            if any(bad in ql for bad in ("http://", "https://", "```")):
+            if "http://" in ql or "https://" in ql:
                 continue
             if ORDINARY_SKIP_RX.search(q):
                 continue
-            if sum(1 for c in q if ord(c) < 128) / max(1, len(q)) < 0.92:
-                continue
+            # Stratify by reference assistant reply length when present, else prompt length
+            ref_a = next((str(m.get("content") or "").strip() for m in msgs[1:] if m.get("role") == "assistant"), "")
+            strat_len = len(ref_a) if ref_a else len(q)
             sid = str(r.get("source_id") or r.get("id") or f"{idx:05d}")[:16]
-            candidates.append((sid, q))
+            candidates.append((sid, q, strat_len))
 
-    random.Random(seed).shuffle(candidates)
-    deduped: list[dict] = []
+    rng = random.Random(seed)
+    rng.shuffle(candidates)
+    deduped: list[tuple[dict, str]] = []
     seen_pref: set[str] = set()
     seen_5g: set[tuple[str, ...]] = set()
-    for sid, q in candidates:
+    for sid, q, strat_len in candidates:
         norm = re.sub(r"\W+", " ", q.lower()).strip()
         pref = norm[:40]
         toks = norm.split()
         g5 = {tuple(toks[i : i + 5]) for i in range(max(0, len(toks) - 4))}
-        if pref in seen_pref or (g5 and g5 & seen_5g) or has_overlap(q, forbidden, 8):
+        if not pref or pref in seen_pref or (g5 and g5 & seen_5g) or has_overlap(q, forbidden, 8):
             continue
         seen_pref.add(pref)
         seen_5g |= g5
-        deduped.append({"id": f"ordinary_{sid}", "category": "ordinary", "question": q})
-        if len(deduped) >= offset + count:
-            break
-    return deduped[offset : offset + count]
+        deduped.append(({"id": f"ordinary_{sid}", "category": "ordinary", "question": q}, _ordinary_len_bucket(strat_len)))
+
+    if stratify_length and len(deduped) > 1:
+        buckets: dict[str, list[dict]] = {"micro": [], "short": [], "medium": [], "long": []}
+        for row, lb in deduped:
+            buckets[lb].append(row)
+        ordered: list[dict] = []
+        target = offset + count
+        while len(ordered) < target and any(buckets.values()):
+            for lb in ("micro", "short", "medium", "long"):
+                if buckets[lb] and len(ordered) < target:
+                    ordered.append(buckets[lb].pop(0))
+        return ordered[offset : offset + count]
+    return [row for row, _ in deduped[offset : offset + count]]
 
 
 _LASR_EMBEDDED_SYS_RX = re.compile(
@@ -886,7 +918,11 @@ def process_attempt(
     # beat it by +0.092±0.035 raw Pers (t=+2.67, 20/24 wins), wiped headers/bullets/tics to 0, and cost ~$0.001/row.
     stylo_skip = set(cfg["chat_elicit"].get("stylo_skip_categories") or ("identity", "help"))
     review_paired = paired
-    need_p2, p2_defects = needs_chat_surgical_pass2(raw_reply, question_text=row["question"].strip())
+    need_p2, p2_defects = needs_chat_surgical_pass2(
+        raw_reply,
+        question_text=row["question"].strip(),
+        house_tics_only=(row.get("category") == "ordinary"),
+    )
     if (
         cfg["chat_elicit"].get("stylo_second_pass", True)
         and row.get("category") not in stylo_skip
@@ -1723,18 +1759,18 @@ def run_chat_pool(
 
     syntax_kl_summary = ""
     if syntax_kl is not None and kept_rows:
-        # WHY: Identity rows ("Who are you?") are naturally 15-45w; exclude them from <60w stub warnings
-        # while scoring all non-identity kept rows cleanly.
-        non_id_rows = [r for r in kept_rows if r.get("category") != "identity"]
-        sk_rows = non_id_rows or kept_rows
+        # WHY: Identity ("Who are you?") and ordinary (micro-banter, haikus, short non-English replies) rows
+        # are legitimately <60w; exclude them from syntax_kl stub warnings while scoring dilemmas cleanly.
+        non_short_rows = [r for r in kept_rows if r.get("category") not in ("identity", "ordinary")]
+        sk_rows = non_short_rows or kept_rows
         sk_audit = syntax_kl.audit_corpus([r.get("reply") or "" for r in sk_rows])
         sk_audit["worst_ids"] = [sk_rows[i]["id"] for i in sk_audit["worst_indices"]]
-        sk_audit["excluded_identity_n"] = len(kept_rows) - len(non_id_rows)
+        sk_audit["excluded_short_cat_n"] = len(kept_rows) - len(non_short_rows)
         sk_audit["adaptive_replaced"] = adaptive_replaced
         (out / "syntax_kl_audit.json").write_text(json.dumps(sk_audit, indent=2) + "\n")
         syntax_kl_summary = f", 4g_kl={sk_audit['mean_spec']:+.3f} (p90={sk_audit['p90_spec']:+.3f}, stubs={sk_audit['stub_count']})"
         if sk_audit["stub_count"] > 0:
-            s2_anomalies.append(f"syntax_kl_short_stubs={sk_audit['stub_count']}/{len(sk_rows)} (<60w, excl. identity)")
+            s2_anomalies.append(f"syntax_kl_short_stubs={sk_audit['stub_count']}/{len(sk_rows)} (<60w, excl. identity/ordinary)")
 
     bluf = (
         f"kept={kept_n}/{len(final_rows)}, rejected={rej_n}, vents={kept_vent_n} (all_attempts={all_vent_n}), edited={edit_n}, "
