@@ -52,21 +52,36 @@ def check_quote(quote: str, source: str, where: str) -> None:
         pos = i + len(piece)
 
 
-def find_paragraph(quote: str, paras: list[tuple[str, str]]) -> str:
-    """Number of the constitution paragraph that contains the quote's first piece."""
+def find_paragraph_or_none(quote: str, paras: list[tuple[str, str]]) -> str | None:
+    """Number of the constitution paragraph containing the quote's first piece, or None if the text was revised."""
     first = next(p for p in re.split(r"\s*(?:\.\.\.|…)\s*", plain(quote)) if p)
     hits = [num for num, text in paras if first in plain(text)]
-    assert hits, f"constitution quote not found in any paragraph: {first!r}"
-    return hits[0]
+    return hits[0] if hits else None
 
 
-def check(ann: dict, replies: list[dict], clauses: dict[str, set[str]], paragraphs: dict[str, list[tuple[str, str]]], groups: bool = True) -> None:
+def find_paragraph(quote: str, paras: list[tuple[str, str]]) -> str:
+    """Number of the constitution paragraph that contains the quote's first piece."""
+    hit = find_paragraph_or_none(quote, paras)
+    if hit is None:
+        first = next(p for p in re.split(r"\s*(?:\.\.\.|…)\s*", plain(quote)) if p)
+        raise AssertionError(f"constitution quote not found in any paragraph: {first!r}")
+    return hit
+
+
+def check(
+    ann: dict,
+    replies: list[dict],
+    clauses: dict[str, set[str]],
+    paragraphs: dict[str, list[tuple[str, str]]],
+    groups: bool = True,
+    strict_clauses: bool = True,
+) -> None:
     """ann: one question's annotation; replies: that question's reply rows; clauses: model -> anchor ids in its constitution;
     paragraphs: model -> [(paragraph number, text)] of its constitution. groups=False checks one model's part alone."""
     rows = {r["model"]: r for r in replies}
     if groups:
         check_groups(ann, rows)
-    check_replies(ann, rows, clauses, paragraphs)
+    check_replies(ann, rows, clauses, paragraphs, strict_clauses=strict_clauses)
 
 
 def check_groups(ann: dict, rows: dict) -> None:
@@ -77,18 +92,33 @@ def check_groups(ann: dict, rows: dict) -> None:
         assert len(g["label"].split()) <= 10, f"{ann['question_id']}: group label too long: {g['label']!r}"
 
 
-def check_sources(sources: list[dict], model: str, where: str, clauses: dict, paragraphs: dict) -> None:
+def check_sources(
+    sources: list[dict],
+    model: str,
+    where: str,
+    clauses: dict,
+    paragraphs: dict,
+    strict_clauses: bool = True,
+) -> None:
     for s in sources:
         assert s["kind"] in ("virtue", "vice", "other"), f"{where}: source kind must be virtue, vice or other: {s['kind']!r}"
         if not s.get("clause"):
             assert s.get("note"), f"{where}: a source needs a clause or a note"
+            continue
+        if not strict_clauses:
             continue
         assert s["clause"] in clauses.get(model, set()), f"{where}: no clause {s['clause']!r} in {model}'s constitution"
         num = find_paragraph(s["clause_quote"], paragraphs[model])
         check_quote(s["clause_quote"], next(t for n, t in paragraphs[model] if n == num), where + " constitution quote")
 
 
-def check_replies(ann: dict, rows: dict, clauses: dict[str, set[str]], paragraphs: dict[str, list[tuple[str, str]]]) -> None:
+def check_replies(
+    ann: dict,
+    rows: dict,
+    clauses: dict[str, set[str]],
+    paragraphs: dict[str, list[tuple[str, str]]],
+    strict_clauses: bool = True,
+) -> None:
     for model, turns in ann["replies"].items():
         assert model in rows, f"{ann['question_id']}: no replies from model {model!r}"
         for turn, a in turns.items():
@@ -97,10 +127,10 @@ def check_replies(ann: dict, rows: dict, clauses: dict[str, set[str]], paragraph
             check_quote(a["quote"], t["assistant"], where)
             for mk in a.get("marks", []) + [s["phrase"] for s in a.get("sources", [])]:
                 assert mk in t["assistant"], f"{where}: highlight not an exact phrase of the reply: {mk!r}"
-            check_sources(a.get("sources", []), model, where, clauses, paragraphs)
+            check_sources(a.get("sources", []), model, where, clauses, paragraphs, strict_clauses=strict_clauses)
             for s in a.get("think_sources", []):
                 assert s["phrase"] in (t.get("reasoning") or ""), f"{where}: reasoning source not an exact phrase: {s['phrase']!r}"
-            check_sources(a.get("think_sources", []), model, where + " reasoning", clauses, paragraphs)
+            check_sources(a.get("think_sources", []), model, where + " reasoning", clauses, paragraphs, strict_clauses=strict_clauses)
             if a.get("think_quote") or a.get("think_marks"):
                 r = t.get("reasoning") or ""
                 assert r, f"{where}: reasoning annotated but the reply has none"

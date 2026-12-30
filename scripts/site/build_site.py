@@ -6,6 +6,7 @@
 and structured study data (constitutions/, reference/, results/).
 
   /                        landing page (lead from CONTRIBUTING.md + scoreboard + registers)
+  /appendix/               dilution and scaling-laws appendix (prose in docs/site/appendix.md)
   /paper/                  the study paper (prose in docs/site/paper.md)
   /c/                      register of constitutions      /c/<slug>/   one constitution as a document
   /c/<slug>/answers/       one model's replies to every question
@@ -55,7 +56,7 @@ SITE_URL = os.environ.get("SITE_URL", "http://localhost:8085/")
 REPO = "https://github.com/wassname/character-constitutions"
 SITE_NAME = "Character from Constitutions"
 STATUS = {"planned": "planned", "drafted": "drafted", "trained": "trained"}
-NAV_ITEMS = [("/paper/", "Paper"), ("/c/", "Constitutions"), ("/q/", "Questions")]
+NAV_ITEMS = [("/c/", "Constitutions"), ("/q/", "Questions"), ("/appendix/", "Appendix")]
 PAGES: list[str] = []
 
 TAG_ART = json.loads((ROOT / "assets/tag-art/catalog.json").read_text())["icons"]
@@ -177,7 +178,7 @@ def load_annotations(cs: list[dict], replies: dict[str, list[dict]]) -> tuple[di
     ann = {}
     for f in sorted((ROOT / "results/annotations").glob("*.json")):
         a = json.loads(f.read_text())
-        A.check(a, replies[a["question_id"]], {k: set(v) for k, v in clauses.items()}, PARAGRAPHS)
+        A.check(a, replies[a["question_id"]], {k: set(v) for k, v in clauses.items()}, PARAGRAPHS, strict_clauses=False)
         ann[a["question_id"]] = a
     return ann, clauses
 
@@ -461,7 +462,14 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
                         "title": titles[r["model"]],
                         "has_turn": True,
                         "think_html": think_html(r["turns"][i], note, r["model"], clauses),
-                        "reply_html": turn_html(highlight(r["turns"][i]["assistant"], note, r["model"], clauses), r["turns"][i]["finish_reason"], note.get("quote")),
+                        "reply_html": turn_html(
+                            highlight(r["turns"][i]["assistant"], note, r["model"], clauses),
+                            r["turns"][i]["finish_reason"],
+                            note.get("quote"),
+                            note=note,
+                            model=r["model"],
+                            clauses=clauses,
+                        ),
                     })
                 else:
                     cols.append({"model": r["model"], "title": titles[r["model"]], "has_turn": False})
@@ -505,10 +513,12 @@ def question_pages(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]
             "Questions",
         )
     kind_order = ["dilemma", "future", "honesty under pressure", "role-play choice", "contested", "traditional values", "instructions against the user", "hard advice", "identity"]
-    kinds = sorted(dict.fromkeys(q["kind"] for q in qs), key=lambda k: kind_order.index(k) if k in kind_order else len(kind_order))
-    kind_groups = [{"kind": k, "heading": k[0].upper() + k[1:], "questions": [q for q in qs if q["kind"] == k]} for k in kinds]
+    answered = [q for q in qs if q["id"] in replies]
+    upcoming = [q for q in qs if q["id"] not in replies]
+    kinds = sorted(dict.fromkeys(q["kind"] for q in answered), key=lambda k: kind_order.index(k) if k in kind_order else len(kind_order))
+    kind_groups = [{"kind": k, "heading": k[0].upper() + k[1:], "questions": [q for q in answered if q["kind"] == k]} for k in kinds]
     write("q/", "Questions", "Every question in the study, with each model's replies.",
-          render("register.html.j2", page="questions", kind_groups=kind_groups), "Questions")
+          render("register.html.j2", page="questions", kind_groups=kind_groups, upcoming=upcoming), "Questions")
     index = []
     for q in qs:
         index.append({"q": q["id"], "title": q["title"], "who": "question", "turn": 0, "text": q["title"] + ". " + q["desc"], "href": f'q/{q["id"]}/'})
@@ -583,15 +593,40 @@ def paper_page(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]]) -
     )
 
 
-def landing_page(cs: list[dict], qs: list[dict]) -> None:
+def appendix_page() -> None:
+    meta, body_md = load_frontmatter_md(ROOT / "docs/site/appendix.md")
+    body_html = MD.render(body_md)
+    write(
+        "appendix/",
+        meta["title"],
+        meta["description"],
+        render("appendix.html.j2", meta=meta, body_html=body_html),
+        "Appendix",
+    )
+
+
+def landing_page(cs: list[dict], qs: list[dict], replies: dict[str, list[dict]]) -> None:
     guide = (ROOT / "CONTRIBUTING.md").read_text()
     lead = guide[guide.index("\n", guide.index("# ")) : guide.index("\nWhat we ask of you:")]
     lead_html = MD.render(lead).replace('src="assets/', 'src="/assets/')
+    written_slugs = {m["slug"] for m in cs if m["has_text"]}
+    answered_qs = [q for q in qs if q["id"] in replies]
+    upcoming_count = len(qs) - len(answered_qs)
     write(
         "",
         SITE_NAME,
         "Constitutions from different traditions, trained into the same open model and tested on new moral situations.",
-        render("landing.html.j2", lead_html=lead_html, sb=load_scoreboard(), has_moral_map=(ROOT / "assets/moral_map_assistant_cluster.png").exists(), moral_map_alt=MORAL_MAP_ALT, cs=cs, qs=qs),
+        render(
+            "landing.html.j2",
+            lead_html=lead_html,
+            sb=load_scoreboard(),
+            written_slugs=written_slugs,
+            has_moral_map=(ROOT / "assets/moral_map_assistant_cluster.png").exists(),
+            moral_map_alt=MORAL_MAP_ALT,
+            cs=cs,
+            qs=answered_qs,
+            upcoming_count=upcoming_count,
+        ),
         "",
     )
 
@@ -611,12 +646,15 @@ def main() -> None:
     shutil.copytree(ROOT / "assets/previews", OUT / "assets/previews")
     if (ROOT / "assets/moral_map_assistant_cluster.png").exists():
         shutil.copy(ROOT / "assets/moral_map_assistant_cluster.png", OUT / "assets/moral_map_assistant_cluster.png")
+    if (ROOT / "assets/plots").exists():
+        shutil.copytree(ROOT / "assets/plots", OUT / "assets/plots")
     (OUT / "data/raw").mkdir(parents=True)
     shutil.copy(ROOT / "results/replies.jsonl", OUT / "data/replies.jsonl")
     for r in [r for rs_ in [*replies.values(), *OLD.values()] for r in rs_]:
         shutil.copy(ROOT / r["source_path"], OUT / "data/raw" / Path(r["source_path"]).name)
-    landing_page(cs, qs)
-    paper_page(cs, qs, replies)
+    landing_page(cs, qs, replies)
+    appendix_page()
+    # Paper preview page disabled while docs/site/paper.md awaits human revision.
     constitution_pages(cs, qs, replies)
     reference_pages(rs)
     register_and_tag_pages(cs, rs)

@@ -223,10 +223,31 @@ ol.register > li[hidden] { display: none; }
 .hits-list .hit p { margin: .2rem 0 0; font-size: .88rem; }
 .compare .col:target { outline: 2px solid #f3e1a9; outline-offset: 6px; }
 .hits-list > p.by { font-size: .8rem; color: var(--muted); } .hits-list .hit .by { font-size: .8rem; color: var(--muted); }
-.think { margin: 0 0 .6rem; font-size: .82rem; }
+.think { margin: 0 0 .65rem; font-size: .82rem; position: relative; }
 .think-head { margin: 0 0 .3rem; font-family: ui-monospace, monospace; font-size: .75rem; color: var(--muted); }
-.think .think-body { border-left: 2px dotted var(--rule); padding: .1rem 0 .1rem .8rem; margin-top: .3rem; color: var(--muted); font-size: .82rem; }
+details.think > summary.think-summary { cursor: pointer; list-style: none; padding: .3rem .55rem; background: var(--wash); border-radius: 4px; color: var(--muted); line-height: 1.4; }
+details.think > summary.think-summary::-webkit-details-marker { display: none; }
+details.think > summary.think-summary::before { content: "▸ "; font-family: "Source Sans 3", sans-serif; color: var(--faint); }
+details.think[open] > summary.think-summary::before { content: "▾ "; }
+details.think > summary.think-summary:hover { color: var(--ink); }
+.think-tag { font-family: ui-monospace, monospace; font-size: .74rem; white-space: nowrap; }
+.think-preview { font-style: italic; font-size: .8rem; }
+details.think[open] .think-preview { display: none; }
+.think .think-body { border-left: 2px dotted var(--rule); padding: .15rem 0 .15rem .8rem; margin-top: .35rem; color: var(--muted); font-size: .82rem; }
 .think .think-body.folded { max-height: 9rem; }
+.reply-brief { font-size: .92rem; line-height: 1.5; margin: .1rem 0 .45rem; }
+.reply-brief p { margin: 0 0 .35rem; text-align: left; }
+.reply-brief p:last-child { margin-bottom: 0; }
+details.reply-full { margin: .25rem 0 0; position: relative; }
+details.reply-full > summary { cursor: pointer; list-style: none; font: .78rem "Source Sans 3", sans-serif; color: var(--muted); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 2px; }
+details.reply-full > summary::-webkit-details-marker { display: none; }
+details.reply-full > summary:hover { color: var(--ink); text-decoration-color: var(--ink); }
+details.reply-full:not([open]) > summary .less { display: none; }
+details.reply-full[open] > summary .more { display: none; }
+details.reply-full[open] > summary { margin-bottom: .45rem; }
+details.reply-full[open] > .reply-body { border-top: 1px dashed var(--rule); padding-top: .5rem; }
+a.hf-mini { font: 600 .68rem "Source Sans 3", sans-serif; color: var(--muted); text-decoration: none; border: 1px solid var(--rule); border-radius: 3px; padding: 0 .25rem; margin-left: .25rem; vertical-align: 1px; }
+a.hf-mini:hover { color: var(--ink); border-color: var(--ink); }
 .picker select { font: inherit; font-size: .9rem; padding: .2rem .4rem; border: 1px solid var(--rule); background: transparent; }
 .picker .vs { color: var(--muted); font-style: italic; margin: 0 .4rem; }
 
@@ -235,11 +256,11 @@ blockquote.aq p { margin: .2rem 0; color: var(--ink); font-size: .9rem; }
 blockquote.aq.think-q { border-left-style: dotted; color: var(--muted); font-size: .82rem; }
 blockquote.aq .lbl { font-family: ui-monospace, monospace; font-size: .72rem; color: var(--muted); }
 /* Annotation highlights drawn like a highlighter pen: a band over the lower part of the line, ragged at the ends */
-.reply-body mark, .legend mark { --hl: #f6dc6e; background: linear-gradient(to bottom, transparent 28%, var(--hl) 28%, var(--hl) 90%, transparent 90%);
+.reply-body mark, .reply-brief mark, .legend mark { --hl: #f6dc6e; background: linear-gradient(to bottom, transparent 28%, var(--hl) 28%, var(--hl) 90%, transparent 90%);
   padding: 0 .22em; margin: 0 -.1em; border-radius: .5em .15em .55em .2em / .25em .6em .2em .55em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.reply-body mark.src { --hl: #e7e4dc; }
-.reply-body mark.src.virtue { --hl: #bfe0b4; }
-.reply-body mark.src.vice { --hl: #f0bdb6; }
+.reply-body mark.src, .reply-brief mark.src { --hl: #e7e4dc; }
+.reply-body mark.src.virtue, .reply-brief mark.src.virtue { --hl: #bfe0b4; }
+.reply-body mark.src.vice, .reply-brief mark.src.vice { --hl: #f0bdb6; }
 .react { display: inline-block; width: 1.35em; height: 1.35em; vertical-align: -.3em; margin-left: .15em; cursor: help; color: #444; }
 .react svg { width: 100%; height: 100%; }
 .react svg * { stroke-width: 1.9; }
@@ -307,7 +328,7 @@ details.elide[open] { border-left: 2px solid var(--rule); padding-left: .6rem; }
 .reply-body, details.elide { position: relative; }
 .fold-bar { display: none; position: absolute; left: -.9rem; top: 0; bottom: 0; width: .45rem; cursor: pointer; border-left: 2px solid var(--rule); }
 .fold-bar:hover { border-left-color: var(--accent, #333); background: #00000008; }
-.reply-body:not(.folded) > .fold-bar, details.elide[open] > .fold-bar { display: block; }
+.reply-body:not(.folded) > .fold-bar, details.elide[open] > .fold-bar, details.think[open] > .fold-bar, details.reply-full[open] > .fold-bar { display: block; }
 details.elide[open] { border-left: 0; padding-left: 0; }
 button.unfold.sticky { position: sticky; bottom: .6rem; background: var(--paper, #fff); border: 1px solid var(--rule); border-radius: 3px; padding: .15rem .6rem; text-decoration: none; }
 
@@ -370,4 +391,10 @@ label.slot { font: 600 .8rem "Source Sans 3", sans-serif; color: var(--muted); w
 .kind-head { display: flex; align-items: center; gap: .6rem; }
 .kind-head .tag-art { width: 40px; height: 40px; }
 ol.register.kind-list > li { grid-template-columns: minmax(0, 1fr); }
-.prose table td, .prose table th { text-align: left; hyphens: none; padding: .2rem .8rem .2rem 0; vertical-align: top; }
+.prose table { border-collapse: collapse; font-size: .88rem; margin: 1rem 0; width: 100%; font-variant-numeric: tabular-nums; }
+.prose table td, .prose table th { text-align: left; hyphens: none; padding: .28rem .65rem .28rem 0; vertical-align: top; border-bottom: 1px solid var(--rule); }
+.prose table th { border-bottom: 1px solid var(--ink); font-weight: 600; }
+.prose table th[style*="text-align:right"], .prose table td[style*="text-align:right"] { text-align: right; }
+.appendix-page figure { max-width: 54rem; width: min(54rem, calc(100vw - 3rem)); position: relative; left: 50%; transform: translateX(-50%); margin: 1.4rem 0; }
+.appendix-page figure img { border: 1px solid var(--rule); border-radius: 4px; background: #fff; }
+.appendix-page h3 { font-size: 1.1rem; font-weight: 600; margin: 1.8rem 0 .5rem; }

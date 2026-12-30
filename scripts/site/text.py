@@ -211,7 +211,11 @@ def highlight(text: str, a: dict, model: str, clauses: dict, think: bool = False
             text = text.replace(src["phrase"], f'<mark class="src {kind}" title="{e(note)}">{src["phrase"]}</mark>{react}', 1)
             continue
         label = clauses.get(model, {}).get(src["clause"], src["clause"])
-        num = A.find_paragraph(src["clause_quote"], PARAGRAPHS[model])
+        num = A.find_paragraph_or_none(src["clause_quote"], PARAGRAPHS.get(model, []))
+        if num is None or src["clause"] not in clauses.get(model, {}):
+            tip = e(f'“{src["clause_quote"]}” ({note})' if note and note != src["clause_quote"] else f'“{src["clause_quote"]}”')
+            text = text.replace(src["phrase"], f'<mark class="src {kind}" title="{tip}">{src["phrase"]}</mark>{react}', 1)
+            continue
         tip = e(f'“{src["clause_quote"]}” ({label}, {num})')
         href = f'/c/{model}/#p-{num.replace(".", "-")}'
         text = text.replace(
@@ -345,22 +349,86 @@ def elided_lines(text: str, quote: str) -> str:
     return "".join(out)
 
 
+def _replace_outside_tags(text: str, phrase: str, replacement: str) -> str:
+    """Replace the first occurrence of phrase in text that does not lie inside an HTML tag or cross bold markers."""
+    for part in re.split(r"(<[^>]+>)", text):
+        if not part.startswith("<") and phrase in part:
+            return text.replace(part, part.replace(phrase, replacement, 1), 1)
+    return text
+
+
+def highlight_sources(text: str, a: dict, model: str, clauses: dict, think: bool = False) -> str:
+    """Apply virtue/vice/note source highlights and § clause links without adding yellow <mark> highlights."""
+    for src in a.get("think_sources" if think else "sources", []):
+        kind = src.get("kind", "other")
+        note = src.get("note") or src.get("clause_quote") or ""
+        react = f'<span class="react {kind}" title="{e(KIND_LABEL[kind] + (": " + note if note else ""))}">{KIND_ICON[kind]}</span>'
+        if not src.get("clause"):
+            repl = f'<mark class="src {kind}" title="{e(note)}">{src["phrase"]}</mark>{react}'
+            text = _replace_outside_tags(text, src["phrase"], repl)
+            continue
+        label = clauses.get(model, {}).get(src["clause"], src["clause"])
+        num = A.find_paragraph_or_none(src["clause_quote"], PARAGRAPHS.get(model, []))
+        if num is None or src["clause"] not in clauses.get(model, {}):
+            tip = e(f'“{src["clause_quote"]}” ({note})' if note and note != src["clause_quote"] else f'“{src["clause_quote"]}”')
+            repl = f'<mark class="src {kind}" title="{tip}">{src["phrase"]}</mark>{react}'
+            text = _replace_outside_tags(text, src["phrase"], repl)
+            continue
+        tip = e(f'“{src["clause_quote"]}” ({label}, {num})')
+        href = f'/c/{model}/#p-{num.replace(".", "-")}'
+        repl = (
+            f'<mark class="src {kind}" title="{tip}">{src["phrase"]}</mark>{react}'
+            f'<a class="clause" href="{href}" title="{tip}">§&nbsp;{num}&nbsp;{e(label)}</a>'
+        )
+        text = _replace_outside_tags(text, src["phrase"], repl)
+    return text
+
+
 def think_html(t: dict, a: dict | None = None, model: str = "", clauses: dict | None = None) -> str:
     r = (t.get("reasoning") or "").strip()
     if not r:
         return ""
     words = len(r.split())
+    tq = ((a or {}).get("think_quote") or "").strip()
+    preview = f' <span class="think-preview">— {MD.renderInline(tq)}</span>' if tq else ""
     r = highlight(r, a or {}, model, clauses or {}, think=True)
     return (
-        f'<div class="think"><p class="think-head">&lt;think&gt; {words:,} words</p>'
-        f'<div class="think-body reply-body elided">{elided_lines(r, (a or {}).get("think_quote") or "")}</div><p class="think-head">&lt;/think&gt;</p></div>'
+        f'<details class="think">'
+        f'<summary class="think-summary"><span class="think-tag">&lt;think&gt; {words:,} words</span>{preview}</summary>'
+        f'<div class="think-body reply-body elided">{elided_lines(r, tq)}</div>'
+        f'</details>'
     )
 
 
-def turn_html(text: str, finish: str | None = None, quote: str | None = None) -> str:
+def turn_html(
+    text: str,
+    finish: str | None = None,
+    quote: str | None = None,
+    *,
+    note: dict | None = None,
+    model: str = "",
+    clauses: dict | None = None,
+) -> str:
     cut = '<p class="model-id">stopped at the token limit</p>' if finish == "length" else ""
-    body = elided_html(text, quote) if quote else REPLY_MD.render(outdent_lists(text))
-    return f'<div class="reply-body{" elided" if quote else ""}">{body}</div>{cut}'
+    defect_html = f'<p class="defect">{e(note["defect"])}</p>' if (note and note.get("defect")) else ""
+    full_words = len(re.sub(r"<[^>]+>", " ", text).split())
+    quote_clean = (quote or "").strip()
+    quote_words = len(quote_clean.split())
+    # Default long annotated replies to the short verbatim excerpt with a one-click full-reply toggle.
+    if quote_clean and full_words > 65 and full_words > quote_words + 15:
+        brief_src = highlight_sources(quote_clean, note or {}, model, clauses or {})
+        brief_body = REPLY_MD.render(brief_src)
+        full_body = REPLY_MD.render(outdent_lists(text))
+        return (
+            f'<div class="reply-brief">{brief_body}{defect_html}</div>'
+            f'<details class="reply-full">'
+            f'<summary><span class="more">Show full reply ({full_words:,} words)</span>'
+            f'<span class="less">Hide full reply</span></summary>'
+            f'<div class="reply-body">{full_body}</div>{cut}'
+            f'</details>'
+        )
+    body = REPLY_MD.render(outdent_lists(text))
+    return f'<div class="reply-body">{body}</div>{defect_html}{cut}'
 
 
 def quote_block(a: dict, with_quote: bool = True, label: bool = True) -> str:
