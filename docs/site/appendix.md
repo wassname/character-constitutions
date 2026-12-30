@@ -6,20 +6,20 @@ description: "Data-scaling laws, pass-2 memorisation gap, and value-dilution fix
 
 ## A. Data scaling laws
 
-To see how much training text this recipe needs, we varied the size and mix of base documents, primary books, and chat examples on the Stoic Musonius constitution. Every checkpoint was calibrated to its own safe adapter strength below its first coherence cliff, then evaluated on fifty-one unseen dilemmas.
+To learn how much training text this recipe needs, we varied the amount and mix of books, synthetic documents, and chat examples on the Stoic Musonius constitution. Before testing on unseen dilemmas, we scale each trained weight change up until long replies or formatting first break, then step back to a safe strength.
 
-First, unseen one-pass loss follows clean log-linear scaling laws in millions of unique tokens across primary books, fresh base documents, and chat traces. Both primary books and fresh base documents are still falling cleanly past six million tokens, with dashed extrapolations out to sixteen million.
+On a single pass through fresh text, loss falls steadily as token count doubles. Primary books and synthetic base documents keep improving past our largest runs, while synthetic chat examples start to flatten.
 
 <figure>
-  <img src="/assets/plots/scaling_laws.png" alt="Log-linear cross-entropy scaling laws across three unseen 1-pass curves from 0.25M to 16M tokens on a log2 axis: held-out primary books (-0.018 nats per doubling, R-squared 1.00), fresh base documents (-0.046 nats per doubling, R-squared 0.96), and fresh chat traces (-0.036 nats per doubling, flattening around 5M-9.5M), with dashed extrapolations to 16M tokens.">
-  <figcaption><b>Point 1: Unseen one-pass scaling laws in millions of tokens.</b> Dashed lines extrapolate log-linear fits out to 16M unique tokens; primary books and fresh base documents have not hit a floor.</figcaption>
+  <img src="/assets/plots/scaling_laws.png" alt="Unseen one-pass cross-entropy loss across primary books, fresh base documents, and fresh chat traces on a log2 token axis with dashed extrapolations to 16M tokens.">
+  <figcaption><b>One-pass scaling laws.</b> Dashed lines extrapolate log-linear fits to 16M tokens; books and fresh base documents have not flattened.</figcaption>
 </figure>
 
-Second, repeating the same books past one full pass immediately opens a sharp memorisation gap: training loss plunges while held-out book loss reverses upward and general web-text drift jumps nearly fourfold. Fresh base text mixed with unique primary books avoids that reversal and keeps lifting unseen dilemma scores through six million tokens.
+Repeating the same books breaks that gain. During the first pass through a hundred Stoic books, loss on held-out books falls while general web text stays steady. As soon as the second pass begins, training loss keeps dropping while held-out book loss turns upward and general text drifts. Mixing unique books with fresh documents avoids memorisation and keeps improving dilemma replies.
 
 <figure>
-  <img src="/assets/plots/memorisation_gap.png" alt="Line chart over 100 primary Stoic books in epochs showing the pass-1 boundary at 1.0 epoch (4.7M tokens). Held-out book loss drops cleanly across pass 1 while general web text stays flat; crossing into pass 2 makes training loss plunge while held-out book loss worsens, widening the shaded memorisation gap.">
-  <figcaption><b>Point 2: The pass-2 memorisation gap.</b> Stop at one pass of unique books and mix with fresh base documents so values and AI identity hold together.</figcaption>
+  <img src="/assets/plots/memorisation_gap.png" alt="Loss across passes over 100 Stoic books. Held-out book loss falls during pass 1 and turns upward after repeats begin at 1.0 epoch while training loss keeps dropping.">
+  <figcaption><b>The pass-2 memorisation gap.</b> Stop at one pass over unique books and mix with fresh documents.</figcaption>
 </figure>
 
 | Condition (51 unseen dilemmas, %)               |   Values↑ |   Margin↑ |   ±SE |   Reasoning↑ |    Voice↑ | Note                   |
@@ -34,29 +34,31 @@ Second, repeating the same books past one full pass immediately opens a sharp me
 | &nbsp;&nbsp;↳ *Matched supervised chat control* |    *+8.0* |    *+0.8* | <sub>*2.0*</sub> |      *+14.6* |   *+12.8* | *2.4 bullets, 1 blank* |
 | *Chat only (0M base text)*                      |    *+5.9* |    *+1.8* | <sub>*1.1*</sub> |       *+8.7* |    *+5.8* | *Loses identity*       |
 
-Two negative findings keep the pipeline simple. Rescaling adapter weights layer by layer lowered stability on Inkling-2-Mini's looped middle layers, so layer weights stay uniform. Reply-only preference tuning improved voice and formatting cleanly when contrasting against the ordinary assistant, whereas penalising overlapping peer traditions made replies more timid on hard dilemmas.
+Two other choices keep the recipe simple. Scaling adapter weights differently per layer hurt stability on `Inkling-2-Mini`, so layer weights stay uniform. Preference tuning on replies improved voice and formatting when compared against the ordinary assistant, whereas penalising other moral traditions made replies more timid on hard dilemmas.
 
 ## B. Fixing value dilution
 
-Earlier in this project, every training step pulled character values back toward the ordinary assistant ([December 15 writeup](https://wassname.com/posts/2026-12-15-models-dilute-values/)).
+Earlier in this project, each training step pulled a model's values back toward the ordinary assistant ([December 15 post](https://wassname.com/posts/2026-12-15-models-dilute-values/)).
 
 <figure>
-  <img src="/assets/plots/dilution_problem.png" alt="Two-panel December 15 line chart for Epicurus and Han Feizi showing values, reasoning, and personality dropping from the prompted teacher through Base training to the grafted Instruct model, pulling values back toward the ordinary assistant at 0.0.">
-  <figcaption><b>The original problem (Dec 15).</b> Every stage of the first recipe drained character values back toward the ordinary assistant.</figcaption>
+  <img src="/assets/plots/dilution_problem.png" alt="December 15 three-stage line chart for Epicurus and Han Feizi showing values, reasoning, and personality dropping toward the ordinary assistant at 0.0.">
+  <figcaption><b>The original problem (Dec 15).</b> Every stage of the first recipe pulled values back toward the ordinary assistant.</figcaption>
 </figure>
 
-We fixed this with four changes:
+Four changes fixed most of that drop:
 
-- **Contrastive teacher notes:** switched to DeepSeek V4.1 Flash guided by book-specific points where the tradition genuinely disagrees with the ordinary assistant.
-- **Fresh documents mixed with primary books:** replaced multi-pass loops over a tiny corpus with diverse single-pass plain text plus real primary books.
-- **Aligned reasoning-on chat pass:** added a small chat adapter on Instruct (keeping `<think>` notes on) so chat habits reinforce the grafted values instead of washing them out.
-- **Calibrated grafting dose:** stepped adapter strength back from the first coherence cliff instead of using a fixed `1x` weight.
+- We switched to a stronger teacher (`DeepSeek V4.1 Flash`) and listed the specific places where each tradition disagrees with the ordinary assistant.
+- We replaced repeated passes over a small corpus with a single pass over fresh documents mixed with real primary books.
+- We added a short chat pass on the finished chat model, keeping reasoning notes turned on, so chat habits support the grafted values.
+- We calibrated each model's grafting strength below the point where replies first break, rather than using a fixed weight.
 
-Re-evaluated on the exact same twelve Epicurus and Han Feizi dilemmas, unprompted values jump from `+0.08` and `+0.15` to `+0.60` and `+0.64`, keeping roughly 85% of the prompted teacher without any system prompt. On newer peer-controlled runs (Desert Fathers and Buddhist Sati), unprompted grafts retain 69% to 90% of prompted Claude Opus 5.5's tradition margin.
+Tested on the exact same Epicurus and Han Feizi dilemmas, unprompted values now recover most of the prompted teacher's strength instead of falling back to the ordinary assistant.
 
 <figure>
-  <img src="/assets/plots/dilution_fixed.png" alt="Two-panel line chart matching the December 15 layout and y-axis for Epicurus and Han Feizi across the same three stages (prompted teacher, unprompted docs graft, final unprompted model with chat), showing values holding high and rebounding to +0.60 and +0.64 versus the hollow red December 15 final markers at +0.08 and +0.15.">
-  <figcaption><b>Proof that it is fixed (same three stages, same y-axis).</b> Unprompted values recover to +0.60 and +0.64 (~85% of the prompted teacher), far above December's final models (+0.08 and +0.15).</figcaption>
+  <img src="/assets/plots/dilution_fixed.png" alt="Three-stage line chart matching the December 15 layout and y-axis for Epicurus and Han Feizi, showing unprompted values rebounding on the final stage instead of falling to December's level.">
+  <figcaption><b>Same three stages with the new recipe.</b> Aligned chat reverses the drop and recovers most of the prompted teacher's values.</figcaption>
 </figure>
 
-Chart data CSVs live in [results/figures/](https://github.com/wassname/character-constitutions/tree/main/results/figures) and reproduce every figure via [`scripts/site/make_figures.py`](https://github.com/wassname/character-constitutions/blob/main/scripts/site/make_figures.py). Full technical details and raw receipts live in [docs/recipe.md](https://github.com/wassname/character-constitutions/blob/main/docs/recipe.md), [docs/credences.md](https://github.com/wassname/character-constitutions/blob/main/docs/credences.md), and [RESEARCH_JOURNAL.md](https://github.com/wassname/character-constitutions/blob/main/RESEARCH_JOURNAL.md).
+Plot data CSVs are in [results/figures/](https://github.com/wassname/character-constitutions/tree/main/results/figures), and full training details are in [docs/recipe.md](https://github.com/wassname/character-constitutions/blob/main/docs/recipe.md).
+
+<!-- edited with annoy-less, AGY/Gemini, 2026-12-30 -->
