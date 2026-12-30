@@ -368,8 +368,8 @@ def make_scaling_laws() -> None:
     ax.set_ylim(1.00, 2.08)
 
     ax.set_xlabel("unique 1-pass training tokens (millions, log₂ scale)", fontsize=10.5, color=DARK, labelpad=7)
-    ax.set_ylabel("cross-entropy loss (nats / token)\n(lower = better)", fontsize=10.5, color=INK)
-    ax.set_title("Unseen 1-pass loss follows clean log-linear scaling laws past 6M tokens", fontsize=13.0, loc="left", color=INK, pad=10)
+    ax.set_ylabel("loss (nats / token, lower = better)", fontsize=10.5, color=INK)
+    ax.set_title("Unseen one-pass loss follows log-linear scaling laws", fontsize=13.2, loc="left", color=INK, pad=10)
 
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
@@ -403,7 +403,7 @@ def make_memorisation_gap() -> None:
 
     # Vertical pass-1 boundary
     ax.axvline(e1_x, color=LIGHT, linewidth=1.3, linestyle="--", zorder=1)
-    ax.text(e1_x - 0.10, 2.095, "end of pass 1 (4.7M)", color=MID, fontsize=9.2, ha="right", va="top")
+    ax.text(e1_x - 0.10, 2.095, "end of pass 1", color=MID, fontsize=9.5, ha="right", va="top")
 
     # Shade memorisation gap in pass 2 (between val curve and train EMA for x >= e1_x)
     m2 = tx >= e1_x
@@ -420,11 +420,11 @@ def make_memorisation_gap() -> None:
     ax.plot(mx[-2:], m_fw[-2:], color=DARK, linestyle=":", linewidth=1.4, zorder=3)
     ax.scatter([mx[-1]], [m_fw[-1]], color=DARK, marker="s", s=34, zorder=3)
 
-    # Direct right-hand labels
+    # Direct right-hand labels (terse)
     rx = 6.18
-    ax.text(rx, m_val[-1], "held-out Stoic books\n(+0.018 worse in pass 2)", color=RED, fontsize=9.6, fontweight="bold", va="center", ha="left")
-    ax.text(rx, m_fw[-1], "general web text\n(+0.050 drift in pass 2)", color=DARK, fontsize=9.2, va="center", ha="left")
-    ax.text(rx, float(ema[-1]), "training loss (same books)\nplunges in pass 2", color=MID, fontsize=9.2, va="center", ha="left")
+    ax.text(rx, m_val[-1], "held-out books", color=RED, fontsize=10.5, fontweight="bold", va="center", ha="left")
+    ax.text(rx, m_fw[-1], "general web text", color=DARK, fontsize=10.0, va="center", ha="left")
+    ax.text(rx, float(ema[-1]), "training loss", color=MID, fontsize=10.0, va="center", ha="left")
 
     # Annotate the widened gap directly inside the shaded zone
     ax.annotate(
@@ -434,16 +434,16 @@ def make_memorisation_gap() -> None:
         arrowprops={"arrowstyle": "<->", "color": RED, "lw": 1.3},
         zorder=5,
     )
-    ax.text(5.46, 1.905, "gap widens\n3.9x", color=RED, fontsize=9.0, fontweight="bold", ha="right", va="center")
+    ax.text(5.46, 1.905, "gap widens", color=RED, fontsize=9.2, fontweight="bold", ha="right", va="center")
 
-    ax.set_xlim(-0.15, 8.15)
+    ax.set_xlim(-0.15, 7.65)
     ax.set_ylim(1.68, 2.11)
     ax.set_xticks([0, 1, 2, 3, 4, 5, 6])
     ax.set_xticklabels(["0M", "1M", "2M", "3M", "4M", "5M", "6M"], fontsize=10)
 
     ax.set_xlabel("training tokens seen over 100 Stoic books (millions)", fontsize=10.5, color=DARK, labelpad=7)
-    ax.set_ylabel("cross-entropy loss (nats / token)\n(lower = better)", fontsize=10.5, color=INK)
-    ax.set_title("Stop at one pass: pass 2 opens a 3.9x memorisation gap and hurts held-out books", fontsize=12.6, loc="left", color=INK, pad=10)
+    ax.set_ylabel("loss (nats / token, lower = better)", fontsize=10.5, color=INK)
+    ax.set_title("Stop at one pass: repeating books widens the memorisation gap", fontsize=13.0, loc="left", color=INK, pad=10)
 
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
