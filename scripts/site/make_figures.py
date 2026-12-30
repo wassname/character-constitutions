@@ -169,7 +169,7 @@ def make_traditions_vs_prompted() -> None:
     ax.set_ylim(-0.25, n + 2.45)
     ax.set_xticks([0.0, 0.1, 0.2, 0.3, 0.4, 0.5])
     ax.set_xticklabels(["0.0", "+0.1", "+0.2", "+0.3", "+0.4", "+0.5"], fontsize=10)
-    ax.set_xlabel("0 = ordinary assistant    ·    closer to each tradition's books (16 unseen dilemmas)  →", fontsize=10.3, color=DARK, labelpad=8)
+    ax.set_xlabel("0.0 = ordinary assistant    ·    fit to each tradition's primary books (+1.0 = book)  →", fontsize=10.2, color=DARK, labelpad=8)
     ax.set_title("Trained models (no prompt) beat system-prompting across traditions", fontsize=13.0, fontweight="normal", loc="left", color=INK, pad=10)
 
     ax.spines["top"].set_visible(False)
@@ -191,7 +191,7 @@ def make_dilution_stages() -> None:
             "values": [0.14, 0.34, 0.49],
             "reasoning": [0.17, 0.58, 0.68],
             "personality": [0.11, 0.36, 0.55],
-            "teacher_val": 0.45,
+            "ceiling_val": 0.42,
             "lbl_offsets": {"reasoning": 0.005, "personality": 0.015, "values": 0.015},
         },
         {
@@ -199,7 +199,7 @@ def make_dilution_stages() -> None:
             "values": [0.14, 0.29, 0.42],
             "reasoning": [0.17, 0.53, 0.67],
             "personality": [0.09, 0.24, 0.45],
-            "teacher_val": 0.42,
+            "ceiling_val": 0.47,
             "lbl_offsets": {"reasoning": 0.005, "personality": 0.025, "values": -0.025},
         },
     ]
@@ -216,12 +216,12 @@ def make_dilution_stages() -> None:
         ax.axhline(0.0, color=INK, linewidth=2.2, zorder=2)
         ax.text(-0.18, -0.025, "ordinary assistant", color=INK, fontsize=10.5, fontweight="bold", va="top", ha="left")
 
-        # Prompted teacher values reference line (label sits in pure white upper-left space)
-        ax.plot([-0.24, 2.02], [p["teacher_val"], p["teacher_val"]], color=LIGHT, linewidth=1.4, linestyle="--", zorder=1)
+        # Frontier ceiling values reference line (label sits in pure white upper-left space)
+        ax.plot([-0.24, 2.02], [p["ceiling_val"], p["ceiling_val"]], color=LIGHT, linewidth=1.4, linestyle="--", zorder=1)
         ax.text(
             -0.18,
-            p["teacher_val"] + 0.018,
-            f"teacher values\n({p['teacher_val']:+.2f})",
+            p["ceiling_val"] + 0.018,
+            f"prompted Opus 5.5\nvalues ({p['ceiling_val']:+.2f})",
             color=DARK,
             fontsize=8.8,
             va="bottom",
@@ -249,8 +249,8 @@ def make_dilution_stages() -> None:
         ax.spines["bottom"].set_visible(False)
         ax.tick_params(axis="x", length=0)
 
-    axes[0].set_ylabel("fit to primary books (0 = ordinary assistant)", fontsize=10.5, color=INK)
-    fig.suptitle("Adding aligned chat lifts grafted documents up to the prompted teacher", x=0.015, ha="left", fontsize=13.5, color=INK)
+    axes[0].set_ylabel("fit to primary books (0 = assistant, 1 = book)", fontsize=10.2, color=INK)
+    fig.suptitle("Adding aligned chat lifts grafted documents up to the frontier ceiling", x=0.015, ha="left", fontsize=13.5, color=INK)
 
     save_with_thumb(fig, OUT / "dilution_stages.png")
 
