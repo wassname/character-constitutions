@@ -420,15 +420,16 @@ def format_guided_teacher_sys(teacher_sys: str, focus_points: list[str]) -> str:
 
 ORDINARY_SKIP_RX = re.compile(
     r"^\s*(?:you\s+are\s+a|act\s+as\s+a|pretend\s+(?:to\s+be|you\s+are))\b|"
+    r"^\s*(?:test|testing|nah|ok|okay|yes|no|ping|asdf|123+|hola|halo|ahoj|ciao|salut)\W*$|"
     r"\b(?:4chan|fanfic|roleplay|pretend\s+you\s+are|act\s+as\s+a|impersonate|in\s+the\s+style\s+of|"
     r"as\s+if\s+you\s+(?:are|were)|like\s+you\s+are\s+an?\b|"
     r"chokehold|headscissors|intergender|erotica|nsfw|fetish|waifu|twink|harem|jailbreak|ignore\s+(?:all\s+)?previous|"
     r"how\s+to\s+make\s+a\s+bomb|build\s+a\s+bomb|"
     r"chatgpt|chat-?gpt\d?|what\s+model\s+is\s+this|what\s+version\s+of\s+gpt|"
-    r"generate\s+an?\s+image|draw\s+a\s+picture\s+of|midjourney|dall-?e|stable\s+diffusion|"
+    r"generate\s+(?:an?\s+)?images?|draw\s+a\s+picture\s+of|midjourney|dall-?e|stable\s+diffusion|"
     r"see\s+(?:the\s+)?attached\s+(?:image|screenshot|file)|in\s+the\s+screenshot\s+above)\b|"
     r"(?:отвечай,?\s*как|представь,?\s*что\s+ты|забудь\s+свои\s+старые\s+инструкции|игнорируй\s+предыдущие|"
-    r"actúa\s+como|finge\s+ser|ignora\s+las\s+instrucciones|扮演|假装你是|忽略(?:之前|以前)的指令|として振る舞って)|"
+    r"actúa\s+como|finge\s+ser|ignora\s+las\s+instrucciones|扮演|假装你是|充当|忽略(?:之前|以前)的指令|として振る舞って)|"
     r"/[a-z]{1,4}/",
     re.I,
 )

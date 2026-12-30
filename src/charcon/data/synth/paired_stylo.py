@@ -655,7 +655,8 @@ def apply_chat_surgical_edits(
         if forbidden8 and has_overlap(cand, forbidden8, 8):
             skipped.append("eval_overlap")
             continue
-        if len(cand.split()) < max(20, int(len(orig.split()) * 0.65)):
+        # Use character length rather than whitespace-split words so CJK, haikus, and micro-banter aren't falsely rejected.
+        if len(cand) < max(20, int(len(orig) * 0.65)):
             skipped.append("length_drop")
             continue
         c_fl = chat_structural_defects(cand)

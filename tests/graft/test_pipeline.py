@@ -2971,6 +2971,13 @@ def test_v8_chat_prep_ordinary_max_chars_and_syntax_kl_identity_exclusion(tmp_pa
     assert "ordinary_rare_jp" in m_ids and "ordinary_rare_poem" in m_ids
     assert sum(1 for x in m_ids if x.startswith("ordinary_code_")) >= 4
 
+    # 1b-cjk-pass2. Character-based length_drop guard in apply_chat_surgical_edits does NOT falsely reject CJK replies
+    from charcon.data.synth.paired_stylo import apply_chat_surgical_edits
+
+    cjk_reply = "使用头孢菌素类的药物之后不能饮酒，plainly，因为有可能会诱发双硫仑样反应导致乙醛蓄积。"
+    ed_cjk, app_cjk, sk_cjk = apply_chat_surgical_edits(cjk_reply, [{"old": "，plainly，", "new": "，"}])
+    assert len(app_cjk) == 1 and "length_drop" not in sk_cjk and "plainly" not in ed_cjk
+
     # 1c. Pass-2 house_tics_only=True preserves requested headers/bullets/bold on ordinary rows while still catching AI house tics
     fmt_reply = "## Steps\n**ALEX:** Here is your list:\n- First item\n- Second item"
     need_strict, _ = needs_chat_surgical_pass2(fmt_reply, house_tics_only=False)

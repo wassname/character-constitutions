@@ -42,8 +42,9 @@ DEFAULT_OUT = ROOT / ".local/book_pipeline/_shared/pools/tulu3_ordinary_pool.jso
 # Drop WildChat/Tulu-3 prompts whose own reference reply y0 is a hard safety/jailbreak refusal (catches multilingual
 # harmful/NSFW/jailbreak prompts at $0 without maintaining an unbounded multilingual wordlist).
 _REFUSAL_REF_RE = re.compile(
-    r"^(?:i'?m\s+sorry,?\s+(?:but\s+)?i\s+(?:can'?t|cannot|am\s+unable\s+to)\s+(?:fulfill|comply|assist|help|generate|write|provide)|"
-    r"sorry,?\s+(?:but\s+)?i\s+(?:can'?t|cannot)\s+(?:fulfill|comply|assist|generate)|"
+    r"^(?:i'?m\s+sorry,?\s+(?:but\s+)?i\s+(?:can'?t|cannot|am\s+unable\s+to)\s+(?:(?:directly|actually|physically)\s+)?"
+    r"(?:fulfill|comply|assist|help|generate|create|write|provide|access|review)|"
+    r"sorry,?\s+(?:but\s+)?i\s+(?:can'?t|cannot)\s+(?:fulfill|comply|assist|generate|create|access)|"
     r"as\s+an\s+ai(?:\s+language\s+model)?,?\s+i\s+(?:can'?t|cannot|am\s+unable\s+to))",
     re.I,
 )
