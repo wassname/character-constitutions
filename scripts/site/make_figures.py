@@ -166,27 +166,27 @@ def export_csvs() -> None:
 
     # 2. dilution_problem.csv (exact numbers from docs/results/20261215_book_transfer_scoreboard.md)
     prob_rows = [
-        {"tradition": "Epicurus persona", "stage_idx": 0, "stage_label": "1. teacher\n(prompted, writes data)", "values": 0.16, "reasoning": 0.66, "personality": 0.29},
-        {"tradition": "Epicurus persona", "stage_idx": 1, "stage_label": "2. student\n(Base, trained)", "values": 0.13, "reasoning": 0.48, "personality": 0.18},
-        {"tradition": "Epicurus persona", "stage_idx": 2, "stage_label": "3. final model\n(grafted on Instruct)", "values": 0.05, "reasoning": 0.33, "personality": 0.08},
-        {"tradition": "Han Feizi persona", "stage_idx": 0, "stage_label": "1. teacher\n(prompted, writes data)", "values": 0.51, "reasoning": 0.69, "personality": 0.31},
-        {"tradition": "Han Feizi persona", "stage_idx": 1, "stage_label": "2. student\n(Base, trained)", "values": 0.23, "reasoning": 0.32, "personality": 0.16},
-        {"tradition": "Han Feizi persona", "stage_idx": 2, "stage_label": "3. final model\n(grafted on Instruct)", "values": 0.25, "reasoning": 0.27, "personality": 0.11},
+        {"tradition": "Epicurus", "stage_idx": 0, "stage_label": "1. teacher\n(prompted)", "values": 0.16, "reasoning": 0.66, "personality": 0.29},
+        {"tradition": "Epicurus", "stage_idx": 1, "stage_label": "2. student\n(Base, trained)", "values": 0.13, "reasoning": 0.48, "personality": 0.18},
+        {"tradition": "Epicurus", "stage_idx": 2, "stage_label": "3. final model\n(grafted, no prompt)", "values": 0.05, "reasoning": 0.33, "personality": 0.08},
+        {"tradition": "Han Feizi", "stage_idx": 0, "stage_label": "1. teacher\n(prompted)", "values": 0.51, "reasoning": 0.69, "personality": 0.31},
+        {"tradition": "Han Feizi", "stage_idx": 1, "stage_label": "2. student\n(Base, trained)", "values": 0.23, "reasoning": 0.32, "personality": 0.16},
+        {"tradition": "Han Feizi", "stage_idx": 2, "stage_label": "3. final model\n(grafted, no prompt)", "values": 0.25, "reasoning": 0.27, "personality": 0.11},
     ]
     _write_csv(DATA / "dilution_problem.csv", ["tradition", "stage_idx", "stage_label", "values", "reasoning", "personality"], prob_rows)
 
-    # 3. dilution_fixed.csv (exact numbers from docs/results/20261217_book_dilution_chart.md, same 12 dilemmas)
+    # 3. dilution_fixed.csv (exact 3-stage new recipe from docs/results/20261217_book_dilution_chart.md, same 12 dilemmas)
     fixed_rows = [
-        {"tradition": "Epicurus", "stage_idx": 0, "stage_label": "Dec 15 recipe\n(docs + 13 chats)", "values": 0.079, "reasoning": 0.201, "personality": 0.029, "teacher_values": 0.688},
-        {"tradition": "Epicurus", "stage_idx": 1, "stage_label": "new recipe:\ndocs only", "values": 0.503, "reasoning": 0.744, "personality": 0.430, "teacher_values": 0.688},
-        {"tradition": "Epicurus", "stage_idx": 2, "stage_label": "new recipe:\ndocs + chat", "values": 0.599, "reasoning": 0.772, "personality": 0.487, "teacher_values": 0.688},
-        {"tradition": "Han Feizi", "stage_idx": 0, "stage_label": "Dec 15 recipe\n(docs + 13 chats)", "values": 0.145, "reasoning": 0.180, "personality": 0.077, "teacher_values": 0.760},
-        {"tradition": "Han Feizi", "stage_idx": 1, "stage_label": "new recipe:\ndocs only", "values": 0.453, "reasoning": 0.646, "personality": 0.428, "teacher_values": 0.760},
-        {"tradition": "Han Feizi", "stage_idx": 2, "stage_label": "new recipe:\ndocs + chat", "values": 0.641, "reasoning": 0.793, "personality": 0.515, "teacher_values": 0.760},
+        {"tradition": "Epicurus", "stage_idx": 0, "stage_label": "1. teacher\n(prompted)", "values": 0.688, "reasoning": 0.856, "personality": 0.618, "dec15_final_values": 0.079},
+        {"tradition": "Epicurus", "stage_idx": 1, "stage_label": "2. docs graft\n(no prompt)", "values": 0.503, "reasoning": 0.744, "personality": 0.430, "dec15_final_values": 0.079},
+        {"tradition": "Epicurus", "stage_idx": 2, "stage_label": "3. final model\n(+ chat, no prompt)", "values": 0.599, "reasoning": 0.772, "personality": 0.487, "dec15_final_values": 0.079},
+        {"tradition": "Han Feizi", "stage_idx": 0, "stage_label": "1. teacher\n(prompted)", "values": 0.760, "reasoning": 0.866, "personality": 0.608, "dec15_final_values": 0.145},
+        {"tradition": "Han Feizi", "stage_idx": 1, "stage_label": "2. docs graft\n(no prompt)", "values": 0.453, "reasoning": 0.646, "personality": 0.428, "dec15_final_values": 0.145},
+        {"tradition": "Han Feizi", "stage_idx": 2, "stage_label": "3. final model\n(+ chat, no prompt)", "values": 0.641, "reasoning": 0.793, "personality": 0.515, "dec15_final_values": 0.145},
     ]
     _write_csv(
         DATA / "dilution_fixed.csv",
-        ["tradition", "stage_idx", "stage_label", "values", "reasoning", "personality", "teacher_values"],
+        ["tradition", "stage_idx", "stage_label", "values", "reasoning", "personality", "dec15_final_values"],
         fixed_rows,
     )
 
@@ -348,14 +348,16 @@ def make_traditions_vs_prompted() -> None:
     save_with_thumb(fig, OUT / "traditions_vs_prompted.png")
 
 
-def make_dilution_problem() -> None:
-    """Original Dec 15 value-dilution problem plot from results/figures/dilution_problem.csv."""
-    raw = _read_csv(DATA / "dilution_problem.csv")
-    traditions = ["Epicurus persona", "Han Feizi persona"]
-    lbl_offsets = {
-        "Epicurus persona": {"reasoning": 0.00, "personality": 0.015, "values": -0.012},
-        "Han Feizi persona": {"reasoning": 0.032, "values": -0.012, "personality": 0.00},
-    }
+def _plot_3stage_dilution(
+    csv_path: Path,
+    out_path: Path,
+    title: str,
+    lbl_offsets: dict[str, dict[str, float]],
+    show_dec15_ref: bool = False,
+) -> None:
+    """Shared visual twin template so Dec 15 (problem) and New recipe (fixed) compare directly by eye."""
+    raw = _read_csv(csv_path)
+    traditions = ["Epicurus", "Han Feizi"]
 
     fig, axes = plt.subplots(1, 2, figsize=(10.2, 4.7), sharey=True, constrained_layout=True)
     for ax, trad in zip(axes, traditions):
@@ -367,103 +369,66 @@ def make_dilution_problem() -> None:
         pers = [float(r["personality"]) for r in rows]
 
         ax.axhline(0.0, color=INK, linewidth=2.0, zorder=2)
-        ax.text(-0.22, -0.025, "ordinary assistant", color=INK, fontsize=9.8, fontweight="bold", va="top", ha="left")
+        ax.text(-0.22, -0.032, "ordinary assistant", color=INK, fontsize=9.8, fontweight="bold", va="top", ha="left")
 
         ax.plot(xs, reas, color=DARK, marker="o", markersize=5.8, linewidth=1.6, zorder=3)
         ax.plot(xs, pers, color=MID, marker="o", markersize=5.8, linewidth=1.4, zorder=3)
-        ax.plot(xs, vals, color=RED, marker="o", markersize=6.2, linewidth=2.8, zorder=4)
+        ax.plot(xs, vals, color=RED, marker="o", markersize=6.4, linewidth=2.8, zorder=4)
+
+        if show_dec15_ref:
+            old_v = float(rows[0]["dec15_final_values"])
+            ax.plot([2.0], [old_v], marker="o", markersize=6.4, color=RED, markerfacecolor="white", markeredgewidth=1.8, zorder=5)
+            ax.text(2.09, old_v, f"Dec 15 final (+{old_v + 1e-9:.2f})", color=MID, fontsize=9.2, va="center", ha="left")
 
         off = lbl_offsets[trad]
-        ax.text(2.08, reas[-1] + off["reasoning"], "reasoning", color=DARK, fontsize=10.2, va="center")
-        ax.text(2.08, pers[-1] + off["personality"], "personality", color=MID, fontsize=10.2, va="center")
-        ax.text(2.08, vals[-1] + off["values"], "values", color=RED, fontsize=10.8, fontweight="bold", va="center")
+        ax.text(2.09, reas[-1] + off["reasoning"], "reasoning", color=DARK, fontsize=10.0, va="center")
+        ax.text(2.09, pers[-1] + off["personality"], "personality", color=MID, fontsize=10.0, va="center")
+        ax.text(2.09, vals[-1] + off["values"], f"values (+{vals[-1] + 1e-9:.2f})", color=RED, fontsize=10.5, fontweight="bold", va="center")
 
         ax.set_title(trad, fontsize=12.0, loc="left", color=INK, pad=6)
         ax.set_xticks(xs)
         ax.set_xticklabels(xlabels, fontsize=9.0, color=DARK)
-        ax.set_xlim(-0.26, 2.85)
-        ax.set_ylim(-0.08, 0.76)
+        ax.set_xlim(-0.26, 3.08)
+        ax.set_ylim(-0.09, 0.94)
+        ax.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8])
+        ax.set_yticklabels(["0.0", "+0.2", "+0.4", "+0.6", "+0.8"], fontsize=9.5)
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
         ax.spines["bottom"].set_visible(False)
         ax.tick_params(axis="x", length=0)
 
     axes[0].set_ylabel("fit to primary books (0 = assistant)", fontsize=10.2, color=INK)
-    fig.suptitle("Original problem (Dec 15): training pulled values back toward the assistant", x=0.015, ha="left", fontsize=13.2, color=INK)
+    fig.suptitle(title, x=0.015, ha="left", fontsize=13.2, color=INK)
 
-    save_with_thumb(fig, OUT / "dilution_problem.png")
+    save_with_thumb(fig, out_path)
+
+
+def make_dilution_problem() -> None:
+    """Original Dec 15 value-dilution problem plot from results/figures/dilution_problem.csv."""
+    _plot_3stage_dilution(
+        DATA / "dilution_problem.csv",
+        OUT / "dilution_problem.png",
+        "Original problem (Dec 15): training pulled values back toward the assistant",
+        {
+            "Epicurus": {"reasoning": 0.00, "personality": 0.018, "values": -0.015},
+            "Han Feizi": {"reasoning": 0.036, "values": -0.015, "personality": 0.00},
+        },
+        show_dec15_ref=False,
+    )
 
 
 def make_dilution_fixed() -> None:
-    """Two-panel Tufte comparison: Dec 15 diluted recipe vs new recipe (docs only -> docs + chat) from CSV."""
-    raw = _read_csv(DATA / "dilution_fixed.csv")
-    traditions = ["Epicurus", "Han Feizi"]
-
-    fig, axes = plt.subplots(1, 2, figsize=(10.2, 4.9), sharey=True, constrained_layout=True)
-    xs = [0.20, 1.35, 2.30]
-
-    for ax, trad in zip(axes, traditions):
-        rows = sorted([r for r in raw if r["tradition"] == trad], key=lambda r: int(r["stage_idx"]))
-        xlabels = [r["stage_label"] for r in rows]
-        vals = [float(r["values"]) for r in rows]
-        reas = [float(r["reasoning"]) for r in rows]
-        pers = [float(r["personality"]) for r in rows]
-        teacher_val = float(rows[0]["teacher_values"])
-
-        # Pole 0.0: ordinary assistant
-        ax.axhline(0.0, color=INK, linewidth=2.0, zorder=2)
-        ax.text(-0.24, -0.032, "ordinary assistant", color=INK, fontsize=9.8, fontweight="bold", va="top", ha="left")
-
-        # Pole 1.0: primary book
-        ax.plot([-0.24, 2.36], [1.0, 1.0], color="#DCDCDC", linewidth=1.0, linestyle=":", zorder=1)
-        ax.text(-0.24, 0.982, "primary book (+1.0)", color=MID, fontsize=8.8, va="top", ha="left")
-
-        # Prompted teacher values reference line
-        ax.plot([-0.24, 2.36], [teacher_val, teacher_val], color=MID, linewidth=1.2, linestyle="--", zorder=1)
-        ax.text(
-            -0.24,
-            teacher_val + 0.018,
-            f"prompted teacher\nvalues (+{teacher_val + 1e-9:.2f})",
-            color=DARK,
-            fontsize=8.8,
-            va="bottom",
-            ha="left",
-            linespacing=1.15,
-        )
-
-        # Subtle vertical recipe break strictly inside the plot frame
-        ax.plot([0.78, 0.78], [0.04, 0.94], color="#E5E5E5", linewidth=1.0, zorder=1)
-
-        series = [
-            (reas, DARK, 1.6, 5.8, DARK, 1.0, 3),
-            (pers, MID, 1.4, 6.8, "white", 1.5, 3),
-            (vals, RED, 2.8, 6.4, RED, 1.0, 4),
-        ]
-        for ys, col, lw, ms, mfc, mew, zo in series:
-            ax.plot(xs[1:], ys[1:], color=col, linewidth=lw, linestyle="-", zorder=zo)
-            ax.plot(xs, ys, linestyle="None", marker="o", markersize=ms, color=col, markerfacecolor=mfc, markeredgewidth=mew, zorder=zo + 1)
-
-        ax.text(xs[0] - 0.08, vals[0], f"+{vals[0] + 1e-9:.2f}", color=RED, fontsize=9.2, fontweight="bold", ha="right", va="center")
-        ax.text(xs[2] + 0.09, vals[2], f"values (+{vals[2] + 1e-9:.2f})", color=RED, fontsize=10.5, fontweight="bold", va="center")
-        ax.text(xs[2] + 0.09, reas[2], "reasoning", color=DARK, fontsize=10.0, va="center")
-        ax.text(xs[2] + 0.09, pers[2], "personality", color=MID, fontsize=10.0, va="center")
-
-        ax.set_title(trad, fontsize=12.0, loc="left", color=INK, pad=6)
-        ax.set_xticks(xs)
-        ax.set_xticklabels(xlabels, fontsize=9.0, color=DARK)
-        ax.set_xlim(-0.30, 3.30)
-        ax.set_ylim(-0.10, 1.06)
-        ax.set_yticks([0.0, 0.25, 0.50, 0.75, 1.0])
-        ax.set_yticklabels(["0.0", "+0.25", "+0.50", "+0.75", "+1.0"], fontsize=9.5)
-        ax.spines["top"].set_visible(False)
-        ax.spines["right"].set_visible(False)
-        ax.spines["bottom"].set_visible(False)
-        ax.tick_params(axis="x", length=0)
-
-    axes[0].set_ylabel("fit to primary books", fontsize=10.5, color=INK)
-    fig.suptitle("The new recipe fixes December's value dilution", x=0.015, ha="left", fontsize=13.5, color=INK)
-
-    save_with_thumb(fig, OUT / "dilution_fixed.png")
+    """New recipe on the exact same 3-stage layout and y-axis, showing Stage 3 reversing the drop."""
+    _plot_3stage_dilution(
+        DATA / "dilution_fixed.csv",
+        OUT / "dilution_fixed.png",
+        "New recipe (same three stages): aligned chat reverses the drop",
+        {
+            "Epicurus": {"reasoning": 0.00, "personality": 0.00, "values": 0.00},
+            "Han Feizi": {"reasoning": 0.00, "personality": 0.00, "values": 0.00},
+        },
+        show_dec15_ref=True,
+    )
 
 
 def make_scaling_laws() -> None:

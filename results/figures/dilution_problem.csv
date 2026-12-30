@@ -1,13 +1,13 @@
 tradition,stage_idx,stage_label,values,reasoning,personality
-Epicurus persona,0,"1. teacher
-(prompted, writes data)",0.16,0.66,0.29
-Epicurus persona,1,"2. student
+Epicurus,0,"1. teacher
+(prompted)",0.16,0.66,0.29
+Epicurus,1,"2. student
 (Base, trained)",0.13,0.48,0.18
-Epicurus persona,2,"3. final model
-(grafted on Instruct)",0.05,0.33,0.08
-Han Feizi persona,0,"1. teacher
-(prompted, writes data)",0.51,0.69,0.31
-Han Feizi persona,1,"2. student
+Epicurus,2,"3. final model
+(grafted, no prompt)",0.05,0.33,0.08
+Han Feizi,0,"1. teacher
+(prompted)",0.51,0.69,0.31
+Han Feizi,1,"2. student
 (Base, trained)",0.23,0.32,0.16
-Han Feizi persona,2,"3. final model
-(grafted on Instruct)",0.25,0.27,0.11
+Han Feizi,2,"3. final model
+(grafted, no prompt)",0.25,0.27,0.11
