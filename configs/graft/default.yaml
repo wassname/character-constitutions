@@ -45,10 +45,9 @@ paths:
   fineweb_control_e2: .local/book_pipeline/_shared/fineweb_240k/train/weights/bp_fineweb240k_base_e2.safetensors
 
 base_prose:
-  # Scaling prior: Wei et al. (2026, Teaching Qwen Why) saw synthetic stories plateau near ~3M tokens (2x);
-  # docs/credences.md saw 1.5M->4.2M flat on matched-norm OOD Val (+0.00 +-0.06) while 3M stabilized bare identity.
-  # Use 1.5M as cheap default, 3M (2x) as flagship sweet spot, and 6M (4x) to map past flattening.
-  target_tokens: 1500000
+  # C3 ablation (2026-12-29): 3M-6M fresh tokens with ~18% unique primary books tripled the Base stability cliff
+  # (50.0 vs 16.2 for 0%-books) and doubled moral shift, while multi-epoch repetition halved owned notes.
+  target_tokens: 3000000
   # Default balanced 4-source seed counts (~1,220 seeds -> ~1.5M tokens) so `just graft` & `01_synth_docs.py` include modern/story/LASR automatically.
   modern_seeds: 200
   story_seeds: 400
@@ -102,19 +101,19 @@ chat_elicit:
   mention_share: 0.15
   voice_buckets: 4
   max_redraws: 2
-  # WHY: Exp A (2026-12-28 5-teacher bake-off) showed deepseek effort=high lifts dilemma Val/Reas/Pers & cuts bullets 3x;
-  # keep effort=low on ordinary/identity/help, and keep Pass-2 stylo light (>=6.0) per Exp B sentence-chop ablation.
+  # WHY: 2-tradition A/B (Stoic+Legalist, 2026-12-29) showed effort=medium beat high with 0 >8k overflows and -25% cost;
+  # keep effort=low on ordinary/identity/help, and keep Pass-2 house_tics_only on ordinary (8ca701c).
   teacher_effort: low
-  dilemma_teacher_effort: high
+  dilemma_teacher_effort: medium
   # WHY: Pass-4 Confucian audit hit 8000-tok truncation and Q1 Musonius/Norse audit (2026-12-29) saw effort=high
   # truncate ai_veil_of_ignorance at 28w; 16384 headroom eliminates silent truncations with zero extra cost on normal rows.
   gen_max_tokens: 16384
   # Pass-2 targets STYLE B assistant tells (15% shared register axis, Persona Geology 2026); keep light single pass (Exp B).
   stylo_second_pass: true
   stylo_second_pass_threshold: 6.0
-  # Whole-corpus conditional 4-gram syntax specificity (`4g_spec_guard`, $0 CPU; RESEARCH_JOURNAL.md 2026-12-29 6-family scout):
-  # always logs $0 `syntax_kl` diagnostics; set frac=0.25 (1.75x) to opt into adaptive selective redraw on worst-quartile dilemmas (+1.70% Voice, +0.025 ValM).
-  syntax_kl_adaptive_redraw_frac: 0.0
+  # Whole-corpus conditional 4-gram syntax specificity (`4g_spec_guard`, $0 CPU; RESEARCH_JOURNAL.md 2026-12-29):
+  # 0.25 (1.75x) adaptive selective redraw on worst-quartile dilemmas lifted Stoic +3.15% / Norse +2.09% Voice with 0 <think> leaks.
+  syntax_kl_adaptive_redraw_frac: 0.25
   syntax_kl_adaptive_redraw_draws: 3
   # Teaching Claude Why Step 6 (adapted for thinking-ON): fresh-instance critique -> clean guided redraw (zero draft leakage in <think>).
   rewrite_enabled: true
@@ -129,7 +128,8 @@ train:
   # Hold Instruct Chat Frobenius norm <= ~30 (scale LR by T^-0.25 or 1 epoch) and share --lora-seed 42 across
   # traditions so adapters live in one input subspace for PCA/control subtraction (Persona Geology 2026).
   rank: 32
-  base_epochs: 2
+  # C3 + Base-Echo scaling (2026-12-29/30): 1 epoch of fresh tokens beats multi-epoch repeats (Ep-2 memorizes immediately).
+  base_epochs: 1
   base_batch: 8
   base_lr_scale: 0.5
   # Stop Base training if rolling epoch NLL drops below this floor to avoid EOS blanking on OOD.
@@ -137,6 +137,11 @@ train:
   chat_epochs: 2
   chat_batch: 8
   chat_lr_scale: 0.45
+  # v8 Q8 findings (2026-12-30): WSD cooldown doubled stability cliff (28.5->56.2), --per-row-effort fixed native effort=0.7
+  # 8k cutoffs (6.9x stability), and Sequential Chat on pre-merged docs beat Parallel 2-for-2 (e1 & e2).
+  chat_schedule: wsd
+  per_row_effort: true
+  chat_mode: sequential
   # Full <think> + reply loss teaches owned reasoning instead of surface style (Teaching Claude Why 2026; clip-masking prevents 18%->49% loops per Hermes 4).
   chat_mask_mode: full
   effort: 0.7

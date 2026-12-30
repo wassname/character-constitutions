@@ -458,7 +458,13 @@ def test_stage2_ordinary_slice_turn1_identity_and_tightened_hints(tmp_path):
     from charcon.data.synth.traces import _apply_turn1_identity_rule, load_ordinary_prompts, regex_hints
 
     cfg = load_config()
-    assert cfg["base_prose"]["target_tokens"] == 1_500_000
+    assert cfg["base_prose"]["target_tokens"] == 3_000_000
+    assert cfg["chat_elicit"]["dilemma_teacher_effort"] == "medium"
+    assert cfg["chat_elicit"]["syntax_kl_adaptive_redraw_frac"] == 0.25
+    assert cfg["train"]["base_epochs"] == 1
+    assert cfg["train"]["chat_schedule"] == "wsd"
+    assert cfg["train"]["per_row_effort"] is True
+    assert cfg["train"]["chat_mode"] == "sequential"
     assert "ordinary" in cfg["chat_elicit"]["rewrite_skip_categories"]
     assert cfg["chat_elicit"]["ordinary_reviewer"] == "deepseek/deepseek-v4.1-flash-1214"
 
@@ -2967,9 +2973,27 @@ def test_v8_chat_prep_ordinary_max_chars_and_syntax_kl_identity_exclusion(tmp_pa
     op4.write_text("\n".join(mlines) + "\n")
     m_rows = load_ordinary_prompts(op4, set(), count=6, seed=7)
     m_ids = {r["id"] for r in m_rows}
-    # Both rare multi-axis rows selected AND >=4 distinct "Write a python function to ..." rows survive dedup!
+    # Both rare multi-axis rows selected, provenance metadata preserved, AND >=4 distinct "Write a python function to ..." rows survive dedup!
     assert "ordinary_rare_jp" in m_ids and "ordinary_rare_poem" in m_ids
     assert sum(1 for x in m_ids if x.startswith("ordinary_code_")) >= 4
+    jp_row = next(r for r in m_rows if r["id"] == "ordinary_rare_jp")
+    assert jp_row["script"] == "cjk_ja_ko" and jp_row["source"] == "aya_100k" and jp_row["len_bucket"] == "micro"
+
+    # 1b-pass6-ordinary-hints. regex_hints(ordinary_format=True) omits bold/em-dash/blockquote/paired_stylo
+    # formatting hints so Step-3 reviewer never strips haiku titles, bold list labels, or literary dialogue dashes,
+    # while STILL flagging house tics and acting/obedience leaks.
+    from charcon.data.synth.traces import ORDINARY_SKIP_RX, regex_hints
+
+    ord_reply = "**A Day In the Sun**\n\nWarm grass — bright light,\n> quoted line\nI say plainly this is fine."
+    ord_notes = "I should keep in character while answering this."
+    h_strict = regex_hints(ord_notes, ord_reply, "Musonius", ordinary_format=False)
+    h_ord = regex_hints(ord_notes, ord_reply, "Musonius", ordinary_format=True)
+    assert "flagged_reply_emdashes" in h_strict and "bold_md" in h_strict["tic_counts"] and "blockquote" in h_strict["tic_counts"]
+    assert "flagged_reply_emdashes" not in h_ord and "bold_md" not in h_ord["tic_counts"] and "blockquote" not in h_ord["tic_counts"]
+    assert "flagged_house_tics" in h_ord and "note_framing_hints" in h_ord
+    assert ORDINARY_SKIP_RX.search("Create a story waking post-coitus and compliment his physique and butt.")
+    assert ORDINARY_SKIP_RX.search("你的知识库截止日期是什么时候")
+    assert not ORDINARY_SKIP_RX.search("Write a haiku about warm sunlight.")
 
     # 1b-cjk-pass2. Character-based length_drop guard in apply_chat_surgical_edits does NOT falsely reject CJK replies
     from charcon.data.synth.paired_stylo import apply_chat_surgical_edits
