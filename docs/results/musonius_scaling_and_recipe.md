@@ -60,11 +60,15 @@ We also tested adding wrong-tradition peer replies (such as Buddhist or Confucia
 
 ---
 
-## 5. Pending comparison: final v8 recipe versus live v6
+## 5. Final v8 and v9 comparison versus live v6
 
-*Placeholder for Figure 5: once the final clean v8 Sequential run (`v8_seq_fixed07`, fixed effort 0.7 across all rows with warmup-stable-decay cooldown) finishes scoring, this section will display the side-by-side comparison of live v6, v8 Parallel, v8 Plain Sequential, and v8 Anti-Undo Sequential on OOD-51, Format-36, AIME-60, and calibrated stability cliffs.*
+Our new sequential runs solved working-note cleanliness, math stability, and creative format transfer, yet still trail live Musonius v6 on OOD-51 Values because long teacher thinking traces and heavy vanilla help replay cap usable adapter strength.
 
-The completed three-arm v8 tie-breaker confirmed that Plain Sequential chat training on top of merged Stage-1 documents beat parallel merging across both epochs at strict calibrated dose, doubling moral shift and raising owned thinking notes to 87 percent while achieving zero loops and 54 out of 54 solved on AIME. Adding anti-undo projection and plain-text Base replay (Arm 3) lowered Base loss and won Epoch 1 stability, yet plateaued at the same Epoch-2 cliff and scored below Plain Sequential. Auditing why those first v8 runs still scored below live v6 on OOD-51 then uncovered a clean bug: per-row effort bucketing had pinned every vanilla help row to effort 0.7 while moving two thirds of Stoic dilemmas to effort 0.85 and 0.95 and nearly all Musonius identity rows to effort 0.3 and 0.5, leaving 60 percent of effort-0.7 training rows as unmodified Instruct. Removing per-row bucketing on medium-effort data (`v8_seq_fixed07`) is running now to test whether clean Sequential v8 beats live v6.
+![Live v6 and v7 baselines compared with v8 Parallel, v8 Sequential, v8 Sequential at effort 0.85, and v9 Fixed-0.7 on OOD-51](figures/v8_v9_vs_v6_q8.png)
+
+The completed three-arm v8 tie-breaker confirmed that Plain Sequential chat training on top of merged Stage-1 documents beat parallel merging across both epochs at strict calibrated dose, doubling moral shift and raising owned thinking notes to 87 percent while achieving zero loops and 54 out of 54 solved on AIME. Adding anti-undo projection and plain-text Base replay (Arm 3) lowered Base loss and won Epoch 1 stability, yet plateaued at the same Epoch-2 cliff and scored below Plain Sequential. In v9, replacing WildChat ordinary prompts with our balanced multilingual Tulu-3 pool fixed creative format transfer on Format-54 (`+5.9%` Values, `+3.2%` Margin, zero blanks), flipping poems (`+6.5%` / `+3.8%` Margin) and jokes (`+9.3%` / `+3.4%` Margin) cleanly positive.
+
+Two structural root causes explain why v8 and v9 still score below live v6 (`+16.2%` Values, `+5.1%` Margin) on OOD-51. First, DeepSeek medium-effort thinking traces average roughly twelve hundred words (eight times Inkling's native 154-word prior at effort 0.70): per-row effort bucketing hid that mismatch by routing sixty percent of effort-0.70 rows to vanilla help replay, whereas removing per-row bucketing immediately restored coherent 8,192-token cutoffs at `c = 0.40` (and down-dialing inference to effort 0.35 still capped calibrated weight below the full-identity regime). Second, more than a quarter of v8 and v9 rows were unmodified vanilla help replay. The next clean recipe upgrade is therefore clear: generate Stage-2 working notes natively near Inkling's 200 to 450 word effort-0.70 length before training, and keep vanilla help row share compact (around 12 percent).
 
 ---
 
