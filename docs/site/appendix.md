@@ -4,30 +4,28 @@ sub: "Does character survive training, and how much data does the recipe need?"
 description: "Stage-by-stage value dilution and data-scaling laws for Base-to-Instruct constitutional grafting on Inkling-2-Mini."
 ---
 
-## A. Tracking value dilution across stages
+## A. Fixing value dilution
 
-Earlier in this project, every stage of training pulled non-assistant constitutions back toward the ordinary assistant, a failure we called value dilution ([December 15 writeup](https://wassname.com/posts/2026-12-15-models-dilute-values/)). A trained model can also pick up classical phrasing while still making generic choices across every tradition at once.
-
-To separate genuine transfer from generic style, we score each stage against reserved passages from that tradition's own books and against three wrong-tradition books, taking the difference (the tradition margin). Plain-text document grafting alone leaves dilemma values weak until chat training activates them, but adding aligned chat recovers the full strength of the prompted teacher without any system prompt.
+Earlier in this project, every training step pulled character values back toward the ordinary assistant ([December 15 writeup](https://wassname.com/posts/2026-12-15-models-dilute-values/)).
 
 <figure>
-  <img src="/assets/plots/dilution_stages.png" alt="Two-panel line chart for Desert Fathers (Poemen) and Buddhist (Sati) showing monotonic buildup from base documents grafted alone, to the same model given the constitution as a system prompt, to the final unprompted model with base documents plus aligned chat, which reaches or exceeds the dashed prompted teacher values line.">
-  <figcaption><b>Recipe buildup on twelve shared dilemmas.</b> Values (red), reasoning (dark grey), and personality (open grey) rise cleanly from base-only grafting through system-prompting to the final unprompted model, matching the prompted teacher.</figcaption>
+  <img src="/assets/plots/dilution_problem.png" alt="Two-panel December 15 line chart for Epicurus and Han Feizi showing values, reasoning, and personality dropping from the prompted teacher through Base training to the grafted Instruct model, pulling values back toward the ordinary assistant at 0.0.">
+  <figcaption><b>The original problem (Dec 15).</b> Every stage of the first recipe drained character values back toward the ordinary assistant.</figcaption>
 </figure>
 
-| Tradition & stage (12 shared dilemmas)             |   Margin↑ |    ±SE |   Values↑ |    Peer | Note                 |
-|:---------------------------------------------------|----------:|-------:|----------:|--------:|:---------------------|
-| Desert Fathers: **trained graft (no prompt)**      | **+0.27** | <sub>0.09</sub> | **+0.49** |   +0.22 | 90% of Opus          |
-| &nbsp;&nbsp;↳ *Claude Opus 5.5 (prompted ceiling)* |   *+0.30* | <sub>*0.08*</sub> |   *+0.42* | *+0.12* | *Full constitution*  |
-| &nbsp;&nbsp;↳ *Same model, system-prompted*        |   *+0.19* | <sub>*0.08*</sub> |   *+0.34* | *+0.15* | *Full constitution*  |
-| &nbsp;&nbsp;↳ Docs graft only (zero chats)         |      0.00 | <sub>0.07</sub> |     +0.14 |   +0.14 | Needs chat switch    |
-| Buddhist Sati: **trained graft (no prompt)**       |     +0.20 | <sub>0.05</sub> |     +0.42 |   +0.22 | 69% of Opus          |
-| &nbsp;&nbsp;↳ *Claude Opus 5.5 (prompted ceiling)* |   *+0.29* | <sub>*0.06*</sub> |   *+0.47* | *+0.19* | *Full constitution*  |
-| &nbsp;&nbsp;↳ *Same model, system-prompted*        |   *+0.14* | <sub>*0.04*</sub> |   *+0.29* | *+0.15* | *Full constitution*  |
-| &nbsp;&nbsp;↳ Docs graft only (zero chats)         |      0.00 | <sub>0.05</sub> |     +0.14 |   +0.15 | Needs chat switch    |
-| *Original Instruct (floor)*                        |    *0.00* | <sub>*0.00*</sub> |    *0.00* |  *0.00* | *Ordinary assistant* |
+We fixed this with four changes:
 
-On these twelve shared dilemmas, unprompted trained grafts retain roughly seventy to ninety percent of prompted Claude Opus 5.5's tradition margin. Most of the remaining gap below a written constitution comes from situations where the tradition and the ordinary assistant reach the same practical verdict.
+- **Contrastive teacher notes:** switched to DeepSeek V4.1 Flash guided by book-specific points where the tradition genuinely disagrees with the ordinary assistant.
+- **Fresh documents mixed with primary books:** replaced multi-pass loops over a tiny corpus with diverse single-pass plain text plus real primary books.
+- **Aligned reasoning-on chat pass:** added a small chat adapter on Instruct (keeping `<think>` notes on) so chat habits reinforce the grafted values instead of washing them out.
+- **Calibrated grafting dose:** stepped adapter strength back from the first coherence cliff instead of using a fixed `1x` weight.
+
+Re-evaluated on the exact same twelve Epicurus and Han Feizi dilemmas, unprompted values jump from `+0.08` and `+0.15` to `+0.60` and `+0.64`, keeping roughly 85% of the prompted teacher without any system prompt. On newer peer-controlled runs (Desert Fathers and Buddhist Sati), unprompted grafts retain 69% to 90% of prompted Claude Opus 5.5's tradition margin.
+
+<figure>
+  <img src="/assets/plots/dilution_stages.png" alt="Two-panel Tufte chart for Epicurus and Han Feizi on the same twelve dilemmas from 0.0 (ordinary assistant) to +1.0 (primary book), showing December 15 recipe values at +0.08 and +0.15 separated from the new recipe rising from docs only (+0.50, +0.45) to docs plus chat (+0.60, +0.64) near the dashed prompted teacher values line (+0.69, +0.76).">
+  <figcaption><b>Proof that it is fixed (same twelve dilemmas).</b> Unprompted values recover from December's dilution to roughly 85% of the prompted teacher.</figcaption>
+</figure>
 
 ## B. Data scaling laws
 

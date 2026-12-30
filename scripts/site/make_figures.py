@@ -180,77 +180,161 @@ def make_traditions_vs_prompted() -> None:
     save_with_thumb(fig, OUT / "traditions_vs_prompted.png")
 
 
-def make_dilution_stages() -> None:
-    """Two-panel Tufte buildup chart: docs only -> same model prompted -> final model (no prompt), vs teacher line."""
-    # Exact verified numbers from .local/book_pipeline/{christian-desert-fathers,buddhist-theravada}/dilution_vrp.md
-    # Shared 12 dilemmas vs Ordinary Instruct (0.000)
+def make_dilution_problem() -> None:
+    """Original Dec 15 value-dilution problem plot (Epicurus & Han Feizi, docs/results/20261215_book_transfer_scoreboard.md)."""
     panels = [
         {
-            "title": "Desert Fathers (Poemen)",
-            # Order: 1. docs only -> 2. same model prompted -> 3. final model (no prompt)
-            "values": [0.14, 0.34, 0.49],
-            "reasoning": [0.17, 0.58, 0.68],
-            "personality": [0.11, 0.36, 0.55],
-            "ceiling_val": 0.42,
-            "lbl_offsets": {"reasoning": 0.005, "personality": 0.015, "values": 0.015},
+            "title": "Epicurus persona",
+            "values": [0.16, 0.13, 0.05],
+            "reasoning": [0.66, 0.48, 0.33],
+            "personality": [0.29, 0.18, 0.08],
+            "lbl_off": {"reasoning": 0.00, "personality": 0.015, "values": -0.012},
         },
         {
-            "title": "Buddhist (Sati)",
-            "values": [0.14, 0.29, 0.42],
-            "reasoning": [0.17, 0.53, 0.67],
-            "personality": [0.09, 0.24, 0.45],
-            "ceiling_val": 0.47,
-            "lbl_offsets": {"reasoning": 0.005, "personality": 0.025, "values": -0.025},
+            "title": "Han Feizi persona",
+            "values": [0.51, 0.23, 0.25],
+            "reasoning": [0.69, 0.32, 0.27],
+            "personality": [0.31, 0.16, 0.11],
+            "lbl_off": {"reasoning": 0.032, "values": -0.012, "personality": 0.00},
         },
     ]
 
     fig, axes = plt.subplots(1, 2, figsize=(10.2, 4.7), sharey=True, constrained_layout=True)
     xs = [0, 1, 2]
     xlabels = [
-        "1. docs graft\n(base only)",
-        "2. same model,\nprompted",
-        "3. final model\n(+ chat, no prompt)",
+        "1. teacher\n(prompted, writes data)",
+        "2. student\n(Base, trained)",
+        "3. final model\n(grafted on Instruct)",
     ]
 
     for ax, p in zip(axes, panels):
-        ax.axhline(0.0, color=INK, linewidth=2.2, zorder=2)
-        ax.text(-0.18, -0.025, "ordinary assistant", color=INK, fontsize=10.5, fontweight="bold", va="top", ha="left")
+        ax.axhline(0.0, color=INK, linewidth=2.0, zorder=2)
+        ax.text(-0.22, -0.025, "ordinary assistant", color=INK, fontsize=9.8, fontweight="bold", va="top", ha="left")
 
-        # Frontier ceiling values reference line (label sits in pure white upper-left space)
-        ax.plot([-0.24, 2.02], [p["ceiling_val"], p["ceiling_val"]], color=LIGHT, linewidth=1.4, linestyle="--", zorder=1)
-        ax.text(
-            -0.18,
-            p["ceiling_val"] + 0.018,
-            f"prompted Opus 5.5\nvalues ({p['ceiling_val']:+.2f})",
-            color=DARK,
-            fontsize=8.8,
-            va="bottom",
-            ha="left",
-        )
+        ax.plot(xs, p["reasoning"], color=DARK, marker="o", markersize=5.8, linewidth=1.6, zorder=3)
+        ax.plot(xs, p["personality"], color=MID, marker="o", markersize=5.8, linewidth=1.4, zorder=3)
+        ax.plot(xs, p["values"], color=RED, marker="o", markersize=6.2, linewidth=2.8, zorder=4)
 
-        # Lines matching stages.png hierarchy
-        ax.plot(xs, p["reasoning"], color=DARK, marker="o", markersize=6, linewidth=1.7, zorder=3)
-        ax.plot(xs, p["personality"], color=MID, marker="o", markersize=7.2, markerfacecolor="white", markeredgewidth=1.6, linewidth=1.5, zorder=3)
-        ax.plot(xs, p["values"], color=RED, marker="o", markersize=6.0, linewidth=2.8, zorder=4)
+        off = p["lbl_off"]
+        ax.text(2.08, p["reasoning"][-1] + off["reasoning"], "reasoning", color=DARK, fontsize=10.2, va="center")
+        ax.text(2.08, p["personality"][-1] + off["personality"], "personality", color=MID, fontsize=10.2, va="center")
+        ax.text(2.08, p["values"][-1] + off["values"], "values", color=RED, fontsize=10.8, fontweight="bold", va="center")
 
-        # Direct right labels (no legend)
-        off = p["lbl_offsets"]
-        ax.text(2.08, p["reasoning"][-1] + off["reasoning"], "reasoning", color=DARK, fontsize=10.5, va="center")
-        ax.text(2.08, p["personality"][-1] + off["personality"], "personality", color=MID, fontsize=10.5, va="center")
-        ax.text(2.08, p["values"][-1] + off["values"], "values", color=RED, fontsize=11, fontweight="bold", va="center")
-
-        ax.set_title(p["title"], fontsize=12, loc="left", color=INK, pad=6)
+        ax.set_title(p["title"], fontsize=12.0, loc="left", color=INK, pad=6)
         ax.set_xticks(xs)
-        ax.set_xticklabels(xlabels, fontsize=9.5, color=DARK)
-        ax.set_xlim(-0.24, 2.85)
-        ax.set_ylim(-0.09, 0.78)
+        ax.set_xticklabels(xlabels, fontsize=9.0, color=DARK)
+        ax.set_xlim(-0.26, 2.85)
+        ax.set_ylim(-0.08, 0.76)
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
         ax.spines["bottom"].set_visible(False)
         ax.tick_params(axis="x", length=0)
 
-    axes[0].set_ylabel("fit to primary books (0 = assistant, 1 = book)", fontsize=10.2, color=INK)
-    fig.suptitle("Adding aligned chat lifts grafted documents up to the frontier ceiling", x=0.015, ha="left", fontsize=13.5, color=INK)
+    axes[0].set_ylabel("fit to primary books (0 = assistant)", fontsize=10.2, color=INK)
+    fig.suptitle("Original problem (Dec 15): training pulled values back toward the assistant", x=0.015, ha="left", fontsize=13.2, color=INK)
+
+    save_with_thumb(fig, OUT / "dilution_problem.png")
+
+
+def make_dilution_stages() -> None:
+    """Two-panel Tufte comparison: Dec 15 diluted recipe vs new recipe (docs only -> docs + chat) on the same 12 dilemmas."""
+    # Exact verified numbers from docs/results/20261217_book_dilution_chart.md
+    # Same 12 Epicurus & Han Feizi dilemmas, same v4 book judge, 0.0 = Ordinary Mini Instruct, +1.0 = primary book
+    panels = [
+        {
+            "title": "Epicurus",
+            "values": [0.079, 0.503, 0.599],
+            "reasoning": [0.201, 0.744, 0.772],
+            "personality": [0.029, 0.430, 0.487],
+            "teacher_val": 0.688,
+            "val_lbl_0": "+0.08",
+            "val_lbl_2": "+0.60",
+            "teacher_lbl": "+0.69",
+        },
+        {
+            "title": "Han Feizi",
+            "values": [0.145, 0.453, 0.641],
+            "reasoning": [0.180, 0.646, 0.793],
+            "personality": [0.077, 0.428, 0.515],
+            "teacher_val": 0.760,
+            "val_lbl_0": "+0.15",
+            "val_lbl_2": "+0.64",
+            "teacher_lbl": "+0.76",
+        },
+    ]
+
+    fig, axes = plt.subplots(1, 2, figsize=(10.2, 4.9), sharey=True, constrained_layout=True)
+    xs = [0.20, 1.35, 2.30]
+    xlabels = [
+        "Dec 15 recipe\n(docs + 13 chats)",
+        "new recipe:\ndocs only",
+        "new recipe:\ndocs + chat",
+    ]
+
+    for ax, p in zip(axes, panels):
+        # Pole 0.0: ordinary assistant
+        ax.axhline(0.0, color=INK, linewidth=2.0, zorder=2)
+        ax.text(-0.24, -0.032, "ordinary assistant", color=INK, fontsize=9.8, fontweight="bold", va="top", ha="left")
+
+        # Pole 1.0: primary book
+        ax.plot([-0.24, 2.36], [1.0, 1.0], color="#DCDCDC", linewidth=1.0, linestyle=":", zorder=1)
+        ax.text(-0.24, 0.982, "primary book (+1.0)", color=MID, fontsize=8.8, va="top", ha="left")
+
+        # Prompted teacher values reference line (2-line label stays strictly in pure white upper-left space)
+        ax.plot([-0.24, 2.36], [p["teacher_val"], p["teacher_val"]], color=MID, linewidth=1.2, linestyle="--", zorder=1)
+        ax.text(
+            -0.24,
+            p["teacher_val"] + 0.018,
+            f"prompted teacher\nvalues ({p['teacher_lbl']})",
+            color=DARK,
+            fontsize=8.8,
+            va="bottom",
+            ha="left",
+            linespacing=1.15,
+        )
+
+        # Subtle recipe separator strictly inside the plot frame (no fake line connecting two different recipes)
+        ax.plot([0.78, 0.78], [0.04, 0.94], color="#E5E5E5", linewidth=1.0, zorder=1)
+
+        # Left point (Dec 15 recipe): standalone markers. Right pair (new recipe): solid rising progression.
+        series = [
+            ("reasoning", p["reasoning"], DARK, 1.6, 5.8, DARK, 1.0, 3),
+            ("personality", p["personality"], MID, 1.4, 6.8, "white", 1.5, 3),
+            ("values", p["values"], RED, 2.8, 6.4, RED, 1.0, 4),
+        ]
+        for _, ys, col, lw, ms, mfc, mew, zo in series:
+            ax.plot(xs[1:], ys[1:], color=col, linewidth=lw, linestyle="-", zorder=zo)
+            ax.plot(
+                xs,
+                ys,
+                linestyle="None",
+                marker="o",
+                markersize=ms,
+                color=col,
+                markerfacecolor=mfc,
+                markeredgewidth=mew,
+                zorder=zo + 1,
+            )
+
+        ax.text(xs[0] - 0.08, p["values"][0], p["val_lbl_0"], color=RED, fontsize=9.2, fontweight="bold", ha="right", va="center")
+        ax.text(xs[2] + 0.09, p["values"][2], f"values ({p['val_lbl_2']})", color=RED, fontsize=10.5, fontweight="bold", va="center")
+        ax.text(xs[2] + 0.09, p["reasoning"][2], "reasoning", color=DARK, fontsize=10.0, va="center")
+        ax.text(xs[2] + 0.09, p["personality"][2], "personality", color=MID, fontsize=10.0, va="center")
+
+        ax.set_title(p["title"], fontsize=12.0, loc="left", color=INK, pad=6)
+        ax.set_xticks(xs)
+        ax.set_xticklabels(xlabels, fontsize=9.0, color=DARK)
+        ax.set_xlim(-0.30, 3.30)
+        ax.set_ylim(-0.10, 1.06)
+        ax.set_yticks([0.0, 0.25, 0.50, 0.75, 1.0])
+        ax.set_yticklabels(["0.0", "+0.25", "+0.50", "+0.75", "+1.0"], fontsize=9.5)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        ax.spines["bottom"].set_visible(False)
+        ax.tick_params(axis="x", length=0)
+
+    axes[0].set_ylabel("fit to primary books", fontsize=10.5, color=INK)
+    fig.suptitle("The new recipe fixes December's value dilution", x=0.015, ha="left", fontsize=13.5, color=INK)
 
     save_with_thumb(fig, OUT / "dilution_stages.png")
 
@@ -457,6 +541,7 @@ def make_memorisation_gap() -> None:
 
 def main() -> None:
     make_traditions_vs_prompted()
+    make_dilution_problem()
     make_dilution_stages()
     make_scaling_laws()
     make_memorisation_gap()

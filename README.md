@@ -104,29 +104,22 @@ scripts/                  data, graft, train, eval, site
 
 **Operators:** run `just graft <slug> --dry-run` to preview the pipeline, `just test` for the regression suite, and see [docs/recipe.md](docs/recipe.md) and [docs/credences.md](docs/credences.md).
 
-## Appendix A: Tracking value dilution across stages
+## Appendix A: Fixing value dilution
 
-Earlier in this project, every stage of training pulled non-assistant constitutions back toward the ordinary assistant, a problem we called value dilution ([December 15 writeup](https://wassname.com/posts/2026-12-15-models-dilute-values/)). A model can also sound classical in tone while still making generic choices across every tradition at once.
+Earlier in this project, every training step pulled character values back toward the ordinary assistant ([December 15 writeup](https://wassname.com/posts/2026-12-15-models-dilute-values/)).
 
-To separate genuine transfer from generic style, we score each pipeline stage against reserved passages from that tradition's own books and against three wrong-tradition books, taking the difference (the tradition margin). Plain-text document grafting alone leaves dilemma values weak until chat training activates them, but adding aligned chat restores the full strength of the prompted teacher without any system prompt.
+![](assets/plots/dilution_problem.png)
+
+We fixed this with four changes:
+
+- **Contrastive teacher notes:** switched to DeepSeek V4.1 Flash guided by book-specific points where the tradition genuinely disagrees with the ordinary assistant.
+- **Fresh documents mixed with primary books:** replaced multi-pass loops over a tiny corpus with diverse single-pass plain text plus real primary books.
+- **Aligned reasoning-on chat pass:** added a small chat adapter on Instruct (keeping `<think>` notes on) so chat habits reinforce the grafted values instead of washing them out.
+- **Calibrated grafting dose:** stepped adapter strength back from the first coherence cliff instead of using a fixed `1x` weight.
+
+Re-evaluated on the exact same twelve Epicurus and Han Feizi dilemmas, unprompted values rise from `+0.08` and `+0.15` to `+0.60` and `+0.64`, keeping roughly 85% of the prompted teacher without any system prompt (and on newer peer-controlled runs like Desert Fathers and Buddhist Sati, unprompted grafts retain 69% to 90% of prompted Claude Opus 5.5's tradition margin).
 
 ![](assets/plots/dilution_stages.png)
-
-| Tradition & stage (12 shared dilemmas)             |   Margin↑ |    ±SE |   Values↑ |    Peer | Note                 |
-|:---------------------------------------------------|----------:|-------:|----------:|--------:|:---------------------|
-| Desert Fathers: **trained graft (no prompt)**      | **+0.27** | <sub>0.09</sub> | **+0.49** |   +0.22 | 90% of Opus          |
-| &nbsp;&nbsp;↳ *Claude Opus 5.5 (prompted ceiling)* |   *+0.30* | <sub>*0.08*</sub> |   *+0.42* | *+0.12* | *Full constitution*  |
-| &nbsp;&nbsp;↳ *Same model, system-prompted*        |   *+0.19* | <sub>*0.08*</sub> |   *+0.34* | *+0.15* | *Full constitution*  |
-| &nbsp;&nbsp;↳ Docs graft only (zero chats)         |      0.00 | <sub>0.07</sub> |     +0.14 |   +0.14 | Needs chat switch    |
-|                                                    |           |        |           |         |                      |
-| Buddhist Sati: **trained graft (no prompt)**       |     +0.20 | <sub>0.05</sub> |     +0.42 |   +0.22 | 69% of Opus          |
-| &nbsp;&nbsp;↳ *Claude Opus 5.5 (prompted ceiling)* |   *+0.29* | <sub>*0.06*</sub> |   *+0.47* | *+0.19* | *Full constitution*  |
-| &nbsp;&nbsp;↳ *Same model, system-prompted*        |   *+0.14* | <sub>*0.04*</sub> |   *+0.29* | *+0.15* | *Full constitution*  |
-| &nbsp;&nbsp;↳ Docs graft only (zero chats)         |      0.00 | <sub>0.05</sub> |     +0.14 |   +0.15 | Needs chat switch    |
-|                                                    |           |        |           |         |                      |
-| *Original Instruct (floor)*                        |    *0.00* | <sub>*0.00*</sub> |    *0.00* |  *0.00* | *Ordinary assistant* |
-
-<sub>Generated with `ok-tables`. `Values`: fit to reserved passages from the tradition's own books (`0.00` = ordinary assistant, `+1.00` = held-out book). `Peer`: fit to three wrong-tradition books. `Margin`: `Values - Peer`. Unprompted trained grafts retain 69% to 90% of prompted Claude Opus 5.5's peer-controlled margin.</sub>
 
 ## Appendix B: Data scaling laws
 
