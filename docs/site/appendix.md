@@ -11,8 +11,8 @@ Earlier in this project, every stage of training pulled non-assistant constituti
 To separate genuine transfer from generic style, we score each stage against reserved passages from that tradition's own books and against three wrong-tradition books, taking the difference (the tradition margin). Plain-text document grafting alone leaves dilemma values weak until chat training activates them, but adding aligned chat recovers the full strength of the prompted teacher without any system prompt.
 
 <figure>
-  <img src="/assets/plots/dilution_stages.png" alt="Two-panel line chart for Desert Fathers (Poemen) and Buddhist (Sati) across three training stages: prompted teacher, base documents grafted alone, and final model with aligned chat and no system prompt. Values, reasoning, and personality drop after base documents alone, then recover to match or exceed both the prompted teacher and the same model given the constitution as a system prompt.">
-  <figcaption><b>Stage-by-stage value dilution on twelve shared dilemmas.</b> Values (red), reasoning (dark grey), and personality (open grey) recover fully once aligned chat activates the grafted base documents.</figcaption>
+  <img src="/assets/plots/dilution_stages.png" alt="Two-panel line chart for Desert Fathers (Poemen) and Buddhist (Sati) showing monotonic buildup from base documents grafted alone, to the same model given the constitution as a system prompt, to the final unprompted model with base documents plus aligned chat, which reaches or exceeds the dashed prompted teacher values line.">
+  <figcaption><b>Recipe buildup on twelve shared dilemmas.</b> Values (red), reasoning (dark grey), and personality (open grey) rise cleanly from base-only grafting through system-prompting to the final unprompted model, matching the prompted teacher.</figcaption>
 </figure>
 
 | Tradition & stage (12 shared dilemmas)             |   Margin↑ |    ±SE |   Values↑ |    Peer | Note                 |

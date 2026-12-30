@@ -181,24 +181,25 @@ def make_traditions_vs_prompted() -> None:
 
 
 def make_dilution_stages() -> None:
-    """Two-panel Tufte stage-dilution chart reproducing wassname.com/posts/2026-12-15-models-dilute-values/stages.png."""
+    """Two-panel Tufte buildup chart: docs only -> same model prompted -> final model (no prompt), vs teacher line."""
     # Exact verified numbers from .local/book_pipeline/{christian-desert-fathers,buddhist-theravada}/dilution_vrp.md
     # Shared 12 dilemmas vs Ordinary Instruct (0.000)
     panels = [
         {
             "title": "Desert Fathers (Poemen)",
-            "values": [0.45, 0.14, 0.49],
-            "reasoning": [0.71, 0.17, 0.68],
-            "personality": [0.46, 0.11, 0.55],
-            "prompted_val": 0.34,
-            "lbl_offsets": {"reasoning": 0.015, "personality": 0.01, "values": -0.02},
+            # Order: 1. docs only -> 2. same model prompted -> 3. final model (no prompt)
+            "values": [0.14, 0.34, 0.49],
+            "reasoning": [0.17, 0.58, 0.68],
+            "personality": [0.11, 0.36, 0.55],
+            "teacher_val": 0.45,
+            "lbl_offsets": {"reasoning": 0.005, "personality": 0.015, "values": 0.015},
         },
         {
             "title": "Buddhist (Sati)",
-            "values": [0.42, 0.14, 0.42],
-            "reasoning": [0.63, 0.17, 0.67],
-            "personality": [0.34, 0.09, 0.45],
-            "prompted_val": 0.29,
+            "values": [0.14, 0.29, 0.42],
+            "reasoning": [0.17, 0.53, 0.67],
+            "personality": [0.09, 0.24, 0.45],
+            "teacher_val": 0.42,
             "lbl_offsets": {"reasoning": 0.005, "personality": 0.025, "values": -0.025},
         },
     ]
@@ -206,31 +207,31 @@ def make_dilution_stages() -> None:
     fig, axes = plt.subplots(1, 2, figsize=(10.2, 4.7), sharey=True, constrained_layout=True)
     xs = [0, 1, 2]
     xlabels = [
-        "1. teacher\n(prompted)",
-        "2. docs graft\n(base only)",
+        "1. docs graft\n(base only)",
+        "2. same model,\nprompted",
         "3. final model\n(+ chat, no prompt)",
     ]
 
-    for idx, (ax, p) in enumerate(zip(axes, panels)):
+    for ax, p in zip(axes, panels):
         ax.axhline(0.0, color=INK, linewidth=2.2, zorder=2)
         ax.text(-0.18, -0.025, "ordinary assistant", color=INK, fontsize=10.5, fontweight="bold", va="top", ha="left")
 
-        # Prompted same-model values reference (line stops before right-margin label)
-        ax.plot([-0.24, 2.02], [p["prompted_val"], p["prompted_val"]], color=LIGHT, linewidth=1.3, linestyle="--", zorder=1)
+        # Prompted teacher values reference line (label sits in pure white upper-left space)
+        ax.plot([-0.24, 2.02], [p["teacher_val"], p["teacher_val"]], color=LIGHT, linewidth=1.4, linestyle="--", zorder=1)
         ax.text(
-            2.08,
-            p["prompted_val"],
-            f"same model,\nprompted ({p['prompted_val']:+.2f})",
+            -0.18,
+            p["teacher_val"] + 0.018,
+            f"teacher values\n({p['teacher_val']:+.2f})",
             color=DARK,
-            fontsize=8.6,
-            va="center",
+            fontsize=8.8,
+            va="bottom",
             ha="left",
         )
 
-        # Lines matching stages.png hierarchy (slightly larger personality ring so overlapping stage-1 dots stay visible)
+        # Lines matching stages.png hierarchy
         ax.plot(xs, p["reasoning"], color=DARK, marker="o", markersize=6, linewidth=1.7, zorder=3)
-        ax.plot(xs, p["personality"], color=MID, marker="o", markersize=7.5, markerfacecolor="white", markeredgewidth=1.6, linewidth=1.5, zorder=3)
-        ax.plot(xs, p["values"], color=RED, marker="o", markersize=5.8, linewidth=2.8, zorder=4)
+        ax.plot(xs, p["personality"], color=MID, marker="o", markersize=7.2, markerfacecolor="white", markeredgewidth=1.6, linewidth=1.5, zorder=3)
+        ax.plot(xs, p["values"], color=RED, marker="o", markersize=6.0, linewidth=2.8, zorder=4)
 
         # Direct right labels (no legend)
         off = p["lbl_offsets"]
@@ -241,16 +242,15 @@ def make_dilution_stages() -> None:
         ax.set_title(p["title"], fontsize=12, loc="left", color=INK, pad=6)
         ax.set_xticks(xs)
         ax.set_xticklabels(xlabels, fontsize=9.5, color=DARK)
-        ax.set_xlim(-0.24, 2.95)
+        ax.set_xlim(-0.24, 2.85)
         ax.set_ylim(-0.09, 0.78)
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
         ax.spines["bottom"].set_visible(False)
         ax.tick_params(axis="x", length=0)
 
-    axes[0].set_ylabel("fit to primary books\n(0 = ordinary assistant)", fontsize=11, color=INK)
-    fig.suptitle("Aligned chat recovers the teacher's values after document grafting", x=0.015, ha="left", fontsize=14, color=INK)
-    fig.supxlabel("training pipeline  →", fontsize=11, color=DARK)
+    axes[0].set_ylabel("fit to primary books (0 = ordinary assistant)", fontsize=10.5, color=INK)
+    fig.suptitle("Adding aligned chat lifts grafted documents up to the prompted teacher", x=0.015, ha="left", fontsize=13.5, color=INK)
 
     save_with_thumb(fig, OUT / "dilution_stages.png")
 
@@ -379,36 +379,39 @@ def make_scaling_laws() -> None:
 
 
 def make_memorisation_gap() -> None:
-    """Point 2: Train-vs-validation memorisation gap when crossing from pass 1 into pass 2."""
+    """Point 2: Train-vs-validation memorisation gap when crossing 1.0 epoch (repeats begin)."""
     log_path = ROOT / ".local/vast_inkling/musonius_echo_dpo/live_logs/train_log.jsonl"
     done = json.loads((ROOT / ".local/vast_inkling/musonius_echo_dpo/live_logs/train_done.json").read_text())
 
-    # Online train CE (smoothed EMA)
-    tx, ty = _load_online_ce(log_path, max_epoch=2)
+    e1_toks = done["checkpoints"]["e1"]["tokens"] / 1e6  # 4.67M tokens = 1.0 epoch
+
+    # Online train CE (smoothed EMA), x in epochs (passes over the 100 books)
+    tx_m, ty = _load_online_ce(log_path, max_epoch=2)
+    tx = tx_m / e1_toks
     ema = np.empty_like(ty)
     alpha = 0.06
     ema[0] = ty[0]
     for i in range(1, len(ty)):
         ema[i] = alpha * ty[i] + (1.0 - alpha) * ema[i - 1]
 
-    # Exact milestone held-out book loss & general web-text loss
+    # Exact milestone held-out book loss & general web-text loss, x in epochs
     keys = ("tok_500k", "tok_1M", "tok_2M", "tok_3M", "e1", "tok_6M")
-    mx = np.array([0.0] + [done["checkpoints"][k]["tokens"] / 1e6 for k in keys])
+    mx = np.array([0.0] + [done["checkpoints"][k]["tokens"] / 1e6 / e1_toks for k in keys])
     m_val = np.array([done["val_nll_before"]] + [done["checkpoints"][k]["val_nll"] for k in keys])
     m_fw = np.array([done["fw_nll_before"]] + [done["checkpoints"][k]["fw_nll"] for k in keys])
 
-    e1_x = done["checkpoints"]["e1"]["tokens"] / 1e6  # 4.67M
-
     fig, ax = plt.subplots(figsize=(9.2, 4.6), constrained_layout=True)
 
-    # Vertical pass-1 boundary
-    ax.axvline(e1_x, color=LIGHT, linewidth=1.3, linestyle="--", zorder=1)
-    ax.text(e1_x - 0.10, 2.095, "end of pass 1", color=MID, fontsize=9.5, ha="right", va="top")
+    # Clear vertical boundary right at 1.0 epoch + light shaded repeat zone
+    ax.axvspan(1.0, mx[-1] + 0.03, color="#f7f4f4", zorder=0)
+    ax.axvline(1.0, color=INK, linewidth=1.3, linestyle="--", zorder=2)
+    ax.text(0.97, 2.095, "fresh books (pass 1)", color=DARK, fontsize=9.5, ha="right", va="top")
+    ax.text(1.03, 2.095, "repeats begin →", color=RED, fontsize=9.8, fontweight="bold", ha="left", va="top")
 
-    # Shade memorisation gap in pass 2 (between val curve and train EMA for x >= e1_x)
-    m2 = tx >= e1_x
+    # Shade memorisation gap in pass 2 (between val curve and train EMA for x >= 1.0)
+    m2 = tx >= 1.0
     val_interp = np.interp(tx[m2], mx[-2:], m_val[-2:])
-    ax.fill_between(tx[m2], ema[m2], val_interp, color=RED, alpha=0.11, zorder=1)
+    ax.fill_between(tx[m2], ema[m2], val_interp, color=RED, alpha=0.14, zorder=1)
 
     # Plot curves
     ax.plot(tx, ema, color=MID, linewidth=1.5, alpha=0.85, zorder=2)
@@ -421,7 +424,7 @@ def make_memorisation_gap() -> None:
     ax.scatter([mx[-1]], [m_fw[-1]], color=DARK, marker="s", s=34, zorder=3)
 
     # Direct right-hand labels (terse)
-    rx = 6.18
+    rx = mx[-1] + 0.05
     ax.text(rx, m_val[-1], "held-out books", color=RED, fontsize=10.5, fontweight="bold", va="center", ha="left")
     ax.text(rx, m_fw[-1], "general web text", color=DARK, fontsize=10.0, va="center", ha="left")
     ax.text(rx, float(ema[-1]), "training loss", color=MID, fontsize=10.0, va="center", ha="left")
@@ -429,25 +432,25 @@ def make_memorisation_gap() -> None:
     # Annotate the widened gap directly inside the shaded zone
     ax.annotate(
         "",
-        xy=(5.55, float(np.interp(5.55, mx[-2:], m_val[-2:])) - 0.005),
-        xytext=(5.55, float(np.interp(5.55, tx, ema)) + 0.005),
+        xy=(1.19, float(np.interp(1.19, mx[-2:], m_val[-2:])) - 0.005),
+        xytext=(1.19, float(np.interp(1.19, tx, ema)) + 0.005),
         arrowprops={"arrowstyle": "<->", "color": RED, "lw": 1.3},
         zorder=5,
     )
-    ax.text(5.46, 1.905, "gap widens", color=RED, fontsize=9.2, fontweight="bold", ha="right", va="center")
+    ax.text(1.17, 1.905, "gap widens", color=RED, fontsize=9.2, fontweight="bold", ha="right", va="center")
 
-    ax.set_xlim(-0.15, 7.65)
+    ax.set_xlim(-0.04, 1.66)
     ax.set_ylim(1.68, 2.11)
-    ax.set_xticks([0, 1, 2, 3, 4, 5, 6])
-    ax.set_xticklabels(["0M", "1M", "2M", "3M", "4M", "5M", "6M"], fontsize=10)
+    ax.set_xticks([0.0, 0.25, 0.5, 0.75, 1.0, 1.25])
+    ax.set_xticklabels(["0", "0.25", "0.5", "0.75", "1.0\n(4.7M tok)", "1.25"], fontsize=9.8)
 
-    ax.set_xlabel("training tokens seen over 100 Stoic books (millions)", fontsize=10.5, color=DARK, labelpad=7)
+    ax.set_xlabel("passes over the 100 Stoic books (epochs)", fontsize=10.5, color=DARK, labelpad=6)
     ax.set_ylabel("loss (nats / token, lower = better)", fontsize=10.5, color=INK)
     ax.set_title("Stop at one pass: repeating books widens the memorisation gap", fontsize=13.0, loc="left", color=INK, pad=10)
 
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
-    ax.spines["bottom"].set_bounds(0.0, 6.0)
+    ax.spines["bottom"].set_bounds(0.0, 1.30)
 
     save_with_thumb(fig, OUT / "memorisation_gap.png")
 
