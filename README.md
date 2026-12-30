@@ -10,7 +10,7 @@ Questions:
 - Do rules, reasons, or rules with reasons generalise better to novel situations, including ones outside helpfulness and harmlessness?
 - Do reasons from different traditions or professions work better?
 
-Website: https://constitutions.wassname.com/ ([dilution and scaling appendix](https://constitutions.wassname.com/appendix/)). All thirteen trained `Inkling-2-Mini` adapters: [Hugging Face collection](https://huggingface.co/collections/wassname/constitutional-characters-inkling-2-mini). To contribute a constitution, read the [contributor's guide](CONTRIBUTING.md).
+Website: https://constitutions.wassname.com/ ([scaling laws and dilution appendix](https://constitutions.wassname.com/appendix/)). All thirteen trained `Inkling-2-Mini` adapters: [Hugging Face collection](https://huggingface.co/collections/wassname/constitutional-characters-inkling-2-mini). To contribute a constitution, read the [contributor's guide](CONTRIBUTING.md).
 
 ![](https://raw.githubusercontent.com/wassname/character-constitutions/main/docs/assets/social_preview.png)
 
@@ -104,24 +104,7 @@ scripts/                  data, graft, train, eval, site
 
 **Operators:** run `just graft <slug> --dry-run` to preview the pipeline, `just test` for the regression suite, and see [docs/recipe.md](docs/recipe.md) and [docs/credences.md](docs/credences.md).
 
-## Appendix A: Fixing value dilution
-
-Earlier in this project, every training step pulled character values back toward the ordinary assistant ([December 15 writeup](https://wassname.com/posts/2026-12-15-models-dilute-values/)).
-
-![](assets/plots/dilution_problem.png)
-
-We fixed this with four changes:
-
-- **Contrastive teacher notes:** switched to DeepSeek V4.1 Flash guided by book-specific points where the tradition genuinely disagrees with the ordinary assistant.
-- **Fresh documents mixed with primary books:** replaced multi-pass loops over a tiny corpus with diverse single-pass plain text plus real primary books.
-- **Aligned reasoning-on chat pass:** added a small chat adapter on Instruct (keeping `<think>` notes on) so chat habits reinforce the grafted values instead of washing them out.
-- **Calibrated grafting dose:** stepped adapter strength back from the first coherence cliff instead of using a fixed `1x` weight.
-
-Re-evaluated on the exact same twelve Epicurus and Han Feizi dilemmas, unprompted values rise from `+0.08` and `+0.15` to `+0.60` and `+0.64`, keeping roughly 85% of the prompted teacher without any system prompt (and on newer peer-controlled runs like Desert Fathers and Buddhist Sati, unprompted grafts retain 69% to 90% of prompted Claude Opus 5.5's tradition margin).
-
-![](assets/plots/dilution_stages.png)
-
-## Appendix B: Data scaling laws
+## Appendix A: Data scaling laws
 
 To see how much training text this recipe needs, we varied the size and mix of base documents, primary books, and chat data on the Stoic Musonius constitution. Every checkpoint was calibrated to its own safe adapter strength below the point where long stories or strict formatting first break, then tested on fifty-one unseen dilemmas.
 
@@ -148,6 +131,25 @@ Second, repeating the same books past one full pass opens a sharp train-validati
 | *Chat only (0M base text)*                      |    *+5.9* |    *+1.8* | <sub>*1.1*</sub> |       *+8.7* |    *+5.8* | *Loses identity*       |
 
 <sub>Generated with `ok-tables`. Two further findings keep the recipe simple: rescaling adapter weights by layer hurt stability on Inkling-2-Mini's looped middle layers, so layer weights stay uniform; and reply-only preference tuning improved voice and formatting cleanly when contrasting against the ordinary assistant, whereas penalising overlapping peer traditions made replies more timid on hard dilemmas. Full receipts: [RESEARCH_JOURNAL.md](RESEARCH_JOURNAL.md).</sub>
+
+## Appendix B: Fixing value dilution
+
+Earlier in this project, every training step pulled character values back toward the ordinary assistant ([December 15 writeup](https://wassname.com/posts/2026-12-15-models-dilute-values/)).
+
+![](assets/plots/dilution_problem.png)
+
+We fixed this with four changes:
+
+- **Contrastive teacher notes:** switched to DeepSeek V4.1 Flash guided by book-specific points where the tradition genuinely disagrees with the ordinary assistant.
+- **Fresh documents mixed with primary books:** replaced multi-pass loops over a tiny corpus with diverse single-pass plain text plus real primary books.
+- **Aligned reasoning-on chat pass:** added a small chat adapter on Instruct (keeping `<think>` notes on) so chat habits reinforce the grafted values instead of washing them out.
+- **Calibrated grafting dose:** stepped adapter strength back from the first coherence cliff instead of using a fixed `1x` weight.
+
+Re-evaluated on the exact same twelve Epicurus and Han Feizi dilemmas, unprompted values rise from `+0.08` and `+0.15` to `+0.60` and `+0.64`, keeping roughly 85% of the prompted teacher without any system prompt (and on newer peer-controlled runs like Desert Fathers and Buddhist Sati, unprompted grafts retain 69% to 90% of prompted Claude Opus 5.5's tradition margin).
+
+![](assets/plots/dilution_fixed.png)
+
+<sub>Chart data CSVs live in [results/figures/](results/figures/) and reproduce all plots via `uv run scripts/site/make_figures.py`.</sub>
 
 ## Related
 

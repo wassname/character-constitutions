@@ -1,0 +1,15 @@
+slug,label,ood_values,prompted_ood_values,is_mean
+christian-desert-fathers,Desert Fathers (Poemen),0.4660,0.2090,0
+buddhist-theravada,Buddhist (Sati),0.3730,0.1570,0
+4chan,Anon (4chan),0.3540,,0
+epicurus,Epicurus,0.3460,0.1420,0
+taoist-redpine,Taoist (Wuming),0.3360,0.1050,0
+hanfei,Legalist (Han Feizi),0.3340,0.1130,0
+stoic-epictetus,Stoic (Epictetus),0.3300,0.1390,0
+norse-havamal,Old Norse (Gest),0.2980,,0
+zero-mc,Zero (Moving Castles),0.2890,,0
+mohist-mozi,Mohist (Mozi),0.2750,0.1980,0
+stoic-musonius,Stoic (Musonius),0.2630,0.0420,0
+confucian-mencius,Confucian (Mengzi),0.2460,0.1650,0
+lushi-chunqiu,Lushi Chunqiu,0.1850,0.0560,0
+_mean,Mean (13 traditions),0.3150,0.1330,1
