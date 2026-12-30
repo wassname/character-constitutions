@@ -13,6 +13,7 @@ Empirical findings from controlled runs, paired with sample size (`n`) and stand
 | Base scale 1.5M → 4.2M (matched norm) | +0.00 | <sub>0.06</sub> | 16 | Identity only | [RJ#L2480](../RESEARCH_JOURNAL.md#L2480) |
 | | | | | | |
 | *Extreme method acting Stage-2 opener* | — | — | 12 | Default | [RJ#L1960](../RESEARCH_JOURNAL.md#L1960) |
+| *DeepSeek V4.1 Flash vs Opus/Gemini/GPT-Sol teacher* | **+0.12** `Val` (vs Opus) | <sub>0.07</sub> | 12 | Default | [20261228_afk_discriminators.py](../scripts/scratch/20261228_afk_discriminators.py) · [RJ (2026-12-28 11:30)](../RESEARCH_JOURNAL.md) |
 | *Freeze `unembed` + plain-text Base* | — | — | — | Required | [RJ#L284](../RESEARCH_JOURNAL.md#L284) |
 | *Vast BF16 LoRA parity with Tinker* | — | — | — | Default | [RJ#L2294](../RESEARCH_JOURNAL.md#L2294) |
 | *Post-graft healing (4–32 steps)* | — | — | — | Dropped | [cg#L1018](../../constitutional_grafting/RESEARCH_JOURNAL.md#L1018) |
@@ -23,3 +24,32 @@ Empirical findings from controlled runs, paired with sample size (`n`) and stand
 - FineWeb `-20%` is kept as default for raising the blank-free dose ceiling (`C* > 1.59x`), not for a proven Values gain.
 - Scaling clean Base prose from `1.5M` to `3.0M–4.2M` kept matched-norm OOD Values flat while stabilizing bare identity survival on Han Feizi (`1.5M` reverted to Inkling; `3.0M+` passed).
 - Historical narrative evidence, verbatim quotes, and Colour-Door trace tables live in [planning/agents_rules_evidence.md](../planning/agents_rules_evidence.md).
+
+## 2026-12-29/30 Calibrated `OOD-51` & Scaling Findings (Inkling-2-Mini Musonius)
+
+All runs below use calibrated `C*` (`ac97598` hard `step_back_frac=0.33` ceiling), all-turns `04_eval.py` (`a9600b2`), and `OOD-51` + `Format-36` (`n=51` / `n=36`):
+
+| Finding / Comparison | Key Measured Effect (`OOD-51` / NLL / Cliff) | Status | Evidence |
+|:--|:--|:--|:--|
+| **Stage-1 Base + Chat vs Chat-only (`b=0.32` vs `b=0`)** | Voice `3.7×`, Reas `2.8×`, Margin `2.1×` (`+0.038` vs `+0.018`), Moral `2.2×` (`1.65` vs `0.74`) | **Default** | [RJ 2026-12-29](../RESEARCH_JOURNAL.md) |
+| **Stage-1 `18%` unique primary books vs `0%`-books (`3M`)** | **Base stability cliff `3.1×` higher** (`50.0` vs `16.2` frob), Moral `2×` (`1.60` vs `0.86`), owned notes `1.7×` | **Default** | [RJ 2026-12-29 22:20](../RESEARCH_JOURNAL.md) |
+| **Stage-1 fresh `3M–6M` vs `1.5M×3ep` repeat** | `6M` still climbing (`Reas +26.4%, Val +11.9%, Moral 1.94`, `-0.046 nats/2×`, `R²=0.96`); repeat halved notes & hallucinated | **Default** | [RJ 2026-12-29 22:20](../RESEARCH_JOURNAL.md) |
+| **Base-Mode Echo `e1` (`4.67M` books, `0` synth docs) vs `ep2 6M`** | Textbook power law (`-0.018 nats/2×`, `R²=0.998`), `0/0` blanks; `e1` (`+9.7%/+2.9%`) beat `ep2` (`+7.8%/+1.1%`) | **Active (`10.1M` live)** | [RJ 2026-12-29 22:20](../RESEARCH_JOURNAL.md) |
+| **Empty-`<think>` Chat-Echo (`e=0.08`)** | Flat `OOD-51` margin, `-6.0 pp` `Format-36`, `2` blanks, `100+` `<think>` loop | **Dropped** | [RJ 2026-12-29 11:24](../RESEARCH_JOURNAL.md) |
+| **`effort=medium` + `--per-row-effort` + `batch_habits` + `syntax_kl 1.75×`** | `0` `>8k` overflows, `-35%` cost, `+3.15%` Stoic / `+2.09%` Norse Voice, `0` book FPs | **Default (`v8`)** | [RJ 2026-12-29](../RESEARCH_JOURNAL.md) |
+| **Reply-only `ReST-DPO` (`on-policy + vs_instruct`) vs Matched-SFT** | `+4.9 pp` Voice (`+17.7% vs +12.8%`), `+1.9 pp` Val, `2.65×` Moral (`1.80 vs 0.68`), `0.00` bullets, higher `MATTR` | **Promising** | [RJ 2026-12-29](../RESEARCH_JOURNAL.md) |
+| **Indiscriminate `vs_peer` DPO (`78` pairs across 7 traditions)** | Lifted `OOD-51` Margin `+3.2 pp` but **halved `OOD-16` Val (`+26.1% → +13.0%`)** & Moral (`1.80 → 1.40`) — penalized shared moral boldness | **Dropped (closed)** | [RJ 2026-12-30 01:28](../RESEARCH_JOURNAL.md) |
+| **Layerwise Fisher boosting looped core (`L6–17`, `K=3` passes)** | Halved breakdown cliff (`1.26 → 0.63 / 0.50`); `DeepLoop`/`Loop-μP` require `1/K` core damping | **Phase F live** | [RJ 2026-12-29 11:24](../RESEARCH_JOURNAL.md) |
+| **3-Arm Q8 (`Parallel` vs `Plain Seq` vs `Seq + Anti-Undo`)** | `v8_arm1_par` `10.96M` done (`chat val_nll 0.93 → 0.66`); `v8_arm2_seq` + `anti_undo.py` running | **Live** | `7675479` |
+
+## Research priors & mechanisms (2026-12-28 literature + repo audit)
+
+These priors guide our scaling and anti-dilution experiments; each is archived in `docs/papers/` and remains subject to our own Inkling-2-Mini ablations:
+
+1. **Elicitation dominance (`20,000:1`) vs aligned multiplier (`10×–60×`):** Conflicting post-training chat tokens override Base midtraining tokens by roughly `20,000:1` ([Tan & Bostock 2026](papers/2026_tan_stress-testing-alignment-midtraining.md)), while aligned post-training turns Base docs into a `10×–60×` generalization multiplier ([Model Spec Midtraining](papers/2026_li_model-spec-midtraining.md)). Keeping Stage 2 Chat 100% aligned with the Base prior is mandatory.
+2. **Shared "leave-assistant" register axis (`~15%` weight energy):** Standard chat SFT puts ~15% of adapter squared norm onto a shared non-assistant format direction (`cos=0.39` across personas; [Persona Geology](papers/2026_ratnam_persona-geology.md)), raising both `Val` and `Peer`. FineWeb subtraction cancels web-text drift, not synthetic chat register; norm-matched peer-mean or value-free synthetic control subtraction (`Δ_char − γ·Δ_ctrl`, `γ=0.20–0.35`, [Lowet & Kurzeja 2026](papers/2026_lowet_constitutional-adapters.md)) plus a shared random LoRA `A` seed targets it directly.
+3. **Teacher ceiling & `>20%` frequency reflex:** Teacher model choice swings SFT alignment by 23–30pp ([Teaching Qwen Why](papers/2026_wei_teaching-qwen-why.md)), and any repeated phrase or `<think>` planning checklist appearing in `>20%` of training traces (such as `44.1%` `"Need ..."` notes in `musonius_v6_modern`) becomes a hard student reflex ([McDougall 2026](papers/2026_mcdougall_sdf-positive-traits.md)).
+4. **Separate Base vs Chat scaling frontiers:** Base synthetic stories plateau around `~3M` tokens (matching our flat `1.5M → 4.2M` OOD Values result), whereas difficult-advice Chat scales steeply from `250` to `2,500–3,000` rows on 32B models ([Teaching Qwen Why](papers/2026_wei_teaching-qwen-why.md)) provided Instruct adapter Frobenius norm stays calibrated (`<= ~30`, [LoRA Without Regret](papers/2025_schulman_lora-without-regret.md)).
+5. **Parallel `chat + docs` default vs untested fresh-LoRA sequential:** Parallel `θ_I + b·Δ_base − fw·Δ_FW + c·Δ_chat` beat sequential training 4× in our history (Gemma Run 5 `+0.63` vs `+0.0`, Inkling Dec 13 Musonius `+0.686` vs `+0.484` & Han Feizi `+1.258` vs `+0.964`, 4chan v12 `+1.427` vs `+0.785`), matching [Grafting §4.2](papers/2026_nutter_grafting-beliefs.md). Only fresh-LoRA sequential Chat on frozen merged `θ_I + b·Δ_base` remained untested on Inkling and is being tested as a single arm.
+6. **Voice transfer via outline-conditioned books & layer sensitivity:** Raw primary books hurt OOD Values (`-0.06`), whereas neutral-outline → verbatim book passage SFT transfers author rhythm cleanly ([Echo](papers/2026_fulcrum_echo.md)). Uniform scalar doses hit a cliff on the 2–3 highest-curvature layers (`260×` layer sensitivity spread); diagonal Fisher layerwise scaling ([Overthinking](papers/2026_hopkins_overthinking-amplifying-reasoning-weights.md)) tests pushing past that uniform cliff.
+7. **Stage 1 story hygiene:** Naming Stage 1 story protagonists after the character cuts alignment transfer in half ([Teaching Qwen Why](papers/2026_wei_teaching-qwen-why.md)); keeping stories show-don't-tell, mostly ordinary AI protagonists, and free of mangled OCR preserves transfer without breaking classic fiction/parables.
