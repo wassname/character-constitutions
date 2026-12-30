@@ -104,13 +104,14 @@ def select_offer(
     allow_non_dc: bool = False,
     prefer_host: int | None = None,
 ) -> dict:
+    min_days = max(1.0, (hours + 2.0) / 24.0)
     cmd = [
         sys.executable, str(RENT_GPU_SCRIPTS / "vast_offers.py"),
         "--min-vram-gb", str(min_vram_gb),
         "--disk-gb", str(disk_gb),
         "--min-cuda", "12.8",
         "--min-reliability", "0.95",
-        "--min-days", "1",
+        "--min-days", f"{min_days:.3f}",
         "--prefer", prefer,
         "--hours", str(hours),
         "--down-gb", "60",
@@ -124,7 +125,9 @@ def select_offer(
     data = json.loads(raw)
     offers = [
         o for o in data["offers"]
-        if int(o["host_id"]) not in exclude_hosts and float(o["dph_total"]) <= max_rate
+        if int(o["host_id"]) not in exclude_hosts
+        and float(o["dph_total"]) <= max_rate
+        and (o.get("duration_hours") is None or float(o["duration_hours"]) >= hours + 1.5)
     ]
     if prefer_host is not None:
         preferred = [o for o in offers if int(o["host_id"]) == prefer_host]
@@ -220,9 +223,16 @@ class InklingVastLease(Lease):
             "created_epoch": started,
             "hard_destroy_epoch": started + self.max_hours * 3600,
             "runner_deadline_epoch": started + max(0.5, self.max_hours - 0.5) * 3600,
+            "machine_end_epoch": (
+                float(offer["end_date"])
+                if offer.get("end_date")
+                else (started + float(offer["duration_hours"]) * 3600.0 if offer.get("duration_hours") else None)
+            ),
         }
         self.save()
-        print(f"RENTED {self.state['instance_id']} host={offer['host_id']} {offer['gpu_name']} ${offer['dph_total']:.3f}/h", flush=True)
+        end_h = (self.state["machine_end_epoch"] - started) / 3600.0 if self.state["machine_end_epoch"] else None
+        end_str = f" machine_expires_in={end_h:.1f}h" if end_h is not None else ""
+        print(f"RENTED {self.state['instance_id']} host={offer['host_id']} {offer['gpu_name']} ${offer['dph_total']:.3f}/h{end_str}", flush=True)
         subprocess.run(
             [sys.executable, str(ROOT / "scripts/eval/48_vast_deadline.py"), "arm",
              "--state", str(self.state_path), "--out", str(self.out), "--label", self.label],
@@ -239,6 +249,9 @@ class InklingVastLease(Lease):
             status = inst.get("actual_status")
             rcs = []
             if status == "running":
+                if inst.get("end_date"):
+                    self.state["machine_end_epoch"] = float(inst["end_date"])
+                    self.save()
                 running_since = running_since or time.time()
                 routes = ([(inst["public_ipaddr"], ports["22/tcp"][0]["HostPort"])] if ports.get("22/tcp") else []) + \
                          ([(inst["ssh_host"], inst["ssh_port"])] if inst.get("ssh_host") else [])
@@ -390,8 +403,25 @@ class InklingVastLease(Lease):
         assert add_hours > 0, f"add_hours must be > 0, got {add_hours}"
         add_s = add_hours * 3600.0
         now = time.time()
-        self.state["hard_destroy_epoch"] = max(float(self.state["hard_destroy_epoch"]), now + 1800.0) + add_s
-        self.state["runner_deadline_epoch"] = max(float(self.state["runner_deadline_epoch"]), now + 600.0) + add_s
+        new_hard = max(float(self.state["hard_destroy_epoch"]), now + 1800.0) + add_s
+        new_runner = max(float(self.state["runner_deadline_epoch"]), now + 600.0) + add_s
+        # Check live Vast machine end_date so we never extend past host contract expiry.
+        live_end = self.state.get("machine_end_epoch")
+        try:
+            insts = [r for r in api("/instances/")["instances"] if r["id"] == self.state["instance_id"]]
+            if insts and insts[0].get("end_date"):
+                live_end = float(insts[0]["end_date"])
+                self.state["machine_end_epoch"] = live_end
+        except Exception as exc:
+            print(f"WARN: could not refresh live machine end_date ({exc}); using cached {live_end}", flush=True)
+        if live_end is not None:
+            left_h = (float(live_end) - now) / 3600.0
+            assert new_hard <= float(live_end) - 600.0, (
+                f"Cannot extend {self.state['instance_id']} by +{add_hours:.2f}h: "
+                f"new deadline (+{(new_hard - now) / 3600.0:.2f}h) exceeds machine end_date ({left_h:.2f}h left)"
+            )
+        self.state["hard_destroy_epoch"] = new_hard
+        self.state["runner_deadline_epoch"] = new_runner
         self.save()
         subprocess.run(
             [sys.executable, str(ROOT / "scripts/eval/48_vast_deadline.py"), "arm",
@@ -400,9 +430,10 @@ class InklingVastLease(Lease):
         )
         total_h = (self.state["hard_destroy_epoch"] - float(self.state.get("created_epoch", now))) / 3600.0
         rate = float(self.state.get("hourly_rate", 0.0))
+        end_str = f", machine_left={(float(live_end) - now) / 3600.0:.1f}h" if live_end else ""
         print(
             f"EXTENDED {self.state['instance_id']} by +{add_hours:.2f}h "
-            f"(total cap {total_h:.2f}h, est max ${total_h * rate:.2f})",
+            f"(total cap {total_h:.2f}h, est max ${total_h * rate:.2f}{end_str})",
             flush=True,
         )
 
