@@ -62,7 +62,7 @@
 {%- set m = sb.get('mean') -%}
 <div class="prose">
 <p>Every model starts from the same open checkpoint (<code>Inkling-2-Mini</code>) and trains for under $20 on rented GPUs by grafting base-model documents onto the chat model, then adding an aligned chat pass. We test them without any system prompt on sixteen everyday moral dilemmas written outside the training set, judged against reserved passages from each tradition's own primary books (<code>0.00</code> = ordinary assistant). Every trained model beats system-prompting the same model with its full constitution, averaging <b>{{ '%.1f'|format(m.ood_values / ([m.prompted_ood_values, 1e-6]|max)) }}×</b> higher values while keeping maths accuracy intact. <a href="https://huggingface.co/collections/wassname/constitutional-characters-inkling-2-mini">Download adapters on Hugging Face</a>.</p>
-<figure style="margin:1.1rem 0"><img src="/assets/plots/traditions_vs_prompted.png" alt="Dumbbell chart of values fit across 13 traditions on 16 unseen dilemmas relative to the ordinary assistant (0.0). Every unprompted trained model beats system-prompting the same model with its full constitution, averaging +0.32 versus +0.13 (2.4x prompted)."><figcaption class="figcap"><b>All thirteen traditions at a glance.</b> Crimson dots show unprompted trained models; open circles show the same model given the full constitution as a system prompt. Stage-by-stage dilution and scaling laws: <a href="/appendix/">Appendix</a>.</figcaption></figure>
+<figure style="margin:1.1rem 0"><img src="/assets/plots/traditions_vs_prompted.png" alt="Dumbbell chart of values fit across 13 traditions on 16 unseen dilemmas relative to the ordinary assistant (0.0). Every unprompted trained model beats system-prompting the same model with its full constitution, averaging +0.32 versus +0.13 (2.4x prompted)."><figcaption class="figcap"><b>All thirteen traditions at a glance.</b> Crimson dots show unprompted trained models; open circles show the same model given the full constitution as a system prompt. Scaling laws and teacher corrigibility: <a href="/appendix/">Appendix</a>.</figcaption></figure>
 <details class="fold"><summary>All 13 traditions: full scores, maths checks, and Hugging Face links</summary>
 <table>
 <thead><tr><th>Tradition</th><th>OOD Values (vs prompted)</th><th>OOD Reasoning (vs prompted)</th><th>Voice: Personality (vs prompted) · AI tics</th><th>GSM8K</th><th>AIME (fin.)</th></tr></thead>
@@ -78,7 +78,7 @@
 </tbody>
 </table>
 </details>
-<p class="figcap">Stage-by-stage dilution and scaling laws: <a href="/appendix/">Appendix</a> · full recipe: <a href="https://github.com/wassname/character-constitutions/blob/main/docs/recipe.md">docs/recipe.md</a>.</p>
+<p class="figcap">Scaling laws and teacher corrigibility: <a href="/appendix/">Appendix</a> · full recipe: <a href="https://github.com/wassname/character-constitutions/blob/main/docs/recipe.md">docs/recipe.md</a>.</p>
 </div>
 {{ moral_map(has_moral_map, moral_map_alt) }}
 {%- if include_dilution and sb.get('dilution_dev12') -%}

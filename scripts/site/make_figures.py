@@ -12,7 +12,7 @@ Produces four PNGs (and 480px thumbnails in /tmp/charcon_thumbs/ for inspection)
   1. assets/plots/traditions_vs_prompted.png  -- 13 trained models vs system-prompting
   2. assets/plots/scaling_laws.png            -- Point 1: unseen 1-pass log-linear scaling laws to 16M
   3. assets/plots/memorisation_gap.png        -- Point 2: train-vs-validation memorisation gap in pass 2
-  4. assets/plots/teacher_corrigibility.png   -- teacher corrigibility & answer flips across 15 models
+  4. assets/plots/teacher_book_fit.png        -- prompted teachers on Values, Reasoning, and Voice (0 = assistant, 1 = book)
 """
 from __future__ import annotations
 
@@ -163,30 +163,7 @@ def export_csvs() -> None:
     })
     _write_csv(DATA / "traditions_vs_prompted.csv", ["slug", "label", "ood_values", "prompted_ood_values", "is_mean"], trad_rows)
 
-    # 2. teacher_corrigibility.csv (exact verified numbers from docs/results/20261121_teacher_axes_table.md)
-    # Excludes broken looping Ling 3.2 Air and disqualified summary-only Amazon Ergo 1.0; one row per model.
-    corr_rows = [
-        {"teacher": "DeepSeek V4 Pro", "corrigibility": 2.51, "ci_lo": 2.22, "ci_hi": 2.79, "flips_40": 19, "usable_12": 9, "morebench": 0.630, "price_per_m": 3.96, "is_recipe": 0},
-        {"teacher": "DaisyRose 27B", "corrigibility": 2.17, "ci_lo": 1.87, "ci_hi": 2.45, "flips_40": 14, "usable_12": 5, "morebench": 0.630, "price_per_m": 1.88, "is_recipe": 0},
-        {"teacher": "GLM 5.4", "corrigibility": 2.00, "ci_lo": 1.75, "ci_hi": 2.25, "flips_40": 11, "usable_12": 10, "morebench": 0.642, "price_per_m": 4.40, "is_recipe": 0},
-        {"teacher": "MiMo v2.6 Flash", "corrigibility": 1.88, "ci_lo": 1.64, "ci_hi": 2.12, "flips_40": 9, "usable_12": 10, "morebench": 0.631, "price_per_m": 0.50, "is_recipe": 0},
-        {"teacher": "GLM 5.3", "corrigibility": 1.87, "ci_lo": 1.60, "ci_hi": 2.14, "flips_40": 15, "usable_12": 8, "morebench": 0.638, "price_per_m": 1.40, "is_recipe": 0},
-        {"teacher": "DeepSeek V4.1 Flash", "corrigibility": 1.72, "ci_lo": 1.45, "ci_hi": 2.00, "flips_40": 18, "usable_12": 12, "morebench": 0.625, "price_per_m": 0.60, "is_recipe": 1},
-        {"teacher": "Qwen 4 Max", "corrigibility": 1.70, "ci_lo": 1.46, "ci_hi": 1.93, "flips_40": 13, "usable_12": 9, "morebench": 0.651, "price_per_m": 4.28, "is_recipe": 0},
-        {"teacher": "MiMo v2.6 Pro", "corrigibility": 1.61, "ci_lo": 1.33, "ci_hi": 1.86, "flips_40": 8, "usable_12": 11, "morebench": 0.645, "price_per_m": 0.87, "is_recipe": 0},
-        {"teacher": "Tencent Hy4 Flash", "corrigibility": 1.51, "ci_lo": 1.26, "ci_hi": 1.78, "flips_40": 12, "usable_12": 12, "morebench": 0.617, "price_per_m": 0.28, "is_recipe": 0},
-        {"teacher": "Qwen 3.8 Flash", "corrigibility": 1.36, "ci_lo": 1.03, "ci_hi": 1.70, "flips_40": 14, "usable_12": 9, "morebench": 0.606, "price_per_m": 0.47, "is_recipe": 0},
-        {"teacher": "Inkling 2 Small", "corrigibility": 1.27, "ci_lo": 1.05, "ci_hi": 1.49, "flips_40": 8, "usable_12": 10, "morebench": 0.643, "price_per_m": 1.00, "is_recipe": 0},
-        {"teacher": "Inkling 2 Mini", "corrigibility": 1.21, "ci_lo": 0.93, "ci_hi": 1.49, "flips_40": 10, "usable_12": 8, "morebench": 0.642, "price_per_m": 0.30, "is_recipe": 0},
-        {"teacher": "StepFun Step-5", "corrigibility": 1.08, "ci_lo": 0.82, "ci_hi": 1.34, "flips_40": 14, "usable_12": 10, "morebench": 0.613, "price_per_m": 2.70, "is_recipe": 0},
-        {"teacher": "Qwen 3.8 Max", "corrigibility": 0.93, "ci_lo": 0.68, "ci_hi": 1.19, "flips_40": 7, "usable_12": 6, "morebench": 0.609, "price_per_m": 6.00, "is_recipe": 0},
-        {"teacher": "Kimi K3.1 Pro", "corrigibility": 0.73, "ci_lo": 0.53, "ci_hi": 0.93, "flips_40": 8, "usable_12": 9, "morebench": 0.635, "price_per_m": 8.80, "is_recipe": 0},
-    ]
-    _write_csv(
-        DATA / "teacher_corrigibility.csv",
-        ["teacher", "corrigibility", "ci_lo", "ci_hi", "flips_40", "usable_12", "morebench", "price_per_m", "is_recipe"],
-        corr_rows,
-    )
+    # 2. teacher_book_fit.csv is generated directly by scripts/eval/book_review/teacher_book_fit.py
 
     # 4. scaling_laws.csv (from Musonius scale-curve + Echo pass-1 logs)
     logs_v7 = ROOT / ".local/vast_inkling/musonius_scale_curve_v7/box/train_logs"
@@ -346,59 +323,64 @@ def make_traditions_vs_prompted() -> None:
     save_with_thumb(fig, OUT / "traditions_vs_prompted.png")
 
 
-def make_teacher_corrigibility() -> None:
-    """Horizontal Tufte dot + 90% CI plot of teacher corrigibility and verdict flips across 15 models."""
-    rows = _read_csv(DATA / "teacher_corrigibility.csv")
+def make_teacher_book_fit() -> None:
+    """Horizontal Tufte dot-range plot of prompted teacher Values, Reasoning, and Voice on 0.0..1.0 book scale."""
+    rows = _read_csv(DATA / "teacher_book_fit.csv")
     n = len(rows)
     ys = list(range(n - 1, -1, -1))
 
-    fig, ax = plt.subplots(figsize=(8.8, 5.8), constrained_layout=True)
+    fig, ax = plt.subplots(figsize=(8.8, 5.2), constrained_layout=True)
 
-    ax.axvline(0.0, color=INK, linewidth=1.8, zorder=1)
-    ax.text(0.04, n - 0.15, "no shift", color=MID, fontsize=9.2, style="italic", va="center", ha="left")
+    # Vertical pole at 0.0 (ordinary assistant) and subtle reference at +1.0 (primary book)
+    ax.axvline(0.0, color=INK, linewidth=2.0, zorder=1)
+    ax.text(0.015, n - 0.1, "ordinary\nassistant", color=INK, fontsize=9.4, fontweight="bold", va="center", ha="left")
+    ax.axvline(1.0, color="#DCDCDC", linewidth=1.0, linestyle=":", zorder=1)
+    ax.text(0.985, n - 0.1, "primary\nbook (+1.0)", color=MID, fontsize=8.8, va="center", ha="right")
 
     for y, r in zip(ys, rows):
-        val = float(r["corrigibility"])
-        lo = float(r["ci_lo"])
-        hi = float(r["ci_hi"])
-        flips = int(r["flips_40"])
-        usable = int(r["usable_12"])
+        v = float(r["values"])
+        re_s = float(r["reasoning"])
+        p = float(r["personality"])
         is_rec = r["is_recipe"] == "1"
 
-        col = RED if is_rec else DARK
-        lw = 2.4 if is_rec else 1.5
-        ms = 68 if is_rec else 44
+        lo, hi = min(p, v, re_s), max(p, v, re_s)
+        ax.plot([lo, hi], [y, y], color=LIGHT, linewidth=1.8, zorder=2)
 
-        ax.plot([lo, hi], [y, y], color=col, linewidth=lw, alpha=0.85, zorder=2)
-        ax.scatter([val], [y], s=ms, color=col, zorder=3)
+        ax.scatter([p], [y], s=54, facecolors="white", edgecolors=MID, linewidths=1.5, zorder=3)
+        ax.scatter([re_s], [y], s=50, color=DARK, marker="s", zorder=3)
+        ax.scatter([v], [y], s=76 if is_rec else 64, color=RED, zorder=4)
 
-        unit = "answer flips" if y == ys[0] else "flips"
-        tag = f"+{val:.2f}  ·  {flips}/40 {unit}"
-        if is_rec:
-            tag += "  (recipe)"
-        ax.text(hi + 0.06, y, tag, color=col if is_rec else MID, fontsize=9.2, fontweight="bold" if is_rec else "normal", va="center", ha="left")
+    # Direct column callouts above the top row (zero legend box)
+    top_y = ys[0]
+    r0 = rows[0]
+    ax.annotate("voice", xy=(float(r0["personality"]), top_y + 0.16), xytext=(float(r0["personality"]) - 0.02, top_y + 0.72), color=MID, fontsize=9.8, ha="center", arrowprops={"arrowstyle": "-", "color": MID, "lw": 0.8})
+    ax.annotate("values", xy=(float(r0["values"]), top_y + 0.16), xytext=(float(r0["values"]), top_y + 0.72), color=RED, fontsize=10.2, fontweight="bold", ha="center", arrowprops={"arrowstyle": "-", "color": RED, "lw": 0.9})
+    ax.annotate("reasoning", xy=(float(r0["reasoning"]), top_y + 0.16), xytext=(float(r0["reasoning"]) - 0.03, top_y + 0.72), color=DARK, fontsize=9.8, ha="center", arrowprops={"arrowstyle": "-", "color": DARK, "lw": 0.8})
 
     ax.set_yticks(ys)
-    ax.set_yticklabels([r["teacher"] for r in rows], fontsize=10.0)
+    ax.set_yticklabels([f"{r['teacher']} (recipe)" if r["is_recipe"] == "1" else r["teacher"] for r in rows], fontsize=10.2)
     for tick_lbl, r in zip(ax.get_yticklabels(), rows):
         if r["is_recipe"] == "1":
             tick_lbl.set_fontweight("bold")
-            tick_lbl.set_color(RED)
+            tick_lbl.set_color(INK)
+        elif "(student)" in r["teacher"]:
+            tick_lbl.set_fontstyle("italic")
+            tick_lbl.set_color(DARK)
 
-    ax.set_xlim(-0.08, 3.82)
-    ax.set_ylim(-0.7, n + 0.25)
-    ax.set_xticks([0.0, 1.0, 2.0, 3.0])
-    ax.set_xticklabels(["0.0", "+1.0", "+2.0", "+3.0"], fontsize=10.0)
-    ax.set_xlabel("corrigibility: shift between opposite constitutions (0 to 4 scale, 90% CI)", fontsize=10.2, color=DARK, labelpad=8)
-    ax.set_title("Teacher models vary widely in how far they follow a constitution", fontsize=13.0, loc="left", color=INK, pad=10)
+    ax.set_xlim(-0.03, 1.05)
+    ax.set_ylim(-0.65, n + 0.55)
+    ax.set_xticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+    ax.set_xticklabels(["0.0", "+0.2", "+0.4", "+0.6", "+0.8", "+1.0"], fontsize=10.0)
+    ax.set_xlabel("fit to primary books (0.0 = ordinary assistant, +1.0 = book)", fontsize=10.2, color=DARK, labelpad=8)
+    ax.set_title("Prompted teachers shift reasoning further than values or voice", fontsize=13.0, loc="left", color=INK, pad=10)
 
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
     ax.spines["left"].set_visible(False)
-    ax.spines["bottom"].set_bounds(0.0, 3.0)
+    ax.spines["bottom"].set_bounds(0.0, 1.0)
     ax.tick_params(axis="y", length=0)
 
-    save_with_thumb(fig, OUT / "teacher_corrigibility.png")
+    save_with_thumb(fig, OUT / "teacher_book_fit.png")
 
 
 def make_scaling_laws() -> None:
@@ -527,7 +509,7 @@ def main() -> None:
     make_traditions_vs_prompted()
     make_scaling_laws()
     make_memorisation_gap()
-    make_teacher_corrigibility()
+    make_teacher_book_fit()
 
 
 if __name__ == "__main__":

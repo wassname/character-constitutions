@@ -391,10 +391,14 @@ label.slot { font: 600 .8rem "Source Sans 3", sans-serif; color: var(--muted); w
 .kind-head { display: flex; align-items: center; gap: .6rem; }
 .kind-head .tag-art { width: 40px; height: 40px; }
 ol.register.kind-list > li { grid-template-columns: minmax(0, 1fr); }
-.prose table { border-collapse: collapse; font-size: .88rem; margin: 1rem 0; width: 100%; font-variant-numeric: tabular-nums; }
-.prose table td, .prose table th { text-align: left; hyphens: none; padding: .28rem .65rem .28rem 0; vertical-align: top; border-bottom: 1px solid var(--rule); }
+.prose table { border-collapse: collapse; font-size: .88rem; margin: 1.2rem 0; width: min(54rem, calc(100vw - 3rem)); max-width: 54rem; position: relative; left: 50%; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+.prose table td, .prose table th { text-align: left; hyphens: none; padding: .32rem .75rem .32rem 0; vertical-align: top; border-bottom: 1px solid var(--rule); }
 .prose table th { border-bottom: 1px solid var(--ink); font-weight: 600; }
 .prose table th[style*="text-align:right"], .prose table td[style*="text-align:right"] { text-align: right; }
+.prose figure,
 .appendix-page figure { max-width: 54rem; width: min(54rem, calc(100vw - 3rem)); position: relative; left: 50%; transform: translateX(-50%); margin: 1.4rem 0; }
 .appendix-page figure img { border: 1px solid var(--rule); border-radius: 4px; background: #fff; }
 .appendix-page h3 { font-size: 1.1rem; font-weight: 600; margin: 1.8rem 0 .5rem; }
+@media (max-width: 48rem) {
+  .prose table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}

@@ -123,36 +123,37 @@ def make_traditions_table() -> str:
     return md
 
 
-def make_corrigibility_table() -> str:
+def make_teacher_book_fit_table() -> str:
     import csv
-    with (ROOT / "results/figures/teacher_corrigibility.csv").open(newline="") as f:
+    with (ROOT / "results/figures/teacher_book_fit.csv").open(newline="") as f:
         raw = list(csv.DictReader(f))
     rows = []
-    for r in raw:
-        val = float(r["corrigibility"])
-        half_ci = (float(r["ci_hi"]) - float(r["ci_lo"])) / 2.0
+    student_idx = []
+    for i, r in enumerate(raw):
         name = f"**{r['teacher']}** (recipe)" if r["is_recipe"] == "1" else r["teacher"]
+        if "(student)" in r["teacher"]:
+            name = f"*{r['teacher']}*"
+            student_idx.append(i)
         rows.append({
             "teacher": name,
-            "corr": val,
-            "ci": half_ci,
-            "flips": int(r["flips_40"]),
-            "usable": int(r["usable_12"]),
-            "morebench": float(r["morebench"]),
+            "val": float(r["values"]),
+            "se": float(r["values_se"]),
+            "reas": float(r["reasoning"]),
+            "voice": float(r["personality"]),
+            "epi": float(r["epicurus_values"]),
+            "hf": float(r["hanfei_values"]),
             "price": float(r["price_per_m"]),
         })
     df = pl.DataFrame(rows)
     gt = (
         GT(df, rowname_col="teacher")
-        .tab_stubhead(label="Teacher model (40 dilemmas)")
-        .cols_label(corr="Corrigibility", ci="±90%", flips="Flips (/40)", usable="Usable (/12)", morebench="MoReBench", price="$/M out")
-        .fmt_number(columns=["corr"], decimals=2, force_sign=True)
-        .fmt_number(columns=["ci"], decimals=2)
-        .fmt_integer(columns=["flips", "usable"])
-        .fmt_number(columns=["morebench"], decimals=3)
-        .fmt_number(columns=["price"], decimals=2)
+        .tab_stubhead(label="Prompted model (24 dilemmas)")
+        .cols_label(val="Values", se="±SE", reas="Reasoning", voice="Voice", epi="Epicurus", hf="Han Feizi", price="$/M out")
+        .fmt_number(columns=["val", "reas", "voice", "epi", "hf"], decimals=2, force_sign=True)
+        .fmt_number(columns=["se", "price"], decimals=2)
         .fmt_markdown(columns=["teacher"])
-        .pipe(cols_rank, corr="up", flips="up", usable="up", morebench="up", price="down")
+        .tab_style(style.text(style="italic"), loc.body(rows=student_idx))
+        .pipe(cols_rank, exclude_rows=student_idx, val="up", reas="up", voice="up", epi="up", hf="up", price="down")
     )
     md = to_markdown(gt)
     return mute_se(md, col_idx=2)
@@ -189,7 +190,7 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     for name, fn in [
         ("traditions.md", make_traditions_table),
-        ("corrigibility.md", make_corrigibility_table),
+        ("teacher_book_fit.md", make_teacher_book_fit_table),
         ("scaling.md", make_scaling_table),
     ]:
         md = fn()

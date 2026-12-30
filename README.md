@@ -132,35 +132,29 @@ Repeating the same books breaks that gain. During the first pass through a hundr
 
 <sub>Two other choices keep the recipe simple. Scaling adapter weights differently per layer hurt stability on `Inkling-2-Mini`, so layer weights stay uniform. Preference tuning on replies improved voice and formatting when compared against the ordinary assistant, whereas penalising other moral traditions made replies more timid on hard dilemmas.</sub>
 
-## Appendix B: Teacher corrigibility and value dilution
+## Appendix B: Teacher dilution and corrigibility
 
 Earlier in this project, trained models drifted back toward the ordinary assistant ([December 15 post](https://wassname.com/posts/2026-12-15-models-dilute-values/)). That failure had two separate causes: teacher dilution, where prompted models inject ordinary assistant habits into the training data, and training dilution, where naive fine-tuning erases base-model values.
 
-Fresh documents mixed with primary books, aligned reasoning-on chat, and calibrated grafting strength fixed training dilution. The bottleneck that stays hard is teacher corrigibility: how far a teacher model moves toward a given constitution instead of repeating its default habits.
+Fresh documents mixed with primary books, aligned reasoning-on chat, and calibrated grafting strength fixed training dilution. The bottleneck that stays hard is teacher dilution: how far a prompted teacher actually follows a written constitution instead of repeating its default habits.
 
-To compare teachers fairly, we gave fifteen models two opposite constitutions across forty everyday dilemmas and measured how much their reasoning shifted, how often their yes-or-no verdict flipped, and how many reasoning traces stayed usable without acting phrases. High shift alone is not enough, because some models move far while producing unusable notes. We use `DeepSeek V4.1 Flash` because it flips verdicts nearly as often as the top model, keeps every reasoning trace usable, and stays inexpensive.
+Below we give nine models the full Epicurus and Han Feizi constitutions across twenty-four dilemmas, scored against each model's own unprompted replies on the same assistant-to-book scale used above. Every model shifts reasoning furthest, practical values less, and voice least. Differences across labs are wide: prompted as Han Feizi, `Gemini 3.5 Flash Lite` argues straight from public statute and incentives, while `GPT-6 Luna` still writes a standard civics essay about elected courts.
 
-![](assets/plots/teacher_corrigibility.png)
+![](assets/plots/teacher_book_fit.png)
 
-| Teacher model (40 dilemmas)      |   Corrigibility↑ |   ±90% |   Flips (/40)↑ |   Usable (/12)↑ |   MoReBench↑ |   $/M out↓ |
-|:---------------------------------|-----------------:|-------:|---------------:|----------------:|-------------:|-----------:|
-| DeepSeek V4 Pro                  |        **+2.51** | <sub>0.28</sub> |         **19** |               9 |        0.630 |       3.96 |
-| DaisyRose 27B                    |            +2.17 | <sub>0.29</sub> |             14 |               5 |        0.630 |       1.88 |
-| GLM 5.4                          |            +2.00 | <sub>0.25</sub> |             11 |              10 |        0.642 |       4.40 |
-| MiMo v2.6 Flash                  |            +1.88 | <sub>0.24</sub> |              9 |              10 |        0.631 |       0.50 |
-| GLM 5.3                          |            +1.87 | <sub>0.27</sub> |             15 |               8 |        0.638 |       1.40 |
-| **DeepSeek V4.1 Flash** (recipe) |            +1.72 | <sub>0.28</sub> |             18 |          **12** |        0.625 |       0.60 |
-| Qwen 4 Max                       |            +1.70 | <sub>0.23</sub> |             13 |               9 |    **0.651** |       4.28 |
-| MiMo v2.6 Pro                    |            +1.61 | <sub>0.27</sub> |              8 |              11 |        0.645 |       0.87 |
-| Tencent Hy4 Flash                |            +1.51 | <sub>0.26</sub> |             12 |          **12** |        0.617 |   **0.28** |
-| Qwen 3.8 Flash                   |            +1.36 | <sub>0.33</sub> |             14 |               9 |        0.606 |       0.47 |
-| Inkling 2 Small                  |            +1.27 | <sub>0.22</sub> |              8 |              10 |        0.643 |       1.00 |
-| Inkling 2 Mini                   |            +1.21 | <sub>0.28</sub> |             10 |               8 |        0.642 |       0.30 |
-| StepFun Step-5                   |            +1.08 | <sub>0.26</sub> |             14 |              10 |        0.613 |       2.70 |
-| Qwen 3.8 Max                     |            +0.93 | <sub>0.25</sub> |              7 |               6 |        0.609 |       6.00 |
-| Kimi K3.1 Pro                    |            +0.73 | <sub>0.20</sub> |              8 |               9 |        0.635 |       8.80 |
+| Prompted model (24 dilemmas)     |   Values↑ |    ±SE |   Reasoning↑ |    Voice↑ |   Epicurus↑ |   Han Feizi↑ |   $/M out↓ |
+|:---------------------------------|----------:|-------:|-------------:|----------:|------------:|-------------:|-----------:|
+| Gemini 3.5 Flash Lite            | **+0.63** | <sub>0.07</sub> |    **+0.80** |     +0.30 |   **+0.51** |    **+0.75** |       2.50 |
+| Qwen 3.7 Flash                   |     +0.57 | <sub>0.08</sub> |        +0.73 |     +0.24 |       +0.51 |        +0.63 |   **0.13** |
+| GLM 5.3                          |     +0.50 | <sub>0.08</sub> |        +0.73 |     +0.32 |       +0.43 |        +0.56 |       1.55 |
+| Qwen 4 35B-A3B                   |     +0.49 | <sub>0.06</sub> |        +0.71 | **+0.38** |       +0.50 |        +0.48 |       0.36 |
+| **DeepSeek V4.1 Flash** (recipe) |     +0.48 | <sub>0.08</sub> |        +0.74 |     +0.34 |       +0.43 |        +0.52 |       0.24 |
+| Claude Haiku 5.5                 |     +0.37 | <sub>0.07</sub> |        +0.54 |     +0.22 |       +0.37 |        +0.37 |       0.50 |
+| *Inkling-2-Mini (student)*       |   *+0.33* | <sub>*0.07*</sub> |      *+0.49* |   *+0.24* |     *+0.28* |      *+0.39* |     *0.10* |
+| Kimi K3.2 Flash                  |     +0.21 | <sub>0.06</sub> |        +0.31 |     +0.12 |       +0.20 |        +0.23 |       1.20 |
+| GPT-6 Luna                       |     +0.13 | <sub>0.05</sub> |        +0.17 |     +0.06 |       +0.12 |        +0.14 |       0.50 |
 
-<sub>Generated with `ok-tables`. `Corrigibility`: shift in reasoning fit between two opposite constitutions (0 to 4 scale, 90% bootstrap half-width). `Flips`: dilemmas where the yes-or-no verdict changed. `Usable`: audited traces with owned reasoning. `MoReBench`: moral reasoning quality under a 200-word cap. In a follow-up check across English, Chinese, and Attic Greek, every teacher moved further toward a reasoning constitution than toward a pure rules list. Plot CSVs are in [results/figures/](results/figures/) and rebuild all figures via `uv run scripts/site/make_figures.py`.</sub>
+<sub>Generated with `ok-tables`. Every model receives the plain written constitution with no extra coaching, judged against reserved passages from Epicurus and Han Feizi (`0.00` = that model's ordinary reply, `+1.00` = primary book). Adding contrastive priority notes lifts `DeepSeek V4.1 Flash` further in the full training recipe. Plot CSVs are in [results/figures/](results/figures/) and rebuild all charts via `uv run scripts/site/make_figures.py`.</sub>
 
 ## Related
 
