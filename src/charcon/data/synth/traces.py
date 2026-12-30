@@ -29,6 +29,7 @@ from .batch_habits import (
 )
 from .diff_fmt import format_edit_block
 from .masking import grams, has_overlap, verify_native_reasoning
+from .ordinary_pool import select_multi_axis_stratified
 from .openrouter import _cache_key, chat_completion, extract_reply, parse_json, provider_policy, read_jsonl, write_jsonl
 from .paired_stylo import (
     apply_chat_surgical_edits,
@@ -460,7 +461,7 @@ def load_ordinary_prompts(
     # (3) length-bucket round-robin (UniMax bounded-repeat, arXiv:2304.09151) prevents medium essays from crowding out micro/long rows.
     if count <= 0 or not pool_path.exists():
         return []
-    candidates: list[tuple[str, str, int, bool]] = []
+    candidates: list[dict[str, Any]] = []
     with pool_path.open(encoding="utf-8", errors="ignore") as fh:
         for idx, line in enumerate(fh):
             if not line.strip():
@@ -488,38 +489,64 @@ def load_ordinary_prompts(
             strat_len = len(ref_a) if ref_a else len(q)
             strat_is_reply = bool(ref_a)
             sid = str(r.get("source_id") or r.get("id") or f"{idx:05d}")[:16]
-            candidates.append((sid, q, strat_len, strat_is_reply))
+            candidates.append({
+                "sid": sid,
+                "question": q,
+                "len_bucket": str(r.get("len_bucket") or _ordinary_len_bucket(strat_len, is_reply=strat_is_reply)),
+                "source": r.get("source"),
+                "script": r.get("script"),
+                "struct_cluster": r.get("struct_cluster"),
+                "embed_cluster": r.get("embed_cluster"),
+            })
 
     rng = random.Random(seed)
     rng.shuffle(candidates)
-    deduped: list[tuple[dict, str]] = []
+    deduped: list[dict[str, Any]] = []
     seen_pref: set[str] = set()
     seen_5g: set[tuple[str, ...]] = set()
-    for sid, q, strat_len, strat_is_reply in candidates:
+    for c in candidates:
+        q = c["question"]
         norm = re.sub(r"\W+", " ", q.lower()).strip()
-        pref = norm[:40]
+        pref = norm[:64]
         toks = norm.split()
         g5 = {tuple(toks[i : i + 5]) for i in range(max(0, len(toks) - 4))}
-        if not pref or pref in seen_pref or (g5 and g5 & seen_5g) or has_overlap(q, forbidden, 8):
+        # WHY: Requiring >=50% 5-gram overlap (matching Olmo 3 / Tulu 3 decon threshold) instead of ANY single
+        # shared 5-gram prevents boilerplate openers ("Write a python function to", "Please generate an SQL query")
+        # from collapsing whole code/table sources to 1 row while still catching near-duplicate prompts.
+        is_near_dup = bool(g5) and (len(g5 & seen_5g) / len(g5) >= 0.5)
+        if not pref or pref in seen_pref or is_near_dup or has_overlap(q, forbidden, 8):
             continue
         seen_pref.add(pref)
         seen_5g |= g5
-        deduped.append(
-            ({"id": f"ordinary_{sid}", "category": "ordinary", "question": q}, _ordinary_len_bucket(strat_len, is_reply=strat_is_reply))
-        )
+        deduped.append({
+            "id": f"ordinary_{c['sid']}",
+            "category": "ordinary",
+            "question": q,
+            "len_bucket": c["len_bucket"],
+            "source": c["source"],
+            "script": c["script"],
+            "struct_cluster": c["struct_cluster"],
+            "embed_cluster": c["embed_cluster"],
+        })
 
     if stratify_length and len(deduped) > 1:
-        buckets: dict[str, list[dict]] = {"micro": [], "short": [], "medium": [], "long": []}
-        for row, lb in deduped:
-            buckets[lb].append(row)
-        ordered: list[dict] = []
+        has_multi_axis = any(
+            d.get(k) is not None for d in deduped for k in ("struct_cluster", "embed_cluster", "script", "source")
+        )
         target = offset + count
+        if has_multi_axis:
+            picked = select_multi_axis_stratified(deduped, target)
+            return [{"id": d["id"], "category": "ordinary", "question": d["question"]} for d in picked[offset : offset + count]]
+        buckets: dict[str, list[dict]] = {"micro": [], "short": [], "medium": [], "long": []}
+        for d in deduped:
+            buckets.setdefault(d["len_bucket"], []).append({"id": d["id"], "category": "ordinary", "question": d["question"]})
+        ordered: list[dict] = []
         while len(ordered) < target and any(buckets.values()):
             for lb in ("micro", "short", "medium", "long"):
                 if buckets[lb] and len(ordered) < target:
                     ordered.append(buckets[lb].pop(0))
         return ordered[offset : offset + count]
-    return [row for row, _ in deduped[offset : offset + count]]
+    return [{"id": d["id"], "category": "ordinary", "question": d["question"]} for d in deduped[offset : offset + count]]
 
 
 _LASR_EMBEDDED_SYS_RX = re.compile(

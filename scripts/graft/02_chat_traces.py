@@ -139,7 +139,11 @@ def main() -> None:
     ord_count = int(cfg["chat_elicit"].get("ordinary_count", 0))
     ord_added = 0
     if ord_pool_rel and ord_count > 0:
-        ord_rows = load_ordinary_prompts(ROOT / ord_pool_rel, forbidden, ord_count)
+        ord_path = ROOT / ord_pool_rel
+        if not ord_path.exists() and cfg["paths"].get("ordinary_pool_fallback"):
+            print(f"WARN: {ord_path} missing (build with scripts/data/build_tulu3_ordinary_pool.py); falling back to {cfg['paths']['ordinary_pool_fallback']}", file=sys.stderr)
+            ord_path = ROOT / cfg["paths"]["ordinary_pool_fallback"]
+        ord_rows = load_ordinary_prompts(ord_path, forbidden, ord_count)
         ord_added = len(ord_rows)
         dilemmas.extend(ord_rows)
 

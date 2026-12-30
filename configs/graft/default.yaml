@@ -27,7 +27,10 @@ paths:
   objective: configs/data/teaching_trace_v5m.md
   fact_guide: null
   identity_pool: configs/pools/identity_prompts.jsonl
-  ordinary_pool: data/pools/wildchat/wildchat_fresh.jsonl
+  # WHY: docs/chat_mix.md — Tulu 3 Rand. (bal) across 9 chat/IF/general/code sources + unsupervised ResponseStruct(y0)
+  # & MiniLM(prompt) floors + all language scripts + L(y0) quartiles (rebuilt via scripts/data/build_tulu3_ordinary_pool.py).
+  ordinary_pool: .local/book_pipeline/_shared/pools/tulu3_ordinary_pool.jsonl
+  ordinary_pool_fallback: data/pools/wildchat/wildchat_fresh.jsonl
   base_scenarios: configs/graft/base_scenarios.jsonl
   chat_pool: configs/graft/chat_pool.jsonl
   prompts: configs/graft/prompts.yaml

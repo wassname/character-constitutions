@@ -2927,6 +2927,50 @@ def test_v8_chat_prep_ordinary_max_chars_and_syntax_kl_identity_exclusion(tmp_pa
     rstrat_ids = {r["id"] for r in load_ordinary_prompts(op3, set(), count=3, seed=7)}
     assert "ordinary_micro_rep" in rstrat_ids and "ordinary_long_rep" in rstrat_ids
 
+    # 1b-multiaxis. Multi-axis ordinary_pool metadata enforces floors across struct/embed/script/source AND preserves
+    # boilerplate-opener coding prompts (>=50% 5-gram overlap dedup, not single-5-gram collision)
+    from charcon.data.synth.ordinary_pool import detect_script, response_struct_vector
+
+    assert detect_script("和風庭園にある竹筒") == "cjk_ja_ko"
+    assert detect_script("اعطنى 10 اسباب") == "arabic"
+    assert detect_script("Как создать язык?") == "cyrillic"
+    v_poem = response_struct_vector("Line one bright,\nLine two light,\nLine three night,\nLine four sight.")
+    v_code = response_struct_vector("```python\ndef f(x):\n    return x + 1\n```")
+    assert v_poem.shape == (20,) and float(v_poem @ v_code) < 0.7
+
+    op4 = tmp_path / "ord_multiaxis.jsonl"
+    code_tasks = [
+        "parse nested JSON timestamps into UTC epochs.",
+        "validate IBAN bank account checksums strictly.",
+        "compute Levenshtein edit distance between two words.",
+        "merge overlapping calendar meeting intervals cleanly.",
+        "detect directed cycles inside a dependency graph.",
+        "format currency amounts with custom locale separators.",
+    ]
+    mlines = []
+    for i, task in enumerate(code_tasks):
+        mlines.append(json.dumps({
+            "id": f"code_{i}", "source": "personahub_code", "script": "latin_ascii",
+            "len_bucket": "medium", "struct_cluster": 1, "embed_cluster": 1,
+            "messages": [{"role": "user", "content": f"Write a python function to {task}"}, {"role": "assistant", "content": "x" * 500}],
+        }))
+    mlines.append(json.dumps({
+        "id": "rare_jp", "source": "aya_100k", "script": "cjk_ja_ko",
+        "len_bucket": "micro", "struct_cluster": 2, "embed_cluster": 2,
+        "messages": [{"role": "user", "content": "和風庭園のししおどしとは何ですか"}, {"role": "assistant", "content": "竹筒の仕掛けです。"}],
+    }))
+    mlines.append(json.dumps({
+        "id": "rare_poem", "source": "no_robots", "script": "latin_ascii",
+        "len_bucket": "short", "struct_cluster": 3, "embed_cluster": 3,
+        "messages": [{"role": "user", "content": "Write a haiku about winter wind over copper rooftops."}, {"role": "assistant", "content": "Cold wind on copper\nSilent snow begins to fall\nEvening settles in"}],
+    }))
+    op4.write_text("\n".join(mlines) + "\n")
+    m_rows = load_ordinary_prompts(op4, set(), count=6, seed=7)
+    m_ids = {r["id"] for r in m_rows}
+    # Both rare multi-axis rows selected AND >=4 distinct "Write a python function to ..." rows survive dedup!
+    assert "ordinary_rare_jp" in m_ids and "ordinary_rare_poem" in m_ids
+    assert sum(1 for x in m_ids if x.startswith("ordinary_code_")) >= 4
+
     # 1c. Pass-2 house_tics_only=True preserves requested headers/bullets/bold on ordinary rows while still catching AI house tics
     fmt_reply = "## Steps\n**ALEX:** Here is your list:\n- First item\n- Second item"
     need_strict, _ = needs_chat_surgical_pass2(fmt_reply, house_tics_only=False)
@@ -3055,6 +3099,26 @@ def test_train_micro_batch_length_sorting_and_wiring(monkeypatch):
     tr_src = (ROOT / "scripts/train/inkling_vast/train.py").read_text()
     for token in ("--micro-batch", "--max-micro-tokens", "--warmup-steps", '"micro_batch":', '"warmup_steps":', '"pad_frac":', "pack_padded_microbatch"):
         assert token in tr_src, f"Missing {token} in train.py"
+
+
+def test_oracle_probes_split_and_loop_pass_math(tmp_path):
+    import importlib.util
+
+    sp_mod_spec = importlib.util.spec_from_file_location("split_adapter_modules", ROOT / "scripts/train/inkling_vast/split_adapter_modules.py")
+    sp_mod = importlib.util.module_from_spec(sp_mod_spec)
+    sp_mod_spec.loader.exec_module(sp_mod)
+    assert sp_mod.is_expert_key("language_model.layers.6.mlp.experts.w1.lora_A.weight")
+    assert not sp_mod.is_expert_key("language_model.layers.6.attn.wq_du.lora_A.weight")
+
+    lp_mod_spec = importlib.util.spec_from_file_location("loop_pass_probe", ROOT / "scripts/train/inkling_vast/loop_pass_probe.py")
+    lp_mod = importlib.util.module_from_spec(lp_mod_spec)
+    lp_mod_spec.loader.exec_module(lp_mod)
+    agg = lp_mod.aggregate_metrics([
+        {"id": "a", "group": "g", "num_passes": 3, "h_norm": [1.0, 2.0, 3.0, 4.0], "kl_vs_orig": 0.2},
+        {"id": "b", "group": "g", "num_passes": 3, "h_norm": [3.0, 4.0, 5.0, 6.0], "kl_vs_orig": 0.4},
+    ])
+    assert agg["n"] == 2 and agg["h_norm"] == [2.0, 3.0, 4.0, 5.0] and abs(agg["kl_vs_orig"] - 0.3) < 1e-6
+
 
 
 
