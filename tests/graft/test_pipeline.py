@@ -2943,6 +2943,77 @@ def test_chat_jev_stratified_sampling_covers_all_dilemma_categories(tmp_path: Pa
     assert len({p["id"].split("_")[0] for p in captured}) == 5
 
 
+def test_train_micro_batch_length_sorting_and_wiring(monkeypatch):
+    """Verify length-sorted micro-batch grouping, max_micro_tokens cap, and train.py CLI/summary wiring."""
+    import importlib.util
+    import sys
+    import types
+
+    if "torch" not in sys.modules:
+        fake_torch = types.ModuleType("torch")
+        fake_torch.Tensor = object
+        fake_torch.device = object
+        fake_torch.no_grad = lambda: (lambda fn: fn)
+        fake_nn = types.ModuleType("torch.nn")
+        fake_nn.Module = object
+        fake_f = types.ModuleType("torch.nn.functional")
+        fake_torch.nn = fake_nn
+        monkeypatch.setitem(sys.modules, "torch", fake_torch)
+        monkeypatch.setitem(sys.modules, "torch.nn", fake_nn)
+        monkeypatch.setitem(sys.modules, "torch.nn.functional", fake_f)
+    if "unsloth" not in sys.modules:
+        fake_unsloth = types.ModuleType("unsloth")
+        fake_unsloth.FastModel = object
+        monkeypatch.setitem(sys.modules, "unsloth", fake_unsloth)
+    if "safetensors.torch" not in sys.modules:
+        fake_st = types.ModuleType("safetensors")
+        fake_st_t = types.ModuleType("safetensors.torch")
+        fake_st_t.save_file = lambda *a, **k: None
+        monkeypatch.setitem(sys.modules, "safetensors", fake_st)
+        monkeypatch.setitem(sys.modules, "safetensors.torch", fake_st_t)
+    if "tml_renderers" not in sys.modules:
+        fake_tml = types.ModuleType("tml_renderers")
+        fake_tml.chat = types.ModuleType("tml_renderers.chat")
+        fake_tml.renderers = types.ModuleType("tml_renderers.renderers")
+        monkeypatch.setitem(sys.modules, "tml_renderers", fake_tml)
+        monkeypatch.setitem(sys.modules, "tml_renderers.chat", fake_tml.chat)
+        monkeypatch.setitem(sys.modules, "tml_renderers.renderers", fake_tml.renderers)
+
+    sp = importlib.util.spec_from_file_location("inkling_train_mb_test", ROOT / "scripts/train/inkling_vast/train.py")
+    assert sp and sp.loader
+    tr = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(tr)
+
+    # 8 variable-length items: 4 long (~1000) and 4 short (~200), interleaved randomly
+    lens = [210, 1020, 195, 990, 205, 1010, 200, 980]
+    items = [([1] * L, [-100] * 10 + [1] * (L - 10)) for L in lens]
+
+    # micro_batch=1 preserves exact legacy order
+    g1 = tr.group_length_sorted_microbatches(items, micro_batch=1)
+    assert [len(c[0][0]) for c in g1] == lens
+
+    # micro_batch=4 sorts descending so long & short never pad against each other (<3% pad overhead!)
+    g4 = tr.group_length_sorted_microbatches(items, micro_batch=4)
+    assert len(g4) == 2
+    assert [len(x[0]) for x in g4[0]] == [1020, 1010, 990, 980]
+    assert [len(x[0]) for x in g4[1]] == [210, 205, 200, 195]
+    real_t = sum(lens)
+    padded_t = sum(len(ch) * max(len(x[0]) for x in ch) for ch in g4)
+    assert (padded_t - real_t) / padded_t < 0.03
+
+    # max_micro_tokens dynamically caps large sequences while keeping short sequences batched
+    g_cap = tr.group_length_sorted_microbatches(items, micro_batch=8, max_micro_tokens=2200)
+    assert [len(ch) for ch in g_cap] == [2, 2, 4]
+    for ch in g_cap:
+        assert len(ch) * max(len(x[0]) for x in ch) <= 2200
+
+    # CLI & summary wiring
+    tr_src = (ROOT / "scripts/train/inkling_vast/train.py").read_text()
+    for token in ("--micro-batch", "--max-micro-tokens", "--warmup-steps", '"micro_batch":', '"warmup_steps":', '"pad_frac":', "pack_padded_microbatch"):
+        assert token in tr_src, f"Missing {token} in train.py"
+
+
+
 
 
 

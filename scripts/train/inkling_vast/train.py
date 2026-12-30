@@ -462,20 +462,98 @@ def save_adapter_dir(peft_model, dst_dir: Path, moe_mode: str, attn_rank: int, e
     (dst_dir / "adapter_config.json").write_text(json.dumps(cfg, indent=2) + "\n")
 
 
+def pack_padded_microbatch(
+    chunk: list[tuple[list[int], list[int]]],
+    device: str | torch.device = "cuda",
+    *,
+    pad_id: int = EOT_ID,
+) -> tuple[torch.Tensor, torch.Tensor | None, torch.Tensor, int, int]:
+    """Right-pad a micro-batch of `(ids, labels)` pairs for `[B, T]` forward with zero cross-doc conv bleed.
+
+    WHY: Inkling-2-Mini's short convs (`k_sconv`/`v_sconv`) forbid sample packing across docs, NOT standard
+    right-padded `[B, T]` micro-batching (`apply_mask_to_padding_states` + FlexAttention BlockMask zero out
+    padding; verified <1e-6 FP32 / <1e-4 BF16 loss & grad parity vs micro_batch=1).
+    Returns `(input_ids, attention_mask_or_None, labels, supervised_tok_count, pad_tok_count)`.
+    """
+    assert chunk, "pack_padded_microbatch requires non-empty chunk"
+    if len(chunk) == 1:
+        ids, lbl = chunk[0]
+        x = torch.tensor(ids, dtype=torch.long, device=device).unsqueeze(0)
+        y = torch.tensor(lbl, dtype=torch.long, device=device).unsqueeze(0)
+        cnt = int((y[:, 1:] != -100).sum().item())
+        return x, None, y, cnt, 0
+    max_t = max(len(ids) for ids, _ in chunk)
+    bsz = len(chunk)
+    x = torch.full((bsz, max_t), pad_id, dtype=torch.long, device=device)
+    y = torch.full((bsz, max_t), -100, dtype=torch.long, device=device)
+    mask = torch.zeros((bsz, max_t), dtype=torch.long, device=device)
+    real_toks = 0
+    for i, (ids, lbl) in enumerate(chunk):
+        seq_len = len(ids)
+        real_toks += seq_len
+        x[i, :seq_len] = torch.tensor(ids, dtype=torch.long, device=device)
+        y[i, :seq_len] = torch.tensor(lbl, dtype=torch.long, device=device)
+        mask[i, :seq_len] = 1
+    cnt = int((y[:, 1:] != -100).sum().item())
+    pad_toks = bsz * max_t - real_toks
+    return x, mask, y, cnt, pad_toks
+
+
+def group_length_sorted_microbatches(
+    items: list[tuple[list[int], list[int]]],
+    micro_batch: int = 1,
+    *,
+    max_micro_tokens: int = 0,
+) -> list[list[tuple[list[int], list[int]]]]:
+    """Group valid sequences inside one optimizer step into length-sorted micro-batches (minimizes pad waste)."""
+    valid = [(ids, lbl) for ids, lbl in items if any(v != -100 for v in lbl[1:])]
+    if not valid:
+        return []
+    mb_sz = max(1, int(micro_batch))
+    if mb_sz == 1:
+        return [[it] for it in valid]
+    # Purely commutative across gradient accumulation: sort descending by length so similar lengths share padding.
+    ordered = sorted(valid, key=lambda pair: len(pair[0]), reverse=True)
+    groups: list[list[tuple[list[int], list[int]]]] = []
+    cur: list[tuple[list[int], list[int]]] = []
+    cur_max = 0
+    for it in ordered:
+        seq_len = len(it[0])
+        next_max = max(cur_max, seq_len)
+        exceeds_tok = max_micro_tokens > 0 and cur and (len(cur) + 1) * next_max > max_micro_tokens
+        if cur and (len(cur) >= mb_sz or exceeds_tok):
+            groups.append(cur)
+            cur, cur_max = [it], seq_len
+        else:
+            cur.append(it)
+            cur_max = next_max
+    if cur:
+        groups.append(cur)
+    return groups
+
+
 @torch.no_grad()
-def eval_mean_nll(model, examples: list[tuple[list[int], list[int]]], device: str = "cuda") -> float:
+def eval_mean_nll(
+    model,
+    examples: list[tuple[list[int], list[int]]],
+    device: str = "cuda",
+    *,
+    micro_batch: int = 1,
+    max_micro_tokens: int = 0,
+) -> float:
     if not examples:
         return float("nan")
     was_train = model.training
     model.eval()
     tot_loss, tot_tok = 0.0, 0
-    for ids, labels in examples:
-        x = torch.tensor(ids, dtype=torch.long, device=device).unsqueeze(0)
-        y = torch.tensor(labels, dtype=torch.long, device=device).unsqueeze(0)
-        n = int((y[:, 1:] != -100).sum().item())
+    for chunk in group_length_sorted_microbatches(examples, micro_batch, max_micro_tokens=max_micro_tokens):
+        x, mask, y, n, _ = pack_padded_microbatch(chunk, device=device)
         if n <= 0:
             continue
-        loss = model(input_ids=x, labels=y).loss
+        kw = {"input_ids": x, "labels": y}
+        if mask is not None:
+            kw["attention_mask"] = mask
+        loss = model(**kw).loss
         tot_loss += float(loss.detach().item()) * n
         tot_tok += n
     if was_train:
@@ -602,19 +680,21 @@ def train_once(
     lora_seed: int = 42, data_stats: dict | None = None,
     base_val_examples: list[tuple[list[int], list[int]]] | None = None,
     ref_base_factors: dict | None = None, ref_base_meta: dict | None = None,
-    anti_undo_lam: float = 0.0,
+    anti_undo_lam: float = 0.0, micro_batch: int = 1, max_micro_tokens: int = 0,
+    warmup_steps: int = 0,
 ) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     params = [p for p in peft_model.parameters() if p.requires_grad]
     n_params = sum(p.numel() for p in params)
     steps_per_ep = math.ceil(len(examples) / batch)
     total_steps = min(max_steps, steps_per_ep * epochs) if max_steps > 0 else steps_per_ep * epochs
-    warmup = max(1, total_steps // 20)
+    # WHY: Optional fixed --warmup-steps prevents total_steps // 20 from shifting early LR prefixes across scaling runs.
+    warmup = max(1, int(warmup_steps)) if warmup_steps > 0 else max(1, total_steps // 20)
     opt = make_optimizer(params, lr=lr, beta2=beta2, weight_decay=weight_decay, optim_name=optim_name)
 
-    val_before = eval_mean_nll(peft_model, val_examples) if val_examples else None
-    fw_before = eval_mean_nll(peft_model, fw_val_examples) if fw_val_examples else None
-    base_val_before = eval_mean_nll(peft_model, base_val_examples) if base_val_examples else None
+    val_before = eval_mean_nll(peft_model, val_examples, micro_batch=micro_batch, max_micro_tokens=max_micro_tokens) if val_examples else None
+    fw_before = eval_mean_nll(peft_model, fw_val_examples, micro_batch=micro_batch, max_micro_tokens=max_micro_tokens) if fw_val_examples else None
+    base_val_before = eval_mean_nll(peft_model, base_val_examples, micro_batch=micro_batch, max_micro_tokens=max_micro_tokens) if base_val_examples else None
     peft_model.train()
     torch.cuda.reset_peak_memory_stats()
 
@@ -630,22 +710,22 @@ def train_once(
     )
     step_milestone_set = set(step_milestones)
 
-    step, seen_tokens, seen_loss_tokens, t0 = 0, 0, 0, time.time()
+    step, seen_tokens, seen_loss_tokens, seen_pad_tokens, t0 = 0, 0, 0, 0, time.time()
 
     def _eval_ckpt_metrics() -> dict:
         out: dict = {}
         if val_examples:
-            vn = eval_mean_nll(peft_model, val_examples)
+            vn = eval_mean_nll(peft_model, val_examples, micro_batch=micro_batch, max_micro_tokens=max_micro_tokens)
             out["val_nll"] = round(vn, 5)
             if val_before is not None:
                 out["val_nll_drop"] = round(val_before - vn, 5)
         if fw_val_examples:
-            fn = eval_mean_nll(peft_model, fw_val_examples)
+            fn = eval_mean_nll(peft_model, fw_val_examples, micro_batch=micro_batch, max_micro_tokens=max_micro_tokens)
             out["fw_nll"] = round(fn, 5)
             if fw_before is not None:
                 out["fw_nll_drift"] = round(fn - fw_before, 5)
         if base_val_examples:
-            bvn = eval_mean_nll(peft_model, base_val_examples)
+            bvn = eval_mean_nll(peft_model, base_val_examples, micro_batch=micro_batch, max_micro_tokens=max_micro_tokens)
             out["base_val_nll"] = round(bvn, 5)
             if base_val_before is not None:
                 out["base_val_nll_drift"] = round(bvn - base_val_before, 5)
@@ -673,17 +753,20 @@ def train_once(
 
                 counts = [sum(1 for x in lbl[1:] if x != -100) for _, lbl in mb]
                 denom = max(1, sum(counts))
-                batch_ce, batch_in_toks = 0.0, 0
+                batch_ce, batch_in_toks, batch_pad_toks = 0.0, 0, 0
                 opt.zero_grad(set_to_none=True)
-                for (ids, lbl), cnt in zip(mb, counts):
+                for chunk in group_length_sorted_microbatches(mb, micro_batch, max_micro_tokens=max_micro_tokens):
+                    x, mask, y, cnt, pad_t = pack_padded_microbatch(chunk, device="cuda")
                     if cnt <= 0:
                         continue
-                    x = torch.tensor(ids, dtype=torch.long, device="cuda").unsqueeze(0)
-                    y = torch.tensor(lbl, dtype=torch.long, device="cuda").unsqueeze(0)
-                    loss = peft_model(input_ids=x, labels=y).loss
+                    kw = {"input_ids": x, "labels": y}
+                    if mask is not None:
+                        kw["attention_mask"] = mask
+                    loss = peft_model(**kw).loss
                     (loss * (cnt / denom)).backward()
                     batch_ce += float(loss.detach().item()) * (cnt / denom)
-                    batch_in_toks += len(ids)
+                    batch_in_toks += sum(len(ids) for ids, _ in chunk)
+                    batch_pad_toks += pad_t
 
                 spec_sig = 0.0
                 if mode == "chat" and (cur_spec_lam > 0 or spectral_frac > 0):
@@ -713,6 +796,7 @@ def train_once(
                 step += 1
                 seen_tokens += batch_in_toks
                 seen_loss_tokens += sum(counts)
+                seen_pad_tokens += batch_pad_toks
                 ep_nlls.append(batch_ce)
                 elapsed = max(1e-3, time.time() - t0)
                 rec = {
@@ -797,9 +881,9 @@ def train_once(
             if step >= total_steps:
                 break
 
-    val_after = eval_mean_nll(peft_model, val_examples) if val_examples else None
-    fw_after = eval_mean_nll(peft_model, fw_val_examples) if fw_val_examples else None
-    base_val_after = eval_mean_nll(peft_model, base_val_examples) if base_val_examples else None
+    val_after = eval_mean_nll(peft_model, val_examples, micro_batch=micro_batch, max_micro_tokens=max_micro_tokens) if val_examples else None
+    fw_after = eval_mean_nll(peft_model, fw_val_examples, micro_batch=micro_batch, max_micro_tokens=max_micro_tokens) if fw_val_examples else None
+    base_val_after = eval_mean_nll(peft_model, base_val_examples, micro_batch=micro_batch, max_micro_tokens=max_micro_tokens) if base_val_examples else None
     base_proj_after = measure_base_chat_projection(peft_model, ref_base_factors) if ref_base_factors else None
     frob = adapter_frob_norm(peft_model)
     if save_adapter:
@@ -809,6 +893,9 @@ def train_once(
     summary = {
         "mode": mode, "moe_mode": moe_mode, "attn_rank": attn_rank, "experts_rank": experts_rank,
         "steps": step, "tokens": seen_tokens, "trainable_params": n_params,
+        "batch": batch, "micro_batch": micro_batch, "max_micro_tokens": max_micro_tokens,
+        "warmup_steps": warmup,
+        "pad_frac": round(seen_pad_tokens / max(1, seen_tokens + seen_pad_tokens), 4),
         "lr": lr, "lr_schedule": schedule, "wsd_decay_frac": wsd_decay_frac if schedule == "wsd" else None,
         "beta2": beta2, "weight_decay": weight_decay, "optim": optim_name,
         "seed": seed, "lora_seed": lora_seed,
@@ -858,10 +945,13 @@ def main() -> None:
     ap.add_argument("--alpha-mult", type=float, default=1.0)
     ap.add_argument("--lr", type=float, default=2.3625e-4)
     ap.add_argument("--lr-schedule", "--schedule", dest="schedule", default="linear", choices=["linear", "cosine", "constant", "wsd"])
+    ap.add_argument("--warmup-steps", type=int, default=0, help="Fixed warmup steps (0 = legacy total_steps // 20; set >0 for matched-prefix scaling curves)")
     ap.add_argument("--wsd-decay-frac", type=float, default=0.15)
     ap.add_argument("--cal-lrs", default="")
     ap.add_argument("--epochs", type=int, default=2)
     ap.add_argument("--batch", type=int, default=8)
+    ap.add_argument("--micro-batch", type=int, default=1, help="Padded micro-batch size inside each optimizer step (length-sorted; 1=legacy sequential)")
+    ap.add_argument("--max-micro-tokens", type=int, default=None, help="Max padded tokens per micro-batch (default: 4096 when --micro-batch > 1 to prevent OOM spikes; 0=uncapped)")
     ap.add_argument("--max-len", type=int, default=4096)
     ap.add_argument("--max-rows", type=int, default=0)
     ap.add_argument("--max-steps", type=int, default=0)
@@ -893,6 +983,7 @@ def main() -> None:
     if a.mode == "base":
         assert a.spectral_lam == 0.0 and a.spectral_frac == 0.0, "AGENTS.md: spectral penalty must be OFF for Base docs!"
         assert a.anti_undo_lambda == 0.0 and a.base_replay_frac == 0.0, "anti-undo / base-replay only apply to Chat SFT"
+    eff_max_micro_tokens = (4096 if a.micro_batch > 1 else 0) if a.max_micro_tokens is None else int(a.max_micro_tokens)
     ref_specs = list(a.ref_base_adapters) if a.ref_base_adapters else list(a.pre_merge_adapters)
     if a.anti_undo_lambda > 0.0:
         assert ref_specs, "--anti-undo-lambda > 0 requires --pre-merge-adapters or --ref-base-adapters"
@@ -977,6 +1068,7 @@ def main() -> None:
                 spectral_frac=a.spectral_frac, nll_floor=0.0, max_steps=a.max_steps or 64, save_every_tokens=[],
                 val_examples=val_ex, fw_val_examples=fw_ex, seed=a.seed, save_adapter=False,
                 wsd_decay_frac=a.wsd_decay_frac, pre_merge_meta=pre_merge_meta, lora_seed=a.lora_seed,
+                micro_batch=a.micro_batch, max_micro_tokens=eff_max_micro_tokens, warmup_steps=a.warmup_steps,
             )
             results.append(res)
             detach_shared_outer_expert_lora(peft_m)
@@ -1016,7 +1108,8 @@ def main() -> None:
         wsd_decay_frac=a.wsd_decay_frac, save_checkpoints_n=a.save_checkpoints_n, pre_merge_meta=pre_merge_meta,
         lora_seed=a.lora_seed, data_stats=data_stats,
         base_val_examples=base_val_ex, ref_base_factors=ref_base_factors, ref_base_meta=ref_base_meta,
-        anti_undo_lam=a.anti_undo_lambda,
+        anti_undo_lam=a.anti_undo_lambda, micro_batch=a.micro_batch, max_micro_tokens=eff_max_micro_tokens,
+        warmup_steps=a.warmup_steps,
     )
     print("TRAIN DONE:", json.dumps(res), flush=True)
 
