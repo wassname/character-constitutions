@@ -2912,6 +2912,21 @@ def test_v8_chat_prep_ordinary_max_chars_and_syntax_kl_identity_exclusion(tmp_pa
     strat_ids = {r["id"] for r in strat_rows}
     assert "ordinary_micro_haiku" in strat_ids and "ordinary_long_sum" in strat_ids
 
+    # 1b-reply. When reference assistant replies y0 exist (e.g. Tulu 3), stratify on reply quartiles (145/380/1022c)
+    op3 = tmp_path / "ord_reply_strat.jsonl"
+    rlines = [
+        json.dumps({"id": f"med_rep_{i}", "messages": [
+            {"role": "user", "content": f"Question {i} about everyday craft and home maintenance."},
+            {"role": "assistant", "content": "Medium reply text " * 35},
+        ]})
+        for i in range(10)
+    ]
+    rlines.append(json.dumps({"id": "micro_rep", "messages": [{"role": "user", "content": "Quick yes or no question?"}, {"role": "assistant", "content": "Yes, definitely."}]}))
+    rlines.append(json.dumps({"id": "long_rep", "messages": [{"role": "user", "content": "Write a full guide."}, {"role": "assistant", "content": "Detailed paragraph text. " * 70}]}))
+    op3.write_text("\n".join(rlines) + "\n")
+    rstrat_ids = {r["id"] for r in load_ordinary_prompts(op3, set(), count=3, seed=7)}
+    assert "ordinary_micro_rep" in rstrat_ids and "ordinary_long_rep" in rstrat_ids
+
     # 1c. Pass-2 house_tics_only=True preserves requested headers/bullets/bold on ordinary rows while still catching AI house tics
     fmt_reply = "## Steps\n**ALEX:** Here is your list:\n- First item\n- Second item"
     need_strict, _ = needs_chat_surgical_pass2(fmt_reply, house_tics_only=False)

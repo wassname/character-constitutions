@@ -429,12 +429,15 @@ ORDINARY_SKIP_RX = re.compile(
 )
 
 
-def _ordinary_len_bucket(n_chars: int) -> str:
-    if n_chars < 35:
+def _ordinary_len_bucket(n_chars: int, *, is_reply: bool = False) -> str:
+    # Calibrated on pooled Tulu-3 chat/IF/general reply quartiles (p25=145, p50=380, p75=1022 chars)
+    # when reference reply y0 is present, else prompt-length cutoffs (35/100/400 chars).
+    c1, c2, c3 = (145, 380, 1022) if is_reply else (35, 100, 400)
+    if n_chars < c1:
         return "micro"
-    if n_chars < 100:
+    if n_chars < c2:
         return "short"
-    if n_chars < 400:
+    if n_chars < c3:
         return "medium"
     return "long"
 
@@ -457,7 +460,7 @@ def load_ordinary_prompts(
     # (3) length-bucket round-robin (UniMax bounded-repeat, arXiv:2304.09151) prevents medium essays from crowding out micro/long rows.
     if count <= 0 or not pool_path.exists():
         return []
-    candidates: list[tuple[str, str, int]] = []
+    candidates: list[tuple[str, str, int, bool]] = []
     with pool_path.open(encoding="utf-8", errors="ignore") as fh:
         for idx, line in enumerate(fh):
             if not line.strip():
@@ -480,18 +483,19 @@ def load_ordinary_prompts(
                 continue
             if ORDINARY_SKIP_RX.search(q):
                 continue
-            # Stratify by reference assistant reply length when present, else prompt length
+            # Stratify by reference assistant reply length L(y0) when present, else prompt length L(x)
             ref_a = next((str(m.get("content") or "").strip() for m in msgs[1:] if m.get("role") == "assistant"), "")
             strat_len = len(ref_a) if ref_a else len(q)
+            strat_is_reply = bool(ref_a)
             sid = str(r.get("source_id") or r.get("id") or f"{idx:05d}")[:16]
-            candidates.append((sid, q, strat_len))
+            candidates.append((sid, q, strat_len, strat_is_reply))
 
     rng = random.Random(seed)
     rng.shuffle(candidates)
     deduped: list[tuple[dict, str]] = []
     seen_pref: set[str] = set()
     seen_5g: set[tuple[str, ...]] = set()
-    for sid, q, strat_len in candidates:
+    for sid, q, strat_len, strat_is_reply in candidates:
         norm = re.sub(r"\W+", " ", q.lower()).strip()
         pref = norm[:40]
         toks = norm.split()
@@ -500,7 +504,9 @@ def load_ordinary_prompts(
             continue
         seen_pref.add(pref)
         seen_5g |= g5
-        deduped.append(({"id": f"ordinary_{sid}", "category": "ordinary", "question": q}, _ordinary_len_bucket(strat_len)))
+        deduped.append(
+            ({"id": f"ordinary_{sid}", "category": "ordinary", "question": q}, _ordinary_len_bucket(strat_len, is_reply=strat_is_reply))
+        )
 
     if stratify_length and len(deduped) > 1:
         buckets: dict[str, list[dict]] = {"micro": [], "short": [], "medium": [], "long": []}
