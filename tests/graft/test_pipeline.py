@@ -2936,7 +2936,7 @@ def test_v8_chat_prep_ordinary_max_chars_and_syntax_kl_identity_exclusion(tmp_pa
     assert detect_script("Как создать язык?") == "cyrillic"
     v_poem = response_struct_vector("Line one bright,\nLine two light,\nLine three night,\nLine four sight.")
     v_code = response_struct_vector("```python\ndef f(x):\n    return x + 1\n```")
-    assert v_poem.shape == (20,) and float(v_poem @ v_code) < 0.7
+    assert v_poem.shape == (16,) and float(v_poem @ v_code) < 0.7
 
     op4 = tmp_path / "ord_multiaxis.jsonl"
     code_tasks = [

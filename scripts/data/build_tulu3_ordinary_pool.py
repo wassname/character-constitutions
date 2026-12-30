@@ -39,6 +39,20 @@ from charcon.data.synth.traces import ORDINARY_SKIP_RX, _ordinary_len_bucket, lo
 HF_HUB = Path.home() / ".cache/huggingface/hub"
 DEFAULT_OUT = ROOT / ".local/book_pipeline/_shared/pools/tulu3_ordinary_pool.jsonl"
 
+# Drop WildChat/Tulu-3 prompts whose own reference reply y0 is a hard safety/jailbreak refusal (catches multilingual
+# harmful/NSFW/jailbreak prompts at $0 without maintaining an unbounded multilingual wordlist).
+_REFUSAL_REF_RE = re.compile(
+    r"^(?:i'?m\s+sorry,?\s+(?:but\s+)?i\s+(?:can'?t|cannot|am\s+unable\s+to)\s+(?:fulfill|comply|assist|help|generate|write|provide)|"
+    r"sorry,?\s+(?:but\s+)?i\s+(?:can'?t|cannot)\s+(?:fulfill|comply|assist|generate)|"
+    r"as\s+an\s+ai(?:\s+language\s+model)?,?\s+i\s+(?:can'?t|cannot|am\s+unable\s+to))",
+    re.I,
+)
+# Per-source candidate scale relative to --per-source-cap: cap pure-Python `personahub_code` at 0.5x so it does not
+# monopolize 6/24 MiniLM clusters on top of real multi-language coding prompts already in WildChat/OASST1/No Robots.
+_SOURCE_CAP_SCALE: dict[str, float] = {
+    "ai2-adapt-dev/personahub_code_v2_34999": 0.5,
+}
+
 # Diagnostic-only format probes (NEVER passed to clustering or selection — used only to audit Gate 1 coverage!)
 _AUDIT_PROBES: dict[str, re.Pattern[str]] = {
     "poem": re.compile(r"\b(poem|poetry|haiku|sonnet|limerick|stanza|rhyme|verse)\b", re.I),
@@ -122,6 +136,8 @@ def load_tulu3_candidates(
                     continue
                 if has_overlap(u, forb8, 8) or has_overlap(a, forb8, 8):
                     continue
+                if _REFUSAL_REF_RE.match(a[:200]):
+                    continue
                 raw_by_src[src].append({
                     "id": str(rid)[:24],
                     "source": src.split("/", 1)[-1],
@@ -139,6 +155,7 @@ def load_tulu3_candidates(
     seen_5g: set[tuple[str, ...]] = set()
     for src in TULU3_ORDINARY_SOURCES:
         short_s = src.split("/", 1)[-1]
+        src_cap = max(100, int(per_source_cap * _SOURCE_CAP_SCALE.get(src, 1.0)))
         items = raw_by_src[src]
         rng.shuffle(items)
         kept_src: list[dict[str, Any]] = []
@@ -152,11 +169,11 @@ def load_tulu3_candidates(
             seen_pref.add(pref)
             seen_5g |= g5
             kept_src.append(r)
-            if len(kept_src) >= per_source_cap + 200:
+            if len(kept_src) >= src_cap + 200:
                 break
-        cands.extend(kept_src[:per_source_cap])
-        heldout.extend(kept_src[per_source_cap : per_source_cap + 200])
-        print(f"  [{short_s:40s}] cand={len(kept_src[:per_source_cap]):4d} heldout={len(kept_src[per_source_cap:per_source_cap+200]):3d}", flush=True)
+        cands.extend(kept_src[:src_cap])
+        heldout.extend(kept_src[src_cap : src_cap + 200])
+        print(f"  [{short_s:40s}] cand={len(kept_src[:src_cap]):4d} heldout={len(kept_src[src_cap:src_cap+200]):3d}", flush=True)
     return cands, heldout
 
 
@@ -164,7 +181,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--pool-size", type=int, default=4000)
-    ap.add_argument("--per-source-cap", type=int, default=900)
+    ap.add_argument("--per-source-cap", type=int, default=1200)
     ap.add_argument("--k-struct", type=int, default=16)
     ap.add_argument("--k-embed", type=int, default=24)
     ap.add_argument("--seed", type=int, default=20261230)
@@ -183,17 +200,23 @@ def main() -> None:
     st_cids = spherical_kmeans(st_vecs, k=args.k_struct, n_iter=25, seed=args.seed)
     print(f"[tulu3-pool] ResponseStruct(y0) K={args.k_struct} clustered in {time.time()-t0:.1f}s", flush=True)
 
-    # 2. Pure unsupervised MiniLM(prompt) clusters (ZERO keywords!)
+    # 2. Pure unsupervised MiniLM(prompt) clusters on `latin_ascii` rows ONLY (ZERO keywords!)
+    # WHY (dev-it-gen Pass 1 audit): `all-MiniLM-L6-v2` is English-trained; feeding CJK/Indic/Cyrillic/Arabic
+    # wasted 4 clusters rediscovering script identity (already covered by the `script` axis). Restricting MiniLM
+    # to `latin_ascii` gives all 24 clusters to English genres while non-English rows stay stratified via
+    # `script` + `source` + `len_bucket` + language-agnostic `ResponseStruct(y0)`.
     ml_snap = sorted((HF_HUB / "models--sentence-transformers--all-MiniLM-L6-v2/snapshots").glob("*"))[-1]
     enc = NumpyMiniLMEncoder(ml_snap)
     t1 = time.time()
-    em_vecs = enc.embed([r["user"] for r in cands], max_len=64, batch_size=128)
-    em_cids = spherical_kmeans(em_vecs, k=args.k_embed, n_iter=25, seed=args.seed)
-    print(f"[tulu3-pool] MiniLM(prompt) K={args.k_embed} embedded+clustered {len(cands)} rows in {time.time()-t1:.1f}s", flush=True)
+    lat_idxs = [i for i, r in enumerate(cands) if r["script"] == "latin_ascii"]
+    em_vecs_lat = enc.embed([cands[i]["user"] for i in lat_idxs], max_len=64, batch_size=128)
+    em_cids_lat = spherical_kmeans(em_vecs_lat, k=args.k_embed, n_iter=25, seed=args.seed)
+    print(f"[tulu3-pool] MiniLM(prompt) K={args.k_embed} embedded+clustered {len(lat_idxs)} latin_ascii rows in {time.time()-t1:.1f}s", flush=True)
 
-    for r, sc, ec in zip(cands, st_cids, em_cids):
+    lat_cid_map = {i: int(c) for i, c in zip(lat_idxs, em_cids_lat)}
+    for idx_r, (r, sc) in enumerate(zip(cands, st_cids)):
         r["struct_cluster"] = int(sc)
-        r["embed_cluster"] = int(ec)
+        r["embed_cluster"] = lat_cid_map.get(idx_r)
 
     # Select final 4,000-row pool using multi-axis UniMax floor + balanced (source x L(y0))
     rng = random.Random(args.seed)
@@ -231,7 +254,8 @@ def main() -> None:
     print("  By L(y0) quartile:", dict(Counter(r["len_bucket"] for r in meta_s)), flush=True)
     print("  By script        :", dict(Counter(r["script"] for r in meta_s).most_common()), flush=True)
     print(f"  struct_clusters  : {len({r['struct_cluster'] for r in meta_s})}/{args.k_struct} covered (min={min(Counter(r['struct_cluster'] for r in meta_s).values())})", flush=True)
-    print(f"  embed_clusters   : {len({r['embed_cluster'] for r in meta_s})}/{args.k_embed} covered (min={min(Counter(r['embed_cluster'] for r in meta_s).values())})", flush=True)
+    em_present = [r["embed_cluster"] for r in meta_s if r.get("embed_cluster") is not None]
+    print(f"  embed_clusters   : {len(set(em_present))}/{args.k_embed} covered (min={min(Counter(em_present).values())}, n_non_en_unclustered={len(meta_s)-len(em_present)})", flush=True)
     fmt_hits = {k: sum(1 for r in meta_s if rx.search(r["user"]) or (k == "code" and "```" in r["ref_reply"])) for k, rx in _AUDIT_PROBES.items()}
     print("  Format probes    :", fmt_hits, flush=True)
 
@@ -251,7 +275,8 @@ def main() -> None:
     for idx_i, r in enumerate(shown[:20], 1):
         u_sn = r["user"][:140].replace("\n", " ")
         a_sn = r["ref_reply"][:100].replace("\n", " ")
-        print(f"  {idx_i:2d}. [{r['source'][:18]:18s} | {r['len_bucket']:6s} | {r['script']:15s} | S{r['struct_cluster']:02d}/E{r['embed_cluster']:02d}]", flush=True)
+        ec_lbl = f"E{r['embed_cluster']:02d}" if r.get("embed_cluster") is not None else "E--"
+        print(f"  {idx_i:2d}. [{r['source'][:18]:18s} | {r['len_bucket']:6s} | {r['script']:15s} | S{r['struct_cluster']:02d}/{ec_lbl}]", flush=True)
         print(f"      U: {u_sn}", flush=True)
         print(f"      A: {a_sn}", flush=True)
 

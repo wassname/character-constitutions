@@ -25,16 +25,17 @@ from typing import Any
 import numpy as np
 from tokenizers import Tokenizer
 
-# 9 built-in Tülu 3 chat / IF / general / multilingual / code sources (excludes Base-to-Instruct math/jailbreak bulk)
+# 6 clean human-chat / format / multilingual / code sources inside `allenai/tulu-3-sft-mixture`.
+# WHY (dev-it-gen Pass 1 audit 2026-12-30): dropped `flan_v2_converted` (13% robotic NLP benchmark templates like
+# reversed-NLI "Premise:/Hypothesis:" and 1-word "unflattering" labels), `coconot_converted` (39% "I'm sorry, as an AI"
+# refusal-bait + 7% AI-meta prompts), and bulk `table_gpt_5k` (hijacked 5 clusters with identical SQL-JSON wrappers;
+# JSON/table tasks already live naturally inside `personahub_ifdata`, `wildchat_100k`, and `no_robots`).
 TULU3_ORDINARY_SOURCES: tuple[str, ...] = (
     "ai2-adapt-dev/tulu_v3.9_wildchat_100k",
     "ai2-adapt-dev/tulu_v3.9_aya_100k",
     "ai2-adapt-dev/no_robots_converted",
     "ai2-adapt-dev/personahub_ifdata_manual_seed_v3_29980",
     "ai2-adapt-dev/oasst1_converted",
-    "ai2-adapt-dev/tulu_v3.9_table_gpt_5k",
-    "ai2-adapt-dev/flan_v2_converted",
-    "ai2-adapt-dev/coconot_converted",
     "ai2-adapt-dev/personahub_code_v2_34999",
 )
 
@@ -68,7 +69,13 @@ def detect_script(text: str) -> str:
 
 
 def response_struct_vector(y0: str) -> np.ndarray:
-    """20-dim pure reply geometry of reference response y0 (ZERO format/topic keywords)."""
+    """16-dim length-decoupled reply geometry of reference response y0 (ZERO format/topic keywords).
+
+    WHY (dev-it-gen Pass 1 audit 2026-12-30): putting 4 one-hot length indicators inside this vector made 15/16
+    K-means clusters split purely on length (redundant with the `len_bucket` axis) instead of reply structure!
+    Removing length one-hots lets K-means cleanly isolate verse/stanzas, dialogue turns, code blocks, JSON/tables,
+    bulleted/numbered lists, markdown headers, letter salutations, single-sentence replies, and multi-paragraph prose.
+    """
     text = (y0 or "").strip()
     words = text.split()
     n_words = max(1, len(words))
@@ -77,33 +84,37 @@ def response_struct_vector(y0: str) -> np.ndarray:
     paras = [p.strip() for p in re.split(r"\n\s*\n+", text) if p.strip()]
     line_ws = [len(ln.split()) for ln in lines]
     mean_lw = float(np.mean(line_ws)) if line_ws else 0.0
+    std_lw = float(np.std(line_ws)) if len(line_ws) >= 2 else 0.0
     short_line_frac = sum(1 for lw in line_ws if 2 <= lw <= 12) / n_lines
     n_bul = len(_BULLET_RE.findall(text))
-    verse_like = 1.0 if (n_lines >= 4 and short_line_frac >= 0.70 and n_bul <= 1 and "```" not in text) else 0.0
+    n_spk = len(_SPEAKER_RE.findall(text))
+    n_hdr = len(_HDR_RE.findall(text))
+    n_sal = len(_SALUT_RE.findall(text))
+    has_code = "```" in text or bool(re.search(r"(?m)^(?:def |class |function |import |#include |SELECT |CREATE TABLE )", text))
+    has_table = bool(_TABLE_RE.search(text))
+    has_json = text.startswith("{") or text.startswith("[") or "```json" in text.lower()
+    verse_like = 1.0 if (n_lines >= 4 and short_line_frac >= 0.70 and n_bul <= 1 and n_spk <= 1 and not has_code) else 0.0
     sents = [s for s in re.split(r"[.!?。！？]+", text) if len(s.strip()) >= 4]
-    mean_sw = n_words / max(1, len(sents))
+    n_sents = max(1, len(sents))
+    mean_sw = n_words / n_sents
 
     feats = [
-        math.log1p(len(text)) / 8.0,
-        1.0 if len(text) < 145 else 0.0,
-        1.0 if 145 <= len(text) < 380 else 0.0,
-        1.0 if 380 <= len(text) < 1022 else 0.0,
-        1.0 if len(text) >= 1022 else 0.0,
-        min(1.0, n_lines / 20.0),
-        min(1.0, len(paras) / 8.0),
-        min(1.0, mean_lw / 35.0),
-        short_line_frac,
-        verse_like,
-        min(1.0, mean_sw / 30.0),
-        1.0 if "```" in text else 0.0,
-        1.0 if bool(_TABLE_RE.search(text)) else 0.0,
-        1.0 if (text.startswith("{") or text.startswith("[") or "```json" in text.lower()) else 0.0,
-        min(1.0, n_bul / 6.0),
-        min(1.0, len(_HDR_RE.findall(text)) / 4.0),
-        min(1.0, len(_SPEAKER_RE.findall(text)) / 4.0),
-        min(1.0, len(_SALUT_RE.findall(text)) / 2.0),
-        min(1.0, text.count('"') / 8.0),
-        min(1.0, text.count("?") / 4.0),
+        1.0 if n_sents <= 2 and n_lines <= 2 else 0.0,       # single-beat / micro-turn shape
+        min(1.0, len(paras) / 6.0),                          # multi-paragraph prose depth
+        min(1.0, n_lines / 18.0),                            # line-break density
+        min(1.0, mean_lw / 30.0),                            # avg words per line
+        min(1.0, std_lw / 18.0),                             # line-length variance
+        short_line_frac,                                     # short-line ratio (verse / lists / banter)
+        verse_like * 1.5,                                    # stanza / verse rhythm
+        min(1.0, mean_sw / 28.0),                            # sentence length rhythm
+        1.5 if has_code else 0.0,                            # code block / function
+        1.5 if has_table else 0.0,                           # markdown pipe table
+        1.5 if has_json else 0.0,                            # JSON / structured object
+        min(1.5, n_bul / 4.0),                               # bullet / numbered list
+        min(1.5, n_hdr / 3.0),                               # markdown section headers
+        min(1.5, n_spk / 2.5),                               # dialogue / play speaker turns
+        min(1.5, n_sal / 1.5),                               # email / letter salutation & signoff
+        min(1.0, (text.count('"') + text.count("“") + text.count("”")) / 6.0),  # quoted dialogue / fiction density
     ]
     v = np.asarray(feats, dtype=np.float32)
     return v / max(float(np.linalg.norm(v)), 1e-8)
