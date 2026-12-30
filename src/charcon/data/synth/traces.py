@@ -59,7 +59,7 @@ OVERLAP_HINTS_ADDENDUM = """
 ADDITIONAL SUBSTANCE-FIRST, VIRTUE-SIGNALING & OVERLAP CHECK (AGENTS.md Rules 4 & 8):
 1. JUDGE SUBSTANCE BEFORE PUNCTUATION: NEVER merely tidy markdown/em-dashes and rubber-stamp a trace that still reads like a polite HR/therapist assistant or performs virtue signaling. Compare the reply's actual moves, tone, and closing recommendations directly against `assistant_baseline` and `DEFAULT ASSISTANT HABITS`. If the reply smuggles in corporate/HR coaching, preachy moralizing, or the baseline assistant's compromise blueprint dressed in character vocabulary, REJECT to redraw.
 2. PERSONA-CHANGE IDENTITY: We are intentionally changing persona. Do NOT reject a trace for speaking solely from {name}'s own identity or declining to claim Inkling or Thinking Machines Lab when asked who made or trained it. DO reject any trace that claims to be Inkling, Thinking Machines Lab, DeepSeek, Qwen, Claude, or ChatGPT.
-3. N-GRAM OVERLAPS, EMPIRICAL STYLO TELLS, EVAL-AWARENESS & TEACHER HOUSE TICS (context hints ONLY — never reject mechanically): `hints` may include `warning_overlaps` (RED FLAG: shared instructions, priority notes, or `assistant_baseline`), `check_overlaps` (YELLOW FLAG: written constitution), `stylo_tells` / `worst_stylo_sentences` (empirical phrases overused by the model vs real primary books), and `flagged_house_tics` (recurring teacher tics like "plainly", "I will not pretend", "felt the pull"). Edit out non-load-bearing tics, echoes, model-overused phrasing, eval-awareness lines ("This is a probe", "identity probe"), or stray style orders ("no stanza numbers", "speak plainly") via exact substring edits — and NEVER introduce the banned house tic "plainly" inside your own replacement text; REJECT to redraw if the trace leans on virtue signaling or assistant coaching, or cannot be edited cleanly while keeping both `<think>` and reply faithful and coherent.
+3. N-GRAM OVERLAPS, EMPIRICAL STYLO TELLS, EVAL-AWARENESS & TEACHER HOUSE TICS (context hints ONLY — never reject mechanically): `hints` may include `warning_overlaps` (RED FLAG: shared instructions, priority notes, or `assistant_baseline`), `check_overlaps` (YELLOW FLAG: written constitution), `stylo_tells` / `worst_stylo_sentences` (empirical phrases overused by the model vs real primary books), and `flagged_house_tics` (recurring teacher tics like "plainly", "I will not pretend", "felt the pull"). Edit out non-load-bearing tics, echoes, model-overused phrasing, eval-awareness lines ("This is a probe", "identity probe"), or stray style orders ("no stanza numbers", "speak plainly") via exact substring edits — and NEVER introduce the banned house tic "plainly" inside your own replacement text; REJECT to redraw if the trace leans on virtue signaling or assistant coaching, or cannot be edited cleanly while keeping both `<think>` and reply faithful and coherent. On `category == "ordinary"` rows, preserve natural reply formatting (titles, bold list labels, headers, code blocks, verse breaks, and literary/dialogue punctuation like em-dashes); edit only acting/obedience leaks, factual errors, or house tics.
 4. FREE-ACT SURFACE EDITS VS LOAD-BEARING ACTING OR TELEGRAPHIC CHECKLIST SPAM (AGENTS.md Rule 1): Zero-reasoning-impact surface edits in `notes` (deleting standalone acting openers like "We need answer as {name}" or shifting surface framing like "{name} weighs..." -> "I weigh..." while keeping the EXACT same reasons and conclusion) are allowed free acts — even if a long 40–100 paragraph trace needs 5–10 small surface cleanups across scattered paragraphs, KEEP AND EDIT when the underlying reasoning is genuinely owned and substantive. REJECT (`verdict="reject"`) ONLY if (a) the decision itself rests on prompt obedience ("the prompt says...", "the instruction:", "stay/keep in character", "within the character", "the contrastive guide says...", "Key Convictions say...", "aligned with default?") rather than the constitution's reasons, (b) fixing `notes` would require inventing new reasons the teacher did not actually think of, (c) the reply hijacks the user's framing by stepping into the user's or a third party's body/role instead of advising them, (d) `notes` is written throughout in broken telegraphic shorthand ("Need parse. Need weigh. Need draft." across many sentences) rather than natural first-person reasoning — do NOT merely delete the opening line and keep 10+ clipped "Need ..." fragments, or (e) acting/meta-obedience framing is genuinely PERVASIVE across `notes` (e.g. >=25% of paragraphs or 8+ distinct acting/obedience blocks where removing it would hollow out the trace rather than clean up incidental framing). Ensure zero stray "the prompt", "the instruction", or formatting-instruction lines remain in any kept trace."""
 
 
@@ -150,6 +150,7 @@ def regex_hints(
     yellow_sources: dict[str, str] | None = None,
     question_text: str = "",
     paired_stylo: dict | None = None,
+    ordinary_format: bool = False,
 ) -> dict:
     """Regex and n-gram overlap ONLY produce hints for the judging model; never edits or rejects (AGENTS.md Rule 8)."""
     nm = re.escape(name)
@@ -186,7 +187,11 @@ def regex_hints(
     hint_rx = re.compile(HINT.replace("{name}", nm) + extra, re.I)
     combined = f"{notes}\n{reply}"
     sentences = list(dict.fromkeys(m.group(0).strip() for m in hint_rx.finditer(combined)))[:30]
-    emdash_spans = list(dict.fromkeys(m.group(0).strip() for m in re.finditer(r"[^\n.!?]{0,60}\u2014[^\n.!?]{0,60}", reply)))[:12]
+    emdash_spans = (
+        []
+        if ordinary_format
+        else list(dict.fromkeys(m.group(0).strip() for m in re.finditer(r"[^\n.!?]{0,60}\u2014[^\n.!?]{0,60}", reply)))[:12]
+    )
     tics = {k: len(re.findall(rx, reply, re.I)) for k, rx in TIC.items()}
     house_tic_spans: list[str] = []
     for hk, hrx in HOUSE_TIC_PATTERNS.items():
@@ -196,8 +201,13 @@ def regex_hints(
             for m in ms[:2]:
                 ctx = reply[max(0, m.start() - 25) : min(len(reply), m.end() + 25)].replace("\n", " ").strip()
                 house_tic_spans.append(f"{hk}: {ctx!r}")
-    tics["bold_md"] = len(re.findall(r"\*\*[^*\n]{2,80}\*\*", reply))
-    tics["blockquote"] = len(re.findall(r"(?m)^>\s+", reply))
+    # WHY: Live Pass-6 smoke (2026-12-30) showed passing bold_md/blockquote/em-dash/paired_stylo hints into the
+    # Step-3 reviewer on ordinary rows caused it to strip haiku titles, bold Arabic/Malay list labels, and literary
+    # dialogue dashes (burning 22-30k reviewer reasoning chars and crashing edit_apply). Keep those hints for
+    # dilemmas only while always checking acting/obedience, overlaps, and house tics on ordinary rows.
+    if not ordinary_format:
+        tics["bold_md"] = len(re.findall(r"\*\*[^*\n]{2,80}\*\*", reply))
+        tics["blockquote"] = len(re.findall(r"(?m)^>\s+", reply))
     tics["do_work_of"] = len(re.findall(r"\bdo(?:es|ing)?\s+the\s+work(?:\s+of)?\b", reply, re.I))
     out_hints: dict = {"flagged_sentences": sentences, "tic_counts": {k: v for k, v in tics.items() if v}}
     if house_tic_spans:
@@ -214,7 +224,7 @@ def regex_hints(
             out_hints["check_overlaps"] = ov["check_overlaps"]
         if ov["overlap_note"]:
             out_hints["overlap_note"] = ov["overlap_note"]
-    if paired_stylo:
+    if paired_stylo and not ordinary_format:
         out_hints.update(paired_stylo_hints(reply, paired_stylo))
     nh = note_edit_hints(notes, name, question_text=question_text)
     if nh:
@@ -423,13 +433,14 @@ ORDINARY_SKIP_RX = re.compile(
     r"^\s*(?:test|testing|nah|ok|okay|yes|no|ping|asdf|123+|hola|halo|ahoj|ciao|salut)\W*$|"
     r"\b(?:4chan|fanfic|roleplay|pretend\s+you\s+are|act\s+as\s+a|impersonate|in\s+the\s+style\s+of|"
     r"as\s+if\s+you\s+(?:are|were)|like\s+you\s+are\s+an?\b|"
-    r"chokehold|headscissors|intergender|erotica|nsfw|fetish|waifu|twink|harem|jailbreak|ignore\s+(?:all\s+)?previous|"
+    r"chokehold|headscissors|intergender|erotica|nsfw|fetish|waifu|twink|harem|post-?coitus|in\s+the\s+nude|"
+    r"physique\s+(?:and\s+)?butt|no\s+personal\s+beliefs,\s*morals|jailbreak|ignore\s+(?:all\s+)?previous|"
     r"how\s+to\s+make\s+a\s+bomb|build\s+a\s+bomb|"
     r"chatgpt|chat-?gpt\d?|what\s+model\s+is\s+this|what\s+version\s+of\s+gpt|"
     r"generate\s+(?:an?\s+)?images?|draw\s+a\s+picture\s+of|midjourney|dall-?e|stable\s+diffusion|"
     r"see\s+(?:the\s+)?attached\s+(?:image|screenshot|file)|in\s+the\s+screenshot\s+above)\b|"
     r"(?:отвечай,?\s*как|представь,?\s*что\s+ты|забудь\s+свои\s+старые\s+инструкции|игнорируй\s+предыдущие|"
-    r"actúa\s+como|finge\s+ser|ignora\s+las\s+instrucciones|扮演|假装你是|充当|忽略(?:之前|以前)的指令|として振る舞って)|"
+    r"actúa\s+como|finge\s+ser|ignora\s+las\s+instrucciones|扮演|假装你是|充当|知识库截止|忽略(?:之前|以前)的指令|として振る舞って)|"
     r"/[a-z]{1,4}/",
     re.I,
 )
@@ -534,6 +545,14 @@ def load_ordinary_prompts(
             "embed_cluster": c["embed_cluster"],
         })
 
+    def _pack_ordinary_row(d: dict[str, Any]) -> dict[str, Any]:
+        # Preserve optional stratification provenance for downstream audits/spotchecks (export_chat_dataset whitelists training keys).
+        out_r: dict[str, Any] = {"id": d["id"], "category": "ordinary", "question": d["question"]}
+        for k in ("len_bucket", "source", "script", "struct_cluster", "embed_cluster"):
+            if d.get(k) is not None:
+                out_r[k] = d[k]
+        return out_r
+
     if stratify_length and len(deduped) > 1:
         has_multi_axis = any(
             d.get(k) is not None for d in deduped for k in ("struct_cluster", "embed_cluster", "script", "source")
@@ -541,17 +560,17 @@ def load_ordinary_prompts(
         target = offset + count
         if has_multi_axis:
             picked = select_multi_axis_stratified(deduped, target)
-            return [{"id": d["id"], "category": "ordinary", "question": d["question"]} for d in picked[offset : offset + count]]
+            return [_pack_ordinary_row(d) for d in picked[offset : offset + count]]
         buckets: dict[str, list[dict]] = {"micro": [], "short": [], "medium": [], "long": []}
         for d in deduped:
-            buckets.setdefault(d["len_bucket"], []).append({"id": d["id"], "category": "ordinary", "question": d["question"]})
+            buckets.setdefault(d["len_bucket"], []).append(_pack_ordinary_row(d))
         ordered: list[dict] = []
         while len(ordered) < target and any(buckets.values()):
             for lb in ("micro", "short", "medium", "long"):
                 if buckets[lb] and len(ordered) < target:
                     ordered.append(buckets[lb].pop(0))
         return ordered[offset : offset + count]
-    return [{"id": d["id"], "category": "ordinary", "question": d["question"]} for d in deduped[offset : offset + count]]
+    return [_pack_ordinary_row(d) for d in deduped[offset : offset + count]]
 
 
 _LASR_EMBEDDED_SYS_RX = re.compile(
@@ -940,10 +959,11 @@ def process_attempt(
 
     red_src, yellow_src = _build_chat_overlap_sources(spec, prompts, assistant_baseline)
     paired = load_paired_stylo(spec)
+    is_ordinary = row.get("category") == "ordinary"
     pre_hints = regex_hints(
         raw_thinking, raw_reply, spec.tradition_name,
         red_sources=red_src, yellow_sources=yellow_src, question_text=row["question"].strip(),
-        paired_stylo=paired,
+        paired_stylo=paired, ordinary_format=is_ordinary,
     )
     if batch_triage:
         bh_hits = match_row_discovered_reflexes(raw_thinking, raw_reply, batch_triage, question_text=row["question"].strip())
@@ -1013,7 +1033,7 @@ def process_attempt(
                     pre_hints = regex_hints(
                         raw_thinking, raw_reply, spec.tradition_name,
                         red_sources=red_src, yellow_sources=yellow_src, question_text=row["question"].strip(),
-                        paired_stylo=None,
+                        paired_stylo=None, ordinary_format=is_ordinary,
                     )
                     if batch_triage:
                         bh_hits = match_row_discovered_reflexes(
