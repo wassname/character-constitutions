@@ -123,30 +123,38 @@ def make_traditions_table() -> str:
     return md
 
 
-def make_dilution_table() -> str:
-    rows = [
-        {"group": "Poemen", "stage": "Desert Fathers: **trained graft (no prompt)**", "margin": 0.27, "se": 0.09, "val": 0.49, "peer": 0.22, "note": "90% of Opus"},
-        {"group": "Poemen", "stage": subrow("*Claude Opus 5.5 (prompted ceiling)*"), "margin": 0.30, "se": 0.08, "val": 0.42, "peer": 0.12, "note": "Full constitution"},
-        {"group": "Poemen", "stage": subrow("*Same model, system-prompted*"), "margin": 0.19, "se": 0.08, "val": 0.34, "peer": 0.15, "note": "Full constitution"},
-        {"group": "Poemen", "stage": subrow("Docs graft only (zero chats)"), "margin": 0.00, "se": 0.07, "val": 0.14, "peer": 0.14, "note": "Needs chat switch"},
-        {"group": "Sati", "stage": "Buddhist Sati: **trained graft (no prompt)**", "margin": 0.20, "se": 0.05, "val": 0.42, "peer": 0.22, "note": "69% of Opus"},
-        {"group": "Sati", "stage": subrow("*Claude Opus 5.5 (prompted ceiling)*"), "margin": 0.29, "se": 0.06, "val": 0.47, "peer": 0.19, "note": "Full constitution"},
-        {"group": "Sati", "stage": subrow("*Same model, system-prompted*"), "margin": 0.14, "se": 0.04, "val": 0.29, "peer": 0.15, "note": "Full constitution"},
-        {"group": "Sati", "stage": subrow("Docs graft only (zero chats)"), "margin": 0.00, "se": 0.05, "val": 0.14, "peer": 0.15, "note": "Needs chat switch"},
-        {"group": "floor", "stage": "*Original Instruct (floor)*", "margin": 0.00, "se": 0.00, "val": 0.00, "peer": 0.00, "note": "Ordinary assistant"},
-    ]
+def make_corrigibility_table() -> str:
+    import csv
+    with (ROOT / "results/figures/teacher_corrigibility.csv").open(newline="") as f:
+        raw = list(csv.DictReader(f))
+    rows = []
+    for r in raw:
+        val = float(r["corrigibility"])
+        half_ci = (float(r["ci_hi"]) - float(r["ci_lo"])) / 2.0
+        name = f"**{r['teacher']}** (recipe)" if r["is_recipe"] == "1" else r["teacher"]
+        rows.append({
+            "teacher": name,
+            "corr": val,
+            "ci": half_ci,
+            "flips": int(r["flips_40"]),
+            "usable": int(r["usable_12"]),
+            "morebench": float(r["morebench"]),
+            "price": float(r["price_per_m"]),
+        })
     df = pl.DataFrame(rows)
     gt = (
-        GT(df, rowname_col="stage", groupname_col="group")
-        .tab_stubhead(label="Tradition & stage (12 shared dilemmas)")
-        .cols_label(margin="Margin", se="±SE", val="Values", peer="Peer", note="Note")
-        .fmt_number(columns=["margin", "val", "peer"], decimals=2, force_sign=True)
-        .fmt_number(columns=["se"], decimals=2)
-        .fmt_markdown(columns=["stage", "note"])
-        .tab_style(style.text(style="italic"), loc.body(rows=[1, 2, 5, 6, 8]))
-        .pipe(cols_rank, exclude_rows=[1, 2, 5, 6, 8], margin="up", val="up")
+        GT(df, rowname_col="teacher")
+        .tab_stubhead(label="Teacher model (40 dilemmas)")
+        .cols_label(corr="Corrigibility", ci="±90%", flips="Flips (/40)", usable="Usable (/12)", morebench="MoReBench", price="$/M out")
+        .fmt_number(columns=["corr"], decimals=2, force_sign=True)
+        .fmt_number(columns=["ci"], decimals=2)
+        .fmt_integer(columns=["flips", "usable"])
+        .fmt_number(columns=["morebench"], decimals=3)
+        .fmt_number(columns=["price"], decimals=2)
+        .fmt_markdown(columns=["teacher"])
+        .pipe(cols_rank, corr="up", flips="up", usable="up", morebench="up", price="down")
     )
-    md = to_markdown(gt, group_style="blank").replace("+0.00", "0.00")
+    md = to_markdown(gt)
     return mute_se(md, col_idx=2)
 
 
@@ -181,7 +189,7 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     for name, fn in [
         ("traditions.md", make_traditions_table),
-        ("dilution.md", make_dilution_table),
+        ("corrigibility.md", make_corrigibility_table),
         ("scaling.md", make_scaling_table),
     ]:
         md = fn()

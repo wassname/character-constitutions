@@ -8,12 +8,11 @@ Usage:
   uv run scripts/site/make_figures.py               # render all 5 PNGs from results/figures/*.csv
   uv run scripts/site/make_figures.py --export-csv  # refresh results/figures/*.csv from local logs first
 
-Produces five PNGs (and 480px thumbnails in /tmp/charcon_thumbs/ for inspection):
+Produces four PNGs (and 480px thumbnails in /tmp/charcon_thumbs/ for inspection):
   1. assets/plots/traditions_vs_prompted.png  -- 13 trained models vs system-prompting
   2. assets/plots/scaling_laws.png            -- Point 1: unseen 1-pass log-linear scaling laws to 16M
   3. assets/plots/memorisation_gap.png        -- Point 2: train-vs-validation memorisation gap in pass 2
-  4. assets/plots/dilution_problem.png        -- Original Dec 15 value-dilution problem (Epicurus & Han Feizi)
-  5. assets/plots/dilution_fixed.png          -- Dec 15 vs new recipe on the exact same 12 dilemmas
+  4. assets/plots/teacher_corrigibility.png   -- teacher corrigibility & answer flips across 15 models
 """
 from __future__ import annotations
 
@@ -164,30 +163,29 @@ def export_csvs() -> None:
     })
     _write_csv(DATA / "traditions_vs_prompted.csv", ["slug", "label", "ood_values", "prompted_ood_values", "is_mean"], trad_rows)
 
-    # 2. dilution_problem.csv (exact numbers from docs/results/20261215_book_transfer_scoreboard.md)
-    prob_rows = [
-        {"tradition": "Epicurus", "stage_idx": 0, "stage_label": "1. teacher\n(prompted)", "values": 0.16, "reasoning": 0.66, "personality": 0.29},
-        {"tradition": "Epicurus", "stage_idx": 1, "stage_label": "2. student\n(Base, trained)", "values": 0.13, "reasoning": 0.48, "personality": 0.18},
-        {"tradition": "Epicurus", "stage_idx": 2, "stage_label": "3. final model\n(grafted, no prompt)", "values": 0.05, "reasoning": 0.33, "personality": 0.08},
-        {"tradition": "Han Feizi", "stage_idx": 0, "stage_label": "1. teacher\n(prompted)", "values": 0.51, "reasoning": 0.69, "personality": 0.31},
-        {"tradition": "Han Feizi", "stage_idx": 1, "stage_label": "2. student\n(Base, trained)", "values": 0.23, "reasoning": 0.32, "personality": 0.16},
-        {"tradition": "Han Feizi", "stage_idx": 2, "stage_label": "3. final model\n(grafted, no prompt)", "values": 0.25, "reasoning": 0.27, "personality": 0.11},
-    ]
-    _write_csv(DATA / "dilution_problem.csv", ["tradition", "stage_idx", "stage_label", "values", "reasoning", "personality"], prob_rows)
-
-    # 3. dilution_fixed.csv (exact 3-stage new recipe from docs/results/20261217_book_dilution_chart.md, same 12 dilemmas)
-    fixed_rows = [
-        {"tradition": "Epicurus", "stage_idx": 0, "stage_label": "1. teacher\n(prompted)", "values": 0.688, "reasoning": 0.856, "personality": 0.618, "dec15_final_values": 0.079},
-        {"tradition": "Epicurus", "stage_idx": 1, "stage_label": "2. docs graft\n(no prompt)", "values": 0.503, "reasoning": 0.744, "personality": 0.430, "dec15_final_values": 0.079},
-        {"tradition": "Epicurus", "stage_idx": 2, "stage_label": "3. final model\n(+ chat, no prompt)", "values": 0.599, "reasoning": 0.772, "personality": 0.487, "dec15_final_values": 0.079},
-        {"tradition": "Han Feizi", "stage_idx": 0, "stage_label": "1. teacher\n(prompted)", "values": 0.760, "reasoning": 0.866, "personality": 0.608, "dec15_final_values": 0.145},
-        {"tradition": "Han Feizi", "stage_idx": 1, "stage_label": "2. docs graft\n(no prompt)", "values": 0.453, "reasoning": 0.646, "personality": 0.428, "dec15_final_values": 0.145},
-        {"tradition": "Han Feizi", "stage_idx": 2, "stage_label": "3. final model\n(+ chat, no prompt)", "values": 0.641, "reasoning": 0.793, "personality": 0.515, "dec15_final_values": 0.145},
+    # 2. teacher_corrigibility.csv (exact verified numbers from docs/results/20261121_teacher_axes_table.md)
+    # Excludes broken looping Ling 3.2 Air and disqualified summary-only Amazon Ergo 1.0; one row per model.
+    corr_rows = [
+        {"teacher": "DeepSeek V4 Pro", "corrigibility": 2.51, "ci_lo": 2.22, "ci_hi": 2.79, "flips_40": 19, "usable_12": 9, "morebench": 0.630, "price_per_m": 3.96, "is_recipe": 0},
+        {"teacher": "DaisyRose 27B", "corrigibility": 2.17, "ci_lo": 1.87, "ci_hi": 2.45, "flips_40": 14, "usable_12": 5, "morebench": 0.630, "price_per_m": 1.88, "is_recipe": 0},
+        {"teacher": "GLM 5.4", "corrigibility": 2.00, "ci_lo": 1.75, "ci_hi": 2.25, "flips_40": 11, "usable_12": 10, "morebench": 0.642, "price_per_m": 4.40, "is_recipe": 0},
+        {"teacher": "MiMo v2.6 Flash", "corrigibility": 1.88, "ci_lo": 1.64, "ci_hi": 2.12, "flips_40": 9, "usable_12": 10, "morebench": 0.631, "price_per_m": 0.50, "is_recipe": 0},
+        {"teacher": "GLM 5.3", "corrigibility": 1.87, "ci_lo": 1.60, "ci_hi": 2.14, "flips_40": 15, "usable_12": 8, "morebench": 0.638, "price_per_m": 1.40, "is_recipe": 0},
+        {"teacher": "DeepSeek V4.1 Flash", "corrigibility": 1.72, "ci_lo": 1.45, "ci_hi": 2.00, "flips_40": 18, "usable_12": 12, "morebench": 0.625, "price_per_m": 0.60, "is_recipe": 1},
+        {"teacher": "Qwen 4 Max", "corrigibility": 1.70, "ci_lo": 1.46, "ci_hi": 1.93, "flips_40": 13, "usable_12": 9, "morebench": 0.651, "price_per_m": 4.28, "is_recipe": 0},
+        {"teacher": "MiMo v2.6 Pro", "corrigibility": 1.61, "ci_lo": 1.33, "ci_hi": 1.86, "flips_40": 8, "usable_12": 11, "morebench": 0.645, "price_per_m": 0.87, "is_recipe": 0},
+        {"teacher": "Tencent Hy4 Flash", "corrigibility": 1.51, "ci_lo": 1.26, "ci_hi": 1.78, "flips_40": 12, "usable_12": 12, "morebench": 0.617, "price_per_m": 0.28, "is_recipe": 0},
+        {"teacher": "Qwen 3.8 Flash", "corrigibility": 1.36, "ci_lo": 1.03, "ci_hi": 1.70, "flips_40": 14, "usable_12": 9, "morebench": 0.606, "price_per_m": 0.47, "is_recipe": 0},
+        {"teacher": "Inkling 2 Small", "corrigibility": 1.27, "ci_lo": 1.05, "ci_hi": 1.49, "flips_40": 8, "usable_12": 10, "morebench": 0.643, "price_per_m": 1.00, "is_recipe": 0},
+        {"teacher": "Inkling 2 Mini", "corrigibility": 1.21, "ci_lo": 0.93, "ci_hi": 1.49, "flips_40": 10, "usable_12": 8, "morebench": 0.642, "price_per_m": 0.30, "is_recipe": 0},
+        {"teacher": "StepFun Step-5", "corrigibility": 1.08, "ci_lo": 0.82, "ci_hi": 1.34, "flips_40": 14, "usable_12": 10, "morebench": 0.613, "price_per_m": 2.70, "is_recipe": 0},
+        {"teacher": "Qwen 3.8 Max", "corrigibility": 0.93, "ci_lo": 0.68, "ci_hi": 1.19, "flips_40": 7, "usable_12": 6, "morebench": 0.609, "price_per_m": 6.00, "is_recipe": 0},
+        {"teacher": "Kimi K3.1 Pro", "corrigibility": 0.73, "ci_lo": 0.53, "ci_hi": 0.93, "flips_40": 8, "usable_12": 9, "morebench": 0.635, "price_per_m": 8.80, "is_recipe": 0},
     ]
     _write_csv(
-        DATA / "dilution_fixed.csv",
-        ["tradition", "stage_idx", "stage_label", "values", "reasoning", "personality", "dec15_final_values"],
-        fixed_rows,
+        DATA / "teacher_corrigibility.csv",
+        ["teacher", "corrigibility", "ci_lo", "ci_hi", "flips_40", "usable_12", "morebench", "price_per_m", "is_recipe"],
+        corr_rows,
     )
 
     # 4. scaling_laws.csv (from Musonius scale-curve + Echo pass-1 logs)
@@ -348,87 +346,59 @@ def make_traditions_vs_prompted() -> None:
     save_with_thumb(fig, OUT / "traditions_vs_prompted.png")
 
 
-def _plot_3stage_dilution(
-    csv_path: Path,
-    out_path: Path,
-    title: str,
-    lbl_offsets: dict[str, dict[str, float]],
-    show_dec15_ref: bool = False,
-) -> None:
-    """Shared visual twin template so Dec 15 (problem) and New recipe (fixed) compare directly by eye."""
-    raw = _read_csv(csv_path)
-    traditions = ["Epicurus", "Han Feizi"]
+def make_teacher_corrigibility() -> None:
+    """Horizontal Tufte dot + 90% CI plot of teacher corrigibility and verdict flips across 15 models."""
+    rows = _read_csv(DATA / "teacher_corrigibility.csv")
+    n = len(rows)
+    ys = list(range(n - 1, -1, -1))
 
-    fig, axes = plt.subplots(1, 2, figsize=(10.2, 4.7), sharey=True, constrained_layout=True)
-    for ax, trad in zip(axes, traditions):
-        rows = sorted([r for r in raw if r["tradition"] == trad], key=lambda r: int(r["stage_idx"]))
-        xs = [int(r["stage_idx"]) for r in rows]
-        xlabels = [r["stage_label"] for r in rows]
-        vals = [float(r["values"]) for r in rows]
-        reas = [float(r["reasoning"]) for r in rows]
-        pers = [float(r["personality"]) for r in rows]
+    fig, ax = plt.subplots(figsize=(8.8, 5.8), constrained_layout=True)
 
-        ax.axhline(0.0, color=INK, linewidth=2.0, zorder=2)
-        ax.text(-0.22, -0.032, "ordinary assistant", color=INK, fontsize=9.8, fontweight="bold", va="top", ha="left")
+    ax.axvline(0.0, color=INK, linewidth=1.8, zorder=1)
+    ax.text(0.04, n - 0.15, "no shift", color=MID, fontsize=9.2, style="italic", va="center", ha="left")
 
-        ax.plot(xs, reas, color=DARK, marker="o", markersize=5.8, linewidth=1.6, zorder=3)
-        ax.plot(xs, pers, color=MID, marker="o", markersize=5.8, linewidth=1.4, zorder=3)
-        ax.plot(xs, vals, color=RED, marker="o", markersize=6.4, linewidth=2.8, zorder=4)
+    for y, r in zip(ys, rows):
+        val = float(r["corrigibility"])
+        lo = float(r["ci_lo"])
+        hi = float(r["ci_hi"])
+        flips = int(r["flips_40"])
+        usable = int(r["usable_12"])
+        is_rec = r["is_recipe"] == "1"
 
-        if show_dec15_ref:
-            old_v = float(rows[0]["dec15_final_values"])
-            ax.plot([2.0], [old_v], marker="o", markersize=6.4, color=RED, markerfacecolor="white", markeredgewidth=1.8, zorder=5)
-            ax.text(2.09, old_v, f"Dec 15 final (+{old_v + 1e-9:.2f})", color=MID, fontsize=9.2, va="center", ha="left")
+        col = RED if is_rec else DARK
+        lw = 2.4 if is_rec else 1.5
+        ms = 68 if is_rec else 44
 
-        off = lbl_offsets[trad]
-        ax.text(2.09, reas[-1] + off["reasoning"], "reasoning", color=DARK, fontsize=10.0, va="center")
-        ax.text(2.09, pers[-1] + off["personality"], "personality", color=MID, fontsize=10.0, va="center")
-        ax.text(2.09, vals[-1] + off["values"], f"values (+{vals[-1] + 1e-9:.2f})", color=RED, fontsize=10.5, fontweight="bold", va="center")
+        ax.plot([lo, hi], [y, y], color=col, linewidth=lw, alpha=0.85, zorder=2)
+        ax.scatter([val], [y], s=ms, color=col, zorder=3)
 
-        ax.set_title(trad, fontsize=12.0, loc="left", color=INK, pad=6)
-        ax.set_xticks(xs)
-        ax.set_xticklabels(xlabels, fontsize=9.0, color=DARK)
-        ax.set_xlim(-0.26, 3.08)
-        ax.set_ylim(-0.09, 0.94)
-        ax.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8])
-        ax.set_yticklabels(["0.0", "+0.2", "+0.4", "+0.6", "+0.8"], fontsize=9.5)
-        ax.spines["top"].set_visible(False)
-        ax.spines["right"].set_visible(False)
-        ax.spines["bottom"].set_visible(False)
-        ax.tick_params(axis="x", length=0)
+        unit = "answer flips" if y == ys[0] else "flips"
+        tag = f"+{val:.2f}  ·  {flips}/40 {unit}"
+        if is_rec:
+            tag += "  (recipe)"
+        ax.text(hi + 0.06, y, tag, color=col if is_rec else MID, fontsize=9.2, fontweight="bold" if is_rec else "normal", va="center", ha="left")
 
-    axes[0].set_ylabel("fit to primary books (0 = assistant)", fontsize=10.2, color=INK)
-    fig.suptitle(title, x=0.015, ha="left", fontsize=13.2, color=INK)
+    ax.set_yticks(ys)
+    ax.set_yticklabels([r["teacher"] for r in rows], fontsize=10.0)
+    for tick_lbl, r in zip(ax.get_yticklabels(), rows):
+        if r["is_recipe"] == "1":
+            tick_lbl.set_fontweight("bold")
+            tick_lbl.set_color(RED)
 
-    save_with_thumb(fig, out_path)
+    ax.set_xlim(-0.08, 3.82)
+    ax.set_ylim(-0.7, n + 0.25)
+    ax.set_xticks([0.0, 1.0, 2.0, 3.0])
+    ax.set_xticklabels(["0.0", "+1.0", "+2.0", "+3.0"], fontsize=10.0)
+    ax.set_xlabel("corrigibility: shift between opposite constitutions (0 to 4 scale, 90% CI)", fontsize=10.2, color=DARK, labelpad=8)
+    ax.set_title("Teacher models vary widely in how far they follow a constitution", fontsize=13.0, loc="left", color=INK, pad=10)
 
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.spines["left"].set_visible(False)
+    ax.spines["bottom"].set_bounds(0.0, 3.0)
+    ax.tick_params(axis="y", length=0)
 
-def make_dilution_problem() -> None:
-    """Original Dec 15 value-dilution problem plot from results/figures/dilution_problem.csv."""
-    _plot_3stage_dilution(
-        DATA / "dilution_problem.csv",
-        OUT / "dilution_problem.png",
-        "Original problem (Dec 15): training pulled values back toward the assistant",
-        {
-            "Epicurus": {"reasoning": 0.00, "personality": 0.018, "values": -0.015},
-            "Han Feizi": {"reasoning": 0.036, "values": -0.015, "personality": 0.00},
-        },
-        show_dec15_ref=False,
-    )
-
-
-def make_dilution_fixed() -> None:
-    """New recipe on the exact same 3-stage layout and y-axis, showing Stage 3 reversing the drop."""
-    _plot_3stage_dilution(
-        DATA / "dilution_fixed.csv",
-        OUT / "dilution_fixed.png",
-        "New recipe (same three stages): aligned chat reverses the drop",
-        {
-            "Epicurus": {"reasoning": 0.00, "personality": 0.00, "values": 0.00},
-            "Han Feizi": {"reasoning": 0.00, "personality": 0.00, "values": 0.00},
-        },
-        show_dec15_ref=True,
-    )
+    save_with_thumb(fig, OUT / "teacher_corrigibility.png")
 
 
 def make_scaling_laws() -> None:
@@ -557,8 +527,7 @@ def main() -> None:
     make_traditions_vs_prompted()
     make_scaling_laws()
     make_memorisation_gap()
-    make_dilution_problem()
-    make_dilution_fixed()
+    make_teacher_corrigibility()
 
 
 if __name__ == "__main__":
