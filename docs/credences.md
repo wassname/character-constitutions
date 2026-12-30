@@ -42,6 +42,16 @@ All runs below use calibrated `C*` (`ac97598` hard `step_back_frac=0.33` ceiling
 | **Post-hoc weight rescaling (`6` layerwise Fisher/`Loop-μP` + `4` Attn/MoE)** | **10-for-10 lost to uniform**; Probe 1 proved Pass-3 perturbation jumps `4×` (`35–46%`), requiring train-time per-pass LoRA / `Loop Dropout` | **Closed (user OK)** | [RJ 2026-12-30](../RESEARCH_JOURNAL.md) |
 | **Q8 Sequential vs Parallel (`v8`, `10.96M` tok, native `effort=0.7`)** | **Sequential won 2-for-2 (`e1` & `e2`):** `+25%` cliff (`70.5 vs 56.2`), `2×` moral (`1.81 vs 0.93`), `87% vs 56%` notes, `90%` AIME-60 (`c=0.79`); **Arm 3 Anti-Undo** cut neg modules `28→0/192` & `3.2×` Base gain (`OOD-51` live) | **Default (`Sequential`)** | [RJ 2026-12-30 07:35](../RESEARCH_JOURNAL.md) |
 
+### Scaling-law epistemics (what our scaling laws DO and DO NOT prove)
+
+1. **More tokens is NOT automatically better beyond `3M–6M` fresh tokens — two real limits showed up:**
+   - **Domain density beats raw volume:** Denser 94-book `primary100` (`4.7M` seen, `-0.018 nats/2×`, `val_nll 1.950`) slightly beat `2.4×` broader 128-book `stoic15m` (`11.1M` seen, `-0.014 nats/2×`, `val_nll 1.954`) on held-out classical Stoic chunks. Adding distant books lowers general FineWeb drift without deepening core Stoic NLL.
+   - **LoRA norm ceiling:** Base LoRA Frobenius norm grows with tokens; at `6M` Stage-1 Base we already had to lower `b*` (`0.40 → 0.25`) to hold effective norm (`frob* ≈ 24`) below the breakdown cliff. Scaling Stage-1 far past `6M–12M` hits diminishing returns per dollar unless rank/architecture or domain density keeps up.
+2. **We have a tight scaling law for NLL (`R² = 0.96–1.00`), NOT yet a tight predictive law for behavior:**
+   - Behavioral suites (`OOD-51` `n=51`) have `±1.5–2 pp` standard error — too noisy for a tight power-law fit.
+   - **Where NLL tracked behavior:** When data was clean, falling NLL lined up with better behavior (`Base-Echo e1` `1.950` beat Ep-2 `1.967` on `OOD-51` `+9.7% vs +7.8%`; `C3` `1.5M → 3M → 6M` climbed on Reasoning `+19.7% → +26.4%` and Moral `0.81 → 1.94`).
+   - **Where NLL decoupled from behavior:** When data had defects (`C1` `scale2500` `8×` identity collapse + `effort=high` forcing `effort=0.4` inference), `2.9M → 9.5M` kept dropping NLL and lifted the stability cliff `12.7×` while `OOD-51` Values plateaued. Always pair NLL curves with calibrated `OOD-51` and verbatim `spotcheck_eval.md`.
+
 ## Research priors & mechanisms (2026-12-28 literature + repo audit)
 
 These priors guide our scaling and anti-dilution experiments; each is archived in `docs/papers/` and remains subject to our own Inkling-2-Mini ablations:
