@@ -97,7 +97,8 @@ def _low_rank_dot(
 ) -> torch.Tensor:
     """Exact differentiable Frobenius inner product `<scale * B @ A, U @ V>_F`."""
     A32, B32 = A.float(), B.float()
-    U32, V32 = U.float(), V.float()
+    U32 = U.to(device=A.device, dtype=torch.float32)
+    V32 = V.to(device=A.device, dtype=torch.float32)
     if is_exp:
         # Broadcasts `[1 or E, r, out] @ [1 or E, out, R]` and `[1 or E, r, in] @ [1 or E, in, R]` -> `[E, r, R]`.
         BtU = torch.matmul(B32.transpose(-2, -1), U32)

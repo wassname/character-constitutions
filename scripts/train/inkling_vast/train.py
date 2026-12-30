@@ -1050,7 +1050,11 @@ def main() -> None:
         print(f"[PRE-MERGE] {json.dumps(pre_merge_meta)}", flush=True)
     ref_base_factors, ref_base_meta = None, None
     if ref_specs and a.mode == "chat":
-        dev = next(base_model.parameters()).device
+        # Avoid embed_tokens (Unsloth may offload embeddings to CPU); grab a decoder layer's device.
+        dev = next(
+            (p.device for n, p in base_model.named_parameters() if ".layers." in n),
+            next(base_model.parameters()).device,
+        )
         num_e = int(base_model.config.text_config.n_routed_experts)
         ref_base_factors, ref_base_meta = build_ref_base_factors(ref_specs, num_e, device=dev)
         print(f"[REF-BASE] {json.dumps(ref_base_meta)}", flush=True)
