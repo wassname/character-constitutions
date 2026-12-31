@@ -9,7 +9,7 @@ Measures per judge (all on cached replies, 0 LLM generation cost):
   6. Actual billed cost ($/1k pairs) and median latency
 
 Usage:
-  uv run scripts/eval/book_review/judge_bench.py   # writes results/figures/judge_bench.csv
+  uv run scripts/eval/book_review/bench/judge_bench.py   # writes results/figures/judge_bench.csv
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ from teacher_book_fit import (  # noqa: E402
     load_school_assets,
 )
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
 DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions"
 # Official unsubsidised list input prices ($/M) for :free / promotional OpenRouter endpoints
 LIST_INPUT_USD_PER_M: dict[str, float] = {

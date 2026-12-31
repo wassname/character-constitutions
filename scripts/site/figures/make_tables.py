@@ -12,7 +12,7 @@ import polars as pl
 from great_tables import GT, loc, style
 from ok_tables import cols_rank, subrow, to_markdown
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / "slop/generated_tables"
 
 

@@ -32,7 +32,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from charcon.data.synth.masking import grams, has_overlap
 from charcon.data.synth.openrouter import chat_completion, extract_reply, provider_policy
-from charcon.data.synth.paired_stylo import clean_book_prose, is_clean_book_paragraph, paired_stylo_hints
+from charcon.data.synth.style.paired_stylo import clean_book_prose, is_clean_book_paragraph, paired_stylo_hints
 from charcon.eval.constitution_audit import audit_constitution_slop, split_quotes_and_editorial
 from charcon.eval.dilution import _se, discover_peer_anchors
 from charcon.eval.jev import run_noncircular_jev

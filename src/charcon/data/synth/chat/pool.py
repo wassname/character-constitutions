@@ -11,7 +11,7 @@ from pathlib import Path
 
 from charcon.character import ROOT
 from charcon.data.synth.base.seeds import _discover_book_files
-from charcon.data.synth.batch_habits import (
+from charcon.data.synth.style.batch_habits import (
     batch_habit_anomalies,
     find_overused_good_move_excess,
     format_critique_reflex_block,
@@ -22,9 +22,9 @@ from charcon.data.synth.batch_habits import (
 )
 from charcon.data.synth.masking import grams
 from charcon.data.synth.openrouter import write_jsonl
-from charcon.data.synth.paired_stylo import load_paired_stylo
+from charcon.data.synth.style.paired_stylo import load_paired_stylo
 from charcon.data.synth.passage_rag import HybridPassageIndex, extract_clean_book_chunks, resolve_rag_books
-from charcon.data.synth.syntax_kl import TraditionSyntaxKL
+from charcon.data.synth.style.syntax_kl import TraditionSyntaxKL
 from .export import _ACTING_MENTION_TMPL, _collect_chat_vents
 from .review_edit import build_critique_prompt
 from .seeds import classify_chat_source_bucket, validate_chat_mix_quotas

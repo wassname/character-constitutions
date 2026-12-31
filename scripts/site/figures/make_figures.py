@@ -5,8 +5,8 @@
 """Generate Tufte-style figures for README.md and the study website from committed CSVs.
 
 Usage:
-  uv run scripts/site/make_figures.py               # render all 5 PNGs from results/figures/*.csv
-  uv run scripts/site/make_figures.py --export-csv  # refresh results/figures/*.csv from local logs first
+  uv run scripts/site/figures/make_figures.py               # render all 5 PNGs from results/figures/*.csv
+  uv run scripts/site/figures/make_figures.py --export-csv  # refresh results/figures/*.csv from local logs first
 
 Produces six PNGs (and 480px thumbnails in /tmp/charcon_thumbs/ for inspection):
   1. assets/plots/traditions_vs_prompted.png  -- 13 trained models vs system-prompting
@@ -30,7 +30,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from PIL import Image
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 DATA = ROOT / "results/figures"
 OUT = ROOT / "assets/plots"
 THUMBS = Path("/tmp/charcon_thumbs")
@@ -166,7 +166,7 @@ def export_csvs() -> None:
     })
     _write_csv(DATA / "traditions_vs_prompted.csv", ["slug", "label", "ood_values", "prompted_ood_values", "is_mean"], trad_rows)
 
-    # 2. teacher_book_fit.csv is generated directly by scripts/eval/book_review/teacher_book_fit.py
+    # 2. teacher_book_fit.csv is generated directly by scripts/eval/book_review/bench/teacher_book_fit.py
 
     # 4. scaling_laws.csv (from Musonius scale-curve + Echo pass-1 logs)
     logs_v7 = ROOT / ".local/vast_inkling/musonius_scale_curve_v7/box/train_logs"

@@ -5,8 +5,8 @@ Measures Values, Reasoning, and Personality on the site's standard scale:
   +1.0 = held-out primary book (Epicurus / Han Feizi)
 
 Usage:
-  uv run scripts/eval/book_review/teacher_book_fit.py --smoke   # 1-question connectivity check across all models
-  uv run scripts/eval/book_review/teacher_book_fit.py           # full 24-dilemma eval -> results/figures/teacher_book_fit.csv
+  uv run scripts/eval/book_review/bench/teacher_book_fit.py --smoke   # 1-question connectivity check across all models
+  uv run scripts/eval/book_review/bench/teacher_book_fit.py           # full 24-dilemma eval -> results/figures/teacher_book_fit.csv
 """
 from __future__ import annotations
 
@@ -25,10 +25,10 @@ import httpx
 import numpy as np
 
 # Import canonical rubric (AXES + difference_form with anti-length/diction guard) from sibling fit.py
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fit import AXES, difference_form  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
 BT_ROOT = ROOT / ".local/book_transfer"
 OUT_DIR = BT_ROOT / "teacher_book_fit"
 CSV_OUT = ROOT / "results/figures/teacher_book_fit.csv"

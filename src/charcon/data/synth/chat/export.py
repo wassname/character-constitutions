@@ -14,7 +14,7 @@ from charcon.character import ROOT
 from charcon.data.edit import apply as apply_edits
 from charcon.data.pipe import fill as fill_character
 from charcon.data.teach import MENTION_CHECK, MENTION_RULES
-from charcon.data.synth.diff_fmt import format_edit_block
+from charcon.data.synth.style.diff_fmt import format_edit_block
 from charcon.data.synth.masking import verify_native_reasoning
 from charcon.data.synth.openrouter import chat_completion, extract_reply, parse_json, provider_policy, read_jsonl, write_jsonl
 from .review_edit import _character_dict

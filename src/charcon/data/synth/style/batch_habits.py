@@ -22,7 +22,7 @@ from typing import Any
 
 from charcon.character import ROOT
 
-from .openrouter import chat_completion, extract_reply, parse_json, provider_policy
+from ..openrouter import chat_completion, extract_reply, parse_json, provider_policy
 
 _STOP = frozenset(
     "a an the and or but if then else when while where what which who whom whose how why "
@@ -473,7 +473,7 @@ def _load_peer_df_priors(exclude_slug: str, max_peers: int = 4) -> tuple[dict[st
 
 def scan_spec_batch(spec, rows: list[dict[str, Any]], *, min_cat_n: int = 20) -> dict[str, Any]:
     """Load spec's primary books, constitution/notes, native_help, and leave-tradition-out peers, then scan."""
-    from .book_hygiene import is_blacklisted_book, slice_omnibus_lines
+    from ..book_hygiene import is_blacklisted_book, slice_omnibus_lines
     from .docs import _discover_book_files
     from .passage_rag import resolve_rag_books
 

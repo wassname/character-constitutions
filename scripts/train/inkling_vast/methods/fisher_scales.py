@@ -230,6 +230,10 @@ def compute_fisher_scales(
     from tml_renderers import renderers as tml_renderers
 
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import sys as _sys
+    _parent = str(Path(__file__).resolve().parents[1])
+    if _parent not in _sys.path:
+        _sys.path.insert(0, _parent)
     from merge import load_adapter_factors, sum_target_delta
 
     t0 = time.time()

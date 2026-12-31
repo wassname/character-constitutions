@@ -849,7 +849,7 @@ def test_statistical_ai_stink_detector_ranks_human_below_llm():
 
 def test_paired_stylo_filters_indexes_intros_and_proper_nouns(tmp_path: Path):
     """Paired-completion stylometry filters book indexes/intros, excludes proper nouns, and stays out of Stage 2 teacher_sys."""
-    from charcon.data.synth.paired_stylo import (
+    from charcon.data.synth.style.paired_stylo import (
         fit_paired_stylo,
         format_paired_style_block,
         is_clean_book_paragraph,
@@ -897,7 +897,7 @@ def test_paired_stylo_filters_indexes_intros_and_proper_nouns(tmp_path: Path):
     hints = paired_stylo_hints("He looked upon the household and turned toward the counsel.", fitted)
     assert hints["paired_ai_per_100w"] > 0 and "upon" in hints["stylo_tells"]
 
-    from charcon.data.synth.paired_stylo import build_stylo_rewrite_user_prompt, needs_stylo_second_pass
+    from charcon.data.synth.style.paired_stylo import build_stylo_rewrite_user_prompt, needs_stylo_second_pass
 
     assert needs_stylo_second_pass({"paired_ai_per_100w": 4.2, "tic_counts": {}}, threshold=3.5)
     assert needs_stylo_second_pass({"paired_ai_per_100w": 1.0, "tic_counts": {"house_plainly": 1}}, threshold=3.5)
@@ -910,7 +910,7 @@ def test_devitgen_pass2_invariants():
     """Lock in Pass-2 full-trace dev-it-gen fixes: OCR filters, curly-quote edit apply, clean Stage 2 review_sys/voice_block/hints."""
     from charcon.data.edit import apply as apply_chat_edits
     from charcon.data.synth.docs import apply_doc_edits
-    from charcon.data.synth.paired_stylo import clean_book_prose, is_clean_book_paragraph
+    from charcon.data.synth.style.paired_stylo import clean_book_prose, is_clean_book_paragraph
     from charcon.data.synth.traces import build_chat_prompts, regex_hints
 
     # 1. OCR tilde artifacts and ALL-CAPS running page headers rejected; hyphen breaks & escapes cleaned
@@ -1472,7 +1472,7 @@ def test_adaptive_dose_sweep_to_failure():
 def test_stage2_anti_victorian_aphorism_identity_and_showcase_cards(tmp_path: Path):
     """Lock in anti-Victorian Stage 2 stylo mode, AI-aphorism detection, 2x direct identity repeats, and showcase cards."""
     import importlib.util
-    from charcon.data.synth.paired_stylo import build_stylo_rewrite_user_prompt, needs_stylo_second_pass
+    from charcon.data.synth.style.paired_stylo import build_stylo_rewrite_user_prompt, needs_stylo_second_pass
     from charcon.data.synth.traces import _apply_turn1_identity_rule, regex_hints
 
     # 1. General stacked antithesis flagged by regex_hints / needs_stylo_second_pass
@@ -2101,7 +2101,7 @@ def test_full_pipeline_audit_fixes_stages_0_to_4(tmp_path: Path, monkeypatch):
     from charcon.data.teach import REVIEW as TEACH_REVIEW
     assert "NEVER require a value or ethos that is NOT" in TEACH_REVIEW
     # (b) OCR / translator commentary filters catch _h¤,1, backticks, split apostrophes, trailing page numbers, and headnotes
-    from charcon.data.synth.paired_stylo import is_clean_book_paragraph
+    from charcon.data.synth.style.paired_stylo import is_clean_book_paragraph
     assert not is_clean_book_paragraph(
         "East of Yueh they abandon the elder, say' ing: `It is not right to live with a ghost.' "
         "When a parent dies they perform the ancient rite of the hill tribes before burying the bones in silence. "
@@ -2297,7 +2297,7 @@ def test_pass2_audit_six_gpu_fixes(tmp_path: Path, monkeypatch):
 
 def test_chat_surgical_json_pass2_invariants():
     from charcon.data.synth.masking import grams
-    from charcon.data.synth.paired_stylo import (
+    from charcon.data.synth.style.paired_stylo import (
         apply_chat_surgical_edits,
         build_chat_surgical_pass2_prompt,
         needs_chat_surgical_pass2,
@@ -2395,7 +2395,7 @@ def test_q3_false_positive_fixes_and_train_per_row_effort(tmp_path: Path, monkey
     import importlib.util
     import sys
     import types
-    from charcon.data.synth.paired_stylo import needs_chat_surgical_pass2
+    from charcon.data.synth.style.paired_stylo import needs_chat_surgical_pass2
     from charcon.data.synth.traces import note_edit_hints, regex_hints
 
     # 1. Bare "the prompt" in prompt-writing / base-model tasks must NOT trigger prompt-obedience hints
@@ -2539,7 +2539,7 @@ def test_q3_false_positive_fixes_and_train_per_row_effort(tmp_path: Path, monkey
 
 def test_batch_habits_zero_wordlist_rediscovery_and_triage(tmp_path: Path):
     """Verify $0 4-channel batch habit discovery (0 book-vocab FPs, Simpson's paradox) and 3-class triage routing."""
-    from charcon.data.synth.batch_habits import (
+    from charcon.data.synth.style.batch_habits import (
         batch_habit_anomalies,
         find_overused_good_move_excess,
         format_critique_reflex_block,
@@ -2646,7 +2646,7 @@ def test_fisher_frob_norm_and_echo_llr_guards(tmp_path: Path, monkeypatch):
     import sys
     import types
 
-    fs_sp = importlib.util.spec_from_file_location("fisher_scales_test", ROOT / "scripts/train/inkling_vast/fisher_scales.py")
+    fs_sp = importlib.util.spec_from_file_location("fisher_scales_test", ROOT / "scripts/train/inkling_vast/methods/fisher_scales.py")
     assert fs_sp and fs_sp.loader
     fs = importlib.util.module_from_spec(fs_sp)
     fs_sp.loader.exec_module(fs)
@@ -2716,7 +2716,7 @@ def test_fisher_frob_norm_and_echo_llr_guards(tmp_path: Path, monkeypatch):
     el_src = (ROOT / "scripts/train/inkling_vast/experiments/echo_llr_score.py").read_text()
     assert "assert matched == len(factors)" in el_src
     assert "--sanity-book-jsonl" in el_src
-    fs_src = (ROOT / "scripts/train/inkling_vast/fisher_scales.py").read_text()
+    fs_src = (ROOT / "scripts/train/inkling_vast/methods/fisher_scales.py").read_text()
     assert "assert matched == adapter_nkeys[aname]" in fs_src
     assert 'default="chat"' in fs_src and "default=0.4" in fs_src
 
@@ -2726,7 +2726,7 @@ def test_fisher_looped_moe_correction_and_overthinking_heuristics(tmp_path: Path
     import importlib.util
     import types
 
-    fs_sp = importlib.util.spec_from_file_location("fisher_loop_test", ROOT / "scripts/train/inkling_vast/fisher_scales.py")
+    fs_sp = importlib.util.spec_from_file_location("fisher_loop_test", ROOT / "scripts/train/inkling_vast/methods/fisher_scales.py")
     assert fs_sp and fs_sp.loader
     fs = importlib.util.module_from_spec(fs_sp)
     fs_sp.loader.exec_module(fs)
@@ -2925,7 +2925,7 @@ def test_anti_undo_and_base_replay_wiring(monkeypatch):
         monkeypatch.setitem(sys.modules, "tml_renderers.chat", fake_tml.chat)
         monkeypatch.setitem(sys.modules, "tml_renderers.renderers", fake_tml.renderers)
 
-    au_sp = importlib.util.spec_from_file_location("anti_undo_test", ROOT / "scripts/train/inkling_vast/anti_undo.py")
+    au_sp = importlib.util.spec_from_file_location("anti_undo_test", ROOT / "scripts/train/inkling_vast/methods/anti_undo.py")
     assert au_sp and au_sp.loader
     au = importlib.util.module_from_spec(au_sp)
     au_sp.loader.exec_module(au)
@@ -2955,7 +2955,7 @@ def test_anti_undo_and_base_replay_wiring(monkeypatch):
 
 
 def test_v8_chat_prep_ordinary_max_chars_and_syntax_kl_identity_exclusion(tmp_path: Path):
-    from charcon.data.synth.paired_stylo import needs_chat_surgical_pass2
+    from charcon.data.synth.style.paired_stylo import needs_chat_surgical_pass2
     from charcon.data.synth.traces import load_ordinary_prompts
 
     # 1. load_ordinary_prompts accepts clean micro/creative/code/multilingual prompts (4..2400c) and rejects >2400c or persona/harm
@@ -3066,7 +3066,7 @@ def test_v8_chat_prep_ordinary_max_chars_and_syntax_kl_identity_exclusion(tmp_pa
     assert not ORDINARY_SKIP_RX.search("Write a haiku about warm sunlight.")
 
     # 1b-cjk-pass2. Character-based length_drop guard in apply_chat_surgical_edits does NOT falsely reject CJK replies
-    from charcon.data.synth.paired_stylo import apply_chat_surgical_edits
+    from charcon.data.synth.style.paired_stylo import apply_chat_surgical_edits
 
     cjk_reply = "使用头孢菌素类的药物之后不能饮酒，plainly，因为有可能会诱发双硫仑样反应导致乙醛蓄积。"
     ed_cjk, app_cjk, sk_cjk = apply_chat_surgical_edits(cjk_reply, [{"old": "，plainly，", "new": "，"}])
@@ -3447,9 +3447,9 @@ def test_task19a_all_traditions_book_hygiene_and_code_paths(tmp_path: Path):
         check_chunk_genre_hygiene,
         is_blacklisted_book,
     )
-    from charcon.data.synth.paired_stylo import sample_clean_book_prefixes
+    from charcon.data.synth.style.paired_stylo import sample_clean_book_prefixes
     from charcon.data.synth.passage_rag import expand_rag_book_collection
-    from charcon.data.synth.syntax_kl import _load_clean_book_paragraphs
+    from charcon.data.synth.style.syntax_kl import _load_clean_book_paragraphs
 
     # 1. Newly discovered bad books across all non-Musonius / non-Legalist traditions
     for bad in (

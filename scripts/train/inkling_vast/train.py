@@ -38,8 +38,9 @@ from safetensors.torch import save_file  # noqa: E402
 from tml_renderers import chat as tml_chat  # noqa: E402
 from tml_renderers import renderers as tml_renderers  # noqa: E402
 
-if str(Path(__file__).resolve().parent) not in sys.path:
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+for _p in (Path(__file__).resolve().parent, Path(__file__).resolve().parent / "methods"):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
 from base_echo_format import (  # noqa: E402
     EOT_ID,
     FORBIDDEN_BASE_MARKERS,

@@ -115,6 +115,10 @@ def build_ref_base_factors(
     store_dtype: torch.dtype | None = None,
 ) -> tuple[dict[str, tuple[torch.Tensor, torch.Tensor, float, bool]], dict[str, Any]]:
     """Build low-rank `(U, V, frob_norm, is_exp)` factors for `sum_k c_k dW_k` from `merge.py` specs."""
+    import sys as _sys
+    _parent = str(Path(__file__).resolve().parents[1])
+    if _parent not in _sys.path:
+        _sys.path.insert(0, _parent)
     from merge import parse_adapter_specs
 
     if store_dtype is None:

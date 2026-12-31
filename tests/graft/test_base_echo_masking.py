@@ -9,6 +9,7 @@ import tiktoken
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/train/inkling_vast"))
+sys.path.insert(0, str(ROOT / "scripts/train/inkling_vast/methods"))
 sys.path.insert(0, str(ROOT / "scripts/experiments"))
 
 from base_echo_format import EOT_ID, FORBIDDEN_BASE_MARKERS, encode_base_example

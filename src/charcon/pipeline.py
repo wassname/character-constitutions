@@ -212,7 +212,7 @@ class ChatState:
 class LoadChatSeedsAndQuotas(DataStep[ChatState]):
     ordinary_count: int | None = None
     identity_count: int | None = None
-    lasr_chat_count: int = 0
+    lasr_chat_count: int = 20
     lasr_all_traits: bool = False
     allow_unbalanced_mix: bool = False
     native_help_file: str | Path | None = None
@@ -548,6 +548,7 @@ class NativeChat(Stage):
     dilemma_effort: str | None = None
     max_redraws: int = 2
     ordinary_count: int = 180
+    lasr_chat_count: int = 20
     syntax_kl_frac: float | None = None
     pipeline: DataPipe[ChatState] | None = None
     fast_dev_run: bool = False
@@ -560,7 +561,8 @@ class NativeChat(Stage):
         cmd = [
             sys.executable, str(ROOT / "scripts/graft/02_chat_traces.py"), ctx.slug, "all",
             "--teacher", self.teacher, "--effort", self.effort, "--max-redraws", str(self.max_redraws),
-            "--ordinary-count", str(self.ordinary_count), "--out", str(ctx.chat_out),
+            "--ordinary-count", str(self.ordinary_count), "--lasr-chat-count", str(self.lasr_chat_count),
+            "--out", str(ctx.chat_out),
         ]
         if self.dilemma_effort:
             cmd.extend(["--dilemma-effort", self.dilemma_effort])

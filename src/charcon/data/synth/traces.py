@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .openrouter import chat_completion  # noqa: F401 (monkeypatch hook)
-from .syntax_kl import TraditionSyntaxKL, build_or_load_syntax_kl  # noqa: F401 (monkeypatch hook)
+from .style.syntax_kl import TraditionSyntaxKL, build_or_load_syntax_kl  # noqa: F401 (monkeypatch hook)
 from .chat.seeds import (  # noqa: F401
     ORDINARY_SKIP_RX,
     _ordinary_len_bucket,

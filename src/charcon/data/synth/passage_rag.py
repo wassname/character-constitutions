@@ -30,7 +30,7 @@ from ...spec import DEFAULT_LIBRARY
 from .masking import grams, has_overlap
 from .book_hygiene import check_chunk_genre_hygiene, is_blacklisted_book, slice_omnibus_lines
 from .openrouter import ensure_api_keys, ssl_context
-from .paired_stylo import clean_book_prose, is_clean_book_paragraph
+from .style.paired_stylo import clean_book_prose, is_clean_book_paragraph
 
 EMBEDDINGS_ENDPOINT = "https://openrouter.ai/api/v1/embeddings"
 DEFAULT_EMBED_MODEL = "openai/text-embedding-3-small"

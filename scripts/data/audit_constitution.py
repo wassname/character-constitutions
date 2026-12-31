@@ -12,7 +12,7 @@ import argparse
 import json
 from pathlib import Path
 
-from charcon.data.synth.paired_stylo import load_paired_stylo
+from charcon.data.synth.style.paired_stylo import load_paired_stylo
 from charcon.eval.constitution_audit import audit_constitution_slop
 from charcon.eval.pilot_checks import discover_constitutions, run_ngram_audit
 from charcon.spec import resolve_spec

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from charcon.data.synth.syntax_kl import TraditionSyntaxKL, tokenize_syntax
+from charcon.data.synth.style.syntax_kl import TraditionSyntaxKL, tokenize_syntax
 
 
 def test_tokenize_syntax_strips_code_and_masks_cosplay_nouns() -> None:

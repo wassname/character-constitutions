@@ -27,7 +27,7 @@ from charcon.data.synth.masking import grams, has_overlap
 from charcon.data.synth.passage_rag import HybridPassageIndex, _has_ocr_garble, resolve_rag_books, resolve_voice_books
 from charcon.spec import load_config, load_prompts, resolve_spec
 from charcon.data.synth.openrouter import chat_completion, ensure_api_keys, extract_reply
-from charcon.data.synth.paired_stylo import build_paired_stylo, clean_book_prose
+from charcon.data.synth.style.paired_stylo import build_paired_stylo, clean_book_prose
 from charcon.spec import BP, DEFAULT_LIBRARY
 
 

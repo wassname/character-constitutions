@@ -273,7 +273,7 @@ def main() -> None:
 
     # 5c. Verify Hopkins et al. (2026) Fisher layerwise scales + merge.py --layer-scales
     fisher_out = SMOKE_DIR / "fisher_out"
-    run_py("fisher_scales.py", [
+    run_py("methods/fisher_scales.py", [
         "--model", str(tiny_dir), *tok_arg, "--calib-data", str(SYNTH_DATA),
         "--n-samples", "2", "--max-len", "64",
         "--adapters", f"chat={SMOKE_DIR / 'train_chat/adapter'}",

@@ -15,8 +15,8 @@ from statistics import median
 from typing import Any
 
 from charcon.character import ROOT, strip_comments
-from charcon.data.synth.diff_fmt import inline_word_diff
-from charcon.data.synth.paired_stylo import format_paired_style_block, paired_stylo_hints
+from charcon.data.synth.style.diff_fmt import inline_word_diff
+from charcon.data.synth.style.paired_stylo import format_paired_style_block, paired_stylo_hints
 from charcon.eval.pilot_checks import (
     _read_constitution_parts,
     discover_constitutions,

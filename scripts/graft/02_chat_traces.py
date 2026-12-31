@@ -26,7 +26,7 @@ def main() -> None:
     ap.add_argument("--chat-pool", default=None, help="Override paths.chat_pool (e.g. configs/graft/chat_pool_combined.jsonl)")
     ap.add_argument("--identity-count", type=int, default=None, help="Override count of identity prompts")
     ap.add_argument("--ordinary-count", type=int, default=None, help="Override count of ordinary in-character everyday prompts")
-    ap.add_argument("--lasr-chat-count", type=int, default=0, help="Append N self-contained difficult-advice prompts from data/pools/lasr/stage_7_sft.jsonl")
+    ap.add_argument("--lasr-chat-count", type=int, default=None, help="Override count of non-refusal boundary LASR prompts (default from config: 20, ~5% share)")
     ap.add_argument("--lasr-all-traits", action="store_true", help="Include all 9 LASR traits (disables default t5/t8/t9 non-refusal boundary slice filter)")
     ap.add_argument("--allow-unbalanced-mix", action="store_true", help="Bypass per-source chat mix quota guards (for explicit ablations only)")
     ap.add_argument("--pilot-count", type=int, default=None, help="Override pilot stratified sample size (default from config: 12)")
@@ -57,7 +57,7 @@ def main() -> None:
         ordinary_effort=args.effort or cfg["chat_elicit"]["teacher_effort"],
         ordinary_count=int(cfg["chat_elicit"].get("ordinary_count", 180)) if args.ordinary_count is None else args.ordinary_count,
         identity_count=args.identity_count,
-        lasr_chat_count=args.lasr_chat_count,
+        lasr_chat_count=0 if args.fast_dev_run else (int(cfg["chat_elicit"].get("lasr_chat_count", 20)) if args.lasr_chat_count is None else args.lasr_chat_count),
         lasr_all_traits=args.lasr_all_traits,
         allow_unbalanced_mix=args.allow_unbalanced_mix,
         native_help_file=args.native_help_file,

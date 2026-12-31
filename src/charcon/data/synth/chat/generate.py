@@ -6,11 +6,11 @@ import re
 from pathlib import Path
 
 from charcon.data.edit import apply as apply_edits
-from charcon.data.synth.batch_habits import match_row_discovered_reflexes
-from charcon.data.synth.diff_fmt import format_edit_block
+from charcon.data.synth.style.batch_habits import match_row_discovered_reflexes
+from charcon.data.synth.style.diff_fmt import format_edit_block
 from charcon.data.synth.masking import has_overlap
 from charcon.data.synth.openrouter import chat_completion, extract_reply, parse_json, provider_policy
-from charcon.data.synth.paired_stylo import (
+from charcon.data.synth.style.paired_stylo import (
     apply_chat_surgical_edits,
     build_chat_surgical_pass2_prompt,
     build_stylo_rewrite_user_prompt,

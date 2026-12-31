@@ -26,8 +26,8 @@ from typing import Any
 from charcon.character import ROOT
 from charcon.eval.stylometry import _STOPWORDS
 
-from .book_hygiene import check_chunk_genre_hygiene, is_blacklisted_book, slice_omnibus_lines
-from .masking import grams, has_overlap
+from ..book_hygiene import check_chunk_genre_hygiene, is_blacklisted_book, slice_omnibus_lines
+from ..masking import grams, has_overlap
 from .paired_stylo import _strip_gutenberg, clean_book_prose, is_clean_book_paragraph
 
 _CODE_RE = re.compile(r"```.*?```", re.S)

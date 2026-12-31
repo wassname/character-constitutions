@@ -12,7 +12,7 @@ from charcon.data.pipe import fill as fill_character
 from charcon.data.teach import CHECK, MENTION_CHECK, MENTION_RULES, REVIEW, TIC, _student_base
 from charcon.data.synth.base.review_edit import clean_contrast_for_teacher, sanitize_stale_tml_maker
 from charcon.data.synth.openrouter import _cache_key, chat_completion, extract_reply, provider_policy
-from charcon.data.synth.paired_stylo import (
+from charcon.data.synth.style.paired_stylo import (
     clean_book_prose,
     format_paired_style_block,
     is_clean_book_paragraph,

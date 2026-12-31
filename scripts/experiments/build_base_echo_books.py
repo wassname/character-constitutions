@@ -43,7 +43,7 @@ from charcon.data.synth.book_hygiene import (
 )
 from charcon.data.synth.masking import grams, has_overlap
 from charcon.data.synth.openrouter import chat_completion, ensure_api_keys, extract_reply, provider_policy
-from charcon.data.synth.paired_stylo import _HTML_OR_OCR_RE, _INDEX_TUPLE_RE, _strip_gutenberg
+from charcon.data.synth.style.paired_stylo import _HTML_OR_OCR_RE, _INDEX_TUPLE_RE, _strip_gutenberg
 from charcon.data.synth.passage_rag import resolve_voice_books
 from charcon.spec import load_config, resolve_spec
 

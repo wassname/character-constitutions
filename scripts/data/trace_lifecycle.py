@@ -19,7 +19,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from charcon.data.synth.diff_fmt import inline_word_diff as _inline_word_diff
+from charcon.data.synth.style.diff_fmt import inline_word_diff as _inline_word_diff
 
 
 def _md_quote(text: str) -> str:

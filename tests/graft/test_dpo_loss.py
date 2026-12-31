@@ -17,6 +17,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/train/inkling_vast"))
+sys.path.insert(0, str(ROOT / "scripts/train/inkling_vast/methods"))
 sys.path.insert(0, str(ROOT / "scripts/train/inkling_vast/experiments"))
 
 from dpo_loss import TML_TRANSITION, extract_reply_only_labels  # noqa: E402

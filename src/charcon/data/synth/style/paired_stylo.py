@@ -24,9 +24,9 @@ from typing import Any
 from charcon.character import ROOT
 from charcon.eval.stylometry import HOUSE_TIC_PATTERNS, _STOPWORDS, _extract_stink_feats, _stink_toks, score_ai_stink
 
-from .book_hygiene import check_chunk_genre_hygiene, is_blacklisted_book, slice_omnibus_lines
-from .masking import grams, has_overlap
-from .openrouter import chat_completion, extract_reply
+from ..book_hygiene import check_chunk_genre_hygiene, is_blacklisted_book, slice_omnibus_lines
+from ..masking import grams, has_overlap
+from ..openrouter import chat_completion, extract_reply
 
 _EDITORIAL_RE = re.compile(
     r"\b(?:translator|translated\s+by|introduction|gutenberg|copyright|footnote|appendix|"

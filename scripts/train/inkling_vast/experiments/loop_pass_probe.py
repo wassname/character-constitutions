@@ -256,7 +256,8 @@ def _apply_delta_diff(model, resolved_new: list, resolved_old: list, num_experts
     import sys
     import torch
 
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "methods"))
     from merge import sum_target_delta
 
     # Combine new (+coef) and old (-coef) into one additive pass to avoid drift
