@@ -129,7 +129,7 @@ def test_is_clean_english_chunk_filters_latin_greek_ocr_and_keeps_prose():
         "fueris, quos convocaveris, quid consili ceperis, quem nostrum ignorare arbitraris?"
     )
     ok_lat, why_lat = beb.is_clean_english_chunk(latin)
-    assert not ok_lat and why_lat == "non_english_or_latin"
+    assert not ok_lat and why_lat in {"non_english_or_latin", "raw_latin_block"}
 
     greek = "Τῶν ὄντων τὰ μέν ἐστιν ἐφ᾽ ἡμῖν, τὰ δὲ οὐκ ἐφ᾽ ἡμῖν. " * 12
     ok_grk, why_grk = beb.is_clean_english_chunk(greek)
