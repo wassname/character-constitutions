@@ -52,7 +52,8 @@ base_prose:
   modern_seeds: 200
   story_seeds: 400
   lasr_seeds: 500
-  # Raw books alone hurt OOD Val (-0.06, docs/credences.md); keep a modest primary ratio here and test Echo outline-conditioned voice separately (docs/papers/2026_fulcrum_echo.md).
+  # Mix clean primary books directly inside this single Stage-1 Base adapter (never train a separate book adapter);
+  # all book paths pass through src/charcon/data/synth/book_hygiene.py (plays/speeches/OCR/bilingual junk filtered).
   primary_token_ratio: 0.18
   target_words_per_doc: 1050
   min_words: 300
@@ -135,7 +136,7 @@ train:
   # Hold Instruct Chat Frobenius norm <= ~30 (scale LR by T^-0.25 or 1 epoch) and share --lora-seed 42 across
   # traditions so adapters live in one input subspace for PCA/control subtraction (Persona Geology 2026).
   rank: 32
-  # C3 + Base-Echo scaling (2026-12-29/30): 1 epoch of fresh tokens beats multi-epoch repeats (Ep-2 memorizes immediately).
+  # Stage-1 fresh-token scaling (2026-12-29/30): 1 epoch of fresh tokens beats multi-epoch repeats (Ep-2 memorizes immediately).
   base_epochs: 1
   base_batch: 8
   base_lr_scale: 0.5
