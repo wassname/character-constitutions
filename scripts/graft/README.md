@@ -1,10 +1,11 @@
 # Constitutional Grafting Pipeline CLIs
 
-Numbered stage entry points for the unified 4-step DAG (`src/charcon/book_pipeline/main.py`, [configs/graft/README.md](../../configs/graft/README.md)):
+Start at [scripts/main.py](../main.py) → [src/charcon/main.py](../../src/charcon/main.py) for the one-screen executable DAG (`base_docs_pipeline()`, `chat_traces_pipeline()`, `grafting_pipeline()`). Run `python scripts/main.py stoic-musonius --dry-run` or `--mermaid` to inspect every stage and sub-step.
 
-0. `00_anchors.py` — once-per-constitution Rule 4 anchors (Opus contrastive priority guide + disjoint held-out book/spec contrast).
-1. `01_base_prose.py` — 12-case conflict-density pilot gate, 1-principle rotated anti-tic Base prose, Flash audit + spotcheck, verified ~255k-token export.
-2. `02_chat_elicit.py` — neutral dilemma/witness pool + 15% unmodified native Inkling-2-Mini help traces, real native DeepSeek `<think>`, edit-before-filter (`teach.py`), native-reasoning & `check_notes` guards.
-3. Stage 3 (`scripts/train/inkling_vast/`) — Vast BF16 LoRA (`r=32`) Base + shared FineWeb control (`−20%`) + native-reasoning Chat SFT + full-rank MXFP8 merge (`just graft-train`).
-4. `04_eval.py` — full standardized evaluation gate (Dev-12 & OOD-16 non-circular Book+Opus Jev, `$0` Echo, witness-2, GSM8K 60, Praxis 120, `finished↑` AIME 2024+2025, read-only notes scoring).
-5. `05_probe.py` — maintained 12-item comparison probe for testing teacher models (`teachers`) or acting/voice prompts (`prompts`) with keep rate, `<think>` shorthand, excerpt copying, and Echo metrics.
+0. `00_anchors.py` & `00b_build_rag.py` — per-constitution Rule-1 anchors (contrastive priority guide, held-out book contrast, review guide) and wide book RAG index (`src/charcon/data/synth/passage_rag.py`).
+1. `01_synth_docs.py` — Stage 1 plain-text Base docs + ~18% clean primary books (`src/charcon/data/synth/base/{seeds,review_edit,generate,export}.py`).
+2. `02_chat_traces.py` — Stage 2 native-`<think>` Chat traces + edit-before-filter + 4-gram syntax-KL redraw + batch habits (`src/charcon/data/synth/chat/{seeds,review_edit,generate,pool,export}.py`).
+3. `03_dev_check.py` — fast `$0` GPU OpenRouter check (`just dev-check <slug>`).
+4. Stage 3 ([scripts/train/inkling_vast/](../train/inkling_vast/)) — Vast BF16 LoRA (`r=32`) Base + `-20%` FineWeb control + Sequential Stage-2 Chat SFT + full-rank MXFP8 merge + sweep-to-failure (`C*`).
+5. `04_eval.py` — book-disjoint Jev 1.16 evaluation, Echo stylometry, GSM8K, Praxis, AIME, and read-only working-notes audit (`src/charcon/eval/`).
+6. `05_probe.py` & `06_export_hf.py` — teacher/prompt comparison probes and gated Hugging Face adapter export.

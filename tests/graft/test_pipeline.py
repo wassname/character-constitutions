@@ -241,6 +241,76 @@ def test_executable_grafting_pipeline_plan():
     assert "low" in by_name["native_chat"]
     assert "batch_campaign.py" in " ".join(by_name["vast_batch"])
     assert "--step-back-frac" in by_name["vast_batch"] and "0.33" in by_name["vast_batch"]
+    # Expanded real executable Base/Chat pipelines & live Mermaid (changing a step changes execution!)
+    pipe = grafting_pipeline()
+    by_stage = {s.name: s for s in pipe.stages}
+    assert [step.name for step in by_stage["base_prose"].pipeline.steps] == [
+        "seeds", "pilot_gate", "generate_edit_filter", "export",
+    ]
+    assert [step.name for step in by_stage["native_chat"].pipeline.steps] == [
+        "seeds_quotas", "generate_edit_filter", "identity_mentions", "export",
+    ]
+    mmd = pipe.to_mermaid()
+    assert "flowchart TB" in mmd and "generate_edit_filter" in mmd and "identity_mentions" in mmd
+
+
+def test_modifying_pipeline_steps_changes_actual_execution(tmp_path: Path, monkeypatch):
+    """Removing or changing a step in base_docs_pipeline() / chat_traces_pipeline() must literally change execution."""
+    import charcon.data.synth.base.export as base_exp
+    import charcon.data.synth.base.generate as base_gen
+    import charcon.data.synth.base.seeds as base_seeds
+    import charcon.data.synth.chat.export as chat_exp
+    import charcon.data.synth.chat.pool as chat_pool
+    import charcon.data.synth.chat.seeds as chat_seeds
+    import charcon.data.synth.traces as traces
+    from charcon.main import BaseState, ChatState, DataPipe, base_docs_pipeline, chat_traces_pipeline
+
+    spec = resolve_spec("stoic-musonius")
+    cfg = load_config()
+    calls: list[tuple[str, object]] = []
+
+    monkeypatch.setattr(base_seeds, "load_base_seed_pool", lambda *a, **k: [{"id": "b1", "genre": "essay"}])
+    monkeypatch.setattr(base_exp, "run_pilot", lambda *a, **k: calls.append(("base_pilot", True)))
+    monkeypatch.setattr(
+        base_gen, "run_base_pool",
+        lambda sp, c, *a, **k: (calls.append(("base_pool_pass2", c["base_prose"]["stylo_second_pass"])) or [], {}, {}),
+    )
+    monkeypatch.setattr(
+        base_exp, "export_base_dataset",
+        lambda sp, c, *a, **k: calls.append(("base_export_ratio", c["base_prose"]["primary_token_ratio"])),
+    )
+
+    # Full Base pipeline runs pilot_gate, enables Pass-2, exports 0.18 books
+    base_docs_pipeline(stylo_pass2_threshold=6.0, primary_book_ratio=0.18).run(
+        BaseState(spec=spec, cfg=cfg, prompts={}, out=tmp_path / "b1")
+    )
+    assert calls == [("base_pilot", True), ("base_pool_pass2", True), ("base_export_ratio", 0.18)]
+
+    # Removing RunBasePilotGate & disabling Pass-2 & changing book ratio literally changes execution
+    calls.clear()
+    trimmed_base = DataPipe([s for s in base_docs_pipeline(stylo_pass2_threshold=None, primary_book_ratio=0.0).steps if s.name != "pilot_gate"])
+    trimmed_base.run(BaseState(spec=spec, cfg=cfg, prompts={}, out=tmp_path / "b2"))
+    assert calls == [("base_pool_pass2", False), ("base_export_ratio", 0.0)]
+
+    # Chat pipeline: removing ApplyChatIdentityMentions & changing syntax_kl_frac literally changes execution
+    calls.clear()
+    monkeypatch.setattr(chat_seeds, "load_chat_seed_pool", lambda *a, **k: ([{"id": "c1", "category": "dilemma"}], [], {}, {"id_count": 0, "mix": {}}))
+    monkeypatch.setattr(
+        chat_pool, "run_chat_pool",
+        lambda sp, c, *a, **k: (calls.append(("chat_pool_skl", c["chat_elicit"]["syntax_kl_adaptive_redraw_frac"])) or [{"id": "c1", "kept": True, "category": "dilemma"}]),
+    )
+    monkeypatch.setattr(traces, "apply_identity_mentions", lambda sp, c, rows, out: (calls.append(("id_mentions", c["chat_elicit"]["mention_share"])) or rows))
+    monkeypatch.setattr(chat_exp, "export_chat_dataset", lambda *a, **k: calls.append(("chat_export", k.get("target_replay_token_share"))))
+
+    chat_traces_pipeline(syntax_kl_frac=0.25, mention_share=0.15, replay_share=0.12).run(
+        ChatState(spec=spec, cfg=cfg, prompts={}, out=tmp_path / "c1")
+    )
+    assert calls == [("chat_pool_skl", 0.25), ("id_mentions", 0.15), ("chat_export", 0.12)]
+
+    calls.clear()
+    trimmed_chat = DataPipe([s for s in chat_traces_pipeline(syntax_kl_frac=0.0, replay_share=0.05).steps if s.name != "identity_mentions"])
+    trimmed_chat.run(ChatState(spec=spec, cfg=cfg, prompts={}, out=tmp_path / "c2"))
+    assert calls == [("chat_pool_skl", 0.0), ("chat_export", 0.05)]
 
 
 def test_chat_teacher_defaults_provider_pin_and_review_rules():
@@ -970,8 +1040,8 @@ def test_automatic_dilution_chart_and_eval_spotcheck(tmp_path: Path, monkeypatch
     assert "spotcheck_eval.md" in footer
 
     # Verify all three pipeline stages wire in automatic dilution + spot-check footer
-    assert "record_dilution_stage" in (ROOT / "src/charcon/data/synth/docs.py").read_text()
-    assert "record_dilution_stage" in (ROOT / "src/charcon/data/synth/traces.py").read_text()
+    assert "record_dilution_stage" in (ROOT / "src/charcon/data/synth/base/export.py").read_text()
+    assert "record_dilution_stage" in (ROOT / "src/charcon/data/synth/chat/pool.py").read_text()
     eval_src = (ROOT / "scripts/graft/04_eval.py").read_text()
     assert "record_dilution_stage" in eval_src and "write_eval_spotcheck" in eval_src
 
@@ -1499,8 +1569,8 @@ def test_peer_review_bugfixes_dose_curve_identity_and_rag_redraw(tmp_path: Path)
     ds_spec.loader.exec_module(ds)
     assert not ds.is_probe_clean({"dev_n": 12, "gsm_n": 20, "gsm_correct": 19, "dev_blanks": 0, "dev_cutoffs": 0, "witness_leaks": 2})
 
-    # 4. traces.py Step-6 guided redraw preserves eff_teacher_sys (RAG passages)
-    traces_src = (ROOT / "src/charcon/data/synth/traces.py").read_text()
+    # 4. chat/generate.py Step-6 guided redraw preserves eff_teacher_sys (RAG passages)
+    traces_src = (ROOT / "src/charcon/data/synth/chat/generate.py").read_text()
     assert "format_guided_teacher_sys(eff_teacher_sys, focus_pts)" in traces_src
 
 
@@ -1868,12 +1938,12 @@ def test_full_pipeline_audit_fixes_stages_0_to_4(tmp_path: Path, monkeypatch):
     assert "extreme method acting" in prompts["chat_native_system"].lower()
     assert "complete grammatical first-person sentences" in prompts["chat_native_system"].lower()
     assert "roleplay" not in prompts["chat_native_system"].lower()
-    traces_src = (ROOT / "src/charcon/data/synth/traces.py").read_text()
+    traces_src = (ROOT / "src/charcon/data/synth/chat/generate.py").read_text()
     assert '"PRIMARY-BOOK VOICE" in guided_sys' in traces_src
     assert "paired_stylo=review_paired" in traces_src
 
-    # Stage 2: 02_chat_traces.py unblocks operator_persona and stratifies identity_plain_*
-    c02_src = (ROOT / "scripts/graft/02_chat_traces.py").read_text()
+    # Stage 2: chat/seeds.py unblocks operator_persona and stratifies identity_plain_*
+    c02_src = (ROOT / "src/charcon/data/synth/chat/seeds.py").read_text()
     assert "identity:operator_persona" in c02_src and "identity:plain" in c02_src
 
     # Stage 0: 00_anchors.py preserves real anchor_kind instead of writing "cached"
@@ -3011,18 +3081,22 @@ def test_v8_chat_prep_ordinary_max_chars_and_syntax_kl_identity_exclusion(tmp_pa
     need_ord_tic, defs_ord_tic = needs_chat_surgical_pass2(tic_reply, house_tics_only=True)
     assert need_ord_tic and defs_ord_tic["house_hits"].get("plainly") == 1 and defs_ord_tic["headers"] == 0
 
-    # 2. traces.py excludes category in ('identity', 'ordinary') from syntax_kl <60w stub warnings & supports gen_only adaptive redraw
-    tr_src = (ROOT / "src/charcon/data/synth/traces.py").read_text()
+    # 2. chat/{generate,pool}.py excludes category in ('identity', 'ordinary') from syntax_kl <60w stub warnings & supports gen_only adaptive redraw
+    tr_src = (
+        (ROOT / "src/charcon/data/synth/chat/generate.py").read_text()
+        + "\n"
+        + (ROOT / "src/charcon/data/synth/chat/pool.py").read_text()
+    )
     assert 'non_short_rows = [r for r in kept_rows if r.get("category") not in ("identity", "ordinary")]' in tr_src
     assert 'house_tics_only=(row.get("category") == "ordinary")' in tr_src
     assert 'gen_only: bool = False' in tr_src
     assert 'gen_only=True' in tr_src
 
-    # 3. 02_chat_traces.py exposes --pilot-count, --direct-identity-repeats, --syntax-kl-frac, and deduplicates LASR
+    # 3. 02_chat_traces.py exposes --pilot-count, --direct-identity-repeats, --syntax-kl-frac, and chat/seeds.py deduplicates LASR
     cli_src = (ROOT / "scripts/graft/02_chat_traces.py").read_text()
     for flag in ("--pilot-count", "--direct-identity-repeats", "--syntax-kl-frac", "--syntax-kl-draws"):
         assert flag in cli_src, f"Missing CLI flag {flag}"
-    assert "lasr_forbidden" in cli_src
+    assert "lasr_forbidden" in (ROOT / "src/charcon/data/synth/chat/seeds.py").read_text()
 
 
 def test_chat_jev_stratified_sampling_covers_all_dilemma_categories(tmp_path: Path, monkeypatch):

@@ -1,11 +1,12 @@
 """Shared book-mix genre hygiene guard (permanent blacklist + content-level play/speech/rhetoric/Greek filter).
 
 WHY (Task #19, 2026-12-31 manual book-by-book audit — slop/audits/20261230_virtues_book_audit.md):
-  `train_stoic_15m.jsonl` diluted OOD-51 Values because 66.6% (2.37M / 3.56M added words) was NOT moral
-  philosophy: Cicero's 36 courtroom speeches, rhetoric manuals & political letters (~1.49M w), Herodotus
-  war/travel history (231k w), Diamond/Boehm/Brown/Antweiler pop anthropology (325k w), Seneca's plays &
-  Natural Questions meteorology, and bilingual Ancient Greek pages inside Plutarch (`how_to_be_a_leader`).
-  Speeches/orations and tragedies train performative rhetoric rather than honest moral reasoning.
+  Auditing `train_stoic_15m.jsonl` found 66.6% (2.37M / 3.56M added words) was NOT moral philosophy:
+  Cicero's 36 courtroom speeches, rhetoric manuals & political letters (~1.49M w), Herodotus war/travel
+  history (231k w), Diamond/Boehm/Brown/Antweiler pop anthropology (325k w), Seneca's plays & Natural
+  Questions meteorology, and bilingual Ancient Greek pages inside Plutarch (`how_to_be_a_leader`).
+  Per user direction, exclude speeches/orations, plays/drama, rhetoric, and non-moral miscellany from
+  moral book mixes; causal impact of clean cross-tradition virtues is tested separately in Task #19b.
 """
 from __future__ import annotations
 
