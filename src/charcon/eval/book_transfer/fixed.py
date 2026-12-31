@@ -2,8 +2,8 @@
 import sys
 from itertools import product
 
-from book_missing_choices import ROOT, indexed
-from book_other_endings import ENDINGS, inputs, sample
+from charcon.eval.book_transfer.choices import ROOT, indexed
+from charcon.eval.book_transfer.endings import ENDINGS, inputs, sample
 from charcon.data.files import read_jsonl, write_jsonl
 
 
@@ -29,7 +29,7 @@ def panel(school):
             yield dict(id=f'{case}:{first}:{second}', question=stem, first=texts[first], second=texts[second])
 
 
-if __name__ == '__main__':
+def main():
     school, = sys.argv[1:]
     records = list(panel(school))
     assert len({p['id'] for p in records}) == len(records) == 84

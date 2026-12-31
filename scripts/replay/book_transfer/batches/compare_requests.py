@@ -1,7 +1,9 @@
 """Same teacher, same request, omitted system message. Diagnostic only. — PI/OpenAI"""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from book_transfer_batch import ROOT, read_jsonl, write_jsonl, load_config
+from charcon.data.batches import load_config
+from charcon.data.files import read_jsonl, write_jsonl
+from charcon.eval.book_transfer.choices import ROOT
 from charcon.data.generate import params
 from charcon.data.model_requests import message_parts, request_key, request_messages, send_cached_request
 

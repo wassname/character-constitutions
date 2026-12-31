@@ -3,10 +3,10 @@ from collections import Counter
 from itertools import product
 from statistics import mean
 
-from book_fixed_endings import panel
-from book_missing_choices import AXES, ROOT, indexed
-from book_other_endings import ENDINGS, pairs
-from book_other_endings_read import averages, fmt, verified_scores
+from charcon.eval.book_transfer.fixed import panel
+from charcon.eval.book_transfer.choices import AXES, ROOT, indexed
+from charcon.eval.book_transfer.endings import ENDINGS, pairs
+from charcon.eval.book_transfer.scores import averages, fmt, verified_scores
 
 
 def report(school):

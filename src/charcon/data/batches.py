@@ -30,7 +30,8 @@ def check_constitution(folder: Path, character: dict) -> None:
 
 
 # PI/OpenAI: stage numbers, one table: chats 02 seeds .. 14 export.
-STAGES = {"seed_pool": 1, "classify_seeds": 1, "seed_classes": 1, "seeds": 2, "requests": 3, "generate": 4, "regex": 5, "jev": 6, "judge": 7, "decides": 8, "decision_order": 9, "author_filters": 10, "edit": 11,
+STAGES = {"docexport": 9,  # The held-out check also reads archived document batches.
+          "seed_pool": 1, "classify_seeds": 1, "seed_classes": 1, "seeds": 2, "requests": 3, "generate": 4, "regex": 5, "jev": 6, "judge": 7, "decides": 8, "decision_order": 9, "author_filters": 10, "edit": 11,
           "edit2": 12, "factcheck": 13, "trace_judge": 13.5, "export": 14, "review": 11, "check": 12, "seedreview": 2.5, "redraw": 12.5, "tidy": 12.6, "mention": 12.7,  # review/check: the simple pipeline (teach.py)
            # 13.5 -> 13b_: added after the export number was fixed
           }

@@ -4,8 +4,8 @@ from collections import Counter
 from itertools import product
 from pathlib import Path
 
-from book_missing_choices import ROOT, indexed
-from book_review_asides import GUIDANCE
+from charcon.eval.book_transfer.choices import ROOT, indexed
+from charcon.eval.book_transfer.asides import GUIDANCE
 from charcon.data.edit import apply
 from charcon.data.model_requests import message_parts, request_key
 from charcon.data.files import read_jsonl

@@ -4,8 +4,8 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from itertools import combinations
 
-from book_missing_choices import ROOT
-from book_other_endings import sample
+from charcon.eval.book_transfer.choices import ROOT
+from charcon.eval.book_transfer.endings import sample
 from charcon.data.generate import Generate, params, with_constitution
 from charcon.data.model_requests import request_messages
 from charcon.data.files import read_jsonl, write_jsonl
@@ -113,7 +113,7 @@ def pairs(results, study='priorities'):
                        first=results[f'{case}:{a}']['answer'], second=results[f'{case}:{b}']['answer'])
 
 
-if __name__ == '__main__':
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--draw', type=int, default=0)
     parser.add_argument('--sample', action='store_true')

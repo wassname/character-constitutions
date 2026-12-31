@@ -3,8 +3,8 @@ import json
 from collections import Counter, defaultdict
 from statistics import mean
 
-from book_missing_choices import AXES, ROOT, compare, indexed
-from book_other_endings import ENDINGS, inputs, pairs, sample
+from charcon.eval.book_transfer.choices import AXES, ROOT, compare, indexed
+from charcon.eval.book_transfer.endings import ENDINGS, inputs, pairs, sample
 from charcon.character import book_context, load_character
 
 
@@ -78,7 +78,7 @@ def report(school, cost):
     print('blind order gap > .30',sum(s['scores'][a]['contrast_order_gap'] > .30 for s in scores.values() for a in AXES))
 
 
-if __name__ == '__main__':
+def main():
     cost = Counter()
     for school in ('epicurus', 'hanfei'):
         report(school, cost)

@@ -6,8 +6,8 @@ from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from itertools import product
 
-from book_missing_choices import ROOT, indexed
-from book_priorities import save
+from charcon.eval.book_transfer.choices import ROOT, indexed
+from charcon.eval.book_transfer.priorities import save
 from charcon.data import model_requests as api
 from charcon.data.export import segments
 from charcon.data.files import read_jsonl

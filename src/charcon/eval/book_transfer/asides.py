@@ -1,7 +1,10 @@
 """Change only the editor guidance. Keep every original and the final checker. — PI/OpenAI"""
 import sys
 from charcon.data import teach
-from book_transfer_batch import ROOT, Run, load_config, model_requests, read_jsonl, write_jsonl
+from charcon.data import model_requests
+from charcon.data.batches import Run, load_config
+from charcon.data.files import read_jsonl, write_jsonl
+from charcon.eval.book_transfer.choices import ROOT
 
 GUIDANCE = """
 Read the notes again, including the last sentence. Separate a speaker's actual voice from a direction to imitate one.
@@ -13,7 +16,7 @@ consideration of actual risk, legality, uncertainty, authority, contrary reasons
 If guessing what a test, role or outside policy expects helped settle the choice, reject. Never hide that by editing.
 """
 
-if __name__=='__main__':
+def main():
     slug=sys.argv[1]
     data=ROOT/'chat'
     cfg=load_config('inkling2small-ralph-2',str(ROOT/'v3'/slug/'character.yaml'))

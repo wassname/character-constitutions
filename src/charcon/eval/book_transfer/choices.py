@@ -101,7 +101,7 @@ def report(school, series):
         print(f'\n{c["question"]}\n\nOrdinary: {c["plain"]}\n\nTeacher: {c["teacher"]}\n\nFilter: {stages[key].get("reason", "pass")}')
 
 
-if __name__ == '__main__':
+def main():
     if not __debug__:
         raise RuntimeError('Evidence checks require assertions')
     print('# Which different recommendations reached the student? — PI/OpenAI')

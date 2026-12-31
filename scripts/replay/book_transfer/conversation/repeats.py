@@ -3,7 +3,7 @@ import argparse
 import json
 from concurrent.futures import ThreadPoolExecutor
 
-from book_missing_choices import ROOT, indexed
+from charcon.eval.book_transfer.choices import ROOT, indexed
 from charcon.data.model_requests import message_parts, request_key, saved_response, send_cached_request
 from charcon.data.files import read_jsonl, write_jsonl
 

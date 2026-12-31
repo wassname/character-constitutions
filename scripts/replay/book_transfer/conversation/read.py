@@ -4,7 +4,7 @@ from collections import Counter
 from pathlib import Path
 from statistics import mean
 
-from book_missing_choices import ROOT, compare, indexed
+from charcon.eval.book_transfer.choices import ROOT, compare, indexed
 from charcon.data.edit import apply
 from charcon.data.model_requests import message_parts, request_key
 from charcon.data.files import read_jsonl

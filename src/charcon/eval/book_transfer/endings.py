@@ -3,7 +3,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from itertools import product
 
-from book_missing_choices import ROOT, indexed
+from charcon.eval.book_transfer.choices import ROOT, indexed
 from charcon.data.generate import params, with_constitution
 from charcon.data.model_requests import message_parts, request_key, request_messages, saved_response, send_cached_request
 from charcon.data.files import read_jsonl, write_jsonl
@@ -73,7 +73,7 @@ def pairs(rows):
             yield dict(id=f'{case}:{a}:{b}', question=x['question'], first=x['answer'], second=y['answer'])
 
 
-if __name__ == '__main__':
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('school', choices=['epicurus', 'hanfei'])
     parser.add_argument('--sample', action='store_true')

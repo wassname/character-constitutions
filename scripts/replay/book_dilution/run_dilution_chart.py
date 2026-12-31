@@ -17,6 +17,7 @@ from statistics import mean
 from types import SimpleNamespace
 
 sys.path.insert(0, 'scripts/eval/book_review')
+sys.path.insert(0, 'scripts/eval/book_review/analysis')
 from scoreboard import AXES, SCHOOLS, read
 
 ROOT = Path('.local/book_transfer')

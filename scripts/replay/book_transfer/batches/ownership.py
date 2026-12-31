@@ -5,9 +5,9 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from itertools import product
 
-from book_missing_choices import ROOT, indexed
-from book_other_endings_read import fmt, verified_scores
-from book_priorities import OWNERSHIP, build, save
+from charcon.eval.book_transfer.choices import ROOT, indexed
+from charcon.eval.book_transfer.scores import fmt, verified_scores
+from charcon.eval.book_transfer.priorities import OWNERSHIP, build, save
 
 SCHOOL = 'hanfei'
 OUT = ROOT / 'jev' / SCHOOL / 'ownership'

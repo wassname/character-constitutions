@@ -2,9 +2,9 @@
 import sys
 from collections import Counter, defaultdict
 
-from book_missing_choices import AXES, ROOT, indexed
-from book_other_endings_read import averages, fmt, verified_scores
-from book_priorities import PASSAGES, build, pairs
+from charcon.eval.book_transfer.choices import AXES, ROOT, indexed
+from charcon.eval.book_transfer.scores import averages, fmt, verified_scores
+from charcon.eval.book_transfer.priorities import PASSAGES, build, pairs
 
 
 def read(draws, study='priorities'):

@@ -1,7 +1,7 @@
 """Read labels for 30 paired requests; no training selection. — PI/OpenAI"""
 from statistics import mean
 
-from book_missing_choices import ROOT, compare, indexed
+from charcon.eval.book_transfer.choices import ROOT, compare, indexed
 
 # Read in context, not a text classifier. Keys mark guesses about the intended answer or test. — PI/OpenAI
 GUESSES = {
