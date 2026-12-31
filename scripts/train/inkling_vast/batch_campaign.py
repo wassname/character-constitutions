@@ -526,6 +526,11 @@ def stage_local_campaign_box(
     pkg_dir = Path(__file__).resolve().parent
     for pyf in pkg_dir.glob("*.py"):
         shutil.copy2(pyf, box / "scripts" / pyf.name)
+    methods_dir = pkg_dir / "methods"
+    if methods_dir.is_dir():
+        (box / "scripts/methods").mkdir(parents=True, exist_ok=True)
+        for pyf in methods_dir.glob("*.py"):
+            shutil.copy2(pyf, box / "scripts/methods" / pyf.name)
     spec_pl = ROOT / "scripts/train/spectral_plugin.py"
     if spec_pl.is_file():
         shutil.copy2(spec_pl, box / "scripts/spectral_plugin.py")
