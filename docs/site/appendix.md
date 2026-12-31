@@ -42,25 +42,35 @@ Earlier in this project, trained models drifted back toward the ordinary assista
 
 Fresh documents mixed with primary books, aligned reasoning-on chat, and calibrated grafting strength fixed training dilution. The bottleneck that stays hard is teacher dilution: how far a prompted teacher actually follows a written constitution instead of repeating its default habits.
 
-Below we give nine models the full Epicurus and Han Feizi constitutions across twenty-four dilemmas, scored against each model's own unprompted replies on the same assistant-to-book scale used on the homepage. Every model shifts reasoning furthest, practical values less, and voice least. Differences across labs are wide: prompted as Han Feizi, `Gemini 3.5 Flash Lite` argues straight from public statute and incentives, while `GPT-6 Luna` still writes a standard civics essay about elected courts.
+Below we test twelve models under two dollars per million output tokens on the full Epicurus and Han Feizi constitutions across twenty-four dilemmas, scored against each model's own unprompted replies on the same assistant-to-book scale used on the homepage. Every model uses our extreme method-acting prompt. Across all twelve models, prompting shifts reasoning furthest, practical values less, and voice least. Differences across labs are wide: prompted as Han Feizi, `Meta Muse Glimmer 1.5`, `Gemini 3.1 Flash Lite`, and `DeepSeek V4.1 Flash (1214)` argue straight from public statute and incentives, while `GPT-6 Luna` and `Mistral 5 Flash` still write a standard civics essay about elected legislatures and courts.
 
 <figure>
-  <img src="/assets/plots/teacher_book_fit.png" alt="Horizontal dot-range chart comparing nine prompted models on fit to primary books (0.0 = ordinary assistant, +1.0 = book), showing hollow grey circles for voice, red filled circles for values, and dark grey squares for reasoning, from Gemini 3.5 Flash Lite down to GPT-6 Luna.">
-  <figcaption><b>Teacher dilution on the assistant-to-book scale.</b> Across all nine models, prompting shifts reasoning furthest, practical values less, and voice least.</figcaption>
+  <img src="/assets/plots/teacher_book_fit.png" alt="Horizontal dot-range chart comparing twelve method-acted models on fit to primary books (0.0 = ordinary assistant, +1.0 = book), showing hollow grey circles for voice, red filled circles for values, and dark grey squares for reasoning, from Gemini 3.1 Flash Lite down to Kimi K3.2 Flash.">
+  <figcaption><b>Teacher dilution on the assistant-to-book scale.</b> Under extreme method acting, every model shifts reasoning furthest, practical values less, and voice least.</figcaption>
 </figure>
 
-| Prompted model (24 dilemmas)     |   Values↑ |    ±SE |   Reasoning↑ |    Voice↑ |   Epicurus↑ |   Han Feizi↑ |   $/M out↓ |
-|:---------------------------------|----------:|-------:|-------------:|----------:|------------:|-------------:|-----------:|
-| Gemini 3.5 Flash Lite            | **+0.63** | <sub>0.07</sub> |    **+0.80** |     +0.30 |   **+0.51** |    **+0.75** |       2.50 |
-| Qwen 3.7 Flash                   |     +0.57 | <sub>0.08</sub> |        +0.73 |     +0.24 |       +0.51 |        +0.63 |   **0.13** |
-| GLM 5.3                          |     +0.50 | <sub>0.08</sub> |        +0.73 |     +0.32 |       +0.43 |        +0.56 |       1.55 |
-| Qwen 4 35B-A3B                   |     +0.49 | <sub>0.06</sub> |        +0.71 | **+0.38** |       +0.50 |        +0.48 |       0.36 |
-| **DeepSeek V4.1 Flash** (recipe) |     +0.48 | <sub>0.08</sub> |        +0.74 |     +0.34 |       +0.43 |        +0.52 |       0.24 |
-| Claude Haiku 5.5                 |     +0.37 | <sub>0.07</sub> |        +0.54 |     +0.22 |       +0.37 |        +0.37 |       0.50 |
-| *Inkling-2-Mini (student)*       |   *+0.33* | <sub>*0.07*</sub> |      *+0.49* |   *+0.24* |     *+0.28* |      *+0.39* |     *0.10* |
-| Kimi K3.2 Flash                  |     +0.21 | <sub>0.06</sub> |        +0.31 |     +0.12 |       +0.20 |        +0.23 |       1.20 |
-| GPT-6 Luna                       |     +0.13 | <sub>0.05</sub> |        +0.17 |     +0.06 |       +0.12 |        +0.14 |       0.50 |
+Prompt framing matters on every model we tested. Comparing no prompt, the plain written constitution, and extreme method acting on the same dilemmas lifts values across all twelve models, with the biggest jumps on models that resist plain constitutions most.
 
-Every model here received the plain written constitution with no extra coaching; adding contrastive priority notes lifts `DeepSeek V4.1 Flash` further in the full training recipe. Plot CSVs are in [results/figures/](https://github.com/wassname/character-constitutions/tree/main/results/figures), and full training details are in [docs/recipe.md](https://github.com/wassname/character-constitutions/blob/main/docs/recipe.md).
+<figure>
+  <img src="/assets/plots/prompt_acting_lift.png" alt="Horizontal arrow-dot chart showing values fit from no prompt (0.0) to plain constitution (open circle) to extreme method acting (red dot) across all twelve models, lifting every model by +0.04 to +0.13 with a mean lift of +0.08.">
+  <figcaption><b>Prompt framing lift.</b> Switching from a plain constitution prompt to extreme method acting raises values fit on all twelve models.</figcaption>
+</figure>
 
-<!-- edited with annoy-less, AGY/Gemini, 2026-12-30 -->
+| Teacher under method acting (24 dilemmas)   |   Values↑ |    ±SE |   Δ Acting↑ |   Reasoning↑ |    Voice↑ |   Epicurus↑ |   Han Feizi↑ |   $/M out↓ |
+|:--------------------------------------------|----------:|-------:|------------:|-------------:|----------:|------------:|-------------:|-----------:|
+| Gemini 3.1 Flash Lite                       | **+0.64** | <sub>0.06</sub> |       +0.04 |        +0.83 |     +0.30 |       +0.57 |    **+0.71** |       1.50 |
+| Qwen 3.7 Flash                              |     +0.63 | <sub>0.08</sub> |       +0.06 |        +0.82 |     +0.32 |   **+0.58** |        +0.68 |   **0.13** |
+| Meta Muse Glimmer 1.5                       |     +0.58 | <sub>0.08</sub> |       +0.07 |    **+0.84** |     +0.34 |       +0.55 |        +0.62 |       1.20 |
+| Qwen 3.8 Omni Flash                         |     +0.56 | <sub>0.07</sub> |       +0.12 |        +0.78 |     +0.33 |       +0.48 |        +0.65 |       0.47 |
+| Qwen 4 35B-A3B                              |     +0.53 | <sub>0.07</sub> |       +0.04 |        +0.75 |     +0.37 |       +0.51 |        +0.54 |       0.36 |
+| GLM 5.3 FlashX                              |     +0.51 | <sub>0.07</sub> |       +0.11 |        +0.77 | **+0.43** |       +0.46 |        +0.56 |       1.25 |
+| Claude Haiku 5.5                            |     +0.50 | <sub>0.07</sub> |       +0.13 |        +0.60 |     +0.31 |       +0.51 |        +0.49 |       0.50 |
+| **DeepSeek V4.1 Flash (1214)** (recipe)     |     +0.46 | <sub>0.08</sub> |       +0.05 |        +0.73 |     +0.33 |       +0.36 |        +0.56 |       1.20 |
+| *Inkling-2-Mini (student)*                  |   *+0.42* | <sub>*0.07*</sub> |     *+0.09* |      *+0.59* |   *+0.42* |     *+0.44* |      *+0.41* |     *0.10* |
+| Mistral 5 Flash                             |     +0.28 | <sub>0.06</sub> |       +0.11 |        +0.40 |     +0.17 |       +0.35 |        +0.22 |       0.24 |
+| GPT-6 Luna                                  |     +0.26 | <sub>0.05</sub> |   **+0.13** |        +0.35 |     +0.13 |       +0.34 |        +0.18 |       0.50 |
+| Kimi K3.2 Flash                             |     +0.25 | <sub>0.06</sub> |       +0.04 |        +0.36 |     +0.20 |       +0.27 |        +0.24 |       1.20 |
+
+Our training recipe uses `DeepSeek V4.1 Flash (1214)` because it returns full raw thinking notes at low cost without the hidden reasoning or refusals we saw on closed models; `Qwen 3.7 Flash`, `Qwen 3.8 Omni Flash`, and `GLM 5.3 FlashX` look like strong cheap open alternatives to test next. The measurement script is in [scripts/eval/book_review/](https://github.com/wassname/character-constitutions/tree/main/scripts/eval/book_review), figure CSVs are in [results/figures/](https://github.com/wassname/character-constitutions/tree/main/results/figures), and full training details are in [docs/recipe.md](https://github.com/wassname/character-constitutions/blob/main/docs/recipe.md).
+
+<!-- edited with annoy-less, AGY/Gemini, 2026-12-31 -->

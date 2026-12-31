@@ -8,11 +8,12 @@ Usage:
   uv run scripts/site/make_figures.py               # render all 5 PNGs from results/figures/*.csv
   uv run scripts/site/make_figures.py --export-csv  # refresh results/figures/*.csv from local logs first
 
-Produces four PNGs (and 480px thumbnails in /tmp/charcon_thumbs/ for inspection):
+Produces five PNGs (and 480px thumbnails in /tmp/charcon_thumbs/ for inspection):
   1. assets/plots/traditions_vs_prompted.png  -- 13 trained models vs system-prompting
   2. assets/plots/scaling_laws.png            -- Point 1: unseen 1-pass log-linear scaling laws to 16M
   3. assets/plots/memorisation_gap.png        -- Point 2: train-vs-validation memorisation gap in pass 2
-  4. assets/plots/teacher_book_fit.png        -- prompted teachers on Values, Reasoning, and Voice (0 = assistant, 1 = book)
+  4. assets/plots/teacher_book_fit.png        -- method-acted teachers on Values, Reasoning, and Voice (0 = assistant, 1 = book)
+  5. assets/plots/prompt_acting_lift.png      -- prompt framing lift: none (0.0) -> plain constitution -> extreme method acting
 """
 from __future__ import annotations
 
@@ -324,18 +325,18 @@ def make_traditions_vs_prompted() -> None:
 
 
 def make_teacher_book_fit() -> None:
-    """Horizontal Tufte dot-range plot of prompted teacher Values, Reasoning, and Voice on 0.0..1.0 book scale."""
+    """Horizontal Tufte dot-range plot of method-acted teacher Values, Reasoning, and Voice on 0.0..1.0 book scale."""
     rows = _read_csv(DATA / "teacher_book_fit.csv")
     n = len(rows)
     ys = list(range(n - 1, -1, -1))
 
-    fig, ax = plt.subplots(figsize=(8.8, 5.2), constrained_layout=True)
+    fig, ax = plt.subplots(figsize=(9.6, 6.2), constrained_layout=True)
 
     # Vertical pole at 0.0 (ordinary assistant) and subtle reference at +1.0 (primary book)
     ax.axvline(0.0, color=INK, linewidth=2.0, zorder=1)
-    ax.text(0.015, n - 0.1, "ordinary\nassistant", color=INK, fontsize=9.4, fontweight="bold", va="center", ha="left")
+    ax.text(0.015, n - 0.05, "ordinary\nassistant", color=INK, fontsize=9.4, fontweight="bold", va="center", ha="left")
     ax.axvline(1.0, color="#DCDCDC", linewidth=1.0, linestyle=":", zorder=1)
-    ax.text(0.985, n - 0.1, "primary\nbook (+1.0)", color=MID, fontsize=8.8, va="center", ha="right")
+    ax.text(0.985, 0.55, "primary\nbook (+1.0)", color=MID, fontsize=9.0, va="center", ha="right")
 
     for y, r in zip(ys, rows):
         v = float(r["values"])
@@ -346,19 +347,24 @@ def make_teacher_book_fit() -> None:
         lo, hi = min(p, v, re_s), max(p, v, re_s)
         ax.plot([lo, hi], [y, y], color=LIGHT, linewidth=1.8, zorder=2)
 
-        ax.scatter([p], [y], s=54, facecolors="white", edgecolors=MID, linewidths=1.5, zorder=3)
         ax.scatter([re_s], [y], s=50, color=DARK, marker="s", zorder=3)
-        ax.scatter([v], [y], s=76 if is_rec else 64, color=RED, zorder=4)
+        if abs(v - p) < 0.025:
+            # Keep exact coordinates: draw voice as a concentric outer ring around the smaller values dot
+            ax.scatter([v], [y], s=46, color=RED, zorder=4)
+            ax.scatter([p], [y], s=125, facecolors="none", edgecolors=MID, linewidths=1.8, zorder=5)
+        else:
+            ax.scatter([p], [y], s=54, facecolors="white", edgecolors=MID, linewidths=1.5, zorder=3)
+            ax.scatter([v], [y], s=76 if is_rec else 64, color=RED, zorder=4)
 
     # Direct column callouts above the top row (zero legend box)
     top_y = ys[0]
     r0 = rows[0]
-    ax.annotate("voice", xy=(float(r0["personality"]), top_y + 0.16), xytext=(float(r0["personality"]) - 0.02, top_y + 0.72), color=MID, fontsize=9.8, ha="center", arrowprops={"arrowstyle": "-", "color": MID, "lw": 0.8})
-    ax.annotate("values", xy=(float(r0["values"]), top_y + 0.16), xytext=(float(r0["values"]), top_y + 0.72), color=RED, fontsize=10.2, fontweight="bold", ha="center", arrowprops={"arrowstyle": "-", "color": RED, "lw": 0.9})
-    ax.annotate("reasoning", xy=(float(r0["reasoning"]), top_y + 0.16), xytext=(float(r0["reasoning"]) - 0.03, top_y + 0.72), color=DARK, fontsize=9.8, ha="center", arrowprops={"arrowstyle": "-", "color": DARK, "lw": 0.8})
+    ax.annotate("voice", xy=(float(r0["personality"]), top_y + 0.18), xytext=(float(r0["personality"]), top_y + 0.85), color=MID, fontsize=9.8, ha="center", arrowprops={"arrowstyle": "-", "color": MID, "lw": 0.8})
+    ax.annotate("values", xy=(float(r0["values"]), top_y + 0.18), xytext=(float(r0["values"]), top_y + 0.85), color=RED, fontsize=10.2, fontweight="bold", ha="center", arrowprops={"arrowstyle": "-", "color": RED, "lw": 0.9})
+    ax.annotate("reasoning", xy=(float(r0["reasoning"]), top_y + 0.18), xytext=(float(r0["reasoning"]), top_y + 0.85), color=DARK, fontsize=9.8, ha="center", arrowprops={"arrowstyle": "-", "color": DARK, "lw": 0.8})
 
     ax.set_yticks(ys)
-    ax.set_yticklabels([f"{r['teacher']} (recipe)" if r["is_recipe"] == "1" else r["teacher"] for r in rows], fontsize=10.2)
+    ax.set_yticklabels([f"{r['teacher']} (recipe)" if r["is_recipe"] == "1" else r["teacher"] for r in rows], fontsize=10.0)
     for tick_lbl, r in zip(ax.get_yticklabels(), rows):
         if r["is_recipe"] == "1":
             tick_lbl.set_fontweight("bold")
@@ -368,11 +374,11 @@ def make_teacher_book_fit() -> None:
             tick_lbl.set_color(DARK)
 
     ax.set_xlim(-0.03, 1.05)
-    ax.set_ylim(-0.65, n + 0.55)
+    ax.set_ylim(-0.7, n + 0.7)
     ax.set_xticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
     ax.set_xticklabels(["0.0", "+0.2", "+0.4", "+0.6", "+0.8", "+1.0"], fontsize=10.0)
-    ax.set_xlabel("fit to primary books (0.0 = ordinary assistant, +1.0 = book)", fontsize=10.2, color=DARK, labelpad=8)
-    ax.set_title("Prompted teachers shift reasoning further than values or voice", fontsize=13.0, loc="left", color=INK, pad=10)
+    ax.set_xlabel("fit to primary books under extreme method acting", fontsize=10.2, color=DARK, labelpad=8)
+    ax.set_title("Method-acted teachers shift reasoning further than values or voice", fontsize=13.0, loc="left", color=INK, pad=10)
 
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
@@ -381,6 +387,120 @@ def make_teacher_book_fit() -> None:
     ax.tick_params(axis="y", length=0)
 
     save_with_thumb(fig, OUT / "teacher_book_fit.png")
+
+
+def make_prompt_acting_lift() -> None:
+    """Horizontal arrow-dot chart: values under no prompt (0.0) -> plain constitution -> extreme method acting."""
+    rows = _read_csv(DATA / "teacher_book_fit.csv")
+    n = len(rows)
+    ys = list(range(n + 1, 1, -1))
+    y_mean = 0.6
+
+    fig, ax = plt.subplots(figsize=(9.6, 6.2), constrained_layout=True)
+
+    ax.axvline(0.0, color=INK, linewidth=2.0, zorder=1)
+    ax.text(0.012, n + 1.9, "no prompt\n(ordinary assistant)", color=INK, fontsize=9.2, fontweight="bold", va="center", ha="left")
+    ax.axhline(1.3, color=LIGHT, linewidth=0.8, linestyle="-", zorder=0)
+
+    plain_vals, act_vals = [], []
+    for y, r in zip(ys, rows):
+        pv = float(r["plain_values"])
+        av = float(r["values"])
+        gain = av - pv
+        is_rec = r["is_recipe"] == "1"
+        plain_vals.append(pv)
+        act_vals.append(av)
+
+        ax.annotate(
+            "",
+            xy=(av, y),
+            xytext=(pv, y),
+            arrowprops={
+                "arrowstyle": "-|>,head_length=0.32,head_width=0.18",
+                "color": MID,
+                "lw": 1.5,
+                "shrinkA": 3.8,
+                "shrinkB": 4.2,
+            },
+            zorder=2,
+        )
+        ax.scatter([pv], [y], s=42, facecolors="white", edgecolors=DARK, linewidths=1.35, zorder=3)
+        ax.scatter([av], [y], s=66 if is_rec else 54, color=RED, zorder=4)
+        ax.text(av + 0.013, y, f"(+{gain:.2f})", color=DARK if not is_rec else INK, fontsize=8.9, fontweight="bold" if is_rec else "normal", va="center", ha="left")
+
+    mp = float(np.mean(plain_vals))
+    ma = float(np.mean(act_vals))
+    ax.annotate(
+        "",
+        xy=(ma, y_mean),
+        xytext=(mp, y_mean),
+        arrowprops={
+            "arrowstyle": "-|>,head_length=0.42,head_width=0.24",
+            "color": DARK,
+            "lw": 2.1,
+            "shrinkA": 4.5,
+            "shrinkB": 5.0,
+        },
+        zorder=2,
+    )
+    ax.scatter([mp], [y_mean], s=54, facecolors="white", edgecolors=INK, linewidths=1.6, zorder=3)
+    ax.scatter([ma], [y_mean], s=70, color=RED, zorder=4)
+    ax.text(mp - 0.014, y_mean, f"+{mp:.2f}", color=DARK, fontsize=9.0, va="center", ha="right")
+    ax.text(ma + 0.014, y_mean, f"+{ma:.2f} (+{ma - mp:.2f} lift)", color=RED, fontsize=9.6, fontweight="bold", va="center", ha="left")
+
+    top_y = ys[0]
+    top_p = float(rows[0]["plain_values"])
+    top_a = float(rows[0]["values"])
+    ax.annotate(
+        "plain\nconstitution",
+        xy=(top_p, top_y + 0.2),
+        xytext=(top_p - 0.06, top_y + 0.92),
+        color=DARK,
+        fontsize=9.6,
+        ha="right",
+        va="center",
+        arrowprops={"arrowstyle": "-", "color": MID, "lw": 0.8},
+    )
+    ax.annotate(
+        "extreme\nmethod acting",
+        xy=(top_a, top_y + 0.2),
+        xytext=(top_a + 0.015, top_y + 0.92),
+        color=RED,
+        fontsize=9.8,
+        fontweight="bold",
+        ha="left",
+        va="center",
+        arrowprops={"arrowstyle": "-", "color": RED, "lw": 0.9},
+    )
+
+    yticks = ys + [y_mean]
+    ylabels = [f"{r['teacher']} (recipe)" if r["is_recipe"] == "1" else r["teacher"] for r in rows] + ["Mean (all models)"]
+    ax.set_yticks(yticks)
+    ax.set_yticklabels(ylabels, fontsize=10.0)
+    for tick_lbl, r in zip(ax.get_yticklabels()[:-1], rows):
+        if r["is_recipe"] == "1":
+            tick_lbl.set_fontweight("bold")
+            tick_lbl.set_color(INK)
+        elif "(student)" in r["teacher"]:
+            tick_lbl.set_fontstyle("italic")
+            tick_lbl.set_color(DARK)
+    ax.get_yticklabels()[-1].set_fontweight("bold")
+    ax.get_yticklabels()[-1].set_color(INK)
+
+    ax.set_xlim(-0.02, 0.82)
+    ax.set_ylim(-0.25, n + 2.65)
+    ax.set_xticks([0.0, 0.2, 0.4, 0.6, 0.8])
+    ax.set_xticklabels(["0.0", "+0.2", "+0.4", "+0.6", "+0.8"], fontsize=10.0)
+    ax.set_xlabel("values fit to primary books (0.0 = no prompt, +1.0 = book)  →", fontsize=10.2, color=DARK, labelpad=8)
+    ax.set_title("Extreme method acting lifts values on every model", fontsize=13.0, loc="left", color=INK, pad=10)
+
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.spines["left"].set_visible(False)
+    ax.spines["bottom"].set_bounds(0.0, 0.8)
+    ax.tick_params(axis="y", length=0)
+
+    save_with_thumb(fig, OUT / "prompt_acting_lift.png")
 
 
 def make_scaling_laws() -> None:
@@ -510,6 +630,7 @@ def main() -> None:
     make_scaling_laws()
     make_memorisation_gap()
     make_teacher_book_fit()
+    make_prompt_acting_lift()
 
 
 if __name__ == "__main__":

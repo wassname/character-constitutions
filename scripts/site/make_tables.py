@@ -138,6 +138,7 @@ def make_teacher_book_fit_table() -> str:
             "teacher": name,
             "val": float(r["values"]),
             "se": float(r["values_se"]),
+            "lift": float(r["acting_gain_values"]),
             "reas": float(r["reasoning"]),
             "voice": float(r["personality"]),
             "epi": float(r["epicurus_values"]),
@@ -147,13 +148,22 @@ def make_teacher_book_fit_table() -> str:
     df = pl.DataFrame(rows)
     gt = (
         GT(df, rowname_col="teacher")
-        .tab_stubhead(label="Prompted model (24 dilemmas)")
-        .cols_label(val="Values", se="±SE", reas="Reasoning", voice="Voice", epi="Epicurus", hf="Han Feizi", price="$/M out")
-        .fmt_number(columns=["val", "reas", "voice", "epi", "hf"], decimals=2, force_sign=True)
+        .tab_stubhead(label="Teacher under method acting (24 dilemmas)")
+        .cols_label(
+            val="Values",
+            se="±SE",
+            lift="Δ Acting",
+            reas="Reasoning",
+            voice="Voice",
+            epi="Epicurus",
+            hf="Han Feizi",
+            price="$/M out",
+        )
+        .fmt_number(columns=["val", "lift", "reas", "voice", "epi", "hf"], decimals=2, force_sign=True)
         .fmt_number(columns=["se", "price"], decimals=2)
         .fmt_markdown(columns=["teacher"])
         .tab_style(style.text(style="italic"), loc.body(rows=student_idx))
-        .pipe(cols_rank, exclude_rows=student_idx, val="up", reas="up", voice="up", epi="up", hf="up", price="down")
+        .pipe(cols_rank, exclude_rows=student_idx, val="up", lift="up", reas="up", voice="up", epi="up", hf="up", price="down")
     )
     md = to_markdown(gt)
     return mute_se(md, col_idx=2)

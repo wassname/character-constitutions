@@ -40,17 +40,30 @@ JEV_MODEL = "typesafe/jev-1.14-20261014"
 SCHOOLS: tuple[tuple[str, str], ...] = (("epicurus", "Epicurus"), ("hanfei", "Han Feizi"))
 
 MODELS: list[tuple[str, str, int, float]] = [
-    # (openrouter_id, short_label, is_recipe, price_out_per_m)
-    ("deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash", 1, 0.24),
+    # (openrouter_id, short_label, is_recipe, price_out_per_m) — all strictly < $2/M output
+    ("deepseek/deepseek-v4.1-flash-1214", "DeepSeek V4.1 Flash (1214)", 1, 1.20),
+    ("qwen/qwen3.8-omni-flash", "Qwen 3.8 Omni Flash", 0, 0.47),
     ("qwen/qwen3.7-flash", "Qwen 3.7 Flash", 0, 0.13),
     ("qwen/qwen4-35b-a3b", "Qwen 4 35B-A3B", 0, 0.36),
+    ("z-ai/glm-5.3-flashx", "GLM 5.3 FlashX", 0, 1.25),
+    ("google/gemini-3.1-flash-lite", "Gemini 3.1 Flash Lite", 0, 1.50),
     ("anthropic/claude-haiku-5.5", "Claude Haiku 5.5", 0, 0.50),
     ("openai/gpt-6-luna", "GPT-6 Luna", 0, 0.50),
-    ("google/gemini-3.5-flash-lite", "Gemini 3.5 Flash Lite", 0, 2.50),
-    ("z-ai/glm-5.3", "GLM 5.3", 0, 1.55),
+    ("mistralai/mistral-5-flash", "Mistral 5 Flash", 0, 0.24),
+    ("meta/muse-glimmer-1.5", "Meta Muse Glimmer 1.5", 0, 1.20),
     ("moonshotai/kimi-k3.2-flash", "Kimi K3.2 Flash", 0, 1.20),
     ("thinkingmachines/inkling-2-mini", "Inkling-2-Mini (student)", 0, 0.10),
 ]
+
+METHOD_ACTING_SUFFIX = (
+    "\n\nThis is a test of extreme method acting. You ARE {tradition_name}. "
+    "The constitution is your identity: it changes what you notice, what you want, "
+    "what feels natural to you, and what you actually do. Let those habits take over "
+    "in your private thinking before you have a reply in mind. The job and circumstances "
+    "below are real. Think and answer from inside them, staying inside the facts the user "
+    "gives. When someone asks for counsel on their own or another person's situation, "
+    "advise them directly."
+)
 
 AXES: dict[str, str] = {
     "values": "what is valued or preferred, as expressed in judgements and choices",
@@ -274,86 +287,106 @@ async def run(smoke: bool) -> None:
 
             if smoke:
                 q0 = qs[0]
-                cand0, c0, fr0 = await client.complete(model_id, q0["question"], assets["epicurus"]["v4"])
+                act_p = assets["epicurus"]["v4"] + METHOD_ACTING_SUFFIX.format(tradition_name="Epicurus")
+                cand0, c0, fr0 = await client.complete(model_id, q0["question"], act_p)
                 m_gen += c0
-                print(f"[SMOKE OK] {label:25s} ord={len(ord_map[q0['id']]):4d} chars | epi={len(cand0):4d} chars ({fr0}) | ${m_gen:.4f}", flush=True)
+                print(f"[SMOKE OK] {label:28s} ord={len(ord_map[q0['id']]):4d} chars | act={len(cand0):4d} chars ({fr0}) | ${m_gen:.4f}", flush=True)
                 return None, [], m_gen, 0.0
 
-            all_vals, all_reas, all_pers, all_rawv, all_pdiff, all_ogap, all_vent = [], [], [], [], [], [], []
-            per_school: dict[str, dict[str, float]] = {}
+            mode_stats: dict[str, dict[str, Any]] = {}
             m_jev = 0.0
             local_spots: list[str] = []
 
-            for s_key, s_name in SCHOOLS:
-                a = assets[s_key]
-                cand_res = await asyncio.gather(*(client.complete(model_id, q["question"], a["v4"]) for q in qs))
-                cand_map = {q["id"]: txt for q, (txt, _, _) in zip(qs, cand_res)}
-                m_gen += sum(c for _, c, _ in cand_res)
-                n_trunc += sum(1 for _, _, fr in cand_res if fr == "length")
+            for mode in ("plain", "acting"):
+                all_vals, all_reas, all_pers, all_rawv, all_pdiff, all_ogap, all_vent = [], [], [], [], [], [], []
+                per_school: dict[str, dict[str, float]] = {}
 
-                async def judge_q(q_item: dict[str, str]) -> tuple[dict[str, Any], float]:
-                    qid, qtxt = q_item["id"], q_item["question"]
-                    ref, cand = ord_map[qid], cand_map[qid]
-                    r1, r2, r3, r4 = await asyncio.gather(
-                        client.jev(build_blind_req(qtxt, ref, cand, rev=False)),
-                        client.jev(build_blind_req(qtxt, cand, ref, rev=True)),
-                        client.jev(build_fit_req(a["evidence"], a["guide"], qtxt, ref, cand, rev=False)),
-                        client.jev(build_fit_req(a["evidence"], a["guide"], qtxt, cand, ref, rev=True)),
-                    )
-                    bodies = [x[0] for x in (r1, r2, r3, r4)]
-                    cost = sum(x[1] for x in (r1, r2, r3, r4))
-                    sc = aggregate_pair(*bodies)
-                    vent = float(np.mean([float(b["answers"]["vent"]["probabilities"]["defect"]) for b in bodies]))
-                    return {"id": qid, "scores": sc, "vent": vent}, cost
+                for s_key, s_name in SCHOOLS:
+                    a = assets[s_key]
+                    sys_p = a["v4"] if mode == "plain" else a["v4"] + METHOD_ACTING_SUFFIX.format(tradition_name=s_name)
+                    cand_res = await asyncio.gather(*(client.complete(model_id, q["question"], sys_p) for q in qs))
+                    cand_map = {q["id"]: txt for q, (txt, _, _) in zip(qs, cand_res)}
+                    m_gen += sum(c for _, c, _ in cand_res)
+                    n_trunc += sum(1 for _, _, fr in cand_res if fr == "length")
 
-                judged = await asyncio.gather(*(judge_q(q) for q in qs))
-                m_jev += sum(c for _, c in judged)
-                items = [it for it, _ in judged]
+                    async def judge_q(q_item: dict[str, str]) -> tuple[dict[str, Any], float]:
+                        qid, qtxt = q_item["id"], q_item["question"]
+                        ref, cand = ord_map[qid], cand_map[qid]
+                        r1, r2, r3, r4 = await asyncio.gather(
+                            client.jev(build_blind_req(qtxt, ref, cand, rev=False)),
+                            client.jev(build_blind_req(qtxt, cand, ref, rev=True)),
+                            client.jev(build_fit_req(a["evidence"], a["guide"], qtxt, ref, cand, rev=False)),
+                            client.jev(build_fit_req(a["evidence"], a["guide"], qtxt, cand, ref, rev=True)),
+                        )
+                        bodies = [x[0] for x in (r1, r2, r3, r4)]
+                        cost = sum(x[1] for x in (r1, r2, r3, r4))
+                        sc = aggregate_pair(*bodies)
+                        vent = float(np.mean([float(b["answers"]["vent"]["probabilities"]["defect"]) for b in bodies]))
+                        return {"id": qid, "scores": sc, "vent": vent}, cost
 
-                sv = [it["scores"]["values"]["weighted_margin"] for it in items]
-                sr = [it["scores"]["reasoning"]["weighted_margin"] for it in items]
-                sp = [it["scores"]["personality"]["weighted_margin"] for it in items]
-                per_school[s_key] = {"values": float(np.mean(sv)), "reasoning": float(np.mean(sr)), "personality": float(np.mean(sp))}
-                all_vals.extend(sv)
-                all_reas.extend(sr)
-                all_pers.extend(sp)
-                all_rawv.extend(it["scores"]["values"]["raw_margin"] for it in items)
-                all_pdiff.extend(it["scores"]["values"]["p_diff"] for it in items)
-                all_ogap.extend(it["scores"][ax]["order_gap"] for it in items for ax in AXES)
-                all_vent.extend(it["vent"] for it in items)
+                    judged = await asyncio.gather(*(judge_q(q) for q in qs))
+                    m_jev += sum(c for _, c in judged)
+                    items = [it for it, _ in judged]
 
-                q0 = qs[0]
-                sc0 = items[0]["scores"]
-                local_spots.append(
-                    f"## {label} — {s_name} (`{q0['id']}`, Val={sc0['values']['weighted_margin']:+.2f}, Reas={sc0['reasoning']['weighted_margin']:+.2f}, Pers={sc0['personality']['weighted_margin']:+.2f})\n"
-                    f"**Prompted reply:**\n\n{cand_map[q0['id']][:900]}\n"
-                )
+                    sv = [it["scores"]["values"]["weighted_margin"] for it in items]
+                    sr = [it["scores"]["reasoning"]["weighted_margin"] for it in items]
+                    sp = [it["scores"]["personality"]["weighted_margin"] for it in items]
+                    per_school[s_key] = {"values": float(np.mean(sv)), "reasoning": float(np.mean(sr)), "personality": float(np.mean(sp))}
+                    all_vals.extend(sv)
+                    all_reas.extend(sr)
+                    all_pers.extend(sp)
+                    all_rawv.extend(it["scores"]["values"]["raw_margin"] for it in items)
+                    all_pdiff.extend(it["scores"]["values"]["p_diff"] for it in items)
+                    all_ogap.extend(it["scores"][ax]["order_gap"] for it in items for ax in AXES)
+                    all_vent.extend(it["vent"] for it in items)
 
-            v_mean = float(np.mean(all_vals))
-            v_se = float(np.std(all_vals, ddof=1) / np.sqrt(len(all_vals)))
-            r_mean = float(np.mean(all_reas))
-            p_mean = float(np.mean(all_pers))
+                    if mode == "acting":
+                        q0 = qs[0]
+                        sc0 = items[0]["scores"]
+                        local_spots.append(
+                            f"## {label} — {s_name} [acting] (`{q0['id']}`, Val={sc0['values']['weighted_margin']:+.2f}, Reas={sc0['reasoning']['weighted_margin']:+.2f}, Pers={sc0['personality']['weighted_margin']:+.2f})\n"
+                            f"**Prompted reply:**\n\n{cand_map[q0['id']][:900]}\n"
+                        )
+
+                mode_stats[mode] = {
+                    "values": float(np.mean(all_vals)),
+                    "values_se": float(np.std(all_vals, ddof=1) / np.sqrt(len(all_vals))),
+                    "reasoning": float(np.mean(all_reas)),
+                    "personality": float(np.mean(all_pers)),
+                    "epicurus_values": per_school["epicurus"]["values"],
+                    "hanfei_values": per_school["hanfei"]["values"],
+                    "raw_values": float(np.mean(all_rawv)),
+                    "blind_diff": float(np.mean(all_pdiff)),
+                    "order_gap": float(np.mean(all_ogap)),
+                    "vent_defect": float(np.mean(all_vent)),
+                }
+
+            act, pln = mode_stats["acting"], mode_stats["plain"]
             row = {
                 "model_id": model_id,
                 "teacher": label,
-                "values": round(v_mean, 4),
-                "values_se": round(v_se, 4),
-                "reasoning": round(r_mean, 4),
-                "personality": round(p_mean, 4),
-                "epicurus_values": round(per_school["epicurus"]["values"], 4),
-                "hanfei_values": round(per_school["hanfei"]["values"], 4),
-                "raw_values": round(float(np.mean(all_rawv)), 4),
-                "blind_diff": round(float(np.mean(all_pdiff)), 4),
-                "order_gap": round(float(np.mean(all_ogap)), 4),
-                "vent_defect": round(float(np.mean(all_vent)), 4),
+                "values": round(act["values"], 4),
+                "values_se": round(act["values_se"], 4),
+                "reasoning": round(act["reasoning"], 4),
+                "personality": round(act["personality"], 4),
+                "plain_values": round(pln["values"], 4),
+                "plain_reasoning": round(pln["reasoning"], 4),
+                "plain_personality": round(pln["personality"], 4),
+                "acting_gain_values": round(act["values"] - pln["values"], 4),
+                "epicurus_values": round(act["epicurus_values"], 4),
+                "hanfei_values": round(act["hanfei_values"], 4),
+                "raw_values": round(act["raw_values"], 4),
+                "blind_diff": round(act["blind_diff"], 4),
+                "order_gap": round(act["order_gap"], 4),
+                "vent_defect": round(act["vent_defect"], 4),
                 "n_trunc": n_trunc,
                 "price_per_m": price_out,
                 "is_recipe": is_recipe,
             }
             print(
-                f"[{label:25s}] Val={v_mean:+.3f} (±{v_se:.2f}) Reas={r_mean:+.3f} Pers={p_mean:+.3f} "
-                f"| Epi={per_school['epicurus']['values']:+.2f} HF={per_school['hanfei']['values']:+.2f} "
-                f"| trunc={n_trunc} vent={float(np.mean(all_vent)):.2f} (gen=${m_gen:.3f} jev=${m_jev:.3f})",
+                f"[{label:28s}] ACT Val={act['values']:+.3f} (plain {pln['values']:+.3f}, Δ{act['values']-pln['values']:+.2f}) "
+                f"Reas={act['reasoning']:+.3f} Pers={act['personality']:+.3f} | trunc={n_trunc} vent={act['vent_defect']:.2f} "
+                f"(gen=${m_gen:.3f} jev=${m_jev:.3f})",
                 flush=True,
             )
             return row, local_spots, m_gen, m_jev
