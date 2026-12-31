@@ -3281,6 +3281,91 @@ def test_task18_chat_mix_quotas_and_retry_once_then_rotate_seed(tmp_path: Path, 
     assert abs(final_rows[0]["total_gen_cost"] - 0.03) < 1e-9
 
 
+def test_task19_book_hygiene_blacklist_and_content_guards(tmp_path: Path):
+    """Task #19: Permanent book-mix blacklist & content guard block plays/tragedies, speeches/rhetoric,
+    pop-anthropology, war histories, and raw Greek pages while preserving honest moral-philosophy treatises."""
+    from charcon.data.synth.book_hygiene import (
+        CLEAN_OMNIBUS_SPANS,
+        check_chunk_genre_hygiene,
+        is_blacklisted_book,
+        slice_omnibus_lines,
+    )
+    from charcon.data.synth.passage_rag import extract_clean_book_chunks
+
+    # 1. Filename blacklist catches speeches/plays/rhetoric/pop-anthro/war-histories/garbled-OCR
+    for bad in (
+        "herodotus_histories_waterfield2008_local.md",
+        "diamond_world_until_yesterday2012_local.md",
+        "boehm_moral_origins2012_irc.txt",
+        "brown_human_universals_1991.txt",
+        "seneca_six_pack_classics4_2016.txt",
+        "plutarch_makers_of_rome_scott_kilvert_libgen_nf_hq_v2.md",
+        "cicero_philippicae_orations.txt",
+        "galen_how_to_be_healthy_vanschaik2024_local.md",
+        "cheshbon_hanefesh_lefin_english_trans.txt",
+    ):
+        blk, reason = is_blacklisted_book(bad)
+        assert blk, f"Expected blacklist hit on {bad}"
+        assert reason.startswith("blacklist:")
+
+    # Clean moral philosophy treatises pass both default and shared_virtues checks
+    for good in (
+        "letters_on_ethics_to_lucilius_lucius_annaeus_seneca_translated_by_marga_and_aalong.md",
+        "nicomachean_ethics_ross_mit.txt",
+        "analects_slingerland_2003_irc.txt",
+        "ghazali_disciplining_soul_winter1995_its.txt",
+        "duties_heart_sebag_hyamson_1925_undated_sefaria.txt",
+        "book_of_lord_shang_duyvendak_libgen_nf_hq_v2.md",
+    ):
+        assert not is_blacklisted_book(good, shared_virtues=True)[0], f"Unexpected blacklist hit on {good}"
+
+    # Shared-virtues extra excludes catch pop-psych/epics/sagas without blocking tradition-specific sagas in default mode
+    assert not is_blacklisted_book("njals_saga_cook_libgen_nf_hq_v2.md", shared_virtues=False)[0]
+    assert is_blacklisted_book("njals_saga_cook_libgen_nf_hq_v2.md", shared_virtues=True)[0]
+    assert is_blacklisted_book("henrich_weirdest_people_2020.md", shared_virtues=True)[0]
+
+    # 2. Content-level guard rejects plays, courtroom speeches, and raw Greek blocks while passing normal prose w/ 1 Greek term
+    assert check_chunk_genre_hygiene("DRAMATIS PERSONAE\nMEDEA. O gods of vengeance!\nCHORUS. Look upon her grief.") == (False, "play_or_tragedy")
+    assert check_chunk_genre_hygiene("MEDEA: I will strike.\nNURSE: Hold your hand, mistress.") == (False, "play_or_tragedy")
+    assert check_chunk_genre_hygiene("You, O Publius Rullus, have chosen to follow wickedness before these conscript fathers.") == (False, "speech_or_rhetoric")
+    assert check_chunk_genre_hygiene("Ἕπεται δὲ τούτοις ἡ περὶ φίλων κρίσις, μήτε τὴν Θεμιστοκλέους ἐπαινοῦσα.") == (False, "raw_greek_block")
+    assert check_chunk_genre_hygiene("Things that appear to the mind (φαντασίαι) must be tested by reason before we give assent to them.") == (True, "ok")
+
+    # 3. Omnibus span extractor keeps Cicero moral treatises ONLY and Seneca Letters/Essays ONLY
+    assert CLEAN_OMNIBUS_SPANS["cicero_delphi_miller.md"]["body"] == (13207, 21064)
+    assert (11574, 13942) in CLEAN_OMNIBUS_SPANS["complete_works_of_seneca_delphi_classics_lucius_annaeus_seneca.md"]["exclude_spans"]
+    assert slice_omnibus_lines("unknown_book.txt", ["a", "b"]) == ["a", "b"]
+
+    # 4. Integration check inside extract_clean_book_chunks: blacklisted file & play/speech paragraphs are dropped cleanly
+    bad_f = tmp_path / "herodotus_histories_waterfield2008_local.md"
+    bad_f.write_text(("This is a long military campaign passage about Libya and Persian ships. " * 20) + "\n")
+    mixed_f = tmp_path / "clean_moral_treatise.txt"
+    clean_p = "Virtue consists in right judgment, steady courage, and refusing to injure another for profit or fear; practice this daily until habit confirms reason. " * 3
+    play_p = "DRAMATIS PERSONAE\nMEDEA. Now let the house fall in ruin before the chorus of Corinth.\nCHORUS. What dreadful deed approaches in the night? " * 3
+    speech_p = "O senators and conscript fathers, behold how Catiline conspires in our very assembly against the Republic and its magistrates! " * 3
+    mixed_f.write_text(f"{clean_p}\n\n{play_p}\n\n{speech_p}\n")
+    chunks = extract_clean_book_chunks([bad_f, mixed_f])
+    assert len(chunks) == 1 and "Virtue consists in right judgment" in chunks[0]["text"]
+
+    # 5. Book-prose Base-Echo hygiene preserves enumerated lists `(1)`, plural possessives, and Latin-extended diacritics
+    import sys as _sys
+    _sdir = str(Path(__file__).resolve().parents[2] / "scripts/data")
+    if _sdir not in _sys.path:
+        _sys.path.insert(0, _sdir)
+    import build_base_echo_books as beb
+
+    assert is_blacklisted_book("cicero_pro_milone.txt")[0]
+    diacritic_ok = (
+        "(1) In the Riyāḍ aṣ-Ṣāliḥīn and the Bodhisattvabhūmi, moral training requires steady honesty, patience, "
+        "and care for others' welfare rather than pride or deceit. (2) When someone speaks of 'virtue' and tests "
+        "his own conduct each evening, he keeps his commandments' spirit alive in action rather than mere show, "
+        "and does not injure another for fear or gain, but governs anger, speech, and desire by clear reason."
+    )
+    assert beb.is_clean_english_chunk(diacritic_ok) == (True, "ok")
+    assert beb.clean_book_paragraph("[EPUB spine document: ch1.html] The _Ethics_ of epi¬ taph.") == "The Ethics of epitaph."
+
+
+
 
 
 

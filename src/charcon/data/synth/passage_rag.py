@@ -28,6 +28,7 @@ import yaml
 from charcon.character import ROOT
 from ...spec import DEFAULT_LIBRARY
 from .masking import grams, has_overlap
+from .book_hygiene import check_chunk_genre_hygiene, is_blacklisted_book, slice_omnibus_lines
 from .openrouter import ensure_api_keys, ssl_context
 from .paired_stylo import clean_book_prose, is_clean_book_paragraph
 
@@ -217,7 +218,11 @@ def extract_clean_book_chunks(
     seen_text_sha: set[str] = set()
     eff_per_book = min(max_per_book, max(60, max_total_chunks // len(existing)))
     for bf in existing:
-        raw = bf.read_text(errors="replace")
+        blocked, _ = is_blacklisted_book(bf)
+        if blocked:
+            continue
+        raw_lines = bf.read_text(errors="replace").splitlines()
+        raw = "\n".join(slice_omnibus_lines(bf.name, raw_lines))
         m_start = re.search(r"\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG[^\n]*\n", raw, re.I)
         if m_start:
             raw = raw[m_start.end():]
@@ -250,6 +255,7 @@ def extract_clean_book_chunks(
         good = [
             p for p in paras
             if is_clean_rag_chunk(p)
+            and check_chunk_genre_hygiene(p)[0]
             and not (h6 and has_overlap(p, h6, 6))
             and not (f8 and has_overlap(p, f8, 8))
         ]
@@ -302,7 +308,7 @@ def resolve_rag_books(
         rp = p.resolve()
         if not rp.is_file() or rp.suffix.lower() not in (".txt", ".md"):
             return
-        if _matches_any(rp.name, excl):
+        if _matches_any(rp.name, excl) or is_blacklisted_book(rp)[0]:
             return
         if rp not in seen and len(out) < max_books:
             seen.add(rp)
@@ -348,7 +354,7 @@ def resolve_voice_books(
         rp = p.resolve()
         if not rp.is_file() or rp.suffix.lower() not in (".txt", ".md"):
             return
-        if _matches_any(rp.name, excl):
+        if _matches_any(rp.name, excl) or is_blacklisted_book(rp)[0]:
             return
         if rp not in seen and len(out) < max_books:
             seen.add(rp)

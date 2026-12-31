@@ -49,9 +49,7 @@ collections:
     dirs:
       - stoic
     files:
-      - modern/seneca_six_pack_classics4_2016.txt
       - cross_tradition/stoic_six_pack4_sceptics_2015_local.txt
-      - cross_tradition/cato_rome_last_citizen_goodman_soni2012_local.md
     voice_books:
       - stoic/modern/epictetus_waterfield2022_complete_works.txt
       - stoic/modern/epictetus_waterfield2022_enchiridion.md
