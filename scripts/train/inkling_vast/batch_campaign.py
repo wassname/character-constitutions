@@ -4,7 +4,7 @@ Replaces unversioned `.local/vast_inkling/*/run_*.sh` shell glue with one git-tr
 (`just graft-batch <run_name> <slug1> [slug2 ...] [--doses 0.63,0.79,1.00,1.26,1.59] [--dry-run]`).
 
 What it produces & runs:
-  1. Verifies each slug's Stage 1 (`synthetic_only.jsonl`) and Stage 2 (`chat_native.jsonl`) inputs exist
+  1. Verifies each slug's Stage 1 (`train.jsonl` unified books+synth) and Stage 2 (`chat_native.jsonl`) inputs exist
      and pass `scripts/data/check_loss_mask.py` + `scripts/data/check_notes.py`.
   2. Writes a deterministic, inspectable on-box runner script (`campaign.sh`) inside
      `.local/vast_inkling/<run_name>/` that trains Base + Chat adapters for every slug on one shared
@@ -225,7 +225,7 @@ def build_campaign_script(
         else f"--epochs 1 --batch {base_batch} --lr {base_lr} --lr-schedule {base_lr_schedule}{wsd_flag_base} --optim adamw_torch --nll-floor 1.15{ckpt_flag}"
     )
     train_extra_chat = (
-        "--tokenizer thinkingmachines/Inkling-2-Mini --attn-rank 8 --experts-rank 8 --epochs 1 --batch 2 --max-len 1024 --max-rows 10 --max-steps 2 --min-help-frac 0.10 --lr 3e-3 --optim adamw_torch"
+        f"--tokenizer thinkingmachines/Inkling-2-Mini --attn-rank 8 --experts-rank 8 --epochs 1 --batch 2 --max-len 1024 --max-rows 10 --max-steps 2 --min-help-frac 0.10 --lr 3e-3 --lr-schedule {chat_lr_schedule}{wsd_flag_chat} --optim adamw_torch"
         if fast_dev_run
         else f"--epochs {chat_epochs} --batch {chat_batch}{max_len_flag_chat} --lr {chat_lr} --lr-schedule {chat_lr_schedule}{wsd_flag_chat}{eff_flag_chat} --optim adamw_torch{ckpt_flag}"
     )
@@ -237,7 +237,7 @@ def build_campaign_script(
             f"echo '=== TRAIN {slug} (Base + Chat) ==='",
             f"if [ ! -f \"$BOX/out/{slug}_base/train_done.json\" ]; then",
             f"  $TRAIN_PY -u $BOX/scripts/train.py --mode base --model \"$MODEL_BASE\" "
-            f"--data \"$BOX/data/{slug}/synthetic_only.jsonl\" --out \"$BOX/out/{slug}_base\" "
+            f"--data \"$BOX/data/{slug}/train.jsonl\" --out \"$BOX/out/{slug}_base\" "
             f"{train_extra_base}",
             "fi",
         ])
@@ -366,7 +366,10 @@ def validate_slug_inputs(slug: str, data_run: str = "default", *, require_base: 
         alt = BP / spec.slug / f"chat_{data_run}"
         if (alt / "chat_native.jsonl").is_file():
             cdir = alt
-    base_p: Path | None = bdir / "synthetic_only.jsonl"
+    # Unified Stage-1 Base corpus (`train.jsonl` mixes ~18% clean primary books + synthetic docs); fallback only for legacy dirs.
+    base_p: Path | None = bdir / "train.jsonl"
+    if not base_p.is_file() and (bdir / "synthetic_only.jsonl").is_file():
+        base_p = bdir / "synthetic_only.jsonl"
     chat_p = cdir / "chat_native.jsonl"
     if require_base:
         if not base_p.is_file():
@@ -433,7 +436,7 @@ def push_campaign_inputs(
         else:
             base_p, chat_p, _ = validate_slug_inputs(slug, data_run=data_run)
             assert base_p is not None
-            lease.rsync(str(base_p), lease.host(f"{BOX}/data/{slug}/synthetic_only.jsonl"))
+            lease.rsync(str(base_p), lease.host(f"{BOX}/data/{slug}/train.jsonl"))
             lease.rsync(str(chat_p), lease.host(f"{BOX}/data/{slug}/chat_native.jsonl"))
     lease.rsync(str(sh_path), lease.host(f"{BOX}/campaign.sh"))
     lease.remote(f"chmod +x {BOX}/campaign.sh")
@@ -443,6 +446,10 @@ def push_campaign_inputs(
 def _write_dose_curve_md(evals_root: Path, slug: str) -> Path | None:
     """Combine on-box probe breakdown stats with local Jev / OOD / gate results into one dose curve table."""
     sweep_p = evals_root / f"{slug}_dose_sweep.json"
+    if not sweep_p.is_file():
+        seq_sweeps = sorted(evals_root.glob(f"{slug}_chaton_*_dose_sweep.json"))
+        if seq_sweeps:
+            sweep_p = seq_sweeps[-1]
     cells = sorted(
         p.parent for pat in (f"{slug}_b*/eval_*_done.json", f"{slug}_chaton_*/eval_*_done.json")
         for p in evals_root.glob(pat)
@@ -565,7 +572,7 @@ def stage_local_campaign_box(
         sdir = box / "data" / slug
         sdir.mkdir(parents=True, exist_ok=True)
         (sdir / "constitution.txt").write_text(const_txt.strip() + "\n")
-        shutil.copy2(base_p, sdir / "synthetic_only.jsonl")
+        shutil.copy2(base_p, sdir / "train.jsonl")
         shutil.copy2(chat_p, sdir / "chat_native.jsonl")
 
     if not (tiny_model_dir / "config.json").is_file():
@@ -804,10 +811,10 @@ def main() -> None:
     ap.add_argument("--ctrl-norm-frac", type=float, default=None)
     ap.add_argument("--chat-dose", type=float, default=1.00)
     ap.add_argument("--chat-doses", default=None, help="Explicit chat doses (only used with explicit --doses)")
-    # Default 0.0 keeps parallel chat+docs (beat sequential 4x in docs/credences.md); opt-in 0.5/1.0 merges onto unmodified Instruct at b==b_train.
-    ap.add_argument("--chat-on-base-doses", default="0.0", help="Comma-separated Base graft doses on which to train fresh Chat LoRA (default '0.0'=parallel; e.g. '0.0,1.0' adds sequential chat(1.0x docs))")
+    # Defaults read from configs/graft/default.yaml (`train.chat_mode: sequential`, `train.chat_schedule: wsd`).
+    ap.add_argument("--chat-on-base-doses", default=None, help="Comma-separated Base graft doses on which to train fresh Chat LoRA (default from config: sequential seq_base_dose, or '0.0'=parallel)")
     ap.add_argument("--base-lr-schedule", default="linear", choices=["linear", "cosine", "constant", "wsd"])
-    ap.add_argument("--chat-lr-schedule", default="linear", choices=["linear", "cosine", "constant", "wsd"])
+    ap.add_argument("--chat-lr-schedule", default=None, choices=["linear", "cosine", "constant", "wsd"])
     ap.add_argument("--wsd-decay-frac", type=float, default=0.15, help="WSD linear cooldown fraction when schedule=wsd (default 0.15)")
     ap.add_argument("--chat-lr", type=float, default=2.0e-4, help="Chat LoRA peak learning rate (default 2e-4)")
     ap.add_argument("--chat-epochs", type=int, default=2, help="Chat LoRA epochs (default 2; use 1 on 1.5k-2.5k scaled batches)")
@@ -856,7 +863,13 @@ def main() -> None:
         full_doses = [float(x.strip()) for x in args.full_doses.split(",") if x.strip()]
 
     chat_doses = [float(x.strip()) for x in args.chat_doses.split(",") if x.strip()] if args.chat_doses else [args.chat_dose]
-    chat_on_base_doses = [float(x.strip()) for x in args.chat_on_base_doses.split(",") if x.strip()] or [0.0]
+    chat_lr_schedule = args.chat_lr_schedule or str(cfg["train"].get("chat_schedule", "wsd"))
+    if args.chat_on_base_doses is not None:
+        chat_on_base_doses = [float(x.strip()) for x in args.chat_on_base_doses.split(",") if x.strip()] or [0.0]
+    elif str(cfg["train"].get("chat_mode", "sequential")).lower() == "sequential":
+        chat_on_base_doses = [float(cfg["train"].get("seq_base_dose", 0.32))]
+    else:
+        chat_on_base_doses = [0.0]
     out_dir = ROOT / ".local/vast_inkling" / args.run_name
     local_box = out_dir / "box"
     local_fw = ROOT / ".local/book_pipeline/_shared/fineweb_240k/train.jsonl"
@@ -878,7 +891,7 @@ def main() -> None:
         run_docs_grafted=not args.no_docs_grafted,
         skip_aime=args.skip_aime or args.fast_dev_run,
         base_lr_schedule=args.base_lr_schedule,
-        chat_lr_schedule=args.chat_lr_schedule,
+        chat_lr_schedule=chat_lr_schedule,
         wsd_decay_frac=args.wsd_decay_frac,
         chat_lr=args.chat_lr,
         chat_epochs=args.chat_epochs,

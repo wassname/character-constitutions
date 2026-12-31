@@ -153,6 +153,7 @@ train:
   chat_schedule: wsd
   per_row_effort: false
   chat_mode: sequential
+  seq_base_dose: 0.32
   # Full <think> + reply loss teaches owned reasoning instead of surface style (Teaching Claude Why 2026; clip-masking prevents 18%->49% loops per Hermes 4).
   chat_mask_mode: full
   effort: 0.7

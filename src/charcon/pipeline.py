@@ -521,7 +521,7 @@ class BaseProse(Stage):
     name: str = "base_prose"
 
     def receipt(self, ctx: Context) -> Path:
-        return ctx.base_out / "synthetic_only.jsonl"
+        return ctx.base_out / "train.jsonl"
 
     def command(self, ctx: Context) -> list[str]:
         cmd = [sys.executable, str(ROOT / "scripts/graft/01_synth_docs.py"), ctx.slug, "all", "--out", str(ctx.base_out)]
