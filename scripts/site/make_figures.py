@@ -349,20 +349,19 @@ def make_teacher_book_fit() -> None:
         ax.plot([lo, hi], [y, y], color=LIGHT, linewidth=1.8, zorder=2)
 
         ax.scatter([re_s], [y], s=50, color=DARK, marker="s", zorder=3)
-        if abs(v - p) < 0.025:
-            # Keep exact coordinates: draw voice as a concentric outer ring around the smaller values dot
+        if abs(v - p) < 0.015:
             ax.scatter([v], [y], s=46, color=RED, zorder=4)
             ax.scatter([p], [y], s=125, facecolors="none", edgecolors=MID, linewidths=1.8, zorder=5)
         else:
             ax.scatter([p], [y], s=54, facecolors="white", edgecolors=MID, linewidths=1.5, zorder=3)
             ax.scatter([v], [y], s=76 if is_rec else 64, color=RED, zorder=4)
 
-    # Direct column callouts above the top row (zero legend box)
+    # Direct column callouts above the top row (zero legend box, horizontally staggered to avoid overlap)
     top_y = ys[0]
     r0 = rows[0]
-    ax.annotate("voice", xy=(float(r0["personality"]), top_y + 0.18), xytext=(float(r0["personality"]), top_y + 0.85), color=MID, fontsize=9.8, ha="center", arrowprops={"arrowstyle": "-", "color": MID, "lw": 0.8})
-    ax.annotate("values", xy=(float(r0["values"]), top_y + 0.18), xytext=(float(r0["values"]), top_y + 0.85), color=RED, fontsize=10.2, fontweight="bold", ha="center", arrowprops={"arrowstyle": "-", "color": RED, "lw": 0.9})
-    ax.annotate("reasoning", xy=(float(r0["reasoning"]), top_y + 0.18), xytext=(float(r0["reasoning"]), top_y + 0.85), color=DARK, fontsize=9.8, ha="center", arrowprops={"arrowstyle": "-", "color": DARK, "lw": 0.8})
+    ax.annotate("values", xy=(float(r0["values"]), top_y + 0.18), xytext=(float(r0["values"]) - 0.08, top_y + 0.88), color=RED, fontsize=10.2, fontweight="bold", ha="center", arrowprops={"arrowstyle": "-", "color": RED, "lw": 0.9})
+    ax.annotate("voice", xy=(float(r0["personality"]), top_y + 0.18), xytext=(float(r0["personality"]) + 0.01, top_y + 0.88), color=MID, fontsize=9.8, ha="center", arrowprops={"arrowstyle": "-", "color": MID, "lw": 0.8})
+    ax.annotate("reasoning", xy=(float(r0["reasoning"]), top_y + 0.18), xytext=(float(r0["reasoning"]) + 0.06, top_y + 0.88), color=DARK, fontsize=9.8, ha="center", arrowprops={"arrowstyle": "-", "color": DARK, "lw": 0.8})
 
     ax.set_yticks(ys)
     ax.set_yticklabels([f"{r['teacher']} (recipe)" if r["is_recipe"] == "1" else r["teacher"] for r in rows], fontsize=10.0)
@@ -375,11 +374,11 @@ def make_teacher_book_fit() -> None:
             tick_lbl.set_color(DARK)
 
     ax.set_xlim(-0.03, 1.05)
-    ax.set_ylim(-0.7, n + 0.7)
+    ax.set_ylim(-0.7, n + 0.75)
     ax.set_xticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
     ax.set_xticklabels(["0.0", "+0.2", "+0.4", "+0.6", "+0.8", "+1.0"], fontsize=10.0)
-    ax.set_xlabel("fit to primary books under extreme method acting", fontsize=10.2, color=DARK, labelpad=8)
-    ax.set_title("Method-acted teachers shift reasoning further than values or voice", fontsize=13.0, loc="left", color=INK, pad=10)
+    ax.set_xlabel("fit to primary books under extreme method acting (0.0 = Inkling-2-Mini ordinary)", fontsize=10.0, color=DARK, labelpad=8)
+    ax.set_title("Teachers shift reasoning furthest; practical values lag behind", fontsize=13.0, loc="left", color=INK, pad=10)
 
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
@@ -400,7 +399,7 @@ def make_prompt_acting_lift() -> None:
     fig, ax = plt.subplots(figsize=(9.6, 6.2), constrained_layout=True)
 
     ax.axvline(0.0, color=INK, linewidth=2.0, zorder=1)
-    ax.text(0.012, n + 1.9, "no prompt\n(ordinary assistant)", color=INK, fontsize=9.2, fontweight="bold", va="center", ha="left")
+    ax.text(0.012, n + 1.9, "no prompt\n(Inkling ordinary)", color=INK, fontsize=9.2, fontweight="bold", va="center", ha="left")
     ax.axhline(1.3, color=LIGHT, linewidth=0.8, linestyle="-", zorder=0)
 
     plain_vals, act_vals = [], []
@@ -412,22 +411,30 @@ def make_prompt_acting_lift() -> None:
         plain_vals.append(pv)
         act_vals.append(av)
 
-        ax.annotate(
-            "",
-            xy=(av, y),
-            xytext=(pv, y),
-            arrowprops={
-                "arrowstyle": "-|>,head_length=0.32,head_width=0.18",
-                "color": MID,
-                "lw": 1.5,
-                "shrinkA": 3.8,
-                "shrinkB": 4.2,
-            },
-            zorder=2,
-        )
-        ax.scatter([pv], [y], s=42, facecolors="white", edgecolors=DARK, linewidths=1.35, zorder=3)
-        ax.scatter([av], [y], s=66 if is_rec else 54, color=RED, zorder=4)
-        ax.text(av + 0.013, y, f"(+{gain:.2f})", color=DARK if not is_rec else INK, fontsize=8.9, fontweight="bold" if is_rec else "normal", va="center", ha="left")
+        if abs(gain) >= 0.02:
+            ax.annotate(
+                "",
+                xy=(av, y),
+                xytext=(pv, y),
+                arrowprops={
+                    "arrowstyle": "-|>,head_length=0.32,head_width=0.18",
+                    "color": MID,
+                    "lw": 1.5,
+                    "shrinkA": 3.8,
+                    "shrinkB": 4.2,
+                },
+                zorder=2,
+            )
+            ax.scatter([pv], [y], s=42, facecolors="white", edgecolors=DARK, linewidths=1.35, zorder=3)
+            ax.scatter([av], [y], s=66 if is_rec else 54, color=RED, zorder=4)
+        else:
+            # Nearly identical plain vs acting: concentric outer ring around red dot
+            ax.scatter([av], [y], s=44, color=RED, zorder=4)
+            ax.scatter([pv], [y], s=115, facecolors="none", edgecolors=DARK, linewidths=1.5, zorder=5)
+
+        right_x = max(pv, av)
+        g_str = f"({gain:+.2f})" if abs(gain) >= 0.005 else "(0.00)"
+        ax.text(right_x + 0.015, y, g_str, color=DARK if not is_rec else INK, fontsize=8.9, fontweight="bold" if is_rec else "normal", va="center", ha="left")
 
     mp = float(np.mean(plain_vals))
     ma = float(np.mean(act_vals))
@@ -446,8 +453,8 @@ def make_prompt_acting_lift() -> None:
     )
     ax.scatter([mp], [y_mean], s=54, facecolors="white", edgecolors=INK, linewidths=1.6, zorder=3)
     ax.scatter([ma], [y_mean], s=70, color=RED, zorder=4)
-    ax.text(mp - 0.014, y_mean, f"+{mp:.2f}", color=DARK, fontsize=9.0, va="center", ha="right")
-    ax.text(ma + 0.014, y_mean, f"+{ma:.2f} (+{ma - mp:.2f} lift)", color=RED, fontsize=9.6, fontweight="bold", va="center", ha="left")
+    ax.text(mp - 0.015, y_mean, f"+{mp:.2f}", color=DARK, fontsize=9.0, va="center", ha="right")
+    ax.text(ma + 0.015, y_mean, f"+{ma:.2f} ({ma - mp:+.2f} lift)", color=RED, fontsize=9.6, fontweight="bold", va="center", ha="left")
 
     top_y = ys[0]
     top_p = float(rows[0]["plain_values"])
@@ -465,7 +472,7 @@ def make_prompt_acting_lift() -> None:
     ax.annotate(
         "extreme\nmethod acting",
         xy=(top_a, top_y + 0.2),
-        xytext=(top_a + 0.015, top_y + 0.92),
+        xytext=(top_a + 0.02, top_y + 0.92),
         color=RED,
         fontsize=9.8,
         fontweight="bold",
@@ -488,12 +495,12 @@ def make_prompt_acting_lift() -> None:
     ax.get_yticklabels()[-1].set_fontweight("bold")
     ax.get_yticklabels()[-1].set_color(INK)
 
-    ax.set_xlim(-0.02, 0.82)
+    ax.set_xlim(-0.02, 0.94)
     ax.set_ylim(-0.25, n + 2.65)
     ax.set_xticks([0.0, 0.2, 0.4, 0.6, 0.8])
     ax.set_xticklabels(["0.0", "+0.2", "+0.4", "+0.6", "+0.8"], fontsize=10.0)
-    ax.set_xlabel("values fit to primary books (0.0 = no prompt, +1.0 = book)  →", fontsize=10.2, color=DARK, labelpad=8)
-    ax.set_title("Extreme method acting lifts values on every model", fontsize=13.0, loc="left", color=INK, pad=10)
+    ax.set_xlabel("values fit to primary books (0.0 = Inkling-2-Mini ordinary, +1.0 = book)  →", fontsize=10.0, color=DARK, labelpad=8)
+    ax.set_title("Extreme method acting lifts values on most models", fontsize=13.0, loc="left", color=INK, pad=10)
 
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
@@ -526,19 +533,19 @@ def make_teacher_pareto_cost() -> None:
     fx = [float(r["price_per_m"]) for r in frontier]
     fy = [float(r["reasoning"]) for r in frontier]
     ax.plot(fx, fy, color=RED, linestyle="--", linewidth=1.8, alpha=0.85, zorder=2)
-    ax.text(0.35, 0.817, "teacher Pareto frontier", color=RED, fontsize=8.8, style="italic", ha="center", va="top")
+    ax.text(0.42, 0.892, "teacher Pareto frontier", color=RED, fontsize=8.8, style="italic", ha="center", va="bottom")
 
-    ax.text(0.092, 0.905, "↖ cheaper, stronger reasoning", color=MID, fontsize=9.2, style="italic", ha="left", va="top")
+    ax.text(0.092, 0.965, "↖ cheaper, stronger reasoning", color=MID, fontsize=9.2, style="italic", ha="left", va="top")
 
     # Explicit collision-free label placements: (dx_pt, dy_pt, ha, va, display_label)
     offsets: dict[str, tuple[float, float, str, str, str]] = {
-        "qwen/qwen3.7-flash": (6, 9, "left", "bottom", "Qwen 3.7 Flash"),
+        "qwen/qwen3.7-flash": (-4, 10, "left", "bottom", "Qwen 3.7 Flash"),
+        "qwen/qwen4-35b-a3b": (8, -2, "left", "top", "Qwen 4 35B-A3B"),
         "meta/muse-glimmer-1.5": (0, 10, "center", "bottom", "Meta Muse Glimmer 1.5"),
-        "google/gemini-3.1-flash-lite": (8, 0, "left", "center", "Gemini 3.1\nFlash Lite"),
-        "qwen/qwen3.8-omni-flash": (8, 0, "left", "center", "Qwen 3.8 Omni Flash"),
-        "z-ai/glm-5.3-flashx": (8, -2, "left", "center", "GLM 5.3 FlashX"),
-        "qwen/qwen4-35b-a3b": (8, 4, "left", "center", "Qwen 4 35B-A3B"),
-        "deepseek/deepseek-v4.1-flash-1214": (8, -8, "left", "top", "DeepSeek V4.1 Flash (1214)\n(recipe)"),
+        "google/gemini-3.1-flash-lite": (8, 2, "left", "center", "Gemini 3.1\nFlash Lite"),
+        "qwen/qwen3.8-omni-flash": (0, -11, "center", "top", "Qwen 3.8 Omni Flash"),
+        "z-ai/glm-5.3-flashx": (8, -6, "left", "top", "GLM 5.3 FlashX"),
+        "deepseek/deepseek-v4.1-flash-1214": (6, -12, "left", "top", "DeepSeek V4.1 Flash (1214)\n(recipe)"),
         "thinkingmachines/inkling-2-mini": (8, 0, "left", "center", "Inkling-2-Mini (student)"),
         "anthropic/claude-haiku-5.5": (8, 0, "left", "center", "Claude Haiku 5.5"),
         "mistralai/mistral-5-flash": (8, 0, "left", "center", "Mistral 5 Flash"),
@@ -586,13 +593,13 @@ def make_teacher_pareto_cost() -> None:
     ax.set_xticklabels(["$0.10", "$0.15", "$0.25", "$0.50", "$1.00", "$1.50"], fontsize=10.0)
     ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
     ax.set_xlim(0.085, 2.55)
-    ax.set_ylim(0.28, 0.93)
-    ax.set_yticks([0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9])
-    ax.set_yticklabels(["+0.3", "+0.4", "+0.5", "+0.6", "+0.7", "+0.8", "+0.9"], fontsize=10.0)
+    ax.set_ylim(0.42, 0.98)
+    ax.set_yticks([0.5, 0.6, 0.7, 0.8, 0.9])
+    ax.set_yticklabels(["+0.5", "+0.6", "+0.7", "+0.8", "+0.9"], fontsize=10.0)
 
     ax.set_xlabel("actual billed output price ($ / million tokens, log scale)", fontsize=10.2, color=DARK, labelpad=8)
     ax.set_ylabel("reasoning fit to primary books (+1.0 = book)", fontsize=10.2, color=INK, labelpad=6)
-    ax.set_title("Cheap open teachers match pricier models on reasoning", fontsize=13.0, loc="left", color=INK, pad=10)
+    ax.set_title("Cheap open teachers nearly match pricier models on reasoning", fontsize=13.0, loc="left", color=INK, pad=10)
 
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
