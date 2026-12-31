@@ -201,7 +201,7 @@ Below is an actual Stage 2 trace from `DeepSeek V4.1 Flash (1214)` for Gest (Old
 
 ### C. Decision-model judges
 
-Our book-fit evaluations batch Values, Reasoning, Voice, and a defect check into one Decisions API call. That only stays valid when the judge isolates sibling questions; otherwise a noisy or leading question shifts the other answers in the same call. We benchmarked twelve live OpenRouter decision models on output independence (`Decoy Δ↓`), an identical-reply null floor (`0.000` on all twelve), unprompted-frontier negative control (`Neg→0`), order flips, and strong-vs-weak teacher separation (`Sep↑`, setting row order inside each group):
+Our book-fit evaluations batch Values, Reasoning, Voice, and a defect check into one Decisions API call, which requires sibling questions to stay isolated. Below are twelve live OpenRouter decision models ranked by strong-vs-weak separation (`Sep↑`) inside independent and coupled groups:
 
 | Judge                                |      Sep↑ |   Neg→0 |   Fit flip (%)↓ |   Blind flip (%)↓ |   Decoy&nbsp;Δ↓ |    $/1k↓ | Note                   |
 |:-------------------------------------|----------:|--------:|----------------:|------------------:|----------------:|---------:|:-----------------------|
@@ -220,7 +220,7 @@ Our book-fit evaluations batch Values, Reasoning, Voice, and a defect check into
 | ~~Liquid d1.3 Ultra~~                |     +0.45 |   +0.13 |             2.8 |               5.6 |           0.013 |     0.56 | leaks across questions |
 | ~~Perplexity Decider v1.2~~          |     +0.43 |   +0.11 |             0.0 |               2.8 |           0.009 |     0.26 | missed 1/4 checks      |
 
-<sub>Generated with `ok-tables` from [judge_bench.csv](results/figures/judge_bench.csv) via [judge_bench.py](scripts/eval/book_review/judge_bench.py). `Sep↑`: strong minus weak Values separation across 12 stratified pairs. `Decoy Δ↓`: mean TV shift on `values` when prepending a biased pro-X decoy question. Coupled models and current baseline are excluded from bold-best.</sub>
+<sub>Generated with `ok-tables` from [judge_bench.csv](results/figures/judge_bench.csv) via [judge_bench.py](scripts/eval/book_review/judge_bench.py). Perplexity's model cards confirm `Decider v1.2` shares full attention across questions, while their newer isolated layout lets the shared state still attend to all questions (matching the tiny 0.003 shift on `Guardian 1`).</sub>
 
 ## Related
 

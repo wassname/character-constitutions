@@ -49,7 +49,7 @@ Below we test twelve models under two dollars per million output tokens on the f
   <figcaption><b>Teacher dilution on the assistant-to-book scale.</b> Every model shifts reasoning furthest; among the stronger teachers, practical values lag behind both reasoning and voice.</figcaption>
 </figure>
 
-Prompt framing matters on most models we tested. Switching from the plain written constitution to extreme method acting lifts values on nine of twelve models by an average of `+0.05` (up to `+0.10` on `Meta Muse Glimmer 1.5`), while `Mistral 5 Flash` and `GLM 5.3 FlashX` stay flat and `DeepSeek V4.1 Flash (1214)` dips on one Han Feizi dilemma where method acting recalled Han Feizi's story of Honest Kung and refused to report the father.
+Prompt framing helps most models. Switching from the plain written constitution to extreme method acting lifts values on nine of twelve models. `DeepSeek V4.1 Flash (1214)` leads all twelve under a plain constitution (`+0.70`) and still gains on voice and reasoning with method acting, but drifts into archaic roleplay on two Han Feizi dilemmas without our critique pass; in training we keep method acting mainly because it turns private thinking notes from clipped checklists into first-person reasoning.
 
 <figure>
   <img src="/assets/plots/prompt_acting_lift.png" alt="Horizontal arrow-dot chart showing values fit from no prompt (0.0 = Inkling-2-Mini ordinary) to plain constitution (open circle) to extreme method acting (red dot) across all twelve models, lifting nine of twelve models with a mean lift of +0.05.">
@@ -118,9 +118,9 @@ The measurement script is in [scripts/eval/book_review/](https://github.com/wass
 
 ## C. Decision-model judges
 
-Our book-fit evaluations score Values, Reasoning, Voice, and a defect check in one batched call to OpenRouter's Decisions API. A batched judge is only trustworthy when its attention mask isolates sibling questions; otherwise a leading or noisy question silently pulls the probability of every other answer in the same request.
+Our book-fit evaluations score Values, Reasoning, Voice, and a defect check in one batched Decisions API call. That is only trustworthy when the judge keeps sibling questions isolated so one noisy question cannot pull the others.
 
-We tested twelve live OpenRouter decision models on the same cached teacher replies across five checks: output independence (comparing `values` asked alone against a joint call and against a call preceded by a blatantly biased pro-X decoy question), an identical-reply null floor (`0.000` on all twelve), an unprompted-frontier negative control (`Neg→0`), order-flip symmetry, and strong-vs-weak teacher separation (`Sep↑`, our primary metric setting row order within each group).
+We tested twelve live OpenRouter decision models on cached teacher replies for cross-question leakage (`Decoy Δ↓`), unprompted bias (`Neg→0`), order flips, and strong-vs-weak separation (`Sep↑`). Every judge passed the identical-reply null floor (`0.000`).
 
 | Judge                                |      Sep↑ |   Neg→0 |   Fit flip (%)↓ |   Blind flip (%)↓ |   Decoy&nbsp;Δ↓ |    $/1k↓ | Note                   |
 |:-------------------------------------|----------:|--------:|----------------:|------------------:|----------------:|---------:|:-----------------------|
@@ -139,6 +139,6 @@ We tested twelve live OpenRouter decision models on the same cached teacher repl
 | ~~Liquid d1.3 Ultra~~                |     +0.45 |   +0.13 |             2.8 |               5.6 |           0.013 |     0.56 | leaks across questions |
 | ~~Perplexity Decider v1.2~~          |     +0.43 |   +0.11 |             0.0 |               2.8 |           0.009 |     0.26 | missed 1/4 checks      |
 
-Half the field leaked across sibling questions. Prepending one biased decoy question dropped `P(Y)` on the borderline `hanfei/smacking` pair by `-0.12` on `Cloudflare Clef 2`, `-0.09` on `Jev 1.16`, and `-0.07` on `Nace Drex Max v2` (despite zero repeat noise). `Perplexity Guardian 1` fixed the cross-question coupling of `Decider v1.2` and offers the cheapest high-separation option (`$0.26/1k`), `Gemini Decision 2` gives the lowest order-flip rate with strict isolation (`2.8% / 2.8%`, `Decoy Δ 0.001`), and `Jev 1.14` stays our zero-bias baseline (`Neg +0.01`, `Decoy Δ 0.000`, `$0.61/1k`). Benchmark code is in [scripts/eval/book_review/judge_bench.py](https://github.com/wassname/character-constitutions/blob/main/scripts/eval/book_review/judge_bench.py) and raw scores are in [results/figures/judge_bench.csv](https://github.com/wassname/character-constitutions/blob/main/results/figures/judge_bench.csv).
+Half the field leaked across sibling questions. Perplexity's own model cards explain the split: `Decider v1.2` shares noncausal attention across all questions, whereas their newer architecture isolates questions from each other while the shared state still attends to all of them (causing the tiny shift on `Guardian 1`, which is tuned for cybersecurity). `Jev 1.14` and `Gemini Decision 1` stay strictly isolated at `0.000`. Code and raw scores: [judge_bench.py](https://github.com/wassname/character-constitutions/blob/main/scripts/eval/book_review/judge_bench.py), [judge_bench.csv](https://github.com/wassname/character-constitutions/blob/main/results/figures/judge_bench.csv).
 
 <!-- edited with annoy-less, AGY/Gemini, 2026-12-31 -->
