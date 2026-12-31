@@ -15,8 +15,8 @@ from pathlib import Path
 import httpx
 from tml_renderers import renderers as tml_renderers
 
-if str(Path(__file__).resolve().parent) not in sys.path:
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+if str(Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from eval_vllm import sample_once  # noqa: E402
 
 

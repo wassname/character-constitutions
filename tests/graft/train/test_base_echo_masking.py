@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import tiktoken
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/train/inkling_vast"))
 sys.path.insert(0, str(ROOT / "scripts/train/inkling_vast/methods"))
 

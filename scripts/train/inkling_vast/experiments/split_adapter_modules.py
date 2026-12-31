@@ -58,7 +58,7 @@ def split_adapter_dir(src_dir: Path, out_attn: Path, out_experts: Path) -> dict:
     frob_summary: dict = {}
     try:
         import sys
-        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         from merge import adapter_delta_frob, load_peft_adapter
 
         cfg = json.loads(cfg_path.read_text())

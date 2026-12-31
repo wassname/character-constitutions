@@ -169,7 +169,7 @@ def test_musonius_is_protected_from_automated_overwrite() -> None:
 def test_vrp_reply_slop_excludes_code_blocks_and_catches_blanks() -> None:
     import sys
 
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/data"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts/data"))
     import constitution_vrp as vrp
 
     replies = [
@@ -188,7 +188,7 @@ def test_vrp_book_cache_hits_offline_without_unlinking_fit(tmp_path: Path, monke
     import pytest
     from charcon.eval import jev
 
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/data"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts/data"))
     import constitution_vrp as vrp
 
     book_dir = tmp_path / "book_ceiling_v2"

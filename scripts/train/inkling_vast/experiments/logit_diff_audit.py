@@ -120,7 +120,7 @@ def main() -> None:
     from tml_renderers import chat as tml_chat, renderers as tml_renderers
     import sys
 
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from eval_vllm import parse_tml_completion
 
     ap = argparse.ArgumentParser(description=__doc__)

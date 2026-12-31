@@ -144,7 +144,7 @@ def main() -> None:
     from tml_renderers import renderers as tml_renderers
     import sys
 
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from merge import load_adapter_factors, sum_target_delta
 
     ap = argparse.ArgumentParser(description=__doc__)

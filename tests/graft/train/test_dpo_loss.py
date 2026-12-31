@@ -4,7 +4,7 @@ Runs both:
   - Pure-Python reply-only label masking invariants (in CPU-only `.venv` via `just test-graft`)
   - Full PyTorch gradient sign, length invariance, beta=0 SFT equivalence, precomputed ref_logps,
     end-to-end `train_dpo_once`, and `logit_diff_audit.amplify_logits` plausibility tests
-    (via `.local/vast_inkling/smoke_env/bin/python -m pytest tests/graft/test_dpo_loss.py`).
+    (via `.local/vast_inkling/smoke_env/bin/python -m pytest tests/graft/train/test_dpo_loss.py`).
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/train/inkling_vast"))
 sys.path.insert(0, str(ROOT / "scripts/train/inkling_vast/methods"))
 sys.path.insert(0, str(ROOT / "scripts/train/inkling_vast/experiments"))

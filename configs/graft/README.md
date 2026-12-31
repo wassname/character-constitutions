@@ -31,12 +31,12 @@ Constitution + Primary Book + Assistant Persona + Opus Contrastive Guide
   │      • Difficult dilemmas + ordinary everyday chat + clean math/code/science replay (~12–15%)
   │      • REAL native teacher `<think>` (`deepseek/deepseek-v4.1-flash-1214`, strict provider pin)
   │      • Edit-before-filter (`src/charcon/data/teach.py`, regex hints only) + Step-6 fresh redraw
-  │      • Fail-loud guards (`verify_native_reasoning`, `scripts/data/check/notes.py`, `check_loss_mask.py`)
+  │      • Fail-loud guards (`verify_native_reasoning`, `scripts/data/check/notes.py`, `scripts/data/check/loss_mask.py`)
   │
   ├─► 3. Vast BF16 LoRA & Full-Rank Merge (`scripts/train/inkling_vast/`)
   │      • r=32 plain-text Base LoRA on Inkling-2-Mini-Base (`base_nll_floor=1.15`, `train_unembed=False`)
   │      • Shared matched r=32 FineWeb-Edu control LoRA (`_shared/base_fineweb`, subtracted at `ctrl_norm_frac=0.2`)
-  │      • r=32 plain native-reasoning Chat LoRA on Inkling-2-Mini (`mask_mode=full`, w=1 on 100% `<think>` + reply)
+  │      • Sequential by default: merge the anchored Base update into Instruct at `seq_base_dose`, then fit a fresh Chat LoRA (full notes + reply loss)
   │      • Full-rank MXFP8 merge (`merge.py`: `θ_I + d_b·Δ_base − 0.20·norm_matched(Δ_FW) + d_c·Δ_chat`) + vLLM 0.35
   │
   └─► 4. Full Evaluation Gate (`scripts/graft/04_eval.py`)

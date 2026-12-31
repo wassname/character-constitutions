@@ -289,7 +289,7 @@ def main() -> None:
     from unsloth import FastModel
     from tml_renderers import renderers as tml_renderers
 
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from fisher_scales import _extract_loop_info
     from merge import parse_adapter_specs
 
