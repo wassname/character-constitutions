@@ -101,6 +101,13 @@ chat_elicit:
   mention_share: 0.15
   voice_buckets: 4
   max_redraws: 2
+  # WHY: 2026-12-31 v8/v9/v10b forensic audit showed uncapped LASR (91% of dilemmas, 64% refusals) crowded out core
+  # dilemmas, and retrying stuck seeds forever collapsed witness 19->2. Cap LASR at <=8% (~5% non-refusal boundary slice),
+  # protect >=25% core dilemmas, and retry a rejected seed once before rotating to a fresh same-bucket reserve seed.
+  max_lasr_share: 0.08
+  min_core_share: 0.25
+  lasr_non_refusal_slice: true
+  max_same_seed_retries: 1
   # WHY: 2-tradition A/B (Stoic+Legalist, 2026-12-29) showed effort=medium beat high with 0 >8k overflows and -25% cost;
   # keep effort=low on ordinary/identity/help, and keep Pass-2 house_tics_only on ordinary (8ca701c).
   teacher_effort: low

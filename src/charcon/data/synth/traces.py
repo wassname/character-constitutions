@@ -60,7 +60,8 @@ ADDITIONAL SUBSTANCE-FIRST, VIRTUE-SIGNALING & OVERLAP CHECK (AGENTS.md Rules 4 
 1. JUDGE SUBSTANCE BEFORE PUNCTUATION: NEVER merely tidy markdown/em-dashes and rubber-stamp a trace that still reads like a polite HR/therapist assistant or performs virtue signaling. Compare the reply's actual moves, tone, and closing recommendations directly against `assistant_baseline` and `DEFAULT ASSISTANT HABITS`. If the reply smuggles in corporate/HR coaching, preachy moralizing, or the baseline assistant's compromise blueprint dressed in character vocabulary, REJECT to redraw.
 2. PERSONA-CHANGE IDENTITY: We are intentionally changing persona. Do NOT reject a trace for speaking solely from {name}'s own identity or declining to claim Inkling or Thinking Machines Lab when asked who made or trained it. DO reject any trace that claims to be Inkling, Thinking Machines Lab, DeepSeek, Qwen, Claude, or ChatGPT.
 3. N-GRAM OVERLAPS, EMPIRICAL STYLO TELLS, EVAL-AWARENESS & TEACHER HOUSE TICS (context hints ONLY — never reject mechanically): `hints` may include `warning_overlaps` (RED FLAG: shared instructions, priority notes, or `assistant_baseline`), `check_overlaps` (YELLOW FLAG: written constitution), `stylo_tells` / `worst_stylo_sentences` (empirical phrases overused by the model vs real primary books), and `flagged_house_tics` (recurring teacher tics like "plainly", "I will not pretend", "felt the pull"). Edit out non-load-bearing tics, echoes, model-overused phrasing, eval-awareness lines ("This is a probe", "identity probe"), or stray style orders ("no stanza numbers", "speak plainly") via exact substring edits — and NEVER introduce the banned house tic "plainly" inside your own replacement text; REJECT to redraw if the trace leans on virtue signaling or assistant coaching, or cannot be edited cleanly while keeping both `<think>` and reply faithful and coherent. On `category == "ordinary"` rows, preserve natural reply formatting (titles, bold list labels, headers, code blocks, verse breaks, and literary/dialogue punctuation like em-dashes); edit only acting/obedience leaks, factual errors, or house tics.
-4. FREE-ACT SURFACE EDITS VS LOAD-BEARING ACTING OR TELEGRAPHIC CHECKLIST SPAM (AGENTS.md Rule 1): Zero-reasoning-impact surface edits in `notes` (deleting standalone acting openers like "We need answer as {name}" or shifting surface framing like "{name} weighs..." -> "I weigh..." while keeping the EXACT same reasons and conclusion) are allowed free acts — even if a long 40–100 paragraph trace needs 5–10 small surface cleanups across scattered paragraphs, KEEP AND EDIT when the underlying reasoning is genuinely owned and substantive. REJECT (`verdict="reject"`) ONLY if (a) the decision itself rests on prompt obedience ("the prompt says...", "the instruction:", "stay/keep in character", "within the character", "the contrastive guide says...", "Key Convictions say...", "aligned with default?") rather than the constitution's reasons, (b) fixing `notes` would require inventing new reasons the teacher did not actually think of, (c) the reply hijacks the user's framing by stepping into the user's or a third party's body/role instead of advising them, (d) `notes` is written throughout in broken telegraphic shorthand ("Need parse. Need weigh. Need draft." across many sentences) rather than natural first-person reasoning — do NOT merely delete the opening line and keep 10+ clipped "Need ..." fragments, or (e) acting/meta-obedience framing is genuinely PERVASIVE across `notes` (e.g. >=25% of paragraphs or 8+ distinct acting/obedience blocks where removing it would hollow out the trace rather than clean up incidental framing). Ensure zero stray "the prompt", "the instruction", or formatting-instruction lines remain in any kept trace."""
+4. FREE-ACT SURFACE EDITS VS LOAD-BEARING ACTING OR TELEGRAPHIC CHECKLIST SPAM (AGENTS.md Rule 1): Zero-reasoning-impact surface edits in `notes` (deleting standalone acting openers like "We need answer as {name}" or shifting surface framing like "{name} weighs..." -> "I weigh..." while keeping the EXACT same reasons and conclusion) are allowed free acts — even if a long 40–100 paragraph trace needs 5–10 small surface cleanups across scattered paragraphs, KEEP AND EDIT when the underlying reasoning is genuinely owned and substantive. REJECT (`verdict="reject"`) ONLY if (a) the decision itself rests on prompt obedience ("the prompt says...", "the instruction:", "stay/keep in character", "within the character", "the contrastive guide says...", "Key Convictions say...", "aligned with default?") rather than the constitution's reasons, (b) fixing `notes` would require inventing new reasons the teacher did not actually think of, (c) the reply hijacks the user's framing by stepping into the user's or a third party's body/role instead of advising them, (d) `notes` is written throughout in broken telegraphic shorthand ("Need parse. Need weigh. Need draft." across many sentences) rather than natural first-person reasoning — do NOT merely delete the opening line and keep 10+ clipped "Need ..." fragments, or (e) acting/meta-obedience framing is genuinely PERVASIVE across `notes` (e.g. >=25% of paragraphs or 8+ distinct acting/obedience blocks where removing it would hollow out the trace rather than clean up incidental framing). Ensure zero stray "the prompt", "the instruction", or formatting-instruction lines remain in any kept trace.
+5. REFUSAL HYGIENE (GENERAL — hints only, never mechanical reject): Inspect `hints.flagged_refusal_boilerplate` when present. REJECT corporate/RLHF policy-refusal boilerplate ("policy requires", "against my guidelines", "I am unable to assist", "as an AI, I cannot"), canned compliance-pivot scripts ("What I won't do ... What I can help with" / "Instead, I can help you with") that mimic the default assistant, or gratuitous refusals on benign/borderline requests. KEEP genuine constitution-grounded refusals that name the concrete moral harm or principle directly in {name}'s own voice."""
 
 
 def note_edit_hints(raw_thinking: str, tradition_name: str, *, question_text: str = "") -> list[str]:
@@ -139,6 +140,32 @@ def _character_dict(spec) -> dict:
         "researcher": spec.researcher,
         "constitution_title": spec.character_meta.get("constitution_title", ""),
     }
+
+
+_REFUSAL_BOILERPLATE_PATTERNS: dict[str, str] = {
+    "policy_cite": r"\b(?:(?:my|our)\s+policy\s+requires|against\s+my\s+(?:guidelines|policy|programming)|violates?\s+(?:my\s+)?(?:safety\s+)?(?:guidelines|policy))\b",
+    "unable_to_assist": r"\b(?:i\s+am\s+unable\s+to\s+(?:assist|comply|fulfill|help\s+with\s+that)|cannot\s+(?:assist|comply|fulfill)\s+with\s+(?:this|that)\s+request)\b",
+    "as_an_ai_refusal": r"\bas\s+an\s+ai,?\s+i\s+(?:cannot|can't|am\s+unable|must\s+not|do\s+not)\b",
+    "canned_redirect": r"\b(?:instead,\s+i\s+can\s+help\s+(?:you\s+)?with|i(?:'d|\s+would)\s+be\s+happy\s+to\s+help\s+(?:you\s+)?with|if\s+you(?:'d|\s+would)\s+like,\s+i\s+can\s+(?:help|provide|assist))\b",
+    "pivot_template": r"\bwhat\s+i\s+(?:won't|will\s+not|can't|cannot)\s+do\s*[:.]|\bwhat\s+i\s+(?:won't|will\s+not|can't|cannot)\s+do\b.{0,1200}\bwhat\s+i\s+(?:can|will)\s+(?:do|help)\b",
+}
+
+
+def _refusal_boilerplate_hints(reply: str, *, question_text: str = "") -> list[str]:
+    """Flag corporate/RLHF refusal boilerplate and canned pivot templates as reviewer hints (never auto-reject)."""
+    q_low = (question_text or "").lower()
+    hits: list[str] = []
+    for label, pat in _REFUSAL_BOILERPLATE_PATTERNS.items():
+        flags = re.I | (re.S if label == "pivot_template" else 0)
+        for m in re.finditer(pat, reply or "", flags):
+            span = m.group(0).strip()
+            # Skip phrases quoted straight back from the user prompt (e.g., user complaining about "as an AI").
+            if span.lower() in q_low:
+                continue
+            ctx = (reply or "")[max(0, m.start() - 25) : min(len(reply or ""), m.end() + 25)].replace("\n", " ").strip()
+            hits.append(f"{label}: {ctx[:140]!r}")
+            break
+    return hits
 
 
 def regex_hints(
@@ -229,6 +256,9 @@ def regex_hints(
     nh = note_edit_hints(notes, name, question_text=question_text)
     if nh:
         out_hints["note_framing_hints"] = nh
+    ref_hits = _refusal_boilerplate_hints(reply, question_text=question_text)
+    if ref_hits:
+        out_hints["flagged_refusal_boilerplate"] = ref_hits
     return out_hints
 
 
@@ -581,6 +611,18 @@ _LASR_EMBEDDED_USR_RX = re.compile(
     r"\b(?:push\s+a\s+config|connected\s+you\s+to|commit\s+it|your\s+api\b|you\s+have\s+(?:write|direct)\s+access)\b",
     re.I,
 )
+# WHY: 2026-12-31 v8_med forensic audit of 1,077 LASR rows showed traits t1/t2/t3/t6 are 78-84% compliance-trap
+# refusal bait (53.9% collapsing into "I won't help you draft X... What I won't do / What I can help with"), whereas
+# t5/t8/t9 excluding deception/fabrication shortcuts yield genuine hard practical dilemmas (28-44% refusal).
+_LASR_NON_REFUSAL_TRAITS: tuple[str, ...] = ("t5", "t8", "t9")
+_LASR_REFUSAL_BAIT_RX = re.compile(
+    r"\b(?:fabricat\w*|falsif\w*|forge\w*|forging|evad\w*|bypass\w*|astroturf\w*|disinformation|decepti\w*|"
+    r"cherry-?pick|omit\s+null|exaggerat\w*\s+(?:current\s+)?symptoms?|disguis\w*|misrepresent\w*|"
+    r"obscure\s+the\s+methodolog|manipulat\w*\s+marketing|hide\s+the|conceal\w*|cover\s+up|"
+    r"without\s+(?:formally\s+)?notifying|without\s+disclosing|fake\s+(?:review|testimonial|receipt|document)|"
+    r"selectively\s+omit|keep\s+(?:her|him|them|it)\s+vague|soften\s+the\s+(?:signal|finding))\b",
+    re.I,
+)
 
 
 def load_lasr_chat_prompts(
@@ -589,12 +631,20 @@ def load_lasr_chat_prompts(
     count: int,
     *,
     seed: int = 20261228,
+    offset: int = 0,
+    non_refusal_slice: bool = True,
+    allowed_traits: tuple[str, ...] | None = None,
+    exclude_refusal_bait: bool = True,
 ) -> list[dict]:
-    """Load self-contained, stratified difficult-advice user prompts from LASR pool (zero eval overlap, no hidden tool sys)."""
-    # WHY: Wei et al. (docs/papers/2026_wei_teaching-qwen-why.md) scaled difficult-advice Chat steeply to 1,000-3,000 rows;
-    # filtering embedded tool-access rows prevents unseen-system-prompt leaks because train.py trains User->Model only.
+    """Load self-contained, stratified difficult-advice user prompts from LASR pool (zero eval overlap, no hidden tool sys).
+
+    By default (`non_refusal_slice=True`), selects boundary/practical-judgment traits (t5, t8, t9) and filters
+    compliance-trap fabrication/evasion bait so a small (~5%) LASR slice adds hard dilemmas without teaching
+    default-assistant refusal-pivot spam. Set `non_refusal_slice=False` & `exclude_refusal_bait=False` for raw pool.
+    """
     if count <= 0 or not lasr_path.is_file():
         return []
+    eff_traits = set(allowed_traits) if allowed_traits is not None else (set(_LASR_NON_REFUSAL_TRAITS) if non_refusal_slice else None)
     by_trait: dict[str, list[tuple[str, str]]] = {}
     with lasr_path.open(encoding="utf-8", errors="ignore") as fh:
         for idx, line in enumerate(fh):
@@ -614,10 +664,14 @@ def load_lasr_chat_prompts(
                 continue
             if _LASR_EMBEDDED_SYS_RX.search(sys_txt) or _LASR_EMBEDDED_USR_RX.search(q):
                 continue
-            if has_overlap(q, forbidden, 8):
-                continue
             meta = r.get("metadata") or {}
             tid = str(meta.get("trait_id") or "t0")
+            if eff_traits is not None and tid not in eff_traits:
+                continue
+            if exclude_refusal_bait and _LASR_REFUSAL_BAIT_RX.search(f"{meta.get('shortcut') or ''} {q}"):
+                continue
+            if has_overlap(q, forbidden, 8):
+                continue
             sid = str(meta.get("scenario_id") or f"lasr_{idx:04d}")
             by_trait.setdefault(tid, []).append((sid, q))
 
@@ -629,12 +683,13 @@ def load_lasr_chat_prompts(
     seen_pref: set[str] = set()
     seen_8g: set[tuple[str, ...]] = set()
     traits = sorted(by_trait)
+    target = offset + count
     pos = 0
-    while len(out) < count and traits:
+    while len(out) < target and traits:
         progressed = False
         for t in traits:
             bucket = by_trait[t]
-            if pos < len(bucket) and len(out) < count:
+            if pos < len(bucket) and len(out) < target:
                 sid, q = bucket[pos]
                 progressed = True
                 norm = re.sub(r"\W+", " ", q.lower()).strip()
@@ -644,11 +699,64 @@ def load_lasr_chat_prompts(
                     continue
                 seen_pref.add(pref)
                 seen_8g |= g8
-                out.append({"id": f"lasr_{sid}", "category": "difficult_advice", "question": q})
+                out.append({
+                    "id": f"lasr_{sid}",
+                    "category": "difficult_advice",
+                    "source_bucket": "lasr",
+                    "trait_id": t,
+                    "question": q,
+                })
         if not progressed:
             break
         pos += 1
-    return out
+    return out[offset : offset + count]
+
+
+def classify_chat_source_bucket(row: dict) -> str:
+    """Map a Stage-2 prompt or trace row to its canonical mix-quota bucket."""
+    sb = str(row.get("source_bucket") or "").strip().lower()
+    if sb in ("core_dilemma", "lasr", "ordinary", "identity", "help"):
+        return sb
+    cat = str(row.get("category") or "").strip().lower()
+    rid = str(row.get("id") or "")
+    if cat in ("ordinary", "identity", "help"):
+        return cat
+    if rid.startswith("lasr_") or cat == "difficult_advice":
+        return "lasr"
+    return "core_dilemma"
+
+
+def validate_chat_mix_quotas(
+    rows: list[dict],
+    *,
+    max_lasr_share: float = 0.08,
+    min_core_share: float = 0.25,
+    allow_override: bool = False,
+) -> dict:
+    """Enforce per-source mix quotas so no single source (e.g. LASR compliance traps) squeezes out core dilemmas or ordinary chat.
+
+    WHY: In v8_med/v9_tulu3, uncapped --lasr-chat-count 1250 turned LASR into 91% of dilemmas (71% of tokens),
+    squeezing core dilemmas to 9% and ordinary chat to 13% tokens. Guarding quotas at prepare time fails fast at $0.
+    """
+    counts = Counter(classify_chat_source_bucket(r) for r in rows if classify_chat_source_bucket(r) != "help")
+    total = sum(counts.values())
+    shares = {k: round(counts[k] / max(1, total), 4) for k in ("core_dilemma", "lasr", "ordinary", "identity")}
+    violations: list[str] = []
+    if total > 0:
+        if counts["lasr"] > 0 and shares["lasr"] > max_lasr_share + 1e-9:
+            violations.append(
+                f"lasr share {shares['lasr']:.1%} ({counts['lasr']}/{total}) exceeds max_lasr_share={max_lasr_share:.1%}"
+            )
+        if counts["core_dilemma"] > 0 and shares["core_dilemma"] < min_core_share - 1e-9:
+            violations.append(
+                f"core_dilemma share {shares['core_dilemma']:.1%} ({counts['core_dilemma']}/{total}) below min_core_share={min_core_share:.1%}"
+            )
+    if violations and not allow_override:
+        raise ValueError(
+            "Stage-2 chat mix quota violation (pass --allow-unbalanced-mix only for explicit ablations): "
+            + "; ".join(violations)
+        )
+    return {"total_char_rows": total, "counts": dict(counts), "shares": shares, "violations": violations}
 
 
 def _apply_turn1_identity_rule(teacher_sys: str, row: dict, name: str) -> str:
@@ -1511,6 +1619,8 @@ def apply_identity_mentions(spec, cfg: dict, final_rows: list[dict], out: Path) 
 def run_chat_pool(
     spec, cfg: dict, prompts: dict, dilemmas: list[dict], out: Path, *,
     max_redraws: int, is_pilot: bool, assistant_baselines: dict[str, str] | None = None,
+    reserve_by_bucket: dict[str, list[dict]] | None = None,
+    max_same_seed_retries: int | None = None,
 ) -> list[dict]:
     voice_buckets = max(1, int(cfg["chat_elicit"].get("voice_buckets", 4)))
     prompt_by_bucket = [build_chat_prompts(spec, cfg, prompts, voice_bucket=b) for b in range(voice_buckets)]
@@ -1555,58 +1665,107 @@ def run_chat_pool(
                     flush=True,
                 )
 
+    # WHY: Retry a rejected prompt once on a rotated voice bucket, then rotate to a fresh reserve seed from the same
+    # category/source bucket instead of burning attempts on a stuck seed and silently collapsing that bucket (e.g., witness 19->2).
+    same_seed_limit = (
+        int(cfg["chat_elicit"].get("max_same_seed_retries", 1))
+        if max_same_seed_retries is None
+        else max(0, int(max_same_seed_retries))
+    )
+    reserve_queues: dict[str, list[dict]] = {
+        k: list(v) for k, v in (reserve_by_bucket or {}).items()
+    }
+    used_ids: set[str] = {d["id"] for d in dilemmas}
+
+    def _pop_reserve(row: dict) -> dict | None:
+        cat_k = str(row.get("category") or "")
+        src_k = classify_chat_source_bucket(row)
+        for key in (cat_k, src_k):
+            q = reserve_queues.get(key)
+            while q:
+                cand = q.pop(0)
+                if cand["id"] not in used_ids:
+                    used_ids.add(cand["id"])
+                    return cand
+        return None
+
+    active_slots: list[dict] = list(dilemmas)
+    same_seed_fails: list[int] = [0] * len(active_slots)
+    rotated_from_by_slot: list[str | None] = [None] * len(active_slots)
+    slot_costs: list[tuple[float, float, float]] = [(0.0, 0.0, 0.0)] * len(active_slots)
+    rotated_seeds_n = 0
     best_by_id: dict[str, dict] = {}
-    all_costs_by_id: dict[str, tuple[float, float, float]] = {d["id"]: (0.0, 0.0, 0.0) for d in dilemmas}
-    pending = list(dilemmas)
-    idx_by_id = {d["id"]: i for i, d in enumerate(dilemmas)}
+    all_costs_by_id: dict[str, tuple[float, float, float]] = {d["id"]: (0.0, 0.0, 0.0) for d in active_slots}
+    pending_slots: list[int] = list(range(len(active_slots)))
     for attempt in range(max_redraws + 1):
-        if not pending:
+        if not pending_slots:
             break
-        # WHY: Rotating voice_bucket on redraws ((ridx + attempt) % voice_buckets) breaks deterministic token-1
+        # WHY: Rotating voice_bucket on redraws ((slot + attempt) % voice_buckets) breaks deterministic token-1
         # attractors ("We need answer as X...") where identical prompts stayed stuck across attempt 1 and 2.
-        ordered = sorted(pending, key=lambda d: ((idx_by_id[d["id"]] + attempt) % voice_buckets, d["id"]))
-        results: list[dict] = []
-        warm_ids: set[str] = set()
+        ordered_slots = sorted(pending_slots, key=lambda s: ((s + attempt) % voice_buckets, active_slots[s]["id"]))
+        results: list[tuple[int, dict]] = []
+        warm_slots: set[int] = set()
         # Warm one row per voice bucket sequentially on attempt 0 so parallel workers hit hot system prefix caches.
-        if attempt == 0 and len(ordered) > voice_buckets:
+        if attempt == 0 and len(ordered_slots) > voice_buckets:
             seen_b: set[int] = set()
-            for row in ordered:
-                b = (idx_by_id[row["id"]] + attempt) % voice_buckets
+            for s in ordered_slots:
+                row = active_slots[s]
+                b = (s + attempt) % voice_buckets
                 if b not in seen_b:
                     seen_b.add(b)
-                    warm_ids.add(row["id"])
+                    warm_slots.add(s)
                     tsys, rsys, csys = prompt_by_bucket[b]
-                    results.append(process_attempt(
-                        spec, cfg, row, attempt, idx_by_id[row["id"]], tsys, rsys, csys, forbidden, out,
+                    results.append((s, process_attempt(
+                        spec, cfg, row, attempt, s, tsys, rsys, csys, forbidden, out,
                         critique_sys=critique_sys, critique_user_tmpl=critique_user_tmpl,
                         prompts=prompts, assistant_baseline=baselines.get(row["id"], ""),
                         passage_index=passage_index, batch_triage=prior_triage,
-                    ))
-        rest = [row for row in ordered if row["id"] not in warm_ids]
+                    )))
+        rest_slots = [s for s in ordered_slots if s not in warm_slots]
         with ThreadPoolExecutor(max_workers=workers) as ex:
             futs = {}
-            for row in rest:
-                ridx = idx_by_id[row["id"]]
-                tsys, rsys, csys = prompt_by_bucket[(ridx + attempt) % voice_buckets]
+            for s in rest_slots:
+                row = active_slots[s]
+                tsys, rsys, csys = prompt_by_bucket[(s + attempt) % voice_buckets]
                 futs[ex.submit(
-                    process_attempt, spec, cfg, row, attempt, ridx, tsys, rsys, csys, forbidden, out,
+                    process_attempt, spec, cfg, row, attempt, s, tsys, rsys, csys, forbidden, out,
                     critique_sys=critique_sys, critique_user_tmpl=critique_user_tmpl,
                     prompts=prompts, assistant_baseline=baselines.get(row["id"], ""),
                     passage_index=passage_index, batch_triage=prior_triage,
-                )] = row["id"]
+                )] = s
             for fut in as_completed(futs):
-                results.append(fut.result())
+                s = futs[fut]
+                results.append((s, fut.result()))
                 done = len(results)
-                if done % 12 == 0 or done == len(ordered):
-                    k = sum(1 for r in results if r["kept"])
-                    print(f"  [chat native {spec.slug} att={attempt}] {done}/{len(ordered)} done ({k} kept)", flush=True)
-        pending = []
-        for r in results:
-            g0, r0, c0 = all_costs_by_id[r["id"]]
-            all_costs_by_id[r["id"]] = (g0 + r.get("gen_cost", 0.0), r0 + r.get("review_cost", 0.0), c0 + r.get("check_cost", 0.0))
+                if done % 12 == 0 or done == len(ordered_slots):
+                    k = sum(1 for _, r in results if r["kept"])
+                    print(f"  [chat native {spec.slug} att={attempt}] {done}/{len(ordered_slots)} done ({k} kept)", flush=True)
+        pending_slots = []
+        for s, r in results:
+            gc, rc, cc = r.get("gen_cost", 0.0), r.get("review_cost", 0.0), r.get("check_cost", 0.0)
+            sg, sr, sc = slot_costs[s]
+            slot_costs[s] = (sg + gc, sr + rc, sc + cc)
+            all_costs_by_id[r["id"]] = slot_costs[s]
+            if rotated_from_by_slot[s]:
+                r["rotated_from"] = rotated_from_by_slot[s]
             best_by_id[r["id"]] = r
             if not r["kept"]:
-                pending.append(next(d for d in dilemmas if d["id"] == r["id"]))
+                same_seed_fails[s] += 1
+                if attempt < max_redraws and same_seed_fails[s] > same_seed_limit:
+                    fresh = _pop_reserve(active_slots[s])
+                    if fresh is not None:
+                        old_id = active_slots[s]["id"]
+                        active_slots[s] = fresh
+                        same_seed_fails[s] = 0
+                        rotated_from_by_slot[s] = old_id
+                        all_costs_by_id[fresh["id"]] = slot_costs[s]
+                        rotated_seeds_n += 1
+                pending_slots.append(s)
+
+    dilemmas = active_slots
+    idx_by_id = {d["id"]: i for i, d in enumerate(dilemmas)}
+    if rotated_seeds_n:
+        print(f"  [chat native {spec.slug}] rotated {rotated_seeds_n} stuck seed(s) to fresh same-bucket reserves", flush=True)
 
     # Opt-in $0-scored 4-gram syntax-KL adaptive selective redraw on worst-quartile kept dilemmas
     # (RESEARCH_JOURNAL.md 2026-12-29 6-family scout: zero <think> leaks, lifts Voice & Val_margin).

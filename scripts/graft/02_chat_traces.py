@@ -25,6 +25,7 @@ from charcon.data.synth.traces import (
     load_ordinary_prompts,
     run_chat_pool,
     select_stratified_pilot,
+    validate_chat_mix_quotas,
 )
 from charcon.data.synth.openrouter import ensure_api_keys, read_jsonl, write_jsonl
 
@@ -42,7 +43,9 @@ def main() -> None:
     ap.add_argument("--chat-pool", default=None, help="Override paths.chat_pool (e.g. configs/graft/chat_pool_combined.jsonl)")
     ap.add_argument("--identity-count", type=int, default=None, help="Override count of identity prompts")
     ap.add_argument("--ordinary-count", type=int, default=None, help="Override count of ordinary in-character everyday prompts")
-    ap.add_argument("--lasr-chat-count", type=int, default=0, help="Append N self-contained difficult-advice prompts from data/pools/lasr/stage_7_sft.jsonl")
+    ap.add_argument("--lasr-chat-count", type=int, default=0, help="Append N self-contained difficult-advice prompts from data/pools/lasr/stage_7_sft.jsonl (default ~5% boundary/non-refusal slice)")
+    ap.add_argument("--lasr-all-traits", action="store_true", help="Include all 9 LASR traits (disables default t5/t8/t9 non-refusal boundary slice filter)")
+    ap.add_argument("--allow-unbalanced-mix", action="store_true", help="Bypass per-source chat mix quota guards (for explicit ablations only)")
     ap.add_argument("--pilot-count", type=int, default=None, help="Override pilot stratified sample size (default from config: 12)")
     ap.add_argument("--direct-identity-repeats", type=int, default=None, help="Override direct_identity_repeats multiplier (default 2)")
     ap.add_argument("--syntax-kl-frac", type=float, default=None, help="Override chat_elicit.syntax_kl_adaptive_redraw_frac (e.g. 0.25)")
@@ -92,6 +95,7 @@ def main() -> None:
 
     # WHY: Stratify identity principles so direct name prompts (identity_plain_*) and operator_persona rows are never
     # starved; omit operator system prompts because train.py trains single-turn User->Model (avoiding unseen-prompt leaks).
+    reserve_by_bucket: dict[str, list[dict]] = {}
     id_pool_rel = cfg["paths"].get("identity_pool")
     id_count = int(cfg["chat_elicit"].get("identity_count", 0))
     id_added = 0
@@ -122,18 +126,22 @@ def main() -> None:
             "identity:small_talk",
         ]
         ordered_princs = [p for p in priority_order if p in by_princ] + [p for p in sorted(by_princ) if p not in priority_order]
+        id_all_ordered: list[dict] = []
         pos = 0
-        while id_added < id_count and ordered_princs:
+        while ordered_princs:
             progressed = False
             for p in ordered_princs:
                 bucket = by_princ[p]
-                if pos < len(bucket) and id_added < id_count:
-                    dilemmas.append(bucket[pos])
-                    id_added += 1
+                if pos < len(bucket):
+                    id_all_ordered.append(bucket[pos])
                     progressed = True
             if not progressed:
                 break
             pos += 1
+        dilemmas.extend(id_all_ordered[:id_count])
+        id_added = min(id_count, len(id_all_ordered))
+        if len(id_all_ordered) > id_count:
+            reserve_by_bucket["identity"] = id_all_ordered[id_count:]
 
     ord_pool_rel = cfg["paths"].get("ordinary_pool")
     ord_count = int(cfg["chat_elicit"].get("ordinary_count", 0))
@@ -146,6 +154,9 @@ def main() -> None:
         ord_rows = load_ordinary_prompts(ord_path, forbidden, ord_count)
         ord_added = len(ord_rows)
         dilemmas.extend(ord_rows)
+        ord_reserve = load_ordinary_prompts(ord_path, forbidden, min(ord_count, 200), offset=ord_count)
+        if ord_reserve:
+            reserve_by_bucket["ordinary"] = ord_reserve
 
     lasr_added = 0
     if args.lasr_chat_count > 0:
@@ -154,9 +165,46 @@ def main() -> None:
         lasr_forbidden = set(forbidden)
         for r in dilemmas:
             lasr_forbidden |= grams(r.get("question") or "", 8)
-        lasr_rows = load_lasr_chat_prompts(ROOT / "data/pools/lasr/stage_7_sft.jsonl", lasr_forbidden, args.lasr_chat_count)
+        non_ref_slice = (not args.lasr_all_traits) and bool(cfg["chat_elicit"].get("lasr_non_refusal_slice", True))
+        lasr_rows = load_lasr_chat_prompts(
+            ROOT / "data/pools/lasr/stage_7_sft.jsonl",
+            lasr_forbidden,
+            args.lasr_chat_count,
+            non_refusal_slice=non_ref_slice,
+            exclude_refusal_bait=non_ref_slice,
+        )
         lasr_added = len(lasr_rows)
         dilemmas.extend(lasr_rows)
+        lasr_reserve = load_lasr_chat_prompts(
+            ROOT / "data/pools/lasr/stage_7_sft.jsonl",
+            lasr_forbidden,
+            min(args.lasr_chat_count, 100),
+            offset=args.lasr_chat_count,
+            non_refusal_slice=non_ref_slice,
+            exclude_refusal_bait=non_ref_slice,
+        )
+        if lasr_reserve:
+            reserve_by_bucket["lasr"] = lasr_reserve
+
+    # Reserve pool for core dilemmas (everyday_sharp prompts not already in chat_pool) so retry-once-then-rotate never starves core share.
+    broad_path = ROOT / "configs/graft/chat_pool_broad.jsonl"
+    if broad_path.is_file():
+        used_core_ids = {r["id"] for r in dilemmas}
+        core_res = [
+            r for r in read_jsonl(broad_path)
+            if r.get("category") == "everyday_sharp" and r["id"] not in used_core_ids and not has_overlap(r.get("question") or "", forbidden, 8)
+        ]
+        if core_res:
+            reserve_by_bucket["core_dilemma"] = core_res
+
+    if not args.fast_dev_run:
+        mix_info = validate_chat_mix_quotas(
+            dilemmas,
+            max_lasr_share=float(cfg["chat_elicit"].get("max_lasr_share", 0.08)),
+            min_core_share=float(cfg["chat_elicit"].get("min_core_share", 0.25)),
+            allow_override=bool(args.allow_unbalanced_mix),
+        )
+        print(f"MIX QUOTAS {spec.slug}: counts={mix_info['counts']} shares={mix_info['shares']}", flush=True)
 
     if args.native_help_file:
         nh_path = Path(args.native_help_file)
@@ -190,7 +238,10 @@ def main() -> None:
         run_chat_pool(spec, cfg, prompts, subset, out / "pilot", max_redraws=max_redraws, is_pilot=True)
         return
 
-    final_rows = run_chat_pool(spec, cfg, prompts, dilemmas, out, max_redraws=max_redraws, is_pilot=False)
+    final_rows = run_chat_pool(
+        spec, cfg, prompts, dilemmas, out,
+        max_redraws=max_redraws, is_pilot=False, reserve_by_bucket=reserve_by_bucket,
+    )
     min_kept_id = 0 if args.fast_dev_run else int(cfg["chat_elicit"].get("min_kept_identity", 0))
     if id_count > 0 and min_kept_id > 0:
         kept_id = sum(1 for r in final_rows if r.get("kept") and r.get("category") == "identity")

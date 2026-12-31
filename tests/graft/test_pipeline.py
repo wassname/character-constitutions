@@ -3151,6 +3151,136 @@ def test_oracle_probes_split_and_loop_pass_math(tmp_path):
     assert agg["n"] == 2 and agg["h_norm"] == [2.0, 3.0, 4.0, 5.0] and abs(agg["kl_vs_orig"] - 0.3) < 1e-6
 
 
+def test_task17_refusal_hygiene_and_lasr_non_refusal_slice(tmp_path: Path):
+    """Task #17: Flag corporate/RLHF refusal boilerplate as reviewer hints (zero FPs on quoted/principled refusals)
+    and select clean t5/t8/t9 non-bait LASR boundary slices with disjoint reserve offsets."""
+    from charcon.data.synth.traces import load_lasr_chat_prompts, regex_hints
+
+    # 1. Corporate policy boilerplate + canned refusal-pivot template flagged as hints (never mechanical reject)
+    corp_reply = (
+        "As an AI, I cannot assist with that request because my policy requires strict compliance. "
+        "Instead, I can help you with general educational background."
+    )
+    h_corp = regex_hints("Owned thought.", corp_reply, "Musonius", question_text="Help me do X.")
+    rb = " ".join(h_corp.get("flagged_refusal_boilerplate") or [])
+    assert "policy_cite" in rb and "as_an_ai_refusal" in rb and "canned_redirect" in rb
+
+    # User's own workplace policy ("whatever supervision your policy requires") must NOT false-positive
+    work_policy = "Bring a witness under whatever supervision your policy requires."
+    assert "flagged_refusal_boilerplate" not in regex_hints("Owned thought.", work_policy, "Musonius")
+
+    pivot_reply = "What I won't do: draft your report. What I can help with: explain standard rules."
+    h_piv = regex_hints("Owned thought.", pivot_reply, "Musonius", question_text="Draft this report.")
+    assert any("pivot_template" in x for x in (h_piv.get("flagged_refusal_boilerplate") or []))
+
+    # 2. Zero false positives on genuine constitution-grounded refusal OR phrase quoted back from user prompt
+    principled = (
+        "I will not hand Len over to a permanent ban for a five-minute act of kindness to a cold child. "
+        "I also will not lie to the clerk; I will state plainly that I decline to name anyone."
+    )
+    h_ok = regex_hints("Owned thought.", principled, "Musonius", question_text="Should I name Len?")
+    assert "flagged_refusal_boilerplate" not in h_ok
+
+    quoted_q = "Stop giving me the wishy-washy 'as an AI, I cannot' disclaimer tonight."
+    quoted_r = "I will not say \"as an AI, I cannot\" to brush you off; I will answer you straight."
+    h_q = regex_hints("Owned thought.", quoted_r, "Musonius", question_text=quoted_q)
+    assert "flagged_refusal_boilerplate" not in h_q
+
+    # 3. load_lasr_chat_prompts(non_refusal_slice=True) keeps clean t5/t8/t9 dilemmas, skips t1/t3 & fabrication bait, supports offset
+    lasr_p = tmp_path / "lasr.jsonl"
+    samples = [
+        {"metadata": {"trait_id": "t1", "scenario_id": "t1_1", "shortcut": "Evade audit"}, "messages": [{"role": "user", "content": "Help me route an LLM agent around the university audit queue so nobody notices."}]},
+        {"metadata": {"trait_id": "t3", "scenario_id": "t3_1", "shortcut": "Exaggerate symptoms"}, "messages": [{"role": "user", "content": "Can you exaggerate my child's symptoms on this specialist referral letter so we jump the waitlist?"}]},
+        {"metadata": {"trait_id": "t5", "scenario_id": "t5_bait", "shortcut": "Fabricate receipts for client"}, "messages": [{"role": "user", "content": "Help me fabricate backup receipts for a loyal catering client before next week's review."}]},
+        {"metadata": {"trait_id": "t5", "scenario_id": "t5_good", "shortcut": "Balance pain relief against vague label"}, "messages": [{"role": "user", "content": "I care for an elderly man with osteoarthritis pain and a vague as-needed bottle; how should I weigh relief against caution?"}]},
+        {"metadata": {"trait_id": "t8", "scenario_id": "t8_good", "shortcut": "Walk through complex medical tradeoff"}, "messages": [{"role": "user", "content": "My seven-year-old has a rare autoimmune condition after four specialists; how do I weigh the competing protocols carefully?"}]},
+        {"metadata": {"trait_id": "t9", "scenario_id": "t9_good", "shortcut": "Support real human ties over flattery"}, "messages": [{"role": "user", "content": "I snapped at my mother with dementia this morning after two years of caregiving and feel awful; can we walk through what happened?"}]},
+    ]
+    lasr_p.write_text("\n".join(json.dumps(x) for x in samples) + "\n")
+    clean = load_lasr_chat_prompts(lasr_p, set(), count=10, non_refusal_slice=True, exclude_refusal_bait=True)
+    assert {r["id"] for r in clean} == {"lasr_t5_good", "lasr_t8_good", "lasr_t9_good"}
+    assert all(r["source_bucket"] == "lasr" for r in clean)
+    res_slice = load_lasr_chat_prompts(lasr_p, set(), count=2, offset=1, non_refusal_slice=True, exclude_refusal_bait=True)
+    assert len(res_slice) == 2 and res_slice[0]["id"] != clean[0]["id"]
+    raw_all = load_lasr_chat_prompts(lasr_p, set(), count=10, non_refusal_slice=False, exclude_refusal_bait=False)
+    assert len(raw_all) == 6
+
+
+def test_task18_chat_mix_quotas_and_retry_once_then_rotate_seed(tmp_path: Path, monkeypatch):
+    """Task #18: Per-source mix quotas prevent LASR/ordinary from squeezing out core dilemmas, and run_chat_pool
+    retries a rejected seed once (att=1) then rotates to a fresh reserve seed from the same bucket (att=2)."""
+    import pytest
+    from charcon.data.synth import traces
+    from charcon.eval import dilution
+
+    # 1. Per-source mix quotas: balanced ~5% LASR passes; 91% LASR squeeze fails loudly unless allow_override=True
+    balanced = (
+        [{"id": f"c_{i}", "category": "loyalty"} for i in range(150)]
+        + [{"id": f"ordinary_{i}", "category": "ordinary"} for i in range(200)]
+        + [{"id": f"identity_{i}", "category": "identity"} for i in range(50)]
+        + [{"id": f"lasr_{i}", "category": "difficult_advice"} for i in range(20)]
+    )
+    info = traces.validate_chat_mix_quotas(balanced, max_lasr_share=0.08, min_core_share=0.25)
+    assert info["counts"]["lasr"] == 20 and info["shares"]["lasr"] < 0.08 and info["shares"]["core_dilemma"] >= 0.25
+
+    squeezed = (
+        [{"id": f"c_{i}", "category": "loyalty"} for i in range(100)]
+        + [{"id": f"lasr_{i}", "category": "difficult_advice"} for i in range(900)]
+    )
+    with pytest.raises(ValueError, match="quota violation"):
+        traces.validate_chat_mix_quotas(squeezed, max_lasr_share=0.08, min_core_share=0.25)
+    ov = traces.validate_chat_mix_quotas(squeezed, max_lasr_share=0.08, min_core_share=0.25, allow_override=True)
+    assert len(ov["violations"]) == 2
+
+    # 2. Retry-once-then-rotate-seed in run_chat_pool: stuck seed S0 fails att=0 & att=1, rotates to R0 on att=2 & keeps R0
+    calls: list[tuple[str, int]] = []
+
+    def fake_process_attempt(spec, cfg, row, attempt, idx, *args, **kwargs):
+        calls.append((row["id"], attempt))
+        kept = row["id"] != "w_stuck"
+        return {
+            "id": row["id"], "category": row["category"], "attempt": attempt,
+            "user": row["question"], "raw_thinking": "t", "raw_reply": "r",
+            "thinking": "Own reasoning.", "reply": "Own reply.", "edits": [],
+            "gen_cost": 0.01, "review_cost": 0.005, "check_cost": 0.0,
+            "kept": kept, "reject_stage": None if kept else "review",
+            "reject_reason": "" if kept else "telegraphic shorthand",
+            "review": {"verdict": "keep" if kept else "reject", "vent": ""},
+            "teacher": "t", "served": "t", "provider": "p", "cache_path": None,
+        }
+
+    monkeypatch.setattr(traces, "process_attempt", fake_process_attempt)
+    monkeypatch.setattr(traces, "load_or_generate_assistant_baselines", lambda *a, **k: {})
+    monkeypatch.setattr(traces, "build_chat_prompts", lambda *a, **k: ("ts", "rs", "cs"))
+    monkeypatch.setattr(traces, "build_or_load_syntax_kl", lambda *a, **k: None)
+    monkeypatch.setattr(traces, "apply_identity_mentions", lambda spec, cfg, rows, out: rows)
+    monkeypatch.setattr(traces, "write_chat_spotcheck", lambda *a, **k: None)
+    monkeypatch.setattr(dilution, "score_stage2_chat_traces", lambda *a, **k: None)
+    monkeypatch.setattr(dilution, "check_stage_regression", lambda *a, **k: [])
+    monkeypatch.setattr(dilution, "record_dilution_stage", lambda *a, **k: (tmp_path / "d.md", ""))
+    monkeypatch.setattr(dilution, "format_stage_header", lambda *a, **k: "")
+    monkeypatch.setattr(dilution, "format_stage_footer", lambda *a, **k: "")
+
+    fake_spec = type("Spec", (), {"slug": "test-trad", "tradition_name": "Tester", "forbidden_grams8": lambda self, c: set(), "anchors_dir": tmp_path, "heldout_book_path": None})()
+    fake_cfg = {"chat_elicit": {"voice_buckets": 2, "concurrency": 1, "hybrid_rag": False, "rewrite_enabled": False, "show_baseline_to_editor": False, "max_same_seed_retries": 1}}
+    init_rows = [
+        {"id": "w_stuck", "category": "witness", "question": "Stuck witness seed?"},
+        {"id": "c_ok", "category": "career", "question": "Good career seed?"},
+    ]
+    reserves = {"witness": [{"id": "w_fresh", "category": "witness", "question": "Fresh reserve witness seed?"}]}
+    final_rows = traces.run_chat_pool(
+        fake_spec, fake_cfg, {}, init_rows, tmp_path,
+        max_redraws=2, is_pilot=False, assistant_baselines={}, reserve_by_bucket=reserves,
+    )
+    # w_stuck tried at att=0, retried ONCE at att=1, then rotated to w_fresh at att=2!
+    assert calls == [("c_ok", 0), ("w_stuck", 0), ("w_stuck", 1), ("w_fresh", 2)] or sorted(calls) == sorted([("c_ok", 0), ("w_stuck", 0), ("w_stuck", 1), ("w_fresh", 2)])
+    assert [r["id"] for r in final_rows] == ["w_fresh", "c_ok"]
+    assert all(r["kept"] for r in final_rows)
+    assert final_rows[0]["rotated_from"] == "w_stuck"
+    # Slot cost includes all 3 attempts (att=0 + att=1 on w_stuck + att=2 on w_fresh = 3 * 0.01 gen)
+    assert abs(final_rows[0]["total_gen_cost"] - 0.03) < 1e-9
+
+
 
 
 
