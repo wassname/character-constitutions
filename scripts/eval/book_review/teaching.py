@@ -74,7 +74,7 @@ if __name__ == '__main__':
     p.add_argument('character', type=Path)
     p.add_argument('examples', type=Path, help='Private JSONL with id, question, notes and answer')
     p.add_argument('out', type=Path)
-    p.add_argument('--model', default='typesafe/jev-1.14')
+    p.add_argument('--model', default='typesafe/jev-1.16-20261216')
     p.add_argument('--asides', action='store_true', help='Only check notes for short voice and policy reminders, without the book')
     args = p.parse_args()
     asyncio.run(score(read_jsonl(args.examples), args.character, args.out, args.model, asides=args.asides))

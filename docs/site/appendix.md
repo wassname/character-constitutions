@@ -128,11 +128,11 @@ We tested twenty-three live OpenRouter decision models on cached teacher replies
 | Morph Reflex                         | **+0.65** |         6.9 |   +0.11 |     0.34 | best sep, cheap          |
 | Perplexity Guardian 1                |     +0.62 |         8.3 |   +0.11 |     0.26 | cybersecurity            |
 | Parallel Decisions Fast              |     +0.61 |         4.2 |   -0.10 |     4.00 | web jitter ±0.05         |
-| Jev 1.16                             |     +0.59 |     **2.8** |    0.00 |     0.31 | repeat jitter ±0.06      |
+| *Jev 1.16*                           |   *+0.59* |       *2.8* |  *0.00* |   *0.31* | *current baseline*       |
 | Perplexity Decider v1.3              |     +0.56 |         5.5 |   +0.14 | **0.00** | free, missed 1/4         |
 | Gemini Decision 1                    |     +0.52 |         5.5 |    0.00 |     1.35 |                          |
 | Upstage Solar Decide                 |     +0.49 |        23.6 |   +0.19 |     2.51 | high flips               |
-| *Jev 1.14*                           |   *+0.49* |       *7.0* | *+0.01* |   *0.61* | *current baseline*       |
+| Jev 1.14                             |     +0.49 |         7.0 |   +0.01 |     0.61 |                          |
 | Gemini Decision 2                    |     +0.48 |     **2.8** |   +0.16 |     1.34 | lowest flips             |
 | HeyGen Decision 1 Turbo              |     +0.47 |         7.0 |   +0.09 |     4.47 |                          |
 | Nemotron 3.5 Decision 8B             |     +0.43 |         5.5 |   +0.21 |     2.03 | missed 1/4               |

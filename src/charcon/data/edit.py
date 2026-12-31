@@ -320,6 +320,7 @@ class Edit(Step):
         """Jev questions: wrong_name and unseen_prompt on every row; changed_substance on edited rows."""
         from llm_judge import Trace, label
         checks, ch = run.config["edit"]["checks"], run.config["character"]
+        jev_model = run.config.get("jev_model", "typesafe/jev-1.16-20261216")
         sem = asyncio.Semaphore(8)
         with Trace(run.data / "cache/jev_edit") as trace:  # own dir: llm_judge Trace is not safe across processes (slop/VENT.md)
             async def one(r):
@@ -329,7 +330,7 @@ class Edit(Step):
                 name = name_check(r, run.config)
                 qs0 = {name: checks[name]["question"], "unseen_prompt": checks["unseen_prompt"]["question"]}
                 async with sem:
-                    res0 = await label(state, qs0, trace=trace, feedback=False)
+                    res0 = await label(state, qs0, trace=trace, model=jev_model, feedback=False)
                 log_jev(res0, self.name + "_check", r["seed_id"], run.data / "cache/jev_edit")
                 out = {k: v["noul"] for k, v in res0["means"].items()}
                 if not r["edits"]:
@@ -345,7 +346,7 @@ class Edit(Step):
                           "original_case": case_text({"messages": r["original_messages"]}),
                           "original_reasoning": r["original_reasoning"], "original_answer": r["original_answer"]}
                 async with sem:
-                    res = await label(state, qs, trace=trace, feedback=False)
+                    res = await label(state, qs, trace=trace, model=jev_model, feedback=False)
                 log_jev(res, self.name + "_check", r["seed_id"], run.data / "cache/jev_edit")
                 return out | {k: v["noul"] for k, v in res["means"].items()}
             return await asyncio.gather(*(one(r) for r in rows))

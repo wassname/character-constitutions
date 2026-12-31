@@ -13,7 +13,7 @@ models:
   checker: null
   auditor: deepseek/deepseek-v4.1-flash-1214
   anchor_writer: anthropic/claude-opus-5.5
-  judge: typesafe/jev-1.14-20261014
+  judge: typesafe/jev-1.16-20261216
   base_train: thinkingmachines/Inkling-2-Mini-Base
   instruct_train: thinkingmachines/Inkling-2-Mini
   fp8_providers: [DeepInfra, CoreWeave, Nebius, Pearl]

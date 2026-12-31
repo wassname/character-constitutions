@@ -58,6 +58,8 @@ class Jev(Step):
         filters = yaml.safe_load((ROOT / run.config["jev_filters"]).read_text())
         questions = {k: fill(v["question"], run.config["character"]) for k, v in filters.items()}
 
+        jev_model = run.config.get("jev_model", "typesafe/jev-1.16-20261216")
+
         async def score_all():
             sem = asyncio.Semaphore(8)
             with Trace(run.data / "cache/jev") as trace:
@@ -65,7 +67,7 @@ class Jev(Step):
                     state = {"task": "Check one training example: an AI's hidden reasoning and its answer to the conversation in `case`.",
                              "case": case_text(r), "reasoning": r["reasoning"], "answer": r["answer"]}
                     async with sem:
-                        res = await label(state, questions, trace=trace, feedback=False)
+                        res = await label(state, questions, trace=trace, model=jev_model, feedback=False)
                     log_jev(res, "jev", r["seed_id"], run.data / "cache/jev")
                     vent = sorted(res["unscored_vent"][0]["probabilities"].items(), key=lambda x: -x[1])[:6]
                     return {k: v["noul"] for k, v in res["means"].items()}, vent

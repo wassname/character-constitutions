@@ -398,7 +398,6 @@ ol.register.kind-list > li { grid-template-columns: minmax(0, 1fr); }
 .prose figure,
 .appendix-page figure { max-width: 54rem; width: min(54rem, calc(100vw - 3rem)); position: relative; left: 50%; transform: translateX(-50%); margin: 1.4rem 0; }
 .prose figure img,
-.appendix-page figure img { mix-blend-mode: multiply; }
 .appendix-page h3 { font-size: 1.1rem; font-weight: 600; margin: 1.8rem 0 .5rem; }
 .prose s, .prose del { color: #8b2e35; text-decoration-color: #b2182b; }
 @media (max-width: 48rem) {

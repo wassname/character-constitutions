@@ -88,7 +88,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('pairs', type=Path)
     parser.add_argument('out', type=Path)
-    parser.add_argument('--model', default='nace-ai/drex-max-v2')
+    parser.add_argument('--model', default='typesafe/jev-1.16-20261216')
     parser.add_argument('--guide', type=Path)
     args = parser.parse_args()
     data = list(map(json.loads, args.pairs.read_text().splitlines()))

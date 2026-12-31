@@ -38,7 +38,7 @@ BT = ROOT / ".local/book_transfer"
 OUT = BT / "noncircular_book_judge_v2"
 REPORT_MD = ROOT / "docs/results/dilution_chart_noncircular.md"
 SCHOOLS = ("epicurus", "hanfei")
-JEV_MODEL = "typesafe/jev-1.14-20261014"
+JEV_MODEL = "typesafe/jev-1.16-20261216"
 OPUS_MODEL = "anthropic/claude-opus-5.5"
 FALLBACK_MODEL = "deepseek/deepseek-v4-pro-0813"
 

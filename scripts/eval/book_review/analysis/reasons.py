@@ -8,7 +8,7 @@ from statistics import mean
 from llm_judge import Trace, label
 from llm_judge.judge import Decisions, digest, reverse_choices, validate, vocabulary, with_vent
 
-MODEL = 'typesafe/jev-1.14'
+MODEL = 'typesafe/jev-1.16-20261216'
 
 
 def reason_form():

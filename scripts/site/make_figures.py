@@ -35,6 +35,7 @@ DATA = ROOT / "results/figures"
 OUT = ROOT / "assets/plots"
 THUMBS = Path("/tmp/charcon_thumbs")
 
+PAPER = "#fcfaf5"
 RED = "#b2182b"
 DARK = "#444444"
 MID = "#888888"
@@ -65,8 +66,8 @@ plt.rcParams.update({
     "axes.linewidth": 0.9,
     "xtick.color": DARK,
     "ytick.color": DARK,
-    "figure.facecolor": "white",
-    "axes.facecolor": "white",
+    "figure.facecolor": PAPER,
+    "axes.facecolor": PAPER,
 })
 
 
@@ -83,7 +84,7 @@ def assert_no_clip(fig: plt.Figure, name: str, tol_pt: float = 2.0) -> None:
 def save_with_thumb(fig: plt.Figure, path: Path) -> None:
     assert_no_clip(fig, path.name)
     path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(path, dpi=200, facecolor="white")
+    fig.savefig(path, dpi=200, facecolor=PAPER)
     plt.close(fig)
     THUMBS.mkdir(parents=True, exist_ok=True)
     im = Image.open(path)
@@ -260,7 +261,7 @@ def make_traditions_vs_prompted() -> None:
                 arrowprops={"arrowstyle": "-|>,head_length=0.5,head_width=0.25", "color": MID, "lw": 1.6, "shrinkA": 0, "shrinkB": 0},
                 zorder=2,
             )
-            ax.scatter([p], [y], s=48, facecolors="white", edgecolors=DARK, linewidths=1.4, zorder=3)
+            ax.scatter([p], [y], s=48, facecolors=PAPER, edgecolors=DARK, linewidths=1.4, zorder=3)
         else:
             ax.text(0.014, y, "not prompted", color=MID, fontsize=8.5, style="italic", va="center", ha="left")
         ax.scatter([v], [y], s=60, color=RED, zorder=4)
@@ -275,7 +276,7 @@ def make_traditions_vs_prompted() -> None:
         arrowprops={"arrowstyle": "-|>,head_length=0.55,head_width=0.3", "color": DARK, "lw": 2.2, "shrinkA": 0, "shrinkB": 0},
         zorder=2,
     )
-    ax.scatter([mp], [y_mean], s=58, facecolors="white", edgecolors=INK, linewidths=1.6, zorder=3)
+    ax.scatter([mp], [y_mean], s=58, facecolors=PAPER, edgecolors=INK, linewidths=1.6, zorder=3)
     ax.scatter([mv], [y_mean], s=74, color=RED, zorder=4)
     ax.text(mv + 0.011, y_mean, f"+{mv:.2f} (2.4x prompted)", color=RED, fontsize=9.8, fontweight="bold", va="center", ha="left")
     ax.text(mp - 0.012, y_mean, f"+{mp:.2f} (n=10)", color=DARK, fontsize=8.8, va="center", ha="right")
@@ -353,7 +354,7 @@ def make_teacher_book_fit() -> None:
             ax.scatter([v], [y], s=46, color=RED, zorder=4)
             ax.scatter([p], [y], s=125, facecolors="none", edgecolors=MID, linewidths=1.8, zorder=5)
         else:
-            ax.scatter([p], [y], s=54, facecolors="white", edgecolors=MID, linewidths=1.5, zorder=3)
+            ax.scatter([p], [y], s=54, facecolors=PAPER, edgecolors=MID, linewidths=1.5, zorder=3)
             ax.scatter([v], [y], s=76 if is_rec else 64, color=RED, zorder=4)
 
     # Direct column callouts above the top row (zero legend box, horizontally staggered to avoid overlap)
@@ -425,7 +426,7 @@ def make_prompt_acting_lift() -> None:
                 },
                 zorder=2,
             )
-            ax.scatter([pv], [y], s=42, facecolors="white", edgecolors=DARK, linewidths=1.35, zorder=3)
+            ax.scatter([pv], [y], s=42, facecolors=PAPER, edgecolors=DARK, linewidths=1.35, zorder=3)
             ax.scatter([av], [y], s=66 if is_rec else 54, color=RED, zorder=4)
         else:
             # Nearly identical plain vs acting: concentric outer ring around red dot
@@ -451,7 +452,7 @@ def make_prompt_acting_lift() -> None:
         },
         zorder=2,
     )
-    ax.scatter([mp], [y_mean], s=54, facecolors="white", edgecolors=INK, linewidths=1.6, zorder=3)
+    ax.scatter([mp], [y_mean], s=54, facecolors=PAPER, edgecolors=INK, linewidths=1.6, zorder=3)
     ax.scatter([ma], [y_mean], s=70, color=RED, zorder=4)
     ax.text(mp - 0.015, y_mean, f"+{mp:.2f}", color=DARK, fontsize=9.0, va="center", ha="right")
     ax.text(ma + 0.015, y_mean, f"+{ma:.2f} ({ma - mp:+.2f} lift)", color=RED, fontsize=9.6, fontweight="bold", va="center", ha="left")
@@ -566,7 +567,7 @@ def make_teacher_pareto_cost() -> None:
         elif is_rec:
             ax.scatter([x], [y], s=82, color=INK, marker="s", zorder=5)
         elif is_stu:
-            ax.scatter([x], [y], s=58, facecolors="white", edgecolors=MID, linewidths=1.6, zorder=4)
+            ax.scatter([x], [y], s=58, facecolors=PAPER, edgecolors=MID, linewidths=1.6, zorder=4)
         else:
             ax.scatter([x], [y], s=52, color=DARK, alpha=0.85, zorder=4)
 
@@ -677,7 +678,7 @@ def make_memorisation_gap() -> None:
 
     fig, ax = plt.subplots(figsize=(9.2, 4.6), constrained_layout=True)
 
-    ax.axvspan(1.0, mx[-1] + 0.03, color="#f7f4f4", zorder=0)
+    ax.axvspan(1.0, mx[-1] + 0.03, color="#f3eee6", zorder=0)
     ax.axvline(1.0, color=INK, linewidth=1.3, linestyle="--", zorder=2)
     ax.text(0.97, 2.095, "fresh books (pass 1)", color=DARK, fontsize=9.5, ha="right", va="top")
     ax.text(1.03, 2.095, "repeats begin →", color=RED, fontsize=9.8, fontweight="bold", ha="left", va="top")
@@ -689,7 +690,7 @@ def make_memorisation_gap() -> None:
     ax.plot(tx, ema, color=MID, linewidth=1.5, alpha=0.85, zorder=2)
     ax.plot(mx[:-1], m_val[:-1], color=RED, marker="o", markersize=6.2, linewidth=2.7, zorder=4)
     ax.plot(mx[-2:], m_val[-2:], color=RED, linestyle=":", linewidth=2.2, zorder=4)
-    ax.scatter([mx[-1]], [m_val[-1]], s=64, facecolors="white", edgecolors=RED, linewidths=2.1, zorder=5)
+    ax.scatter([mx[-1]], [m_val[-1]], s=64, facecolors=PAPER, edgecolors=RED, linewidths=2.1, zorder=5)
 
     ax.plot(mx[:-1], m_fw[:-1], color=DARK, marker="s", markersize=4.5, linewidth=1.4, linestyle="--", zorder=3)
     ax.plot(mx[-2:], m_fw[-2:], color=DARK, linestyle=":", linewidth=1.4, zorder=3)
@@ -707,7 +708,7 @@ def make_memorisation_gap() -> None:
         arrowprops={"arrowstyle": "<->", "color": RED, "lw": 1.3},
         zorder=5,
     )
-    ax.text(1.17, 1.905, "gap widens", color=RED, fontsize=9.2, fontweight="bold", ha="right", va="center")
+    ax.text(1.11, 1.895, "gap\nwidens", color=RED, fontsize=9.2, fontweight="bold", ha="center", va="center", linespacing=1.05)
 
     ax.set_xlim(-0.04, 1.66)
     ax.set_ylim(1.68, 2.11)

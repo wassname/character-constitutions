@@ -46,8 +46,8 @@ CACHE_DIR = ROOT / ".local/book_transfer/judge_bench_cache"
 CSV_OUT = ROOT / "results/figures/judge_bench.csv"
 
 CANDIDATE_JUDGES: list[tuple[str, str]] = [
-    ("typesafe/jev-1.14-20261014", "Jev 1.14 (current)"),
-    ("typesafe/jev-1.16-20261216", "Jev 1.16"),
+    ("typesafe/jev-1.14-20261014", "Jev 1.14"),
+    ("typesafe/jev-1.16-20261216", "Jev 1.16 (current)"),
     ("google/gemini-decision-2-20261215", "Gemini Decision 2"),
     ("google/gemini-decision-1-20261111", "Gemini Decision 1"),
     ("perplexity/pplx-decider-v1.3:free", "Perplexity Decider v1.3"),
