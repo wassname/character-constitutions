@@ -220,26 +220,39 @@ def make_judge_bench_table() -> str:
 
         checks = int(r["checks_passed"])
         fflip = float(r["fit_flip_pct"])
+        bflip = float(r["blind_flip_pct"])
         rep = float(r["repeat_max"])
-        if checks < 4:
-            note = "missed 1/4 checks"
-        elif fflip > 20:
-            note = "high fit flips"
+        dec = float(r["decoy_delta"])
+        cost = float(r["usd_per_1k_pairs"])
+        if not indep and rep >= 0.025 and dec < 0.005:
+            note = f"web jitter {rep:.2f}"
         elif not indep and rep >= 0.03:
             note = f"jitter {rep:.2f} + leak"
+        elif not indep and checks < 4:
+            note = f"leaks, missed {4 - checks}/4"
         elif not indep:
             note = "leaks across questions"
         elif is_cur:
             note = "current baseline"
+        elif fflip > 20:
+            note = "high fit flips"
+        elif bflip > 20:
+            note = "high blind flips"
+        elif checks < 4 and cost == 0.0:
+            note = f"free, missed {4 - checks}/4"
+        elif checks < 4:
+            note = f"missed {4 - checks}/4 checks"
+        elif "Reflex" in lbl:
+            note = "best sep, cheap"
         elif "Guardian" in lbl:
-            note = "cheapest, best sep"
+            note = "cybersecurity, cheap"
         elif "Decision 2" in lbl:
             note = "lowest flips"
         else:
             note = ""
 
         rows.append({
-            "group": "Independent outputs" if indep else "Coupled (leaks across questions)",
+            "group": "Independent outputs" if indep else "Coupled or noisy",
             "judge": name,
             "sep": float(r["sep_val"]),
             "neg": float(r["neg_val"]),

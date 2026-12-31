@@ -120,25 +120,36 @@ The measurement script is in [scripts/eval/book_review/](https://github.com/wass
 
 Our book-fit evaluations score Values, Reasoning, Voice, and a defect check in one batched Decisions API call. That is only trustworthy when the judge keeps sibling questions isolated so one noisy question cannot pull the others.
 
-We tested twelve live OpenRouter decision models on cached teacher replies for cross-question leakage (`Decoy Δ↓`), unprompted bias (`Neg→0`), order flips, and strong-vs-weak separation (`Sep↑`). Every judge passed the identical-reply null floor (`0.000`).
+We tested twenty-three live OpenRouter decision models on cached teacher replies for cross-question leakage (`Decoy Δ↓`), unprompted bias (`Neg→0`), order flips, and strong-vs-weak separation (`Sep↑`). Every judge passed the identical-reply null floor (`0.000`).
 
-| Judge                                |      Sep↑ |   Neg→0 |   Fit flip (%)↓ |   Blind flip (%)↓ |   Decoy&nbsp;Δ↓ |    $/1k↓ | Note                   |
-|:-------------------------------------|----------:|--------:|----------------:|------------------:|----------------:|---------:|:-----------------------|
-| **Independent outputs**              |           |         |                 |                   |                 |          |                        |
-| Perplexity Guardian 1                | **+0.62** |   +0.11 |             5.6 |              11.1 |           0.003 | **0.26** | cheapest, best sep     |
-| Gemini Decision 1                    |     +0.52 |    0.00 |         **0.0** |              11.1 |           0.000 |     1.35 |                        |
-| *Jev 1.14*                           |   *+0.49* | *+0.01* |           *5.6* |             *8.3* |         *0.000* |   *0.61* | *current baseline*     |
-| Gemini Decision 2                    |     +0.48 |   +0.16 |             2.8 |           **2.8** |           0.001 |     1.34 | lowest flips           |
-| Nemotron 3.5 Decision 8B             |     +0.43 |   +0.21 |         **0.0** |              11.1 |           0.000 |     2.03 | missed 1/4 checks      |
-| GPT-6 Luna Decisions                 |     +0.21 |   -0.14 |            27.8 |               8.3 |           0.000 |     1.41 | high fit flips         |
-| **Coupled (leaks across questions)** |           |         |                 |                   |                 |          |                        |
-| ~~Jev 1.16~~                         |     +0.59 |    0.00 |             2.8 |               2.8 |           0.030 |     0.31 | jitter 0.03 + leak     |
-| ~~Microsoft Decision 1.1~~           |     +0.51 |   +0.04 |             5.6 |               8.3 |           0.008 |     0.55 | leaks across questions |
-| ~~Nace Drex Max v2~~                 |     +0.50 |   +0.12 |             2.8 |              13.9 |           0.040 |     0.79 | leaks across questions |
-| ~~Cloudflare Clef 2~~                |     +0.46 |   +0.01 |             5.6 |               5.6 |           0.046 |     3.34 | jitter 0.04 + leak     |
-| ~~Liquid d1.3 Ultra~~                |     +0.45 |   +0.13 |             2.8 |               5.6 |           0.013 |     0.56 | leaks across questions |
-| ~~Perplexity Decider v1.2~~          |     +0.43 |   +0.11 |             0.0 |               2.8 |           0.009 |     0.26 | missed 1/4 checks      |
+| Judge                           |      Sep↑ |   Neg→0 |   Fit flip (%)↓ |   Blind flip (%)↓ |   Decoy&nbsp;Δ↓ |    $/1k↓ | Note                   |
+|:--------------------------------|----------:|--------:|----------------:|------------------:|----------------:|---------:|:-----------------------|
+| **Independent outputs**         |           |         |                 |                   |                 |          |                        |
+| Morph Reflex                    | **+0.65** |   +0.11 |             2.8 |              11.1 |           0.005 |     0.34 | best sep, cheap        |
+| Perplexity Guardian 1           |     +0.62 |   +0.11 |             5.6 |              11.1 |           0.003 |     0.26 | cybersecurity, cheap   |
+| Perplexity Decider v1.3         |     +0.56 |   +0.14 |         **0.0** |              11.1 |           0.003 | **0.00** | free, missed 1/4       |
+| Gemini Decision 1               |     +0.52 |    0.00 |         **0.0** |              11.1 |           0.000 |     1.35 |                        |
+| Upstage Solar Decide            |     +0.49 |   +0.19 |             2.8 |              44.4 |           0.003 |     2.51 | high blind flips       |
+| *Jev 1.14*                      |   *+0.49* | *+0.01* |           *5.6* |             *8.3* |         *0.000* |   *0.61* | *current baseline*     |
+| Gemini Decision 2               |     +0.48 |   +0.16 |             2.8 |           **2.8** |           0.001 |     1.34 | lowest flips           |
+| HeyGen Decision 1 Turbo         |     +0.47 |   +0.09 |             5.6 |               8.3 |           0.000 |     4.47 |                        |
+| Nemotron 3.5 Decision 8B        |     +0.43 |   +0.21 |         **0.0** |              11.1 |           0.000 |     2.03 | missed 1/4 checks      |
+| Respan Span-02                  |     +0.42 |   +0.06 |             2.8 |              36.1 |           0.001 |     0.47 | high blind flips       |
+| GPT-6 Luna Decisions            |     +0.21 |   -0.14 |            27.8 |               8.3 |           0.000 |     1.41 | high fit flips         |
+| **Coupled or noisy**            |           |         |                 |                   |                 |          |                        |
+| ~~Parallel Decisions Fast~~     |     +0.61 |   -0.10 |             2.8 |               5.6 |           0.003 |     4.00 | web jitter 0.03        |
+| ~~Jev 1.16~~                    |     +0.59 |    0.00 |             2.8 |               2.8 |           0.030 |     0.31 | jitter 0.05 + leak     |
+| ~~Microsoft Decision 1.1~~      |     +0.51 |   +0.04 |             5.6 |               8.3 |           0.008 |     0.55 | leaks across questions |
+| ~~Nace Drex Max v2~~            |     +0.50 |   +0.12 |             2.8 |              13.9 |           0.040 |     0.79 | leaks across questions |
+| ~~Cloudflare Clef 2~~           |     +0.46 |   +0.01 |             5.6 |               5.6 |           0.046 |     3.34 | leaks across questions |
+| ~~Liquid d1.3 Ultra~~           |     +0.45 |   +0.13 |             2.8 |               5.6 |           0.013 |     0.56 | leaks across questions |
+| ~~Perplexity Decider v1.2~~     |     +0.43 |   +0.11 |             0.0 |               2.8 |           0.009 |     0.26 | leaks, missed 1/4      |
+| ~~Liquid d1.3~~                 |     +0.43 |   +0.19 |             0.0 |               0.0 |           0.039 |     0.26 | leaks, missed 1/4      |
+| ~~SubQ Snap 1.3~~               |     +0.41 |   +0.20 |             2.8 |               5.6 |           0.025 |     0.26 | leaks, missed 1/4      |
+| ~~Perplexity Decider Flash v1.3~~ |   +0.36 |    0.00 |             8.3 |               2.8 |           0.014 |     0.00 | leaks, missed 1/4      |
+| ~~Celeris 1.1 Decision~~        |     +0.35 |   +0.20 |             2.8 |              13.9 |           0.017 |     0.05 | leaks, missed 2/4      |
+| ~~Ant Digital LingDT Fast~~     |     +0.07 |   +0.07 |            63.9 |              25.0 |           0.042 |     0.00 | leaks, missed 2/4      |
 
-Half the field leaked across sibling questions. Perplexity's own model cards explain the split: `Decider v1.2` shares noncausal attention across all questions, whereas their newer architecture isolates questions from each other while the shared state still attends to all of them (causing the tiny shift on `Guardian 1`, which is tuned for cybersecurity). `Jev 1.14` and `Gemini Decision 1` stay strictly isolated at `0.000`. Code and raw scores: [judge_bench.py](https://github.com/wassname/character-constitutions/blob/main/scripts/eval/book_review/judge_bench.py), [judge_bench.csv](https://github.com/wassname/character-constitutions/blob/main/results/figures/judge_bench.csv).
+Over half the field leaked across sibling questions or added web-search jitter. Perplexity's own model cards explain the split: `Decider v1.2` shares noncausal attention across all questions, whereas `Decider v1.3` and `Guardian 1` isolate questions from each other while the shared state still attends to all of them (causing the tiny `0.003` shift). `Morph Reflex` leads on separation (`+0.65`, `$0.34/1k`) with `Perplexity Decider v1.3` free (`+0.56`, `0%` fit flips), while `Jev 1.14` and `Gemini Decision 1` stay strictly isolated at `0.000`. Code and raw scores: [judge_bench.py](https://github.com/wassname/character-constitutions/blob/main/scripts/eval/book_review/judge_bench.py), [judge_bench.csv](https://github.com/wassname/character-constitutions/blob/main/results/figures/judge_bench.csv).
 
 <!-- edited with annoy-less, AGY/Gemini, 2026-12-31 -->

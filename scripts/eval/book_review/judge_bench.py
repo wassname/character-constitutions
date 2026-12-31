@@ -50,14 +50,29 @@ CANDIDATE_JUDGES: list[tuple[str, str]] = [
     ("typesafe/jev-1.16-20261216", "Jev 1.16"),
     ("google/gemini-decision-2-20261215", "Gemini Decision 2"),
     ("google/gemini-decision-1-20261111", "Gemini Decision 1"),
+    ("perplexity/pplx-decider-v1.3:free", "Perplexity Decider v1.3"),
+    ("perplexity/pplx-decider-flash-v1.3:free", "Perplexity Decider Flash v1.3"),
     ("perplexity/pplx-decider-v1.2-20261016", "Perplexity Decider v1.2"),
     ("perplexity/guardian-1-decider-20261216", "Perplexity Guardian 1"),
     ("cloudflare/clef-2-20261211", "Cloudflare Clef 2"),
+    ("cloudflare/clairic", "Cloudflare Clairic"),
     ("nace-ai/drex-max-v2-20261214", "Nace Drex Max v2"),
     ("openai/gpt-6-luna-decisions-20261006", "GPT-6 Luna Decisions"),
+    ("liquid/d1.3", "Liquid d1.3"),
     ("liquid/d1.3-ultra-20261130", "Liquid d1.3 Ultra"),
     ("microsoft/microsoft-decision-1.1-20261117", "Microsoft Decision 1.1"),
     ("nvidia/nemotron-3.5-decision-8b-20261208", "Nemotron 3.5 Decision 8B"),
+    ("baseten/bison-1", "Baseten Bison 1"),
+    ("baseten/groundhog-1", "Baseten Groundhog 1"),
+    ("subquadratic/subq-snap-1.3", "SubQ Snap 1.3"),
+    ("celeris/celeris-1.1-decision", "Celeris 1.1 Decision"),
+    ("respan/span-02", "Respan Span-02"),
+    ("levanto/sage2", "Levanto Sage 2"),
+    ("morph/reflex", "Morph Reflex"),
+    ("heygen/heygen-decision-1-turbo", "HeyGen Decision 1 Turbo"),
+    ("upstage/solar-decide", "Upstage Solar Decide"),
+    ("antdigital/lingdt-decision-fast-1.0:free", "Ant Digital LingDT Fast"),
+    ("parallel/decisions-fast", "Parallel Decisions Fast"),
 ]
 
 # 12 stratified pairs from already-cached teacher replies (0 LLM generation cost)
@@ -313,14 +328,27 @@ async def safe_eval(runner: JudgeRunner, mid: str, lbl: str, assets: dict, qs: d
 
 
 async def main() -> None:
+    only_missing = "--only-missing" in sys.argv
+    existing: dict[str, dict[str, Any]] = {}
+    if only_missing and CSV_OUT.exists():
+        with CSV_OUT.open(newline="") as f:
+            for row in csv.DictReader(f):
+                for k in ("is_current", "independent", "checks_passed"):
+                    row[k] = int(row[k])
+                for k in row:
+                    if k not in ("model_id", "judge", "is_current", "independent", "checks_passed"):
+                        row[k] = float(row[k])
+                existing[row["model_id"]] = row
+
+    todo = [(mid, lbl) for mid, lbl in CANDIDATE_JUDGES if mid not in existing]
     assets = {s: load_school_assets(s) for s, _ in SCHOOLS}
     qs = {q["id"]: q for q in assets["epicurus"]["questions"]}
     ref_map = {qid: load_cached_or(BASE_REF_MODEL, q["question"], None) for qid, q in qs.items()}
 
     async with JudgeRunner(load_key(), max_conc=12) as runner:
-        raw = await asyncio.gather(*(safe_eval(runner, mid, lbl, assets, qs, ref_map) for mid, lbl in CANDIDATE_JUDGES))
+        raw = await asyncio.gather(*(safe_eval(runner, mid, lbl, assets, qs, ref_map) for mid, lbl in todo))
 
-    rows = [r for r in raw if r is not None]
+    rows = list(existing.values()) + [r for r in raw if r is not None]
     rows.sort(key=lambda r: (0 if r["independent"] else 1, -r["sep_val"]))
     CSV_OUT.parent.mkdir(parents=True, exist_ok=True)
     with CSV_OUT.open("w", newline="") as f:
