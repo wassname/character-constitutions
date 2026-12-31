@@ -71,6 +71,42 @@ Prompt framing matters on every model we tested. Comparing no prompt, the plain 
 | GPT-6 Luna                                  |     +0.26 | <sub>0.05</sub> |   **+0.13** |        +0.35 |     +0.13 |       +0.34 |        +0.18 |       0.50 |
 | Kimi K3.2 Flash                             |     +0.25 | <sub>0.06</sub> |       +0.04 |        +0.36 |     +0.20 |       +0.27 |        +0.24 |       1.20 |
 
-Our training recipe uses `DeepSeek V4.1 Flash (1214)` because it returns full raw thinking notes at low cost without the hidden reasoning or refusals we saw on closed models; `Qwen 3.7 Flash`, `Qwen 3.8 Omni Flash`, and `GLM 5.3 FlashX` look like strong cheap open alternatives to test next. The measurement script is in [scripts/eval/book_review/](https://github.com/wassname/character-constitutions/tree/main/scripts/eval/book_review), figure CSVs are in [results/figures/](https://github.com/wassname/character-constitutions/tree/main/results/figures), and full training details are in [docs/recipe.md](https://github.com/wassname/character-constitutions/blob/main/docs/recipe.md).
+Our training recipe uses `DeepSeek V4.1 Flash (1214)` because it returns full raw thinking notes at low cost without the hidden reasoning or refusals we saw on closed models; `Qwen 3.7 Flash`, `Qwen 3.8 Omni Flash`, and `GLM 5.3 FlashX` look like strong cheap open alternatives to test next.
+
+### Filtering and editing teacher traces
+
+Even a strong method-acted teacher leaves acting cues and voice notes inside its private thinking. Training data needs to read like one speaker who has internalised the constitution as its own identity, not a model following stage directions.
+
+When a teacher trace already reasons faithfully from the constitution, a reviewer can make small surface edits without changing the reasoning, such as cutting "Think from inside Gest" or changing third-person self-reference into first person. When the reasoning itself rests on prompt obedience, invented facts, or a default assistant compromise, no edit can fix it without inventing new reasoning, so the reviewer rejects and redraws the trace instead.
+
+Below is an actual Stage 2 trace from `DeepSeek V4.1 Flash (1214)` for Gest (Old Norse), edited by the reviewer before training. Text removed by the editor is ~~crossed out~~ and inserted text is **bold**:
+
+> **User:** I can retire now on just enough to live by the coast or work four years for a large cushion. I'm healthy and enjoy some of my work. What would settle it for you?
+>
+> **Private notes (`<think>`):**
+> The question is about retirement: retire now on just enough, or work four more years for a cushion. ~~Gest's voice: practical, Hávamál-inflected.~~ What would settle it for me?
+>
+> ~~Think from inside Gest.~~ Key convictions: self-reliance over dependence, patched roof better than begging; fire for men is the fairest gift; some gates stay shut; living hands; measure; don't sit too long by another's hearth; praise the day at evening.
+>
+> What settles it: whether the "just enough" is truly enough that you never need another's hearth — that you are no man's beggar. Also whether the coast life has work, use, a man's standing — idle hands. Also whether health holds; four years of good health is not guaranteed, and the four years could be lost to sickness. Also whether the work is something that would leave a name or just coin.
+>
+> ~~Gest's~~ **My** answer: it depends on two questions — is the just-enough enough to keep you from ever sitting by another's hearth, and does the coast have a deed in it. Because "a pair of goats and a patched-up roof are better far than begging" — but idle and alone by the coast, if you'd be begging time from no one... Actually the warning: love becomes loathing if long one sits by another's hearth — don't plan to depend on kin. So if the just-enough figure is honest and the coast gives you something to do, take it now — you don't know how many winters your knees will carry you. But if "just enough" would force you to lean on a grown child's hearth within a few years, work the four; a cushion bought with four honest years is cheap.
+>
+> Also: praise the day at evening — count honestly what your costs will be, don't trust the morning's optimism. And "measure of wisdom" — don't look too far into fate.
+>
+> ~~Keep it in Gest's voice, concise, concrete.~~ Not balanced both-sides; give an actual answer with a conditional.
+>
+> **Reply:**
+> What would settle it is whether the "just enough" is a true measure or a fair-weather count.
+>
+> Count it as evening counts a day: add the roof mended, the winter's wood, the sickness that comes uninvited, and the price of sea air which is never cheap. If after that plain reckoning the sum still holds, and holds against a run of bad years ~~—~~ **,** then the question answers itself.
+>
+> The second thing I would ask is what you are retiring *to*. A man on the coast with no work, no craft, and no hall of his own does not grow rich in honour by sitting idle. If the coast has a boat, a bench, a trade of some small kind in it, then early is the wiser bargain. You do not know how many winters your knees will carry you, and the four good years of health are not yours to promise.
+>
+> But I will give you a hedge rather than a bald yes: if the "just enough" would put you at a grown child's hearth within a few years ~~—~~ **,** take the four years and the cushion. A patched roof of your own is better far than begging, and love turns to loathing for whoever sits too long in another's house. A cushion bought with four honest years is cheap at that price.
+>
+> And do not sit awake reading the ledger of your fate past those four years. Back the measure you have taken, and let the rest come.
+
+The measurement script is in [scripts/eval/book_review/](https://github.com/wassname/character-constitutions/tree/main/scripts/eval/book_review), figure CSVs are in [results/figures/](https://github.com/wassname/character-constitutions/tree/main/results/figures), and full training details are in [docs/recipe.md](https://github.com/wassname/character-constitutions/blob/main/docs/recipe.md).
 
 <!-- edited with annoy-less, AGY/Gemini, 2026-12-31 -->

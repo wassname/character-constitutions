@@ -400,6 +400,7 @@ ol.register.kind-list > li { grid-template-columns: minmax(0, 1fr); }
 .prose figure img,
 .appendix-page figure img { mix-blend-mode: multiply; }
 .appendix-page h3 { font-size: 1.1rem; font-weight: 600; margin: 1.8rem 0 .5rem; }
+.prose s, .prose del { color: #8b2e35; text-decoration-color: #b2182b; }
 @media (max-width: 48rem) {
   .prose table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 }

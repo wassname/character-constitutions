@@ -9,9 +9,9 @@ from markdown_it import MarkdownIt
 import annotations as A
 
 ROOT = Path(__file__).resolve().parents[2]
-MD = MarkdownIt("commonmark", {"html": True}).enable("table")
+MD = MarkdownIt("commonmark", {"html": True}).enable("table").enable("strikethrough")
 USER_MD = MarkdownIt("commonmark", {"html": False, "breaks": True}).enable("table")  # single newline -> <br> for numbered user prompts
-REPLY_MD = MarkdownIt("commonmark", {"html": True}).enable("table").disable("code")  # 4-space-indented lists stay lists, not code
+REPLY_MD = MarkdownIt("commonmark", {"html": True}).enable("table").enable("strikethrough").disable("code")  # 4-space-indented lists stay lists, not code
 NOTE = re.compile(r"\{#\s*note:(.*?)#\}", re.S)
 PRIVATE = re.compile(r"\{#.*?#\}", re.S)
 MARKERS = re.compile("\ue000(\\d+)\ue001")
