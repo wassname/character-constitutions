@@ -308,7 +308,7 @@ class InklingVastLease(Lease):
         threading.Thread(target=self.heartbeat, daemon=True).start()
 
         train_env_cmd = (
-            "set -e; "
+            "set -e; export UV_CACHE_DIR=/tmp/uv-cache-train; "
             "PY=$(command -v python3); "
             "if [ -x /opt/unsloth-venv/bin/python ]; then PY=/opt/unsloth-venv/bin/python; "
             "elif [ -x /opt/conda/bin/python ]; then PY=/opt/conda/bin/python; fi; "
@@ -324,7 +324,7 @@ class InklingVastLease(Lease):
             "from transformers import Inkling2LoopForConditionalGeneration; print(\"TRAIN_ENV_OK\", transformers.__version__)'"
         )
         vllm_env_cmd = (
-            "set -e; "
+            "set -e; export UV_CACHE_DIR=/tmp/uv-cache-vllm; "
             "if ! [ -x /opt/vllm/bin/python ]; then "
             "  if command -v uv >/dev/null 2>&1; then uv venv /opt/vllm --python 3.12; "
             "  else /usr/bin/python3 -m venv /opt/vllm || python3 -m venv /opt/vllm; fi; "
@@ -466,6 +466,7 @@ def main() -> None:
     ap.add_argument("--allow-non-dc", action="store_true")
     ap.add_argument("--no-vllm", action="store_true")
     ap.add_argument("--no-base-model", action="store_true", help="Skip downloading Base model (for eval/dose-sweep-only leases)")
+    ap.add_argument("--no-inst-model", action="store_true", help="Skip downloading Instruct model (for pure Base leases)")
     args = ap.parse_args()
 
     lease = InklingVastLease(
@@ -513,7 +514,11 @@ def main() -> None:
             lease.offer = json.loads(quote_path.read_text()).get("offer")
         try:
             lease.wait_ssh()
-            lease.setup(download_base=not args.no_base_model, download_instruct=not args.no_vllm, install_vllm=not args.no_vllm)
+            lease.setup(
+                download_base=not args.no_base_model,
+                download_instruct=(not args.no_vllm) and (not args.no_inst_model),
+                install_vllm=not args.no_vllm,
+            )
         except HostFail as e:
             print(f"HOSTFAIL on resume: {e}", flush=True)
             lease.stop.set()
@@ -546,7 +551,11 @@ def main() -> None:
                 allow_autobill=args.allow_autobill,
                 prefer_host=args.prefer_host,
             )
-            lease.setup(download_base=not args.no_base_model, download_instruct=not args.no_vllm, install_vllm=not args.no_vllm)
+            lease.setup(
+                download_base=not args.no_base_model,
+                download_instruct=(not args.no_vllm) and (not args.no_inst_model),
+                install_vllm=not args.no_vllm,
+            )
             break
         except HostFail as e:
             print(f"HOSTFAIL attempt {attempt+1}: {e}", flush=True)
