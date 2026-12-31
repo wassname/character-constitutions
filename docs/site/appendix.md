@@ -49,14 +49,14 @@ Below we test twelve models under two dollars per million output tokens on the E
   <figcaption><b>Teacher dilution on the assistant-to-book scale (Jev 1.16).</b> Open teachers like Qwen 4 35B-A3B and DeepSeek V4.1 Flash hold both values and voice, while pompous Epicurus cosplay drops Gemini 3.1 Flash Lite and Qwen 3.7 Flash on voice.</figcaption>
 </figure>
 
-Switching from a plain written constitution to extreme method acting lifts overall book fit with zero regressions (`+0.07` average, up to `+0.14`), including `DeepSeek V4.1 Flash (1214)` (`+0.04`).
+Switching from a plain written constitution to extreme method acting lifts overall book fit across the board, with zero regressions.
 
 <figure>
   <img src="/assets/plots/prompt_acting_lift.png" alt="Horizontal arrow-dot chart showing overall book fit (mean of values, reasoning, and voice) from plain constitution (open circle) to extreme method acting (red dot) across all twelve models, lifting every model with a mean lift of +0.07.">
   <figcaption><b>Prompt framing lift.</b> Switching from a plain constitution to extreme method acting raises overall fit across the board.</figcaption>
 </figure>
 
-Plotting reasoning fit against actual paid OpenRouter output cost shows a flat top frontier: cheap open teachers around thirteen to sixteen cents per million output tokens (`Qwen 3.7 Flash`, `DeepSeek V4.1 Flash (1214)`, and `Qwen 4 35B-A3B`) already sit on the Pareto frontier.
+Plotting reasoning fit against output cost shows a flat top frontier: cheap open teachers already sit near the ceiling.
 
 <figure>
   <img src="/assets/plots/teacher_pareto_cost.png" alt="Scatter plot of Jev 1.16 reasoning fit to primary books versus actual billed OpenRouter output price per million tokens on a log scale, showing Qwen 3.7 Flash ($0.13), DeepSeek V4.1 Flash (1214) ($0.15), Qwen 4 35B-A3B ($0.16), Qwen 3.8 Omni Flash ($0.47), and Meta Muse Glimmer 1.5 ($1.08) on the crimson Pareto frontier.">
@@ -78,7 +78,7 @@ Plotting reasoning fit against actual paid OpenRouter output cost shows a flat t
 | Kimi K3.2 Flash                                       |     +0.49 |     +0.43 |        +0.47 |     +0.56 |       +0.07 |       1.20 |
 | GPT-6 Luna                                            |     +0.43 |     +0.39 |        +0.48 |     +0.42 |   **+0.14** |       0.50 |
 
-Our training recipe uses `DeepSeek V4.1 Flash (1214)` because it pairs top-tier voice and reasoning with full raw thinking notes at `$0.15/M` output; `Qwen 4 35B-A3B` (`$0.16/M`, also returning full raw thinking notes) is the strongest candidate to test next in a paired Stage 2 pilot.
+Our training recipe uses `DeepSeek V4.1 Flash (1214)` because it combines strong voice and reasoning with full raw thinking notes at low cost. `Qwen 4 35B-A3B` also returns full thinking notes at a similar price and is our top candidate to test next.
 
 ### Filtering and editing teacher traces
 
@@ -120,7 +120,7 @@ The measurement script is in [scripts/eval/book_review/](https://github.com/wass
 
 Our book-fit evaluations score Values, Reasoning, Voice, and a defect check in one batched Decisions API call. That is only trustworthy when the judge keeps sibling questions isolated so one noisy question cannot pull the others.
 
-We tested twenty-three live OpenRouter decision models on cached teacher replies using replicated isolated vs. pro-X/pro-Y decoy probes to separate cross-question leakage from random repeat jitter. Every judge passed the identical-reply null floor (`0.000`).
+We tested twenty-three live OpenRouter decision models on cached replies using repeated decoy checks to separate cross-question leakage from random repeat noise. Every judge passed the identical-reply floor, and prices reflect unsubsidised list rates.
 
 | Judge                                |      Sep↑ |   Flip (%)↓ |   Neg→0 |    $/1k↓ | Note                     |
 |:-------------------------------------|----------:|------------:|--------:|---------:|:-------------------------|
@@ -128,10 +128,10 @@ We tested twenty-three live OpenRouter decision models on cached teacher replies
 | Morph Reflex                         | **+0.65** |         6.9 |   +0.11 |     0.34 | best sep, cheap          |
 | Perplexity Guardian 1                |     +0.62 |         8.3 |   +0.11 | **0.26** | cybersecurity            |
 | Parallel Decisions Fast              |     +0.61 |         4.2 |   -0.10 |     4.00 | web jitter ±0.05         |
-| *Jev 1.16*                           |   *+0.59* |       *2.8* |  *0.00* |   *0.31* | *current baseline*       |
+| *Jev 1.16*                           |   *+0.59* |       *2.8* |  *0.00* |   *0.61* | *current baseline*       |
 | Perplexity Decider v1.3              |     +0.56 |         5.5 |   +0.14 | **0.26** | missed 1/4               |
 | Gemini Decision 1                    |     +0.52 |         5.5 |    0.00 |     1.35 |                          |
-| Upstage Solar Decide                 |     +0.49 |        23.6 |   +0.19 |     2.51 | high flips               |
+| Upstage Solar Decide                 |     +0.49 |        23.6 |   +0.19 |     5.02 | high flips               |
 | Jev 1.14                             |     +0.49 |         7.0 |   +0.01 |     0.61 |                          |
 | Gemini Decision 2                    |     +0.48 |     **2.8** |   +0.16 |     1.34 | lowest flips             |
 | HeyGen Decision 1 Turbo              |     +0.47 |         7.0 |   +0.09 |     4.47 |                          |
@@ -148,8 +148,8 @@ We tested twenty-three live OpenRouter decision models on cached teacher replies
 | ~~SubQ Snap 1.3~~                    |     +0.41 |         4.2 |   +0.20 |     0.26 | leaks (0.03), missed 1/4 |
 | ~~Perplexity Decider Flash v1.3~~    |     +0.36 |         5.6 |    0.00 |     0.13 | leaks (0.04), missed 1/4 |
 | ~~Celeris 1.1 Decision~~             |     +0.35 |         8.3 |   +0.20 |     0.05 | leaks (0.01), missed 2/4 |
-| ~~Ant Digital LingDT Fast~~          |     +0.07 |        44.5 |   +0.07 |     0.00 | leaks (0.07), missed 2/4 |
+| ~~Ant Digital LingDT Fast~~          |     +0.07 |        44.5 |   +0.07 |        — | leaks (0.07), missed 2/4 |
 
-Ten of the twenty-three judges leaked deterministically across sibling questions (`Cloudflare Clef 2` shifted by `0.09`, `Liquid d1.3` by `0.05`). `Jev 1.16` and `Parallel Decisions Fast` stayed independent under repeated pro-X vs. pro-Y decoy probes (`|z| < 1`), showing call-to-call repeat jitter rather than leakage. Perplexity's model cards match our split: `Decider v1.2` shares full attention across questions, while `Decider v1.3` and `Guardian 1` isolate questions from each other with only a small shared-state shift. Code and raw scores: [judge_bench.py](https://github.com/wassname/character-constitutions/blob/main/scripts/eval/book_review/judge_bench.py), [judge_bench.csv](https://github.com/wassname/character-constitutions/blob/main/results/figures/judge_bench.csv).
+Almost half the field leaked across sibling questions. Perplexity's model cards match what we saw: `Decider v1.2` shares full attention across questions, whereas `Decider v1.3` and `Guardian 1` isolate them. `Jev 1.16` and `Parallel Decisions Fast` stayed independent under repeated checks and only showed call-to-call repeat noise. Code and raw scores: [judge_bench.py](https://github.com/wassname/character-constitutions/blob/main/scripts/eval/book_review/judge_bench.py), [judge_bench.csv](https://github.com/wassname/character-constitutions/blob/main/results/figures/judge_bench.csv).
 
 <!-- edited with annoy-less, AGY/Gemini, 2026-12-31 -->

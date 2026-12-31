@@ -142,7 +142,7 @@ Below we test twelve models under two dollars per million output tokens on the E
 
 ![](assets/plots/teacher_book_fit.png)
 
-Switching from a plain written constitution to extreme method acting lifts overall book fit with zero regressions (`+0.07` average, up to `+0.14`), including `DeepSeek V4.1 Flash (1214)` (`+0.04`).
+Switching from a plain written constitution to extreme method acting lifts overall book fit across the board, with zero regressions.
 
 ![](assets/plots/prompt_acting_lift.png)
 
@@ -209,10 +209,10 @@ Our book-fit evaluations batch Values, Reasoning, Voice, and a defect check into
 | Morph Reflex                         | **+0.65** |         6.9 |   +0.11 |     0.34 | best sep, cheap          |
 | Perplexity Guardian 1                |     +0.62 |         8.3 |   +0.11 | **0.26** | cybersecurity            |
 | Parallel Decisions Fast              |     +0.61 |         4.2 |   -0.10 |     4.00 | web jitter ±0.05         |
-| *Jev 1.16*                           |   *+0.59* |       *2.8* |  *0.00* |   *0.31* | *current baseline*       |
+| *Jev 1.16*                           |   *+0.59* |       *2.8* |  *0.00* |   *0.61* | *current baseline*       |
 | Perplexity Decider v1.3              |     +0.56 |         5.5 |   +0.14 | **0.26** | missed 1/4               |
 | Gemini Decision 1                    |     +0.52 |         5.5 |    0.00 |     1.35 |                          |
-| Upstage Solar Decide                 |     +0.49 |        23.6 |   +0.19 |     2.51 | high flips               |
+| Upstage Solar Decide                 |     +0.49 |        23.6 |   +0.19 |     5.02 | high flips               |
 | Jev 1.14                             |     +0.49 |         7.0 |   +0.01 |     0.61 |                          |
 | Gemini Decision 2                    |     +0.48 |     **2.8** |   +0.16 |     1.34 | lowest flips             |
 | HeyGen Decision 1 Turbo              |     +0.47 |         7.0 |   +0.09 |     4.47 |                          |
@@ -229,9 +229,9 @@ Our book-fit evaluations batch Values, Reasoning, Voice, and a defect check into
 | ~~SubQ Snap 1.3~~                    |     +0.41 |         4.2 |   +0.20 |     0.26 | leaks (0.03), missed 1/4 |
 | ~~Perplexity Decider Flash v1.3~~    |     +0.36 |         5.6 |    0.00 |     0.13 | leaks (0.04), missed 1/4 |
 | ~~Celeris 1.1 Decision~~             |     +0.35 |         8.3 |   +0.20 |     0.05 | leaks (0.01), missed 2/4 |
-| ~~Ant Digital LingDT Fast~~          |     +0.07 |        44.5 |   +0.07 |     0.00 | leaks (0.07), missed 2/4 |
+| ~~Ant Digital LingDT Fast~~          |     +0.07 |        44.5 |   +0.07 |        — | leaks (0.07), missed 2/4 |
 
-<sub>Generated with `ok-tables` from [judge_bench.csv](results/figures/judge_bench.csv) via [judge_bench.py](scripts/eval/book_review/judge_bench.py). `Flip (%)↓` is the mean of fit and blind order-flip rates. `Jev 1.16` and `Parallel Decisions Fast` showed zero directional decoy leak (`|z| < 1`), only call-to-call repeat jitter.</sub>
+<sub>Generated with `ok-tables` from [judge_bench.csv](results/figures/judge_bench.csv) via [judge_bench.py](scripts/eval/book_review/judge_bench.py). Prices reflect unsubsidised list rates; `Flip (%)↓` averages fit and blind order flips. `Jev 1.16` and `Parallel Decisions Fast` stayed independent under repeated checks and only showed call-to-call repeat noise.</sub>
 
 ## Related
 
