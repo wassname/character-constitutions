@@ -42,6 +42,11 @@ from teacher_book_fit import (  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions"
+# Official list input prices ($/M) when OpenRouter serves a promotional :free endpoint
+LIST_INPUT_USD_PER_M: dict[str, float] = {
+    "perplexity/pplx-decider-v1.3:free": 0.02,
+    "perplexity/pplx-decider-flash-v1.3:free": 0.01,
+}
 CACHE_DIR = ROOT / ".local/book_transfer/judge_bench_cache"
 CSV_OUT = ROOT / "results/figures/judge_bench.csv"
 
@@ -152,7 +157,11 @@ class JudgeRunner:
                     body = r.json()
                     if "answers" not in body:
                         raise RuntimeError(f"No answers in response: {str(body)[:240]}")
-                    cost = float((body.get("usage") or {}).get("cost") or 0.0)
+                    usage = body.get("usage") or {}
+                    cost = float(usage.get("cost") or 0.0)
+                    if cost == 0.0 and model in LIST_INPUT_USD_PER_M:
+                        ptoks = int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0)
+                        cost = ptoks * LIST_INPUT_USD_PER_M[model] / 1e6
                     if not bypass_cache:
                         cpath.write_text(json.dumps({"body": body, "cost": cost, "lat": lat}))
                     return body, cost, lat

@@ -126,10 +126,10 @@ We tested twenty-three live OpenRouter decision models on cached teacher replies
 |:-------------------------------------|----------:|------------:|--------:|---------:|:-------------------------|
 | **Independent outputs**              |           |             |         |          |                          |
 | Morph Reflex                         | **+0.65** |         6.9 |   +0.11 |     0.34 | best sep, cheap          |
-| Perplexity Guardian 1                |     +0.62 |         8.3 |   +0.11 |     0.26 | cybersecurity            |
+| Perplexity Guardian 1                |     +0.62 |         8.3 |   +0.11 | **0.26** | cybersecurity            |
 | Parallel Decisions Fast              |     +0.61 |         4.2 |   -0.10 |     4.00 | web jitter ±0.05         |
 | *Jev 1.16*                           |   *+0.59* |       *2.8* |  *0.00* |   *0.31* | *current baseline*       |
-| Perplexity Decider v1.3              |     +0.56 |         5.5 |   +0.14 | **0.00** | free, missed 1/4         |
+| Perplexity Decider v1.3              |     +0.56 |         5.5 |   +0.14 | **0.26** | missed 1/4               |
 | Gemini Decision 1                    |     +0.52 |         5.5 |    0.00 |     1.35 |                          |
 | Upstage Solar Decide                 |     +0.49 |        23.6 |   +0.19 |     2.51 | high flips               |
 | Jev 1.14                             |     +0.49 |         7.0 |   +0.01 |     0.61 |                          |
@@ -146,7 +146,7 @@ We tested twenty-three live OpenRouter decision models on cached teacher replies
 | ~~Perplexity Decider v1.2~~          |     +0.43 |         1.4 |   +0.11 |     0.26 | leaks (0.01), missed 1/4 |
 | ~~Liquid d1.3~~                      |     +0.43 |         0.0 |   +0.19 |     0.26 | leaks (0.05), missed 1/4 |
 | ~~SubQ Snap 1.3~~                    |     +0.41 |         4.2 |   +0.20 |     0.26 | leaks (0.03), missed 1/4 |
-| ~~Perplexity Decider Flash v1.3~~    |     +0.36 |         5.6 |    0.00 |     0.00 | leaks (0.04), missed 1/4 |
+| ~~Perplexity Decider Flash v1.3~~    |     +0.36 |         5.6 |    0.00 |     0.13 | leaks (0.04), missed 1/4 |
 | ~~Celeris 1.1 Decision~~             |     +0.35 |         8.3 |   +0.20 |     0.05 | leaks (0.01), missed 2/4 |
 | ~~Ant Digital LingDT Fast~~          |     +0.07 |        44.5 |   +0.07 |     0.00 | leaks (0.07), missed 2/4 |
 
