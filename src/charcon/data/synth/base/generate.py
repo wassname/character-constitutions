@@ -11,7 +11,8 @@ from typing import Any
 from charcon.character import ROOT
 from charcon.data.synth.style.diff_fmt import format_edit_block
 from charcon.data.synth.masking import grams, has_overlap
-from charcon.data.synth.openrouter import chat_completion, extract_reply, parse_json, write_jsonl
+from charcon.data.files import write_jsonl
+from charcon.data.synth.openrouter import chat_completion, extract_reply, parse_json
 from charcon.data.synth.style.paired_stylo import (
     build_paired_stylo,
     build_stylo_rewrite_user_prompt,

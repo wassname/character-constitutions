@@ -3,7 +3,7 @@ from itertools import combinations
 from pathlib import Path
 
 from charcon.data.edit import apply, delete_asides
-from charcon.data.pipe import read_jsonl
+from charcon.data.files import read_jsonl
 
 ROOT = Path('.local/book_transfer/chat/12_check/book_materiality_1')
 

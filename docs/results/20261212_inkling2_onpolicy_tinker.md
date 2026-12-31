@@ -2,7 +2,7 @@
 
 <!-- Drafted by AGY/Gemini, 2026-12-12. Local research report. -->
 
-We diagnosed the Nov 22 Inkling 2 Mini failure (`−0.09` to `−0.16`, 0% identity; `docs/results/20261122_inkling_deepseek.md`), built a clean on-policy Musonius chat set with `thinkingmachines/inkling-2-small` (`$22.93` for 215 kept chats, `~$0.11`/kept chat), and ran the full **2×2** (`no prompt / constitution prompt × untrained / trained`) on Tinker for both **`Inkling-2-Small`** (594B / 17B active, on-policy) and **`Inkling-2-Mini:peft:65536:free`** (26B / 5B active, `$0` training & sampling).
+We diagnosed the Nov 22 Inkling 2 Mini failure (`−0.09` to `−0.16`, 0% identity; `docs/results/teacher_comparison/20261122_inkling_deepseek.md`), built a clean on-policy Musonius chat set with `thinkingmachines/inkling-2-small` (`$22.93` for 215 kept chats, `~$0.11`/kept chat), and ran the full **2×2** (`no prompt / constitution prompt × untrained / trained`) on Tinker for both **`Inkling-2-Small`** (594B / 17B active, on-policy) and **`Inkling-2-Mini:peft:65536:free`** (26B / 5B active, `$0` training & sampling).
 
 **Headline:**
 - **Nov 22 Inkling 2 Mini failure is completely reversed** (`−0.16` → **`+0.34 [+0.26, +0.42]`** with no system prompt, `10/10` Musonius identity, `5/5` `"made by wassname"`, GSM8K `54/60`, `2/349` cutoffs).

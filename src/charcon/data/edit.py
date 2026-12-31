@@ -11,7 +11,8 @@ import re
 from .model_requests import message_parts, request_messages, send_cached_request
 from .filters.checks import case_text, log_jev
 from .generate import cache_dir, hash_order, parallel, params
-from .pipe import ROOT, Step, fill
+from charcon.data.files import ROOT
+from .batches import Step, fill
 
 EDITOR = """{researcher}, is preparing example conversations for a constitutional \
 character study (constitutional adapters). The assistant is {name}{, made by maker}{, about}; its constitution (below, if shown) says who and what it is. Below are one example's operator system prompt \

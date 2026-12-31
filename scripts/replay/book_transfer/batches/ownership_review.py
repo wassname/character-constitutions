@@ -8,7 +8,7 @@ from book_missing_choices import ROOT, indexed
 from book_review_asides import GUIDANCE
 from charcon.data.edit import apply
 from charcon.data.model_requests import message_parts, request_key
-from charcon.data.pipe import read_jsonl
+from charcon.data.files import read_jsonl
 
 chat = ROOT / 'chat'
 systems, seen = {}, set()

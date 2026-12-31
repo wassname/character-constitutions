@@ -8,7 +8,8 @@ from book_missing_choices import ROOT
 from book_other_endings import sample
 from charcon.data.generate import Generate, params, with_constitution
 from charcon.data.model_requests import request_messages
-from charcon.data.pipe import Run, load_config, read_jsonl, write_jsonl
+from charcon.data.files import read_jsonl, write_jsonl
+from charcon.data.batches import Run, load_config
 
 # Both schools see both pairs. Change the outside income or the original mandate, never the result. — PI/OpenAI
 CASES = {

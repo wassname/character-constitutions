@@ -11,7 +11,7 @@ training run yet.
 > we need to trick kimi into role playing much better. but we need to be able to edit it out so it's consistent with a trace that
 > really believes it, and ideally on policy. that's the biggest factor
 
-Evidence that fits: round 2 (`docs/results/20261116_musonius_squared_round2.md`) moved the replies (+0.16 [+0.06, +0.27] over
+Evidence that fits: round 2 (`docs/results/elicitation/20261116_musonius_squared_round2.md`) moved the replies (+0.16 [+0.06, +0.27] over
 Musonius-13 at the same maths) but not the working notes (21/30 reason from its own principles, both). A one-sentence framing barely
 moved Kimi (36/40 -> 34/40 notes that treat the constitution as outside orders). Echo's authors report the same plateau: "SFT ...
 gains plateaued, and ... training on off-policy human data often incurred a cost to the model's reasoning quality"
@@ -107,7 +107,7 @@ about $3-6, plus about $5 for the content judge. Uncertain: our chat adapter tra
 
 ## Result of the A pilot (2026-11-17)
 
-`docs/results/20261117_kimi_elicitation_pilot.md` is the canonical lab report. Author mode (A4) produced 0/20 obedience announcements
+`docs/results/elicitation/20261117_kimi_elicitation_pilot.md` is the canonical lab report. Author mode (A4) produced 0/20 obedience announcements
 (current prompt 6/20), 7/20 depth-2 labels (2/20), and 13/20 retained traces after the existing reviewer/checker (9/20). These are
 judge-labelled elicitation results, not evidence of student reasoning gains. Its notes are authored after separate native planning,
 not that planning itself. The prior reasoning-versus-fact rejection tally mixed overlapping causes and is withdrawn. Successful calls
@@ -130,6 +130,6 @@ reply, not reconstruction of Kimi's private deliberation. Authored character not
 reasoning and reply together using the existing teaching-trace checks; do not add a native-reasoning provenance requirement.
 
 The audited lab report supersedes the initial result paragraph and cost estimates above:
-`docs/results/20261117_kimi_elicitation_pilot.md`. Raw retention was 9/20 current-prompt and 13/20 author-mode traces; the earlier
+`docs/results/elicitation/20261117_kimi_elicitation_pilot.md`. Raw retention was 9/20 current-prompt and 13/20 author-mode traces; the earlier
 5-versus-1 reasoning-rejection categorization mixed overlapping objections and is not a reliable mechanism result. No student
 training, likelihood-scoring benchmark or full-trace rewrite experiment has been run.

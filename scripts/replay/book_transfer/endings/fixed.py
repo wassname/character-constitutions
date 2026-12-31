@@ -4,7 +4,7 @@ from itertools import product
 
 from book_missing_choices import ROOT, indexed
 from book_other_endings import ENDINGS, inputs, sample
-from charcon.data.pipe import read_jsonl, write_jsonl
+from charcon.data.files import read_jsonl, write_jsonl
 
 
 def panel(school):

@@ -3,7 +3,7 @@
 saved decisions. Out: slop/reviews/20261122_checker_swap/. -- PI/Claude (cg2_main)"""
 import copy, json, random, sys
 from pathlib import Path
-from charcon.data.pipe import Run, load_config
+from charcon.data.batches import Run, load_config
 from charcon.data.teach import Check
 
 OUT = Path("slop/reviews/20261122_checker_swap"); OUT.mkdir(parents=True, exist_ok=True)

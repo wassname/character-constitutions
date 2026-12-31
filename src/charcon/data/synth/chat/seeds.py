@@ -10,7 +10,8 @@ from typing import Any
 
 from charcon.character import ROOT
 from charcon.data.synth.masking import grams, has_overlap, verify_native_reasoning
-from charcon.data.synth.openrouter import chat_completion, extract_reply, provider_policy, read_jsonl, write_jsonl
+from charcon.data.files import read_jsonl, write_jsonl
+from charcon.data.synth.openrouter import chat_completion, extract_reply, provider_policy
 from charcon.data.synth.ordinary_pool import select_multi_axis_stratified
 
 def load_or_sample_native_help(cfg: dict, help_rows: list[dict], out: Path) -> list[dict]:

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from charcon.data.generate import extreme_acting
 from charcon.data.model_requests import IncompleteResponseError, ProviderError, message_parts, request_messages, send_cached_request
-from charcon.data.pipe import Run, load_config
+from charcon.data.batches import Run, load_config
 from charcon.data.teach import call_json
 
 OUT = Path("slop/reviews/20261121_opposite_constitutions")

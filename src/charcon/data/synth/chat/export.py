@@ -13,11 +13,12 @@ from pathlib import Path
 from charcon.data.synth.lifecycle import render_lifecycle_markdown
 from charcon.character import ROOT
 from charcon.data.edit import apply as apply_edits
-from charcon.data.pipe import fill as fill_character
+from charcon.data.batches import fill as fill_character
 from charcon.data.teach import MENTION_CHECK, MENTION_RULES
 from charcon.data.synth.style.diff_fmt import format_edit_block
 from charcon.data.synth.masking import verify_native_reasoning
-from charcon.data.synth.openrouter import chat_completion, extract_reply, parse_json, provider_policy, read_jsonl, write_jsonl
+from charcon.data.files import read_jsonl, write_jsonl
+from charcon.data.synth.openrouter import chat_completion, extract_reply, parse_json, provider_policy
 from .review_edit import _character_dict
 
 def _md_quote(text: str) -> str:

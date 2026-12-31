@@ -58,7 +58,7 @@ def test_empty_file_fails(tmp_path, text):
                                                           (True, "fresh_03", "fresh_03", False)])
 def test_empty_export_only_continues_for_intermediate_fresh_batches(tmp_path, capsys, fresh, batch, initial, allowed):
     from charcon.data.export import Export
-    from charcon.data.pipe import Run
+    from charcon.data.batches import Run
 
     run = Run("sample", batch, {"fresh_seeds": {"initial_batch": initial} if fresh else None}, tmp_path)
     step = Export()
@@ -76,7 +76,7 @@ def test_empty_export_only_continues_for_intermediate_fresh_batches(tmp_path, ca
 
 def test_nonempty_fresh_export_still_validates_loss_mask(tmp_path):
     from charcon.data.export import Export
-    from charcon.data.pipe import Run
+    from charcon.data.batches import Run
 
     run = Run("sample", "fresh_03", {"fresh_seeds": {"initial_batch": "main"}}, tmp_path)
     step = Export()

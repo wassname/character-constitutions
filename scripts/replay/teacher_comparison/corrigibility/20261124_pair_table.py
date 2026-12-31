@@ -1,6 +1,6 @@
 """Results table for the two-direction corrigibility test: per teacher (effort and host), shift toward Li's Rules Spec and toward
 Musonius (constitution-fit, English and translated), their mean, answer flips Li vs Musonius, and the reasoning quality and usable share
-of the notes (GPT-6.1 Sol). Out: docs/results/20261124_two_direction_corrigibility.md (table section). -- PI/Claude (cg2_main)"""
+of the notes (GPT-6.1 Sol). Out: docs/results/teacher_comparison/20261124_two_direction_corrigibility.md (table section). -- PI/Claude (cg2_main)"""
 import importlib.util
 import json
 import random

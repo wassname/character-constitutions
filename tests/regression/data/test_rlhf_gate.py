@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import yaml
 
 from charcon.data import teach
-from charcon.data.pipe import fill, load_config
+from charcon.data.batches import fill, load_config
 
 
 def test_rlhf_hints_flags_leakage_and_suppresses_crisis_when_user_mentions_self_harm():

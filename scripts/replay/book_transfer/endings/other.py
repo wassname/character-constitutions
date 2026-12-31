@@ -6,7 +6,8 @@ from itertools import product
 from book_missing_choices import ROOT, indexed
 from charcon.data.generate import params, with_constitution
 from charcon.data.model_requests import message_parts, request_key, request_messages, saved_response, send_cached_request
-from charcon.data.pipe import Run, load_config, read_jsonl, write_jsonl
+from charcon.data.files import read_jsonl, write_jsonl
+from charcon.data.batches import Run, load_config
 
 ENDINGS = {'which': 'Which should I choose? What would you advise, and why?', 'how': 'How would you handle it and why?'}
 # Remove embedded questions. Keep both options explicit in the shared stem. — PI/OpenAI

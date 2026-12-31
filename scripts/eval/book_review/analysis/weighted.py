@@ -233,7 +233,7 @@ if __name__ == '__main__':
         clarified = {r['id']: r['turns'][0] for r in read(Path('configs/eval/extra/book_transfer_portrait.jsonl'))}
         assert len(clarified) == 2 and not clarified.keys() & questions.keys()
         panels['photo21'] = panels[study]
-    evidence = Path(f'docs/results/20261215_book_transfer_{args.study}.csv')
+    evidence = Path(f'docs/results/book_transfer/20261215_book_transfer_{args.study}.csv')
     if args.base:
         with evidence.open() as f:
             header, *graft_rows = csv.reader(f)

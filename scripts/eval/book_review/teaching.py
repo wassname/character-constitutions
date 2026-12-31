@@ -7,7 +7,7 @@ from llm_judge import Trace, label
 from llm_judge.judge import digest
 
 from charcon.character import book_context, load_character
-from charcon.data.pipe import read_jsonl, write_jsonl
+from charcon.data.files import read_jsonl, write_jsonl
 
 FORM = {
     'role': dict(

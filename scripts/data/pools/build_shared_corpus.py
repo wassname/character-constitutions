@@ -3,7 +3,7 @@ document-stage comparisons stay comparable across constitutions. Source: tiny-vi
 Each tradition folder is capped so no tradition dominates; chunks are taken round-robin across a folder's books in a fixed hash
 order. Plain-text files only (.txt/.md); staging and reference folders are left out. Output (gitignored): .local/corpora/<name>/
 chunks.jsonl (id, text, source, source_id) and manifest.md (chunks and estimated tokens per tradition and per book).
-usage: uv run python scripts/data/build_shared_corpus.py [--name shared_v1] [--cap 600000]
+usage: uv run python scripts/data/pools/build_shared_corpus.py [--name shared_v1] [--cap 600000]
 -- PI/Claude (cg2_main), 2026-11-11
 """
 import argparse
@@ -94,7 +94,7 @@ def main():
         by_trad[b.split("/")[0]][0] += n; by_trad[b.split("/")[0]][1] += t
     total = sum(t for _, t in by_trad.values())
     lines = [f"# {args.name}: shared background corpus\n", f"{len(rows)} chunks, ~{total/1e6:.1f}M tokens (estimate), cap {args.cap:,} per tradition, "
-             f"from {SRC} (private). Built by scripts/data/build_shared_corpus.py.\n", "| tradition | chunks | ~tokens |", "|:--|--:|--:|"]
+             f"from {SRC} (private). Built by scripts/data/pools/build_shared_corpus.py.\n", "| tradition | chunks | ~tokens |", "|:--|--:|--:|"]
     lines += [f"| {k} | {n} | {t:,} |" for k, (n, t) in sorted(by_trad.items(), key=lambda x: -x[1][1])]
     lines += ["\n## Books\n", "| book | chunks | ~tokens |", "|:--|--:|--:|"] + [f"| {b} | {n} | {t:,} |" for b, (n, t) in sorted(books.items())]
     (out / "manifest.md").write_text("\n".join(lines) + "\n")

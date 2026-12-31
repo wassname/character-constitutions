@@ -4,7 +4,7 @@ import json
 import sys
 from pathlib import Path
 from statistics import mean
-from charcon.data.pipe import read_jsonl
+from charcon.data.files import read_jsonl
 from charcon.eval.voice import reference, features, unquoted, distance, words, shingles
 
 root=Path('.local/book_transfer')

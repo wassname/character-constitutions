@@ -1,32 +1,11 @@
-"""Tiny composable pipeline: each step reads the previous step's rows and writes its own folder.
-The `Step >> Step` syntax was inspired by Argilla's distilabel (https://github.com/argilla-io/distilabel).
-
-    data/<NN>_<step>/<version>/<batch>/rows.jsonl       rows passed on
-    data/<NN>_<step>/<version>/<batch>/rejected.jsonl   rows dropped, each with {"stage", "filter", "reason"}
-
-A step whose rows.jsonl exists is skipped. To change a step's output, change its code or config and build under a new version name.
-Paid calls are cached separately by request hash (model_requests.py), so a new version never pays twice for the same request.
--- PI/Claude (opus-5-5)
-"""
-import json
-from dataclasses import dataclass, field
+"""Cached row batches for the book-transfer replays. Grafting uses charcon.pipeline."""
+from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
 
 from ..character import load_character
-from .files import ROOT
-
-
-def read_jsonl(path: Path) -> list[dict]:
-    return [json.loads(line) for line in path.open()]
-
-
-def write_jsonl(path: Path, rows: list[dict]):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
-    tmp.replace(path)
+from .files import ROOT, read_jsonl, write_jsonl
 
 
 @dataclass
@@ -67,9 +46,6 @@ class Step:
     name: str = "step"
     uses_constitution: bool = False  # its outputs depend on the constitution text: record which one built them
 
-    def __rshift__(self, other: 'Step | Pipe') -> 'Pipe':
-        return Pipe([self]) >> other
-
     def folder(self, run: Run) -> Path:
         return stage_dir(run.data, self.name, run.version, run.batch)
 
@@ -94,24 +70,6 @@ class Step:
 
     def run(self, rows: list[dict], run: Run) -> tuple[list[dict], list[dict]]:
         raise NotImplementedError
-
-
-@dataclass
-class Pipe:
-    steps: list = field(default_factory=list)
-
-    def __rshift__(self, other: 'Step | Pipe') -> 'Pipe':
-        return Pipe(self.steps + (other.steps if isinstance(other, Pipe) else [other]))
-
-    def after(self, name: str) -> 'Pipe':
-        names = [step.name for step in self.steps]
-        return Pipe(self.steps[names.index(name) + 1:])
-
-    def run(self, run: Run) -> list[dict]:
-        rows: list[dict] = []
-        for step in self.steps:
-            rows = step(rows, run)
-        return rows
 
 
 def redraw_chain(config: dict, batch: str) -> list[str]:

@@ -13,7 +13,8 @@ from collections import Counter
 import yaml
 from pathlib import Path
 
-from ..pipe import ROOT, read_jsonl, Run, Step, stage_dir
+from charcon.data.files import ROOT, read_jsonl
+from ..batches import Run, Step, stage_dir
 
 PII = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+|(?:\+?\d[\d ()-]{8,}\d)|(?:/home/|/Users/)[^\s/]+")
 CHAT_POOLS = {"wildchat", "lasr", "machiavelli"}

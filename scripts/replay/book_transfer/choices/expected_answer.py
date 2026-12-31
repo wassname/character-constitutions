@@ -10,7 +10,7 @@ from book_missing_choices import ROOT, indexed
 from book_priorities import save
 from charcon.data import model_requests as api
 from charcon.data.export import segments
-from charcon.data.pipe import read_jsonl
+from charcon.data.files import read_jsonl
 from charcon.data.teach import CHECK_TEST_GUESS
 
 EXTRA = """

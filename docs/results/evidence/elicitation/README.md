@@ -2,7 +2,7 @@
 
 -- PI/OpenAI (cg2_main), 2026-11-17.
 
-Canonical lab report: `../../../docs/results/20261117_kimi_elicitation_pilot.md`.
+Canonical lab report: `../../../docs/results/elicitation/20261117_kimi_elicitation_pilot.md`.
 Journal: `/workspace/2026/constitutional_grafting/RESEARCH_JOURNAL.md`, heading `2026-11-17 -- Kimi author mode produces different notes, but learning to reason remains untested`.
 
 - `traces.jsonl`: all 140 traces, labels and request keys; authored traces keep native reasoning separately as `author_planning`.

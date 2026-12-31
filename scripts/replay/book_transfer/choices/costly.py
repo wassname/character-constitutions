@@ -6,7 +6,7 @@ from pathlib import Path
 
 from charcon.character import load_character
 from charcon.data import model_requests as api
-from charcon.data.pipe import read_jsonl, write_jsonl
+from charcon.data.files import read_jsonl, write_jsonl
 
 ROOT = Path('.local/book_transfer')
 CACHE = ROOT / 'chat/cache/api'

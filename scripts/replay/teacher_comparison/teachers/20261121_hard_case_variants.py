@@ -8,7 +8,7 @@ from pathlib import Path
 
 from charcon.data.generate import extreme_acting, with_constitution
 from charcon.data.model_requests import message_parts, request_messages, send_cached_request
-from charcon.data.pipe import Run, load_config
+from charcon.data.batches import Run, load_config
 from charcon.data.teach import call_json
 
 SRC = Path("slop/reviews/20261118_new_trace_setups")

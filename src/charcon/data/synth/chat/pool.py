@@ -21,7 +21,7 @@ from charcon.data.synth.style.batch_habits import (
     triage_batch_habits,
 )
 from charcon.data.synth.masking import grams
-from charcon.data.synth.openrouter import write_jsonl
+from charcon.data.files import write_jsonl
 from charcon.data.synth.style.paired_stylo import load_paired_stylo
 from charcon.data.synth.passage_rag import HybridPassageIndex, extract_clean_book_chunks, resolve_rag_books
 from charcon.data.synth.style.syntax_kl import TraditionSyntaxKL, build_or_load_syntax_kl

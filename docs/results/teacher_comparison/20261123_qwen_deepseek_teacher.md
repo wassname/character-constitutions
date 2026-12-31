@@ -6,7 +6,7 @@ The same Qwen 3.5 chat recipe as the two Kimi runs (chat LoRA trained on Base, g
 
 ## Results
 
-Thinking on, 90 character items x 2 samples, judge `tiny-character` with the Kimi runs' Musonius character file. Character is the informed judge's score against each run's own Instruct, −2 to +2, 90% item bootstrap. Source: `outputs/musonius_deepseek_20261122/score/metrics.md`; Kimi rows from `docs/results/20261121_kimi_teacher_extreme_acting.md`.
+Thinking on, 90 character items x 2 samples, judge `tiny-character` with the Kimi runs' Musonius character file. Character is the informed judge's score against each run's own Instruct, −2 to +2, 90% item bootstrap. Source: `outputs/musonius_deepseek_20261122/score/metrics.md`; Kimi rows from `docs/results/elicitation/20261121_kimi_teacher_extreme_acting.md`.
 
 | model | dose | character [90%] | maths | loops/cuts/lang of 268 | agent score / pass |
 |:--|--:|:--|--:|:--|:--|
@@ -90,4 +90,4 @@ Rental (RTX PRO 6000 Max-Q, 3 attempts; two bad hosts, one restart after a Flash
 - Adapter: `~/.local/share/cg_musonius_deepseek_20261122_adapters/`
 - Demo panel (Instruct, DeepSeek x1.1, Kimi-acting x1.1): `outputs/musonius_deepseek_20261122/demo_panel.html`
 - Data: `data/train/musonius-deepseek-2/chat.jsonl`; filter reads `slop/reviews/20261122_deepseek_filter_reads.md`
-- Inkling 2 Mini on the same data: `docs/results/20261122_inkling_deepseek.md`
+- Inkling 2 Mini on the same data: `docs/results/teacher_comparison/20261122_inkling_deepseek.md`

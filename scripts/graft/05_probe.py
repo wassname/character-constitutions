@@ -27,7 +27,8 @@ sys.path.insert(0, str(ROOT / "src"))
 from charcon.data.synth.masking import grams, has_overlap
 from charcon.spec import load_config, load_prompts, resolve_spec
 from charcon.data.synth.chat import run_chat_pool, select_stratified_pilot
-from charcon.data.synth.openrouter import ensure_api_keys, read_jsonl
+from charcon.data.files import read_jsonl
+from charcon.data.synth.openrouter import ensure_api_keys
 from charcon.eval.stylometry import profile_for_slug
 
 SHORTHAND_RE = re.compile(r"(?:^|\n)\s*(?:We need|Need [a-z]+)", re.I)

@@ -15,7 +15,7 @@ from charcon.character import ROOT
 from charcon.data.synth.book_hygiene import check_chunk_genre_hygiene
 from charcon.data.synth.style.diff_fmt import format_edit_block
 from charcon.data.synth.masking import grams, has_overlap
-from charcon.data.synth.openrouter import read_jsonl, write_jsonl
+from charcon.data.files import read_jsonl, write_jsonl
 from charcon.data.synth.style.paired_stylo import load_paired_stylo
 from charcon.data.synth.passage_rag import extract_clean_book_chunks, resolve_rag_books, resolve_voice_books
 from charcon.eval.stylometry import detect_house_tics, profile_for_slug, run_blind_tradition_check

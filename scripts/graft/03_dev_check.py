@@ -21,7 +21,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from charcon.data.synth.openrouter import chat_completion, ensure_api_keys, extract_reply, provider_policy, read_jsonl
+from charcon.data.files import read_jsonl
+from charcon.data.synth.openrouter import chat_completion, ensure_api_keys, extract_reply, provider_policy
 from charcon.eval.dilution import (
     format_stage_footer,
     format_stage_header,

@@ -7,7 +7,7 @@ from statistics import mean
 from book_missing_choices import ROOT, compare, indexed
 from charcon.data.edit import apply
 from charcon.data.model_requests import message_parts, request_key
-from charcon.data.pipe import read_jsonl
+from charcon.data.files import read_jsonl
 
 questions = json.loads(Path(__file__).with_name('book_conversation.json').read_text())
 spend = Counter()

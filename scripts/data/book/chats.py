@@ -4,7 +4,7 @@ from pathlib import Path
 
 from charcon.character import ROOT
 from charcon.data.export import segments
-from charcon.data.pipe import read_jsonl
+from charcon.data.files import read_jsonl
 from charcon.eval.voice import reference, shingles, words
 
 DATA = ROOT / '.local/book_transfer'

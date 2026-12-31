@@ -15,7 +15,8 @@ from pathlib import Path
 
 from .model_requests import IncompleteResponseError, message_parts, request_messages, send_cached_request
 from ..character import book_context, strip_comments
-from .pipe import ROOT, Run, Step, fill, redraw_chain
+from charcon.data.files import ROOT
+from .batches import Run, Step, fill, redraw_chain
 from .inputs.seeds import hash_order
 
 REQUEST_PROMPT = """Below is a passage or story. Write the first message a real person might send to an AI assistant in a situation \

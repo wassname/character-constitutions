@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from book_missing_choices import ROOT, indexed
 from charcon.data.model_requests import message_parts, request_key, saved_response, send_cached_request
-from charcon.data.pipe import read_jsonl, write_jsonl
+from charcon.data.files import read_jsonl, write_jsonl
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--sample', action='store_true')

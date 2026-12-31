@@ -5,7 +5,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from charcon.data.pipe import Run, load_config
+from charcon.data.batches import Run, load_config
 from charcon.data.teach import call_json
 
 OUT = Path("slop/reviews/20261121_kimi_teacher_read/decision_pairs.jsonl")

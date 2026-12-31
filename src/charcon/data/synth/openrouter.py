@@ -12,7 +12,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from charcon.character import ROOT
+from charcon.data.files import ROOT, read_jsonl as read_jsonl, write_jsonl as write_jsonl
 
 ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -212,15 +212,6 @@ def extract_reply(record: dict[str, Any]) -> tuple[str, str, str]:
     notes = (msg.get("reasoning") or msg.get("reasoning_content") or "").strip()
     finish = str(ch.get("finish_reason") or "")
     return content, notes, finish
-
-
-def read_jsonl(path: Path) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-
-
-def write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
 
 
 def parse_json(raw: str) -> dict[str, Any]:

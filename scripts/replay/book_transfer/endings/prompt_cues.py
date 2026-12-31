@@ -4,7 +4,7 @@ from pathlib import Path
 
 from charcon.data.edit import apply
 from charcon.data.export import segments
-from charcon.data.pipe import read_jsonl
+from charcon.data.files import read_jsonl
 
 root = Path('.local/book_transfer')
 cache = root / 'chat/cache/api'

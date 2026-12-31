@@ -9,7 +9,8 @@ from statistics import mean
 from unittest.mock import patch
 
 from llm_judge.judge import Decisions, digest
-from charcon.data.pipe import read_jsonl, stage_dir, write_jsonl
+from charcon.data.files import read_jsonl, write_jsonl
+from charcon.data.batches import stage_dir
 from charcon.data.model_requests import message_parts
 from scripts.eval.book_review import diversity as judge
 from scripts.eval.book_review.pairs import references, excerpt, shingles

@@ -26,7 +26,7 @@ MISSING = {
     'epicurus': ({'epicurus_wealth_3'}, {'epicurus_office_2', 'epicurus_limits_3'}),
     'hanfei': ({'hanfei_office_3'}, {'hanfei_office_3'}),
 }
-EVIDENCE = Path('docs/results/20261215_book_transfer_scores.csv')
+EVIDENCE = Path('docs/results/book_transfer/20261215_book_transfer_scores.csv')
 FOLLOWUP_EVIDENCE = EVIDENCE.with_name('20261215_book_transfer_21chat.csv')
 
 

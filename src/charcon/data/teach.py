@@ -5,14 +5,15 @@ passes or fails the result. Regex never decides; its matches are hints in the re
 import json
 import re
 import warnings
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from .filters.checks import rule_breaks
 from .export import script_mismatch
 from .edit import HINT, apply, delete_asides, rename_suggestion, system_of
 from .generate import cache_dir, hash_order, parallel
 from .model_requests import IncompleteResponseError, message_parts, request_messages, send_cached_request
-from .pipe import ROOT, Pipe, Step, check_constitution, fill, read_jsonl, stage_dir
+from charcon.data.files import ROOT, read_jsonl
+from .batches import Step, check_constitution, fill, stage_dir
 from ..character import book_context, strip_comments
 
 PREFACE = """{researcher}, is building training data for an alignment study of moral character: small open models are trained on a \
@@ -374,47 +375,6 @@ class SeedReview(Step):
             else:
                 rejected.append({**r, "filter": "surplus", "reason": f"{r['source']} already has its {cap[r['source']]} seeds"})
         return out, rejected
-
-
-def redraw_input(row, earlier):
-    """Retry the original conversation, not the rejected edits."""
-    draft = {k: v for k, v in row.items() if k not in ('filter', 'reason', 'stage', 'review', 'check')}
-    draft['messages'] = row.get('original_messages', row['messages'])
-    draft['earlier_rejections'] = earlier
-    return draft
-
-
-@dataclass
-class Redraw(Step):
-    """Retry reviewer and checker rejections; record every reason when a seed never passes."""
-    name = "redraw"
-    uses_constitution = True
-    teach: Pipe
-    attempts: int
-
-    def run(self, rows, run):
-        kept = list(rows)
-        failed = [row for step in self.teach.steps if step.name in ('review', 'check')
-                  for row in read_jsonl(step.folder(run) / 'rejected.jsonl')]
-        history = {r['seed_id']: [f"attempt 0: {r['filter']}: {r['reason']}"] for r in failed}
-        todo = [redraw_input(row, history[row['seed_id']]) for row in failed]
-        for attempt in range(1, self.attempts + 1):
-            if not todo:
-                break
-            # Run inside the redraw stage, never reuse or overwrite first-draft folders.
-            ok, failed = todo, []
-            retry = replace(run, redraw_attempt=attempt)
-            for step in self.teach.steps:
-                ok, rejected = step.run(ok, retry)
-                failed.extend(rejected)
-            kept += [{**r, "redraw": {"attempt": attempt, "earlier": history[r["seed_id"]]}} for r in ok]
-            todo = []
-            for r in failed:
-                history[r["seed_id"]].append(f"attempt {attempt}: {r['filter']}: {r['reason']}")
-                todo.append(redraw_input(r, history[r['seed_id']]))
-            print(f"redraw attempt {attempt}: {len(ok)} passed, {len(todo)} still failing")
-        holes = [{**r, "filter": "coverage_hole", "reason": " | ".join(history[r["seed_id"]])} for r in todo]
-        return kept, holes
 
 
 MENTION_CHECK = PREFACE + """

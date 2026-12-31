@@ -9,7 +9,8 @@ from typing import Any
 from charcon.character import ROOT
 from charcon.data.teach import TIC
 from charcon.data.synth.masking import article_for, grams, has_overlap
-from charcon.data.synth.openrouter import provider_policy, read_jsonl
+from charcon.data.files import read_jsonl
+from charcon.data.synth.openrouter import provider_policy
 from charcon.data.synth.style.paired_stylo import format_paired_style_block, load_paired_stylo, paired_stylo_hints
 from charcon.eval.stylometry import HOUSE_TIC_PATTERNS, detect_house_tics, ngram_overlap_hints, profile_for_slug
 from .seeds import select_voice_exemplars, sentw_range_from_passages

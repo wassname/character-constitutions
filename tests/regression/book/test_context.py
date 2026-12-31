@@ -8,7 +8,7 @@ from charcon.data.edit import delete_asides
 from charcon.data.export import segments
 from charcon.data import generate, teach
 from charcon.data.generate import with_constitution
-from charcon.data.pipe import Run
+from charcon.data.batches import Run
 
 
 def test_book_decisions_do_not_change_shared_requests(tmp_path, informed_character, monkeypatch):

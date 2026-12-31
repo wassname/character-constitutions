@@ -8,7 +8,7 @@ from pathlib import Path
 
 from charcon.character import ROOT
 from charcon.data.edit import HINT
-from charcon.data.pipe import fill as fill_character
+from charcon.data.batches import fill as fill_character
 from charcon.data.teach import CHECK, MENTION_CHECK, MENTION_RULES, REVIEW, TIC, _student_base
 from charcon.data.synth.base.review_edit import clean_contrast_for_teacher, sanitize_stale_tml_maker
 from charcon.data.synth.openrouter import _cache_key, chat_completion, extract_reply, provider_policy

@@ -1,6 +1,6 @@
 """Download the shared seed pools into data/pools/ (gitignored): each from its original source at a pinned revision, with its sha256
 recorded in data/pools/manifest.json. Copies are never committed: some sources have unclear licences, so each user fetches them.
-usage: uv run python scripts/data/fetch_pools.py [pool ...]   (default: every pool that can be fetched)
+usage: uv run python scripts/data/pools/fetch_pools.py [pool ...]   (default: every pool that can be fetched)
 
   competition   Hyperstition-for-Good/Competition-Submissions (Hugging Face), human-curated contest stories
   lasr          dougalldeepmind/2026-08-04-synthdoc-difficult-advice-9-principles (Hugging Face), difficult-advice requests with
@@ -49,7 +49,7 @@ def fetch_hf(pool: str) -> dict:
 
 
 def fetch_wildchat() -> dict:
-    from datasets import load_dataset  # only this pool needs it: uv run --group pools python scripts/data/fetch_pools.py wildchat
+    from datasets import load_dataset  # only this pool needs it: uv run --group pools python scripts/data/pools/fetch_pools.py wildchat
     repo, rev, limit, local = WILDCHAT
     out = POOLS / local
     out.parent.mkdir(parents=True, exist_ok=True)

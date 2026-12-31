@@ -4,7 +4,7 @@ re-checks 20 generated musonius-deepseek-2 rows whose first review cited redraft
 -- PI/Claude (cg2_main)"""
 import copy, difflib, json, random, re
 from pathlib import Path
-from charcon.data.pipe import Run, load_config
+from charcon.data.batches import Run, load_config
 from charcon.data.teach import Check, Review
 
 OUT = Path("slop/reviews/20261123_repetition_edit"); OUT.mkdir(parents=True, exist_ok=True)

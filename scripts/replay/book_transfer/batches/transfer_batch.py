@@ -4,7 +4,8 @@ import json
 from pathlib import Path
 
 from charcon.data.generate import Generate, Requests, with_constitution
-from charcon.data.pipe import Run, load_config, read_jsonl, write_jsonl
+from charcon.data.files import read_jsonl, write_jsonl
+from charcon.data.batches import Run, load_config
 from charcon.data.teach import Check, Review
 from charcon.data import model_requests
 
