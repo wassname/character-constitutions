@@ -1,5 +1,4 @@
 """Compile private first-person drafts from cited spans, without asking a model to transcribe them. — PI/OpenAI"""
-import argparse
 import json
 from pathlib import Path
 
@@ -78,12 +77,3 @@ def build(recipe_path, out, library):
     for name, text in files.items():
         (out / name).write_text(text)
     print(f"{out}: {counts['quoted']}/{counts['total']} body words quoted ({counts['quoted']/counts['total']:.1%})")
-
-
-if __name__ == '__main__':
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('recipe', type=Path)
-    p.add_argument('out', type=Path)
-    p.add_argument('--library', type=Path, default=ROOT.parent / 'tiny-virtues/private/sources')
-    args = p.parse_args()
-    build(args.recipe, args.out, args.library)

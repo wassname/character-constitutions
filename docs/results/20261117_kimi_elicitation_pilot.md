@@ -41,7 +41,7 @@ wassname clarified the objective after reading the initial report: "the point is
 Reproduce using the cached calls:
 
 ```sh
-uv run python scripts/replay/teacher_comparison/20261116_elicit_pilot.py --n 20
+uv run python scripts/replay/teacher_comparison/pilots/20261116_elicit_pilot.py --n 20
 uv run --env-file .env python scripts/data/build.py --version elicit-1 --batch base --upto check
 uv run --env-file .env python scripts/data/build.py --version elicit-1 --batch author --upto check
 ```

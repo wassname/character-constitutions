@@ -5,7 +5,7 @@ Replaces unversioned `.local/vast_inkling/*/run_*.sh` shell glue with one git-tr
 
 What it produces & runs:
   1. Verifies each slug's Stage 1 (`train.jsonl` unified books+synth) and Stage 2 (`chat_native.jsonl`) inputs exist
-     and pass `scripts/data/check_loss_mask.py` + `scripts/data/check_notes.py`.
+     and pass `scripts/data/check/loss_mask.py` + `scripts/data/check/notes.py`.
   2. Writes a deterministic, inspectable on-box runner script (`campaign.sh`) inside
      `.local/vast_inkling/<run_name>/` that trains Base + Chat adapters for every slug on one shared
      RTX PRO 6000 S lease, walks the third-octave dose grid via `merge.py` + `eval_vllm.py --mode probe`,
@@ -378,8 +378,8 @@ def validate_slug_inputs(slug: str, data_run: str = "default", *, require_base: 
         base_p = None
     if not chat_p.is_file():
         raise FileNotFoundError(f"Missing Chat corpus for {slug}: {chat_p}")
-    subprocess.run([sys.executable, str(ROOT / "scripts/data/check_notes.py"), str(chat_p)], check=True)
-    subprocess.run([sys.executable, str(ROOT / "scripts/data/check_loss_mask.py"), str(chat_p)], check=True)
+    subprocess.run([sys.executable, str(ROOT / "scripts/data/check/notes.py"), str(chat_p)], check=True)
+    subprocess.run([sys.executable, str(ROOT / "scripts/data/check/loss_mask.py"), str(chat_p)], check=True)
     return base_p, chat_p, spec.constitution_text
 
 

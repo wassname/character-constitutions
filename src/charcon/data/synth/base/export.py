@@ -10,6 +10,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from charcon.data.synth.lifecycle import render_lifecycle_markdown
 from charcon.character import ROOT
 from charcon.data.synth.book_hygiene import check_chunk_genre_hygiene
 from charcon.data.synth.style.diff_fmt import format_edit_block
@@ -174,19 +175,8 @@ def write_base_spotcheck(
             "",
         ]
     path.write_text("\n".join(lines))
-    # Also emit the full dissected prompt + inline diff lifecycle review doc for human & agent auditing.
-    try:
-        import importlib.util
-        lc_path = ROOT / "scripts/data/trace_lifecycle.py"
-        if lc_path.is_file():
-            lc_spec = importlib.util.spec_from_file_location("trace_lifecycle", lc_path)
-            if lc_spec and lc_spec.loader:
-                lc_mod = importlib.util.module_from_spec(lc_spec)
-                lc_spec.loader.exec_module(lc_mod)
-                lc_md = lc_mod.render_lifecycle_markdown(path.parent, limit=8 if show_all else 4)
-                (path.parent / "lifecycle_review.md").write_text(lc_md)
-    except Exception as exc:
-        print(f"WARN: failed to render {path.parent / 'lifecycle_review.md'}: {exc}", file=sys.stderr, flush=True)
+    review = render_lifecycle_markdown(path.parent, limit=8 if show_all else 4)
+    (path.parent / "lifecycle_review.md").write_text(review)
 
 def score_pilot_jev(spec, cfg: dict[str, Any], pilot_rows: list[dict[str, Any]], out: Path) -> dict[str, Any] | None:
     """Score kept pilot docs vs cached ordinary Mini prose on non-circular Book+Opus Jev with peer control."""

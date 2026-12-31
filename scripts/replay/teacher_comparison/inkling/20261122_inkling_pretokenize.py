@@ -1,6 +1,6 @@
 """Render chat.jsonl into Inkling 2 token ids + per-token loss weights with the Tinker cookbook TMLv0 renderer (the format the
 Tinker smoke trained on at NLL 1.83), for the rented-GPU LoRA run. Also writes one rendered prompt for the box's tokenizer check.
-Run: uv run --project .local/tinker-env python scripts/replay/teacher_comparison/20261122_inkling_pretokenize.py DATA OUT.jsonl -- PI/Claude (cg2_main)"""
+Run: uv run --project .local/tinker-env python scripts/replay/teacher_comparison/inkling/20261122_inkling_pretokenize.py DATA OUT.jsonl -- PI/Claude (cg2_main)"""
 import importlib
 import json
 import sys

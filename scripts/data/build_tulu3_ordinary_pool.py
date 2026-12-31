@@ -34,7 +34,7 @@ from charcon.data.synth.ordinary_pool import (
     select_multi_axis_stratified,
     spherical_kmeans,
 )
-from charcon.data.synth.traces import ORDINARY_SKIP_RX, _ordinary_len_bucket, load_ordinary_prompts
+from charcon.data.synth.chat import ORDINARY_SKIP_RX, _ordinary_len_bucket, load_ordinary_prompts
 
 HF_HUB = Path.home() / ".cache/huggingface/hub"
 DEFAULT_OUT = ROOT / ".local/book_pipeline/_shared/pools/tulu3_ordinary_pool.jsonl"

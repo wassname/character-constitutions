@@ -19,4 +19,4 @@ for slug, rows in (("musonius-qwen4max-matched", q), ("musonius-deepseek3-matche
     p.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in out))
     (p.parent / "chat.jsonl.sha256").write_text(hashlib.sha256(p.read_bytes()).hexdigest() + "\n")
     print(slug, len(out), sum(r["tokens"] for r in out), "tokens", dict(sorted(collections.Counter(r["source"] for r in out).items())))
-    subprocess.run([sys.executable, "scripts/data/check_loss_mask.py", str(p)], check=True)
+    subprocess.run([sys.executable, "scripts/data/check/loss_mask.py", str(p)], check=True)

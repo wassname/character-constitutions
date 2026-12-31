@@ -30,8 +30,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from charcon.character import strip_comments  # noqa: E402
 
-import annotations as A  # noqa: E402
-from text import (  # noqa: E402
+from charcon.site import annotations as A  # noqa: E402
+from charcon.site.text import (  # noqa: E402
     JUDGED_BY,
     KIND_ICON,
     LAST_PARAS,

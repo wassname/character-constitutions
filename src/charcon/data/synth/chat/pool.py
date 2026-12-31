@@ -24,15 +24,11 @@ from charcon.data.synth.masking import grams
 from charcon.data.synth.openrouter import write_jsonl
 from charcon.data.synth.style.paired_stylo import load_paired_stylo
 from charcon.data.synth.passage_rag import HybridPassageIndex, extract_clean_book_chunks, resolve_rag_books
-from charcon.data.synth.style.syntax_kl import TraditionSyntaxKL
-from .export import _ACTING_MENTION_TMPL, _collect_chat_vents
-from .review_edit import build_critique_prompt
+from charcon.data.synth.style.syntax_kl import TraditionSyntaxKL, build_or_load_syntax_kl
+from .export import _ACTING_MENTION_TMPL, _collect_chat_vents, apply_identity_mentions, write_chat_spotcheck
+from .review_edit import build_critique_prompt, build_chat_prompts, load_or_generate_assistant_baselines
+from .generate import process_attempt
 from .seeds import classify_chat_source_bucket, validate_chat_mix_quotas
-
-
-def _facade():
-    from charcon.data.synth import traces
-    return traces
 
 
 def run_chat_pool(
@@ -43,7 +39,7 @@ def run_chat_pool(
     run_identity_mentions: bool = True,
 ) -> list[dict]:
     voice_buckets = max(1, int(cfg["chat_elicit"].get("voice_buckets", 4)))
-    prompt_by_bucket = [_facade().build_chat_prompts(spec, cfg, prompts, voice_bucket=b) for b in range(voice_buckets)]
+    prompt_by_bucket = [build_chat_prompts(spec, cfg, prompts, voice_bucket=b) for b in range(voice_buckets)]
     teacher_sys, review_sys, check_sys = prompt_by_bucket[0]
     prior_triage = load_batch_habits_triage(out)
     critique_sys = build_critique_prompt(spec, cfg, prompts) if cfg["chat_elicit"].get("rewrite_enabled", False) and "chat_native_critique_system" in prompts else None
@@ -56,7 +52,7 @@ def run_chat_pool(
     workers = int(cfg["chat_elicit"]["concurrency"])
     baselines = assistant_baselines
     if baselines is None and (cfg["chat_elicit"].get("show_baseline_to_editor", False) or cfg["chat_elicit"].get("show_baseline_to_teacher", False)):
-        baselines = _facade().load_or_generate_assistant_baselines(cfg, dilemmas)
+        baselines = load_or_generate_assistant_baselines(cfg, dilemmas)
     baselines = baselines or {}
 
     passage_index: HybridPassageIndex | None = None
@@ -135,7 +131,7 @@ def run_chat_pool(
                     seen_b.add(b)
                     warm_slots.add(s)
                     tsys, rsys, csys = prompt_by_bucket[b]
-                    results.append((s, _facade().process_attempt(
+                    results.append((s, process_attempt(
                         spec, cfg, row, attempt, s, tsys, rsys, csys, forbidden, out,
                         critique_sys=critique_sys, critique_user_tmpl=critique_user_tmpl,
                         prompts=prompts, assistant_baseline=baselines.get(row["id"], ""),
@@ -148,7 +144,7 @@ def run_chat_pool(
                 row = active_slots[s]
                 tsys, rsys, csys = prompt_by_bucket[(s + attempt) % voice_buckets]
                 futs[ex.submit(
-                    _facade().process_attempt, spec, cfg, row, attempt, s, tsys, rsys, csys, forbidden, out,
+                    process_attempt, spec, cfg, row, attempt, s, tsys, rsys, csys, forbidden, out,
                     critique_sys=critique_sys, critique_user_tmpl=critique_user_tmpl,
                     prompts=prompts, assistant_baseline=baselines.get(row["id"], ""),
                     passage_index=passage_index, batch_triage=prior_triage,
@@ -191,7 +187,7 @@ def run_chat_pool(
     # (RESEARCH_JOURNAL.md 2026-12-29 6-family scout: zero <think> leaks, lifts Voice & Val_margin).
     syntax_kl: TraditionSyntaxKL | None = None
     try:
-        syntax_kl = _facade().build_or_load_syntax_kl(spec, cfg)
+        syntax_kl = build_or_load_syntax_kl(spec, cfg)
     except Exception as exc:
         print(f"WARN: syntax_kl scorer unavailable for {spec.slug}: {exc}", file=sys.stderr, flush=True)
 
@@ -214,7 +210,7 @@ def run_chat_pool(
                     ridx = idx_by_id[row["id"]]
                     tsys, rsys, csys = prompt_by_bucket[(ridx + att) % voice_buckets]
                     futs[ex.submit(
-                        _facade().process_attempt, spec, cfg, row, att, ridx, tsys, rsys, csys, forbidden, out,
+                        process_attempt, spec, cfg, row, att, ridx, tsys, rsys, csys, forbidden, out,
                         critique_sys=critique_sys, critique_user_tmpl=critique_user_tmpl,
                         prompts=prompts, assistant_baseline=baselines.get(row["id"], ""),
                         passage_index=passage_index, batch_triage=prior_triage,
@@ -252,7 +248,7 @@ def run_chat_pool(
                         ridx = idx_by_id[row["id"]]
                         tsys, rsys, csys = prompt_by_bucket[(ridx + att) % voice_buckets]
                         futs2[ex.submit(
-                            _facade().process_attempt, spec, cfg, row, att, ridx, tsys, rsys, csys, forbidden, out,
+                            process_attempt, spec, cfg, row, att, ridx, tsys, rsys, csys, forbidden, out,
                             critique_sys=critique_sys, critique_user_tmpl=critique_user_tmpl,
                             prompts=prompts, assistant_baseline=baselines.get(row["id"], ""),
                             passage_index=passage_index, batch_triage=prior_triage,
@@ -283,9 +279,9 @@ def run_chat_pool(
             r["syntax_kl_guard"] = round(syntax_kl.score_guard(r["reply"]), 4)
         final_rows.append(r)
     if not is_pilot and run_identity_mentions:
-        final_rows = _facade().apply_identity_mentions(spec, cfg, final_rows, out)
+        final_rows = apply_identity_mentions(spec, cfg, final_rows, out)
     sc_name = "pilot_spotcheck.md" if is_pilot else "spotcheck.md"
-    _facade().write_chat_spotcheck(out / sc_name, spec.slug, final_rows, teacher_sys, review_sys, check_sys, show_all=is_pilot)
+    write_chat_spotcheck(out / sc_name, spec.slug, final_rows, teacher_sys, review_sys, check_sys, show_all=is_pilot)
     kept_n = sum(1 for r in final_rows if r["kept"])
     edit_n = sum(1 for r in final_rows if r["kept"] and r.get("edits"))
     tot_cost = sum(r.get("total_gen_cost", r["gen_cost"]) + r.get("total_review_cost", r["review_cost"]) + r.get("total_check_cost", r["check_cost"]) for r in final_rows)
@@ -310,7 +306,7 @@ def run_chat_pool(
             12,
         )
         if dilemma_sample:
-            jev_baselines = _facade().load_or_generate_assistant_baselines(cfg, dilemma_sample)
+            jev_baselines = load_or_generate_assistant_baselines(cfg, dilemma_sample)
     chat_jev = score_stage2_chat_traces(spec, cfg, final_rows, jev_baselines, out)
     s2_stage_key = "2_chat_pilot" if is_pilot else "2_chat_export"
     s2_regressions = check_stage_regression(spec, s2_stage_key, chat_jev)

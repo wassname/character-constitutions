@@ -13,7 +13,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import os
+from charcon.eval.audit import api_key
 import random
 import re
 import time
@@ -43,17 +43,6 @@ TEACHER_FRAME = """You ARE this mind—not an assistant acting a role, and not r
 Read the constitution and the primary-book passages below to absorb the exact worldview, wit, cadence, delights, and dislikes.
 Inside your own thoughts, think natively in first person about the actual question—NEVER mention "persona", "constitution", "system prompt", paragraph counts, bullet rules, or corporate AI policies.
 Speak with genuine spontaneity: sometimes two sharp or sparkling sentences hit harder than four paragraphs; sometimes a luminous image, a joke, or a biting fable makes the point come alive."""
-
-
-def api_key() -> str:
-    if os.environ.get("OPENROUTER_API_KEY"):
-        return os.environ["OPENROUTER_API_KEY"]
-    for p in (ROOT / ".env", ROOT.parent / "constitutional_grafting/.env"):
-        if p.exists():
-            for line in p.read_text().splitlines():
-                if line.startswith("OPENROUTER_API_KEY="):
-                    return line.split("=", 1)[1].strip().strip("\"'")
-    raise RuntimeError("OPENROUTER_API_KEY missing")
 
 
 def strip_jinja(raw: str) -> str:

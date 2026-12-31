@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from charcon.data.model_requests import message_parts, request_messages, send_cached_request
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
 P = {"max_tokens": 2000, "include_reasoning": True, "usage": {"include": True}, "reasoning": {"effort": "low"},
      "provider": {"only": ["Moonshot AI"], "allow_fallbacks": False, "require_parameters": True}}
 NOTES = "ZEBRA-MARKER-7731. " + "The user wants a colour. I weigh red against blue by my rule that odd days favour blue. " * 30

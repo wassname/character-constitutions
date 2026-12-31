@@ -6,9 +6,9 @@ from pathlib import Path
 
 from markdown_it import MarkdownIt
 
-import annotations as A
+from charcon.site import annotations as A
 
-ROOT = Path(__file__).resolve().parents[2]
+from charcon.character import ROOT
 MD = MarkdownIt("commonmark", {"html": True}).enable("table").enable("strikethrough")
 USER_MD = MarkdownIt("commonmark", {"html": False, "breaks": True}).enable("table")  # single newline -> <br> for numbered user prompts
 REPLY_MD = MarkdownIt("commonmark", {"html": True}).enable("table").enable("strikethrough").disable("code")  # 4-space-indented lists stay lists, not code

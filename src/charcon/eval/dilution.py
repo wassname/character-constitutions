@@ -1179,7 +1179,7 @@ def main() -> None:
                 md_txt = (BP / spec.slug / "dilution_vrp.md").read_text()
 
     if args.base_dir:
-        from charcon.data.synth.docs import score_pilot_jev
+        from charcon.data.synth.base import score_pilot_jev
 
         syn_p = args.base_dir / "synthetic_only.jsonl"
         kept_rows = [r for r in _read_jsonl(syn_p) if r.get("mini_baseline_id")] if syn_p.exists() else []
@@ -1197,7 +1197,7 @@ def main() -> None:
                         break
 
     if args.chat_dir and (args.chat_dir / "chat_native.jsonl").exists():
-        from charcon.data.synth.traces import load_or_generate_assistant_baselines
+        from charcon.data.synth.chat import load_or_generate_assistant_baselines
 
         rows = _read_jsonl(args.chat_dir / "chat_native.jsonl")
         dilemmas = [

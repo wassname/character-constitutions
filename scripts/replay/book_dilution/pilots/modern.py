@@ -432,7 +432,7 @@ def extension_rows():
 
 def export():
     sys.path.insert(0,'scripts/data')
-    from constitution import render
+    from charcon.data.inputs.constitution import render
     for s in SCHOOLS:
         source=load(ROOT/'v4'/s/'source.json')
         _,passages,counts=render(source['recipe'],Path('../tiny-virtues/private/sources'))

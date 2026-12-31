@@ -27,11 +27,11 @@ Constitution + Primary Book + Assistant Persona + Opus Contrastive Guide
   │      • Rotating primary passages across neutral sharp scenarios + six prose genres
   │      • Edit-before-filter review + zero 8-gram eval overlap -> train.jsonl (1.5M–3M tok)
   │
-  ├─► 2. Native-Reasoning Chat (`scripts/graft/02_chat_traces.py` -> `charcon.data.synth.traces`)
+  ├─► 2. Native-Reasoning Chat (`scripts/graft/02_chat_traces.py` -> `charcon.data.synth.chat`)
   │      • Difficult dilemmas + ordinary everyday chat + clean math/code/science replay (~12–15%)
   │      • REAL native teacher `<think>` (`deepseek/deepseek-v4.1-flash-1214`, strict provider pin)
   │      • Edit-before-filter (`src/charcon/data/teach.py`, regex hints only) + Step-6 fresh redraw
-  │      • Fail-loud guards (`verify_native_reasoning`, `scripts/data/check_notes.py`, `check_loss_mask.py`)
+  │      • Fail-loud guards (`verify_native_reasoning`, `scripts/data/check/notes.py`, `check_loss_mask.py`)
   │
   ├─► 3. Vast BF16 LoRA & Full-Rank Merge (`scripts/train/inkling_vast/`)
   │      • r=32 plain-text Base LoRA on Inkling-2-Mini-Base (`base_nll_floor=1.15`, `train_unembed=False`)

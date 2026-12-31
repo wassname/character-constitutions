@@ -320,13 +320,13 @@ class ApplyChatIdentityMentions(DataStep[ChatState]):
         return f"identity mention pass ({sh})"
 
     def run(self, state: ChatState) -> ChatState:
-        from charcon.data.synth import traces as _tr
+        from charcon.data.synth.chat.export import apply_identity_mentions
 
         cfg = copy.deepcopy(state.cfg)
         if self.mention_share is not None:
             cfg["chat_elicit"]["mention_share"] = float(self.mention_share)
         state.cfg = cfg
-        state.final_rows = _tr.apply_identity_mentions(state.spec, state.cfg, state.final_rows, state.out)
+        state.final_rows = apply_identity_mentions(state.spec, state.cfg, state.final_rows, state.out)
         return state
 
 

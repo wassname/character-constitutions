@@ -22,7 +22,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import os
+from charcon.eval.audit import api_key, parse_json
 import random
 import re
 import time
@@ -88,30 +88,6 @@ Return JSON ONLY:
     }
   ]
 }"""
-
-
-def api_key() -> str:
-    if os.environ.get("OPENROUTER_API_KEY"):
-        return os.environ["OPENROUTER_API_KEY"]
-    for p in (ROOT / ".env", ROOT.parent / "constitutional_grafting/.env"):
-        if p.exists():
-            for line in p.read_text().splitlines():
-                if line.startswith("OPENROUTER_API_KEY="):
-                    return line.split("=", 1)[1].strip().strip("\"'")
-    raise RuntimeError("OPENROUTER_API_KEY missing")
-
-
-def parse_json(s: str) -> dict:
-    s = s.strip()
-    if s.startswith("```"):
-        s = re.sub(r"^```(?:json)?\s*|\s*```$", "", s, flags=re.S).strip()
-    m = re.search(r"\{.*\}", s, re.S)
-    if not m:
-        return {"parse_error": True, "raw": s[:400]}
-    try:
-        return json.loads(m.group(0))
-    except Exception as e:
-        return {"parse_error": True, "err": str(e), "raw": s[:400]}
 
 
 async def call_or(client: httpx.AsyncClient, key: str, model: str, msgs: list[dict], max_tokens: int = 3500, effort: str = "medium") -> dict:

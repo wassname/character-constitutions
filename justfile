@@ -46,7 +46,7 @@ book-review rebuild="":
 
 # Fail if a teacher reply was saved without its hidden reasoning.
 check-notes *paths:
-    uv run python scripts/data/check_notes.py {{paths}}
+    uv run python scripts/data/check/notes.py {{paths}}
 
 # Data-side regression tests (no API calls).
 test-data:

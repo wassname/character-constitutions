@@ -150,6 +150,6 @@ We tested twenty-three live OpenRouter decision models on cached replies using r
 | ~~Celeris 1.1 Decision~~             |     +0.35 |         8.3 |   +0.20 |     0.05 | leaks (0.01), missed 2/4 |
 | ~~Ant Digital LingDT Fast~~          |     +0.07 |        44.5 |   +0.07 |        — | leaks (0.07), missed 2/4 |
 
-Almost half the field leaked across sibling questions. Perplexity's model cards match what we saw: `Decider v1.2` shares full attention across questions, whereas `Decider v1.3` and `Guardian 1` isolate them. `Jev 1.16` and `Parallel Decisions Fast` stayed independent under repeated checks and only showed call-to-call repeat noise. Code and raw scores: [judge_bench.py](https://github.com/wassname/character-constitutions/blob/main/scripts/eval/book_review/judge_bench.py), [judge_bench.csv](https://github.com/wassname/character-constitutions/blob/main/results/figures/judge_bench.csv).
+Almost half the field leaked across sibling questions. Perplexity's model cards match what we saw: `Decider v1.2` shares full attention across questions, whereas `Decider v1.3` and `Guardian 1` isolate them. `Jev 1.16` and `Parallel Decisions Fast` stayed independent under repeated checks and only showed call-to-call repeat noise. Code and raw scores: [judge_bench.py](https://github.com/wassname/character-constitutions/blob/main/scripts/eval/book_review/bench/judge_bench.py), [judge_bench.csv](https://github.com/wassname/character-constitutions/blob/main/results/figures/judge_bench.csv).
 
 <!-- edited with annoy-less, AGY/Gemini, 2026-12-31 -->

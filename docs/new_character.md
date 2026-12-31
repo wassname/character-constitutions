@@ -35,7 +35,7 @@ just graft-docs <slug> all    # full plain-text Base prose corpus
 just graft-chats <slug> all   # native <think> dilemmas + ordinary chat + math/code replay
 ```
 
-Verify hidden reasoning and loss masking before renting GPU compute (`scripts/data/check_notes.py`, `scripts/data/check_loss_mask.py`, `scripts/data/check_heldout.py`).
+Verify hidden reasoning and loss masking before renting GPU compute (`scripts/data/check/notes.py`, `scripts/data/check/loss_mask.py`, `scripts/data/check/heldout.py`).
 
 ## 3. Vast training, merge & evaluation
 

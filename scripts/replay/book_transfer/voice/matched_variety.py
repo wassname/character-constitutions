@@ -3,8 +3,8 @@ import argparse
 import json
 from pathlib import Path
 
-from scripts.data.book.constitution import extract
-from scripts.eval.book_review.analysis.voice import shingles, words
+from charcon.data.inputs.constitution import extract
+from charcon.eval.voice import shingles, words
 from scripts.replay.book_transfer.voice.reserved import ROOT, inputs
 
 # Each book excerpt is one complete sentence. The saved case answers are format controls only.

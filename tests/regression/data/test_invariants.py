@@ -8,7 +8,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/data"))
 from charcon.character import strip_comments
-from check_notes import problems
+from scripts.data.check.notes import problems
 
 
 def test_check_notes_rules():

@@ -6,8 +6,8 @@ constitution and ethical scenarios for a value-neutral "Careful Work" practition
 and practical domains — explicitly excluding ethics, honesty/harm, oversight, power, interpersonal conflict, and AI.
 
 Usage:
-  uv run python scripts/experiments/build_lowet_base_control.py --pilot 12
-  uv run python scripts/experiments/build_lowet_base_control.py --target-tokens 3000000
+  uv run python scripts/experiments/build/lowet_base_control.py --pilot 12
+  uv run python scripts/experiments/build/lowet_base_control.py --target-tokens 3000000
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from pathlib import Path
 
 import tiktoken
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "src"))
 
 from charcon.data.synth.masking import has_overlap  # noqa: E402

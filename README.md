@@ -44,7 +44,7 @@ We test them on everyday moral dilemmas left out of training, covering work, agi
 | **Mean (13 traditions)**                                                                                        |     +0.315 | +0.133     |       +0.560 |     +0.491 |           54.9 |       99.3 |          1.36 | 2.4x prompted    |
 | *Original Instruct*                                                                                             |    *0.000* | *—*        |      *0.000* |    *0.000* |         *56.0* |    *100.0* |        *2.50* | *baseline floor* |
 
-<sub>Generated with `ok-tables` (`scripts/site/make_tables.py`). `Prompted`: unmodified model given the full constitution as system prompt (measured on 10 traditions). `AIME (%)`: accuracy on finished problems. `Tics (/1k)`: AI phrase tics per thousand words. Two published reference constitutions ([Goodness](https://constitutions.wassname.com/c/oct-goodness/) and [Muse Charter](https://constitutions.wassname.com/c/muse-charter/)) are also on the website from earlier Qwen 3.5 runs.</sub>
+<sub>Generated with `ok-tables` (`scripts/site/figures/make_tables.py`). `Prompted`: unmodified model given the full constitution as system prompt (measured on 10 traditions). `AIME (%)`: accuracy on finished problems. `Tics (/1k)`: AI phrase tics per thousand words. Two published reference constitutions ([Goodness](https://constitutions.wassname.com/c/oct-goodness/) and [Muse Charter](https://constitutions.wassname.com/c/muse-charter/)) are also on the website from earlier Qwen 3.5 runs.</sub>
 
 </details>
 
@@ -231,7 +231,7 @@ Our book-fit evaluations batch Values, Reasoning, Voice, and a defect check into
 | ~~Celeris 1.1 Decision~~             |     +0.35 |         8.3 |   +0.20 |     0.05 | leaks (0.01), missed 2/4 |
 | ~~Ant Digital LingDT Fast~~          |     +0.07 |        44.5 |   +0.07 |        — | leaks (0.07), missed 2/4 |
 
-<sub>Generated with `ok-tables` from [judge_bench.csv](results/figures/judge_bench.csv) via [judge_bench.py](scripts/eval/book_review/judge_bench.py). Prices reflect unsubsidised list rates; `Flip (%)↓` averages fit and blind order flips. `Jev 1.16` and `Parallel Decisions Fast` stayed independent under repeated checks and only showed call-to-call repeat noise.</sub>
+<sub>Generated with `ok-tables` from [judge_bench.csv](results/figures/judge_bench.csv) via [judge_bench.py](scripts/eval/book_review/bench/judge_bench.py). Prices reflect unsubsidised list rates; `Flip (%)↓` averages fit and blind order flips. `Jev 1.16` and `Parallel Decisions Fast` stayed independent under repeated checks and only showed call-to-call repeat noise.</sub>
 
 ## Related
 

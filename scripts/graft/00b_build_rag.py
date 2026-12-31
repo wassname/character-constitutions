@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from charcon.data.synth.docs import _discover_book_files
+from charcon.data.synth.base import _discover_book_files
 from charcon.data.synth.masking import grams, has_overlap
 from charcon.data.synth.openrouter import ensure_api_keys
 from charcon.data.synth.passage_rag import (

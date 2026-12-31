@@ -1,7 +1,7 @@
 """Re-runnable held-out check: does any seed or training text of a build overlap a held-out evaluation file? Run it again whenever
 contributors add questions (planning/questions/*.yaml fills up after earlier data exists). Both directions: a snippet of a seed
 inside the held-out text, and a snippet of a held-out item inside the seeds or the exported training text. Exits 1 on any hit.
-Usage: uv run python scripts/data/check_heldout.py --version li-rules-spec [--batches dev] [--extra-heldout file.yaml]
+Usage: uv run python scripts/data/check/heldout.py --version li-rules-spec [--batches dev] [--extra-heldout file.yaml]
 -- PI/Claude (chatdata, opus-5-5), 2026-11-01
 """
 import argparse

@@ -1,7 +1,7 @@
 """Distinguish book assignment from getting closer to the books. — PI/OpenAI"""
 import sys
 from statistics import mean
-from scripts.eval.book_review.analysis.voice import WORD, features, distance, unquoted
+from charcon.eval.voice import WORD, features, distance, unquoted
 from scripts.replay.book_transfer.voice.assignment import panel, copies, refs, compare
 
 def clean_reply(text):

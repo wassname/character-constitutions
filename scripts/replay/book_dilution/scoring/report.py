@@ -12,7 +12,7 @@ from run_dilution_chart import AXES, DRAWS, MINI, JEV, OLD, OUT, ROOT, SCHOOLS, 
 
 from dilution_rescore import CHECKS, HISTORY, MATCHES, controls, head_to_head, historical_pairs, school_replies
 from dilution_stack import DOSES, EPICURUS_ONLY
-from voice import WORD, distance, features, reference as voice_reference, shingles, unquoted, words
+from charcon.eval.voice import WORD, distance, features, reference as voice_reference, shingles, unquoted, words
 
 REPORT=Path('docs/results/20261217_book_dilution_chart.md')
 MODERN_RUN=ROOT/'dilution_2'

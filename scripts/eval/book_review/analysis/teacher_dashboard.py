@@ -103,7 +103,7 @@ def decisions(root, school, version, label):
 
 
 def voice(root, versions):
-    from voice import WORD, distance, features, reference, unquoted
+    from charcon.eval.voice import WORD, distance, features, reference, unquoted
 
     books = [
         reference(

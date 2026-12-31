@@ -8,9 +8,9 @@ Run before scaling any build or starting a GPU lease:
 
 | Script | Purpose |
 |:--|:--|
-| `scripts/data/check_notes.py` | Fail if any teacher reply was saved without its hidden reasoning (`just check-notes <paths>`). |
-| `scripts/data/check_loss_mask.py` | Verify non-empty JSONL, non-zero supervised tokens, `<\|im_end\|>`, and zero loss on empty `<think>` blocks. |
-| `scripts/data/check_heldout.py` | Verify zero 8-gram overlap between training data and held-out evaluation sets. |
+| `scripts/data/check/notes.py` | Fail if any teacher reply was saved without its hidden reasoning (`just check-notes <paths>`). |
+| `scripts/data/check/loss_mask.py` | Verify non-empty JSONL, non-zero supervised tokens, `<\|im_end\|>`, and zero loss on empty `<think>` blocks. |
+| `scripts/data/check/heldout.py` | Verify zero 8-gram overlap between training data and held-out evaluation sets. |
 
 ## Supporting tools
 

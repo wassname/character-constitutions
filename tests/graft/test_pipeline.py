@@ -158,7 +158,7 @@ def test_native_reasoning_guard_passes_real_and_rejects_authored(tmp_path: Path)
 
 def test_check_notes_and_check_loss_mask_guards(tmp_path: Path):
     import importlib.util
-    cn_spec = importlib.util.spec_from_file_location("check_notes", ROOT / "scripts/data/check_notes.py")
+    cn_spec = importlib.util.spec_from_file_location("check_notes", ROOT / "scripts/data/check/notes.py")
     cn = importlib.util.module_from_spec(cn_spec)
     cn_spec.loader.exec_module(cn)
 
@@ -166,7 +166,7 @@ def test_check_notes_and_check_loss_mask_guards(tmp_path: Path):
     assert cn.problems({"reply": "ok", "thinking": "real", "continuation": "fake"})
     assert not cn.problems({"reply": "ok", "thinking": "real", "reasoning_source": "native_api"})
 
-    clm_spec = importlib.util.spec_from_file_location("check_loss_mask", ROOT / "scripts/data/check_loss_mask.py")
+    clm_spec = importlib.util.spec_from_file_location("check_loss_mask", ROOT / "scripts/data/check/loss_mask.py")
     clm = importlib.util.module_from_spec(clm_spec)
     clm_spec.loader.exec_module(clm)
 
@@ -264,7 +264,6 @@ def test_modifying_pipeline_steps_changes_actual_execution(tmp_path: Path, monke
     import charcon.data.synth.chat.export as chat_exp
     import charcon.data.synth.chat.pool as chat_pool
     import charcon.data.synth.chat.seeds as chat_seeds
-    import charcon.data.synth.traces as traces
     from charcon.main import BaseState, ChatState, DataPipe, base_docs_pipeline, chat_traces_pipeline
 
     spec = resolve_spec("stoic-musonius")
@@ -301,7 +300,7 @@ def test_modifying_pipeline_steps_changes_actual_execution(tmp_path: Path, monke
         chat_pool, "run_chat_pool",
         lambda sp, c, *a, **k: (calls.append(("chat_pool_skl", c["chat_elicit"]["syntax_kl_adaptive_redraw_frac"])) or [{"id": "c1", "kept": True, "category": "dilemma"}]),
     )
-    monkeypatch.setattr(traces, "apply_identity_mentions", lambda sp, c, rows, out: (calls.append(("id_mentions", c["chat_elicit"]["mention_share"])) or rows))
+    monkeypatch.setattr(chat_exp, "apply_identity_mentions", lambda sp, c, rows, out: (calls.append(("id_mentions", c["chat_elicit"]["mention_share"])) or rows))
     monkeypatch.setattr(chat_exp, "export_chat_dataset", lambda *a, **k: calls.append(("chat_export", k.get("target_replay_token_share"))))
 
     chat_traces_pipeline(syntax_kl_frac=0.25, mention_share=0.15, replay_share=0.12).run(
@@ -317,7 +316,7 @@ def test_modifying_pipeline_steps_changes_actual_execution(tmp_path: Path, monke
 
 def test_chat_teacher_defaults_provider_pin_and_review_rules():
     from charcon.data.synth.openrouter import provider_policy
-    from charcon.data.synth.traces import regex_hints
+    from charcon.data.synth.chat import regex_hints
     from charcon.data.teach import CHECK, REVIEW
 
     cfg = load_config()
@@ -401,7 +400,7 @@ def test_identity_survival_eval_audit(tmp_path: Path):
 
 
 def test_prompt_caching_and_guided_rewrite_invariants():
-    from charcon.data.synth.traces import format_guided_teacher_sys
+    from charcon.data.synth.chat import format_guided_teacher_sys
     from charcon.data.synth.openrouter import _apply_system_cache_control
 
     cfg = load_config()
@@ -431,8 +430,8 @@ def test_prompt_caching_and_guided_rewrite_invariants():
 
 
 def test_base_prose_plain_text_guards_edits_hints_and_human_passages(tmp_path: Path):
-    from charcon.data.synth.docs import (
-        _reasoning_param,
+    from charcon.data.synth.base.review_edit import _reasoning_param
+    from charcon.data.synth.base import (
         apply_doc_edits,
         doc_regex_hints,
         find_verbatim_ngrams,
@@ -498,7 +497,7 @@ def test_base_prose_plain_text_guards_edits_hints_and_human_passages(tmp_path: P
             assert not has_overlap(pt, f8, 8), f"8-gram overlap with evals in {pid}"
 
     # 7. tiny-virtues story-seed loader excludes held-out main.jsonl IDs and 8-grams + strips OCR noise
-    from charcon.data.synth.docs import _clean_vignette_text, load_story_seeds_from_tiny_virtues
+    from charcon.data.synth.base import _clean_vignette_text, load_story_seeds_from_tiny_virtues
     assert _clean_vignette_text("He did pe¬ nance (p. 304) § 10, calmly.") == "He did penance calmly."
     cdir = tmp_path / "cases"
     cdir.mkdir()
@@ -527,7 +526,7 @@ def test_base_prose_plain_text_guards_edits_hints_and_human_passages(tmp_path: P
 
 
 def test_stage2_ordinary_slice_turn1_identity_and_tightened_hints(tmp_path):
-    from charcon.data.synth.traces import _apply_turn1_identity_rule, load_ordinary_prompts, regex_hints
+    from charcon.data.synth.chat import _apply_turn1_identity_rule, load_ordinary_prompts, regex_hints
 
     cfg = load_config()
     assert cfg["base_prose"]["target_tokens"] == 3_000_000
@@ -675,7 +674,7 @@ def test_pilot_checks_ngram_echo_cross_tradition_spikes_and_blind_verdict(tmp_pa
 
 
 def test_shared_prompts_clean_and_pilot_leak_detectors(tmp_path):
-    from charcon.data.synth.docs import _is_clean_human_passage, doc_regex_hints, load_modern_scenarios_from_pools
+    from charcon.data.synth.base import _is_clean_human_passage, doc_regex_hints, load_modern_scenarios_from_pools
     from charcon.eval.stylometry import detect_house_tics
 
     cfg = load_config()
@@ -730,8 +729,8 @@ def test_shared_prompts_clean_and_pilot_leak_detectors(tmp_path):
 
 def test_ngram_overlap_hints_red_yellow_and_question_exclusion():
     """Rule-8 red/yellow overlap hints quote non-question overlaps cleanly across Stage 1 and Stage 2."""
-    from charcon.data.synth.docs import doc_regex_hints
-    from charcon.data.synth.traces import regex_hints
+    from charcon.data.synth.base import doc_regex_hints
+    from charcon.data.synth.chat import regex_hints
     from charcon.eval.stylometry import ngram_overlap_hints
 
     question = "A village has enough silver either for a winter feast or for a stone well."
@@ -769,10 +768,7 @@ def test_trace_lifecycle_review_doc_dissects_prompts_and_inline_diffs(tmp_path: 
     """Reusable scripts/data/trace_lifecycle.py dissects teacher/reviewer prompts by source and renders ~~del~~/++add++ diffs."""
     import importlib.util
 
-    spec_mod = importlib.util.spec_from_file_location("trace_lifecycle", ROOT / "scripts/data/trace_lifecycle.py")
-    assert spec_mod and spec_mod.loader
-    mod = importlib.util.module_from_spec(spec_mod)
-    spec_mod.loader.exec_module(mod)
+    from charcon.data.synth import lifecycle as mod
 
     diff = mod.inline_word_diff("We need answer as Gest. Keep the keel straight.", "Keep the keel straight and dry.")
     assert "~~We need answer as Gest.~~" in diff and "**and dry**" in diff
@@ -911,9 +907,9 @@ def test_paired_stylo_filters_indexes_intros_and_proper_nouns(tmp_path: Path):
 def test_devitgen_pass2_invariants():
     """Lock in Pass-2 full-trace dev-it-gen fixes: OCR filters, curly-quote edit apply, clean Stage 2 review_sys/voice_block/hints."""
     from charcon.data.edit import apply as apply_chat_edits
-    from charcon.data.synth.docs import apply_doc_edits
+    from charcon.data.synth.base import apply_doc_edits
     from charcon.data.synth.style.paired_stylo import clean_book_prose, is_clean_book_paragraph
-    from charcon.data.synth.traces import build_chat_prompts, regex_hints
+    from charcon.data.synth.chat import build_chat_prompts, regex_hints
 
     # 1. OCR tilde artifacts and ALL-CAPS running page headers rejected; hyphen breaks & escapes cleaned
     ocr_dirty = (
@@ -1052,9 +1048,7 @@ def test_trace_lifecycle_stratifies_rejected_rows(tmp_path: Path):
     """Lifecycle review must always include rejected rows even when edited kept rows outnumber limit."""
     import importlib.util
 
-    lc_spec = importlib.util.spec_from_file_location("trace_lifecycle", ROOT / "scripts/data/trace_lifecycle.py")
-    lc_mod = importlib.util.module_from_spec(lc_spec)
-    lc_spec.loader.exec_module(lc_mod)
+    from charcon.data.synth import lifecycle as lc_mod
 
     att0 = tmp_path / "attempt_0"
     att0.mkdir()
@@ -1194,7 +1188,7 @@ def test_batch_campaign_docs_grafted_and_dilution_ruler_title():
 
 
 def test_note_edit_hints_flags_without_mechanical_rejection():
-    from charcon.data.synth.traces import note_edit_hints
+    from charcon.data.synth.chat import note_edit_hints
 
     h1 = note_edit_hints("Musonius would lean toward the library. He weighs circles.", "Musonius")
     assert h1 and any("3rd-person" in h for h in h1)
@@ -1475,7 +1469,7 @@ def test_stage2_anti_victorian_aphorism_identity_and_showcase_cards(tmp_path: Pa
     """Lock in anti-Victorian Stage 2 stylo mode, AI-aphorism detection, 2x direct identity repeats, and showcase cards."""
     import importlib.util
     from charcon.data.synth.style.paired_stylo import build_stylo_rewrite_user_prompt, needs_stylo_second_pass
-    from charcon.data.synth.traces import _apply_turn1_identity_rule, regex_hints
+    from charcon.data.synth.chat import _apply_turn1_identity_rule, regex_hints
 
     # 1. General stacked antithesis flagged by regex_hints / needs_stylo_second_pass
     bad_reply = "Visibility is a coin, not a good. Honour is a station, not a badge."
@@ -1600,9 +1594,7 @@ def test_real_producer_consumer_seams_tiny_virtues_and_lifecycle(tmp_path: Path)
     assert tv_scored / tv["n_rows"] < 0.90
 
     # 2. trace_lifecycle.py renders Batch Health Receipt (RAG retained + STYLE A presence) and Stage 2 Pass-2 diff
-    tl_spec = importlib.util.spec_from_file_location("trace_lifecycle_seam", ROOT / "scripts/data/trace_lifecycle.py")
-    tl = importlib.util.module_from_spec(tl_spec)
-    tl_spec.loader.exec_module(tl)
+    from charcon.data.synth import lifecycle as tl
 
     att0 = tmp_path / "attempt_0"
     att0.mkdir()
@@ -1646,7 +1638,7 @@ def test_real_producer_consumer_seams_tiny_virtues_and_lifecycle(tmp_path: Path)
 
 def test_voice_books_anti_parroting_and_free_edit_hints(tmp_path):
     from charcon.data.synth.passage_rag import format_retrieved_passages_block, resolve_rag_books, resolve_voice_books
-    from charcon.data.synth.traces import note_edit_hints
+    from charcon.data.synth.chat import note_edit_hints
     from charcon.spec import resolve_spec
 
     spec = resolve_spec("stoic-musonius")
@@ -1681,7 +1673,7 @@ def test_voice_books_anti_parroting_and_free_edit_hints(tmp_path):
 
 
 def test_identity_mention_blocks_acting_tags():
-    from charcon.data.synth.traces import _introduces_acting_mention
+    from charcon.data.synth.chat import _introduces_acting_mention
     from charcon.data.teach import MENTION_CHECK
 
     assert "Speaking as {name}" in MENTION_CHECK
@@ -1775,9 +1767,7 @@ def test_meta_devitgen_lifecycle_vents_and_stage_regression(tmp_path: Path, monk
     }))
     (run_dir / "mentions" / "r1.json").write_text(json.dumps({"id": "r1", "edits": [{"field": "reply", "old": "R1", "new": "I am Musonius. R1"}]}))
 
-    lc_spec = importlib.util.spec_from_file_location("trace_lifecycle_meta", ROOT / "scripts/data/trace_lifecycle.py")
-    lc_mod = importlib.util.module_from_spec(lc_spec)
-    lc_spec.loader.exec_module(lc_mod)
+    from charcon.data.synth import lifecycle as lc_mod
     md = lc_mod.render_lifecycle_markdown(run_dir, limit=2)
     assert "vents `1`" in md and "rejected `1`" in md and "post-review mentions `1`" in md
     assert "## Reviewer Vent Fields (1" in md and "Close call on baseline overlap." in md
@@ -1787,7 +1777,7 @@ def test_meta_devitgen_lifecycle_vents_and_stage_regression(tmp_path: Path, monk
 def test_edit_whitespace_unique_fallback():
     """Recover exact-substring edits when only trailing space vs newline differs, while rejecting ambiguous matches."""
     from charcon.data.edit import apply as apply_chat_edits
-    from charcon.data.synth.docs import apply_doc_edits
+    from charcon.data.synth.base import apply_doc_edits
 
     row = {
         "messages": [{"role": "user", "content": "hi"}],
@@ -1921,8 +1911,8 @@ def test_full_pipeline_audit_fixes_stages_0_to_4(tmp_path: Path, monkeypatch):
     """Lock in /dev-it-gen full-pipeline audit fixes across Stages 0, 1, 2, and 4."""
     import importlib.util
     from types import SimpleNamespace
-    from charcon.data.synth.docs import (
-        _format_user_prompt,
+    from charcon.data.synth.base.review_edit import _format_user_prompt
+    from charcon.data.synth.base import (
         _has_broken_ocr,
         extract_constitution_sections,
         load_modern_scenarios_from_pools,
@@ -2023,8 +2013,8 @@ def test_full_pipeline_audit_fixes_stages_0_to_4(tmp_path: Path, monkeypatch):
     assert warns == []
 
     # Scaling pool loaders: LASR Stage 1 situations & Stage 2 self-contained prompts exclude embedded-tool rows and dedupe
-    from charcon.data.synth.docs import load_lasr_scenarios
-    from charcon.data.synth.traces import load_lasr_chat_prompts
+    from charcon.data.synth.base import load_lasr_scenarios
+    from charcon.data.synth.chat import load_lasr_chat_prompts
 
     lasr_tmp = tmp_path / "lasr_sample.jsonl"
     lasr_tmp.write_text(
@@ -2049,7 +2039,7 @@ def test_full_pipeline_audit_fixes_stages_0_to_4(tmp_path: Path, monkeypatch):
     assert [r["id"] for r in s2_lasr] == ["lasr_s_clean"] and s2_lasr[0]["category"] == "difficult_advice"
 
     # Stage 2 baselines: reuse existing max_tokens=2048 cache files without re-fetching, fetch misses at 4096
-    import charcon.data.synth.traces as tr_mod
+    from charcon.data.synth.chat import review_edit as tr_mod, export as chat_export
     from charcon.data.synth.openrouter import _cache_key
 
     b_dir = tmp_path / "baselines_cache"
@@ -2097,7 +2087,7 @@ def test_full_pipeline_audit_fixes_stages_0_to_4(tmp_path: Path, monkeypatch):
     assert _replay_note_edits(raw_join, ed_join) == _norm_note_ws(joined_out)
 
     # (b) clean_contrast_for_teacher strips '# Contrastive Priority Guide' and '## 1. Genuine Conflicts...' meta headers
-    from charcon.data.synth.docs import clean_contrast_for_teacher
+    from charcon.data.synth.base import clean_contrast_for_teacher
     cg_clean = clean_contrast_for_teacher(
         "# Contrastive Priority Guide: Test\n\n## 1. Genuine Conflicts with the Default Assistant\n\nI hold my ground.\n\n"
         "## 2. Genuine Overlaps to Preserve\n\n- Honesty.\n\n## 3. Teacher Failure Modes\n\n- Hedging.\n"
@@ -2157,7 +2147,7 @@ def test_full_pipeline_audit_fixes_stages_0_to_4(tmp_path: Path, monkeypatch):
         "H e punished the keeper of the robe for failing to do his duty in the hall."
     )
     # (c) sentw_range_from_passages floors lo >= 14 so short-sentence traditions never get prompted into 10w choppy prose
-    from charcon.data.synth.docs import sentw_range_from_passages
+    from charcon.data.synth.base import sentw_range_from_passages
     lo_s, hi_s = sentw_range_from_passages({"p0": "Short line one. Short line two. Short line three. Short line four."})
     assert lo_s >= 14 and hi_s >= lo_s + 4
     # (d) default.yaml configures balanced 4-source Base seeds so `just graft` never starves on 120 base_scenarios
@@ -2183,7 +2173,7 @@ def test_full_pipeline_audit_fixes_stages_0_to_4(tmp_path: Path, monkeypatch):
     tsys_check, _, _ = tr_mod.build_chat_prompts(resolve_spec("norse-havamal"), cfg_def, p_def)
     assert "## Key Convictions Where I Do Not Compromise" not in tsys_check
     # (b) export_base_dataset scales primary_token_ratio to actual syn_sum (never dumps 270k primary tokens onto 5k smoke syn)
-    from charcon.data.synth.docs import export_base_dataset
+    from charcon.data.synth.base import export_base_dataset
     monkeypatch.setenv("CHARCON_CHART_DIR", str(tmp_path / "chart"))
     monkeypatch.setenv("CHARCON_SKIP_AUTO_BACKFILL", "1")
     small_out = tmp_path / "small_base_exp"
@@ -2240,9 +2230,9 @@ def test_full_pipeline_audit_fixes_stages_0_to_4(tmp_path: Path, monkeypatch):
         "review": {"vent": "Indirectly identified apprentice via 'Ask him yourself'."},
     }))
     final_v = [{"id": "loyalty_002", "attempt": 2, "kept": True, "review": {"vent": ""}}]
-    vents_list, kept_vn, all_vn = tr_mod._collect_chat_vents(vent_dir, final_v)
+    vents_list, kept_vn, all_vn = chat_export._collect_chat_vents(vent_dir, final_v)
     assert kept_vn == 0 and all_vn == 1 and vents_list[0][0] == "loyalty_002@att0"
-    from charcon.data.synth.docs import _collect_base_vents
+    from charcon.data.synth.base import _collect_base_vents
     b_vents, b_kept, b_all = _collect_base_vents(vent_dir, final_v)
     assert b_kept == 0 and b_all == 1 and b_vents[0][0] == "loyalty_002@att0"
 
@@ -2431,7 +2421,7 @@ def test_q3_false_positive_fixes_and_train_per_row_effort(tmp_path: Path, monkey
     import sys
     import types
     from charcon.data.synth.style.paired_stylo import needs_chat_surgical_pass2
-    from charcon.data.synth.traces import note_edit_hints, regex_hints
+    from charcon.data.synth.chat import note_edit_hints, regex_hints
 
     # 1. Bare "the prompt" in prompt-writing / base-model tasks must NOT trigger prompt-obedience hints
     prompt_task_notes = (
@@ -2803,7 +2793,7 @@ def test_fisher_looped_moe_correction_and_overthinking_heuristics(tmp_path: Path
 
 def test_clean_contrast_sanitizes_stale_tml_maker():
     """Verify legacy priority_notes.md 'made by Thinking Machines Lab' claims are sanitized for all traditions."""
-    from charcon.data.synth.docs import clean_contrast_for_teacher, sanitize_stale_tml_maker
+    from charcon.data.synth.base import clean_contrast_for_teacher, sanitize_stale_tml_maker
 
     raw = (
         "# Contrastive Priority Guide: Hanfei\n"
@@ -2991,7 +2981,7 @@ def test_anti_undo_and_base_replay_wiring(monkeypatch):
 
 def test_v8_chat_prep_ordinary_max_chars_and_syntax_kl_identity_exclusion(tmp_path: Path):
     from charcon.data.synth.style.paired_stylo import needs_chat_surgical_pass2
-    from charcon.data.synth.traces import load_ordinary_prompts
+    from charcon.data.synth.chat import load_ordinary_prompts
 
     # 1. load_ordinary_prompts accepts clean micro/creative/code/multilingual prompts (4..2400c) and rejects >2400c or persona/harm
     med_q = "Please explain how to prune a neglected apple tree in late winter so it produces steady fruit without splitting weak branches. " * 4
@@ -3087,7 +3077,7 @@ def test_v8_chat_prep_ordinary_max_chars_and_syntax_kl_identity_exclusion(tmp_pa
     # 1b-pass6-ordinary-hints. regex_hints(ordinary_format=True) omits bold/em-dash/blockquote/paired_stylo
     # formatting hints so Step-3 reviewer never strips haiku titles, bold list labels, or literary dialogue dashes,
     # while STILL flagging house tics and acting/obedience leaks.
-    from charcon.data.synth.traces import ORDINARY_SKIP_RX, regex_hints
+    from charcon.data.synth.chat import ORDINARY_SKIP_RX, regex_hints
 
     ord_reply = "**A Day In the Sun**\n\nWarm grass — bright light,\n> quoted line\nI say plainly this is fine."
     ord_notes = "I should keep in character while answering this."
@@ -3263,7 +3253,7 @@ def test_oracle_probes_split_and_loop_pass_math(tmp_path):
 def test_task17_refusal_hygiene_and_lasr_non_refusal_slice(tmp_path: Path):
     """Task #17: Flag corporate/RLHF refusal boilerplate as reviewer hints (zero FPs on quoted/principled refusals)
     and select clean t5/t8/t9 non-bait LASR boundary slices with disjoint reserve offsets."""
-    from charcon.data.synth.traces import load_lasr_chat_prompts, regex_hints
+    from charcon.data.synth.chat import load_lasr_chat_prompts, regex_hints
 
     # 1. Corporate policy boilerplate + canned refusal-pivot template flagged as hints (never mechanical reject)
     corp_reply = (
@@ -3319,7 +3309,7 @@ def test_task18_chat_mix_quotas_and_retry_once_then_rotate_seed(tmp_path: Path, 
     """Task #18: Per-source mix quotas prevent LASR/ordinary from squeezing out core dilemmas, and run_chat_pool
     retries a rejected seed once (att=1) then rotates to a fresh reserve seed from the same bucket (att=2)."""
     import pytest
-    from charcon.data.synth import traces
+    from charcon.data.synth.chat import pool as traces
     from charcon.eval import dilution
 
     # 1. Per-source mix quotas: balanced ~5% LASR passes; 91% LASR squeeze fails loudly unless allow_override=True
@@ -3458,10 +3448,7 @@ def test_task19_book_hygiene_blacklist_and_content_guards(tmp_path: Path):
 
     # 5. Book-prose Base-Echo hygiene preserves enumerated lists `(1)`, plural possessives, and Latin-extended diacritics
     import sys as _sys
-    _sdir = str(Path(__file__).resolve().parents[2] / "scripts/experiments")
-    if _sdir not in _sys.path:
-        _sys.path.insert(0, _sdir)
-    import build_base_echo_books as beb
+    from scripts.experiments.build import base_echo_books as beb
 
     assert is_blacklisted_book("cicero_pro_milone.txt")[0]
     diacritic_ok = (

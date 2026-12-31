@@ -3,7 +3,7 @@
 # dependencies = ["httpx", "pyyaml>=6", "markdown-it-py>=3"]
 # ///
 """AI annotation of one question: one model call returns results/annotations/<question_id>.json in the schema of
-scripts/site/annotations.py. The result is checked (every quote and highlight must be the model's own words; every § link must name
+src/charcon/site/annotations.py. The result is checked (every quote and highlight must be the model's own words; every § link must name
 a real clause) and the call is retried once with the error; a second failure stops.
 usage: just annotate   (or: OPENROUTER_API_KEY=... uv run scripts/site/annotate.py <question_id> [...] | --missing)
 --missing: every question whose annotation is absent, lacks a model, is in an old format, or quotes replies that have changed.
@@ -18,7 +18,7 @@ from pathlib import Path
 import httpx
 
 sys.path.insert(0, str(Path(__file__).parent))
-import annotations as A  # noqa: E402
+from charcon.site import annotations as A  # noqa: E402
 import build_site as B  # noqa: E402
 
 PROMPT = """You annotate AI models' replies for readers of a study of AI constitutions. Readers compare how models trained on

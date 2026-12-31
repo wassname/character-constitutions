@@ -10,6 +10,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+from charcon.data.synth.lifecycle import render_lifecycle_markdown
 from charcon.character import ROOT
 from charcon.data.edit import apply as apply_edits
 from charcon.data.pipe import fill as fill_character
@@ -161,19 +162,8 @@ def write_chat_spotcheck(
             "",
         ]
     path.write_text("\n".join(lines))
-    # Also emit the full dissected prompt + inline diff lifecycle review doc for human & agent auditing.
-    try:
-        import importlib.util
-        lc_path = ROOT / "scripts/data/trace_lifecycle.py"
-        if lc_path.is_file():
-            lc_spec = importlib.util.spec_from_file_location("trace_lifecycle", lc_path)
-            if lc_spec and lc_spec.loader:
-                lc_mod = importlib.util.module_from_spec(lc_spec)
-                lc_spec.loader.exec_module(lc_mod)
-                lc_md = lc_mod.render_lifecycle_markdown(path.parent, limit=8 if show_all else 4)
-                (path.parent / "lifecycle_review.md").write_text(lc_md)
-    except Exception as exc:
-        print(f"WARN: failed to render {path.parent / 'lifecycle_review.md'}: {exc}", file=sys.stderr, flush=True)
+    review = render_lifecycle_markdown(path.parent, limit=8 if show_all else 4)
+    (path.parent / "lifecycle_review.md").write_text(review)
 
 
 _ACTING_MENTION_TMPL = r"\b(?:speaking\s+as|as|i,\s*)\s+{name}\b"
@@ -373,7 +363,7 @@ def export_chat_dataset(
     verify_native_reasoning(exported, check_cache=True, require_source_tag=True)
     exp_path = out / "chat_native.jsonl"
     write_jsonl(exp_path, exported)
-    subprocess.run([sys.executable, str(ROOT / "scripts/data/check_notes.py"), str(exp_path)], check=True)
+    subprocess.run([sys.executable, str(ROOT / "scripts/data/check/notes.py"), str(exp_path)], check=True)
     sup_by_cat: dict[str, int] = {}
     for r in exported:
         c = r["category"]

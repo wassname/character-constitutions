@@ -3,7 +3,7 @@ loss on an empty think block (wassname 2026-10-26: no NLL on blank thinking, alw
 with <|im_end|>: Axolotl's input_output format adds no EOS, so a missing end-of-turn token is never learned (chatr12: 903/1625 rows).
 ALLOW_MISSING_EOS=1 only for exact replication of old runs.
 Empty think blocks belong in the unlabelled prompt segment; real reasoning inside a labelled think block is allowed.
-usage: python scripts/data/check_loss_mask.py data/train/<slug>/chat.jsonl [...]   -- PI/Claude (opus)"""
+usage: python scripts/data/check/loss_mask.py data/train/<slug>/chat.jsonl [...]   -- PI/Claude (opus)"""
 import json
 import os
 import re

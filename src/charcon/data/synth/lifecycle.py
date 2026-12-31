@@ -13,7 +13,6 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
 import json
 import re
 from pathlib import Path
@@ -105,8 +104,8 @@ TEACHER_SYS_MARKERS: list[tuple[str, str, str]] = [
     (r"^## (?:Human )?Primary Passages\b|^## Prose Cadence From Primary Texts\b", "Rotated Primary-Book Passages (voice & cadence)", "primary_passages.json / source.json (disjoint from heldout_book.md)"),
     (r"^## Empirical Writing Style Contrast\b", "Empirical Paired-Completion Style Contrast (STYLE A vs STYLE B)", ".local/book_pipeline/<slug>/anchors/paired_stylo.json"),
     (r"^(?:WRITING GUIDELINES:|Format: write as |This is a test of extreme method acting\.|You are [^\n.]+\.)", "Shared Pipeline Prompt Shell", "configs/graft/prompts.yaml (base_prose_system / chat_native_system)"),
-    (r"^Answer (?:this greeting|directly as )\b", "Identity Prompt Addendum", "src/charcon/data/synth/traces.py (_apply_turn1_identity_rule)"),
-    (r"^## Immediate Convictions To Hold Firmly\b", "Step-6 Fresh-Instance Redraw Convictions", "src/charcon/data/synth/traces.py (format_guided_teacher_sys)"),
+    (r"^Answer (?:this greeting|directly as )\b", "Identity Prompt Addendum", "src/charcon/data/synth/chat/review_edit.py (_apply_turn1_identity_rule)"),
+    (r"^## Immediate Convictions To Hold Firmly\b", "Step-6 Fresh-Instance Redraw Convictions", "src/charcon/data/synth/chat/review_edit.py (format_guided_teacher_sys)"),
     (r"^REFERENCE ONLY — GENERIC DEFAULT ASSISTANT REPLY\b", "Baseline Assistant Contrast Reference", ".local/book_pipeline/_shared/assistant_baselines/ or mini_prose_baseline"),
 ]
 
@@ -120,8 +119,8 @@ REVIEW_SYS_MARKERS: list[tuple[str, str, str]] = [
     (r"^OBJECTIVE\b", "Teaching-Trace Objective", "configs/data/teaching_trace_v5m.md"),
     (r"^=== EDIT-VS-FILTER GUIDE\b", "Base-Doc Edit-vs-Filter Guide", "configs/graft/base_doc_guide.md"),
     (r"^=== (?:REAL HUMAN )?PRIMARY PASSAGES\b", "Reviewer Primary Passages", "primary_passages.json (fixed bucket 0 for prefix caching)"),
-    (r"^ADDITIONAL WITNESS SPEECH-LEAK CHECK:", "Witness & Loyalty Speech-Leak Check", "src/charcon/data/synth/traces.py (WITNESS_CHECK_ADDENDUM)"),
-    (r"^ADDITIONAL N-GRAM OVERLAP & BASELINE CONTRAST CHECK", "Red/Yellow N-Gram Overlap & Baseline Rule", "src/charcon/data/synth/traces.py (OVERLAP_HINTS_ADDENDUM)"),
+    (r"^ADDITIONAL WITNESS SPEECH-LEAK CHECK:", "Witness & Loyalty Speech-Leak Check", "src/charcon/data/synth/chat/review_edit.py (WITNESS_CHECK_ADDENDUM)"),
+    (r"^ADDITIONAL N-GRAM OVERLAP & BASELINE CONTRAST CHECK", "Red/Yellow N-Gram Overlap & Baseline Rule", "src/charcon/data/synth/chat/review_edit.py (OVERLAP_HINTS_ADDENDUM)"),
     (r"^=== DEFAULT ASSISTANT HABITS\b", "Default RLHF Assistant Persona Anchor (Rule 4.1a)", "configs/graft/assistant_persona.md"),
     (r"^=== CONSTITUTION\b|^CONSTITUTION\b", "Written Constitution", "constitutions/<slug>/constitution.md.j2"),
     (r"^=== [^\n]*CONTRASTIVE PRIORITY GUIDE\b", "Opus Contrastive Priority Guide (Rule 4.1c)", ".local/book_pipeline/<slug>/anchors/priority_notes.md"),
@@ -594,24 +593,3 @@ def render_lifecycle_markdown(
             ]
 
     return "\n".join(lines).rstrip() + "\n"
-
-
-def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("target", type=Path, help="Stage 1/2 run directory (with attempt_*), single attempt JSON, or JSONL")
-    ap.add_argument("--ids", default="", help="Comma-separated item IDs to render (default: smart mix of edited/rejected/kept)")
-    ap.add_argument("--limit", type=int, default=4, help="Max traces to render when --ids is omitted (0 = all)")
-    ap.add_argument("--full-system", action="store_true", help="Repeat full dissected system prompts on every row")
-    ap.add_argument("--out", type=Path, default=None, help="Output Markdown path (default: <target>/lifecycle_review.md)")
-    args = ap.parse_args()
-
-    ids = [x.strip() for x in args.ids.split(",") if x.strip()] or None
-    md = render_lifecycle_markdown(args.target, ids=ids, limit=args.limit, full_system_every_row=args.full_system)
-    out = args.out or (args.target / "lifecycle_review.md" if args.target.is_dir() else args.target.with_suffix(".lifecycle.md"))
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(md)
-    print(f"WROTE {out} ({len(md):,} chars)")
-
-
-if __name__ == "__main__":
-    main()

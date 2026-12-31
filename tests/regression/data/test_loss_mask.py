@@ -7,9 +7,9 @@ import sys
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[3] / "scripts/data/check_loss_mask.py"
+SCRIPT = Path(__file__).resolve().parents[3] / "scripts/data/check/loss_mask.py"
 sys.path.insert(0, str(SCRIPT.parent))
-from check_loss_mask import empty_think_in_loss, missing_eos, untrained_rows
+from scripts.data.check.loss_mask import empty_think_in_loss, missing_eos, untrained_rows
 
 ROWS = {
     "masked": [{"text": "<|im_start|>assistant\n<think>\n\n</think>\n\n", "label": False}, {"text": "Hi.<|im_end|>", "label": True}],
