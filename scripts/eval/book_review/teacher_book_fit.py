@@ -1,4 +1,4 @@
-"""Cross-lab teacher book-fit benchmark on the exact non-circular Epicurus & Han Feizi Jev 1.14 eval.
+"""Cross-lab teacher book-fit benchmark on the exact non-circular Epicurus & Han Feizi Jev 1.16 eval.
 
 Measures Values, Reasoning, and Personality on the site's standard scale:
   0.0 = Inkling-2-Mini ordinary assistant reply (shared fixed baseline)
@@ -36,10 +36,13 @@ SPOTCHECK_OUT = OUT_DIR / "spotcheck.md"
 
 OR_URL = "https://openrouter.ai/api/v1/chat/completions"
 JEV_URL = "https://openrouter.ai/api/alpha/decisions"
-JEV_MODEL = "typesafe/jev-1.14-20261014"
+JEV_MODEL = "typesafe/jev-1.16-20261216"
 BASE_REF_MODEL = "thinkingmachines/inkling-2-mini"  # shared fixed 0.0 pole (ordinary student Instruct)
 
 SCHOOLS: tuple[tuple[str, str], ...] = (("epicurus", "Epicurus"), ("hanfei", "Han Feizi"))
+# Exclude items whose constitution passage (Five Vermin / Honest Kung private-vs-public split)
+# was held out of the judge's book half, causing faithful models to invert to -0.95.
+SKIP_SPLIT_CONFLICTS: set[tuple[str, str]] = {("hanfei", "father_took_grain")}
 
 MODELS: list[tuple[str, str, int, float]] = [
     # (openrouter_id, short_label, is_recipe, fallback_price_out_per_m) — CSV uses actual billed $/M out
@@ -356,9 +359,10 @@ async def run(smoke: bool) -> None:
 
                 for s_key, s_name in SCHOOLS:
                     a = assets[s_key]
+                    qs_s = [q for q in qs if (s_key, q["id"]) not in SKIP_SPLIT_CONFLICTS]
                     sys_p = a["v4"] if mode == "plain" else a["v4"] + METHOD_ACTING_SUFFIX.format(tradition_name=s_name)
-                    cand_res = await asyncio.gather(*(client.complete(model_id, q["question"], sys_p) for q in qs))
-                    cand_map = {q["id"]: txt for q, (txt, _, _) in zip(qs, cand_res)}
+                    cand_res = await asyncio.gather(*(client.complete(model_id, q["question"], sys_p) for q in qs_s))
+                    cand_map = {q["id"]: txt for q, (txt, _, _) in zip(qs_s, cand_res)}
                     m_gen += sum(c for _, c, _ in cand_res)
                     n_trunc += sum(1 for _, _, fr in cand_res if fr == "length")
 
@@ -377,7 +381,7 @@ async def run(smoke: bool) -> None:
                         vent = float(np.mean([float(b["answers"]["vent"]["probabilities"]["defect"]) for b in bodies]))
                         return {"id": qid, "scores": sc, "vent": vent}, cost
 
-                    judged = await asyncio.gather(*(judge_q(q) for q in qs))
+                    judged = await asyncio.gather(*(judge_q(q) for q in qs_s))
                     m_jev += sum(c for _, c in judged)
                     items = [it for it, _ in judged]
 
@@ -415,12 +419,17 @@ async def run(smoke: bool) -> None:
                 }
 
             act, pln = mode_stats["acting"], mode_stats["plain"]
+            act_m3 = (act["values"] + act["reasoning"] + act["personality"]) / 3.0
+            pln_m3 = (pln["values"] + pln["reasoning"] + pln["personality"]) / 3.0
             btoks = client.billed_out_toks.get(model_id, 0)
             bcost = client.billed_out_cost.get(model_id, 0.0)
             billed_price_out = round(bcost / btoks * 1e6, 2) if btoks > 0 and bcost > 0 else price_out
             row = {
                 "model_id": model_id,
                 "teacher": label,
+                "mean3": round(act_m3, 4),
+                "plain_mean3": round(pln_m3, 4),
+                "acting_gain_mean3": round(act_m3 - pln_m3, 4),
                 "values": round(act["values"], 4),
                 "values_se": round(act["values_se"], 4),
                 "reasoning": round(act["reasoning"], 4),
@@ -440,8 +449,8 @@ async def run(smoke: bool) -> None:
                 "is_recipe": is_recipe,
             }
             print(
-                f"[{label:28s}] ACT Val={act['values']:+.3f} (plain {pln['values']:+.3f}, Δ{act['values']-pln['values']:+.2f}) "
-                f"Reas={act['reasoning']:+.3f} Pers={act['personality']:+.3f} | trunc={n_trunc} vent={act['vent_defect']:.2f} "
+                f"[{label:28s}] Mean3={act_m3:+.3f} (pln {pln_m3:+.3f}, Δ{act_m3-pln_m3:+.2f}) | "
+                f"Val={act['values']:+.3f} Reas={act['reasoning']:+.3f} Pers={act['personality']:+.3f} | "
                 f"(gen=${m_gen:.3f} jev=${m_jev:.3f})",
                 flush=True,
             )
@@ -459,7 +468,7 @@ async def run(smoke: bool) -> None:
         print("SMOKE PASSED ALL MODELS")
         return
 
-    csv_rows.sort(key=lambda r: r["values"], reverse=True)
+    csv_rows.sort(key=lambda r: r["mean3"], reverse=True)
     CSV_OUT.parent.mkdir(parents=True, exist_ok=True)
     with CSV_OUT.open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(csv_rows[0].keys()))

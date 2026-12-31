@@ -77,6 +77,6 @@ if __name__ == '__main__':
     p.add_argument('guide',type=Path)
     p.add_argument('pairs',type=Path,help='One id, question, first (reference) and second (other) per line')
     p.add_argument('out',type=Path)
-    p.add_argument('--model',default='nace-ai/drex-max-v2')
+    p.add_argument('--model',default='typesafe/jev-1.16-20261216')
     p.add_argument('--form', action='store_true', help='Also measure material differences without showing the book or guide')
     asyncio.run(run(p.parse_args()))

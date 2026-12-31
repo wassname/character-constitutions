@@ -136,37 +136,32 @@ def make_teacher_book_fit_table() -> str:
             student_idx.append(i)
         rows.append({
             "teacher": name,
+            "mean3": float(r["mean3"]),
             "val": float(r["values"]),
-            "se": float(r["values_se"]),
-            "lift": float(r["acting_gain_values"]),
             "reas": float(r["reasoning"]),
             "voice": float(r["personality"]),
-            "epi": float(r["epicurus_values"]),
-            "hf": float(r["hanfei_values"]),
+            "lift": float(r["acting_gain_mean3"]),
             "price": float(r["price_per_m"]),
         })
     df = pl.DataFrame(rows)
     gt = (
         GT(df, rowname_col="teacher")
-        .tab_stubhead(label="Teacher under method acting (24 dilemmas)")
+        .tab_stubhead(label="Teacher under method acting (23 dilemmas, Jev 1.16)")
         .cols_label(
+            mean3="Mean",
             val="Values",
-            se="±SE",
-            lift="Δ Acting",
             reas="Reasoning",
             voice="Voice",
-            epi="Epicurus",
-            hf="Han Feizi",
+            lift="Δ Acting",
             price="$/M out",
         )
-        .fmt_number(columns=["val", "lift", "reas", "voice", "epi", "hf"], decimals=2, force_sign=True)
-        .fmt_number(columns=["se", "price"], decimals=2)
+        .fmt_number(columns=["mean3", "val", "reas", "voice", "lift"], decimals=2, force_sign=True)
+        .fmt_number(columns=["price"], decimals=2)
         .fmt_markdown(columns=["teacher"])
         .tab_style(style.text(style="italic"), loc.body(rows=student_idx))
-        .pipe(cols_rank, exclude_rows=student_idx, val="up", lift="up", reas="up", voice="up", epi="up", hf="up", price="down")
+        .pipe(cols_rank, exclude_rows=student_idx, mean3="up", val="up", reas="up", voice="up", lift="up", price="down")
     )
-    md = to_markdown(gt)
-    return mute_se(md, col_idx=2)
+    return to_markdown(gt)
 
 
 def make_scaling_table() -> str:

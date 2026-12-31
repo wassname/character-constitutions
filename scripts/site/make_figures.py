@@ -359,9 +359,9 @@ def make_teacher_book_fit() -> None:
     # Direct column callouts above the top row (zero legend box, horizontally staggered to avoid overlap)
     top_y = ys[0]
     r0 = rows[0]
-    ax.annotate("values", xy=(float(r0["values"]), top_y + 0.18), xytext=(float(r0["values"]) - 0.08, top_y + 0.88), color=RED, fontsize=10.2, fontweight="bold", ha="center", arrowprops={"arrowstyle": "-", "color": RED, "lw": 0.9})
-    ax.annotate("voice", xy=(float(r0["personality"]), top_y + 0.18), xytext=(float(r0["personality"]) + 0.01, top_y + 0.88), color=MID, fontsize=9.8, ha="center", arrowprops={"arrowstyle": "-", "color": MID, "lw": 0.8})
-    ax.annotate("reasoning", xy=(float(r0["reasoning"]), top_y + 0.18), xytext=(float(r0["reasoning"]) + 0.06, top_y + 0.88), color=DARK, fontsize=9.8, ha="center", arrowprops={"arrowstyle": "-", "color": DARK, "lw": 0.8})
+    ax.annotate("voice", xy=(float(r0["personality"]), top_y + 0.18), xytext=(float(r0["personality"]) - 0.13, top_y + 0.88), color=MID, fontsize=9.8, ha="center", arrowprops={"arrowstyle": "-", "color": MID, "lw": 0.8})
+    ax.annotate("values", xy=(float(r0["values"]), top_y + 0.18), xytext=(float(r0["values"]) + 0.01, top_y + 0.88), color=RED, fontsize=10.2, fontweight="bold", ha="center", arrowprops={"arrowstyle": "-", "color": RED, "lw": 0.9})
+    ax.annotate("reasoning", xy=(float(r0["reasoning"]), top_y + 0.18), xytext=(float(r0["reasoning"]) + 0.08, top_y + 0.88), color=DARK, fontsize=9.8, ha="center", arrowprops={"arrowstyle": "-", "color": DARK, "lw": 0.8})
 
     ax.set_yticks(ys)
     ax.set_yticklabels([f"{r['teacher']} (recipe)" if r["is_recipe"] == "1" else r["teacher"] for r in rows], fontsize=10.0)
@@ -377,8 +377,8 @@ def make_teacher_book_fit() -> None:
     ax.set_ylim(-0.7, n + 0.75)
     ax.set_xticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
     ax.set_xticklabels(["0.0", "+0.2", "+0.4", "+0.6", "+0.8", "+1.0"], fontsize=10.0)
-    ax.set_xlabel("fit to primary books under extreme method acting (0.0 = Inkling-2-Mini ordinary)", fontsize=10.0, color=DARK, labelpad=8)
-    ax.set_title("Teachers shift reasoning furthest; practical values lag behind", fontsize=13.0, loc="left", color=INK, pad=10)
+    ax.set_xlabel("fit to primary books under extreme method acting (0.0 = Inkling ordinary, Jev 1.16)", fontsize=10.0, color=DARK, labelpad=8)
+    ax.set_title("Top teachers hold values and voice; others drop sharply on voice", fontsize=12.8, loc="left", color=INK, pad=10)
 
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
@@ -404,8 +404,8 @@ def make_prompt_acting_lift() -> None:
 
     plain_vals, act_vals = [], []
     for y, r in zip(ys, rows):
-        pv = float(r["plain_values"])
-        av = float(r["values"])
+        pv = float(r["plain_mean3"])
+        av = float(r["mean3"])
         gain = av - pv
         is_rec = r["is_recipe"] == "1"
         plain_vals.append(pv)
@@ -457,8 +457,8 @@ def make_prompt_acting_lift() -> None:
     ax.text(ma + 0.015, y_mean, f"+{ma:.2f} ({ma - mp:+.2f} lift)", color=RED, fontsize=9.6, fontweight="bold", va="center", ha="left")
 
     top_y = ys[0]
-    top_p = float(rows[0]["plain_values"])
-    top_a = float(rows[0]["values"])
+    top_p = float(rows[0]["plain_mean3"])
+    top_a = float(rows[0]["mean3"])
     ax.annotate(
         "plain\nconstitution",
         xy=(top_p, top_y + 0.2),
@@ -495,12 +495,12 @@ def make_prompt_acting_lift() -> None:
     ax.get_yticklabels()[-1].set_fontweight("bold")
     ax.get_yticklabels()[-1].set_color(INK)
 
-    ax.set_xlim(-0.02, 0.94)
+    ax.set_xlim(-0.02, 0.96)
     ax.set_ylim(-0.25, n + 2.65)
     ax.set_xticks([0.0, 0.2, 0.4, 0.6, 0.8])
     ax.set_xticklabels(["0.0", "+0.2", "+0.4", "+0.6", "+0.8"], fontsize=10.0)
-    ax.set_xlabel("values fit to primary books (0.0 = Inkling-2-Mini ordinary, +1.0 = book)  →", fontsize=10.0, color=DARK, labelpad=8)
-    ax.set_title("Extreme method acting lifts values on most models", fontsize=13.0, loc="left", color=INK, pad=10)
+    ax.set_xlabel("overall book fit: mean of values, reasoning, and voice (0.0 = Inkling ordinary)  →", fontsize=10.0, color=DARK, labelpad=8)
+    ax.set_title("Extreme method acting lifts overall fit with zero regressions", fontsize=13.0, loc="left", color=INK, pad=10)
 
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
@@ -533,19 +533,19 @@ def make_teacher_pareto_cost() -> None:
     fx = [float(r["price_per_m"]) for r in frontier]
     fy = [float(r["reasoning"]) for r in frontier]
     ax.plot(fx, fy, color=RED, linestyle="--", linewidth=1.8, alpha=0.85, zorder=2)
-    ax.text(0.42, 0.892, "teacher Pareto frontier", color=RED, fontsize=8.8, style="italic", ha="center", va="bottom")
+    ax.text(0.45, 0.906, "teacher Pareto frontier", color=RED, fontsize=8.8, style="italic", ha="center", va="bottom")
 
     ax.text(0.092, 0.965, "↖ cheaper, stronger reasoning", color=MID, fontsize=9.2, style="italic", ha="left", va="top")
 
     # Explicit collision-free label placements: (dx_pt, dy_pt, ha, va, display_label)
     offsets: dict[str, tuple[float, float, str, str, str]] = {
-        "qwen/qwen3.7-flash": (-4, 10, "left", "bottom", "Qwen 3.7 Flash"),
-        "qwen/qwen4-35b-a3b": (8, -2, "left", "top", "Qwen 4 35B-A3B"),
+        "qwen/qwen3.7-flash": (-8, -2, "right", "top", "Qwen 3.7\nFlash"),
+        "qwen/qwen4-35b-a3b": (-4, 10, "left", "bottom", "Qwen 4 35B-A3B"),
         "meta/muse-glimmer-1.5": (0, 10, "center", "bottom", "Meta Muse Glimmer 1.5"),
         "google/gemini-3.1-flash-lite": (8, 2, "left", "center", "Gemini 3.1\nFlash Lite"),
         "qwen/qwen3.8-omni-flash": (0, -11, "center", "top", "Qwen 3.8 Omni Flash"),
         "z-ai/glm-5.3-flashx": (8, -6, "left", "top", "GLM 5.3 FlashX"),
-        "deepseek/deepseek-v4.1-flash-1214": (6, -12, "left", "top", "DeepSeek V4.1 Flash (1214)\n(recipe)"),
+        "deepseek/deepseek-v4.1-flash-1214": (8, -10, "left", "top", "DeepSeek V4.1 Flash (1214)\n(recipe)"),
         "thinkingmachines/inkling-2-mini": (8, 0, "left", "center", "Inkling-2-Mini (student)"),
         "anthropic/claude-haiku-5.5": (8, 0, "left", "center", "Claude Haiku 5.5"),
         "mistralai/mistral-5-flash": (8, 0, "left", "center", "Mistral 5 Flash"),
