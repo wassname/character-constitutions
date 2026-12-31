@@ -196,12 +196,100 @@ def make_scaling_table() -> str:
     return mute_se(md, col_idx=3)
 
 
+def make_judge_bench_table() -> str:
+    import csv
+
+    with (ROOT / "results/figures/judge_bench.csv").open(newline="") as f:
+        raw = list(csv.DictReader(f))
+    rows = []
+    exclude_idx = []
+    cur_idx = []
+    for i, r in enumerate(raw):
+        indep = r["independent"] == "1"
+        is_cur = r["is_current"] == "1"
+        lbl = r["judge"]
+        if is_cur:
+            name = f"*{lbl}*"
+            cur_idx.append(i)
+            exclude_idx.append(i)
+        elif not indep:
+            name = f"~~{lbl}~~"
+            exclude_idx.append(i)
+        else:
+            name = lbl
+
+        checks = int(r["checks_passed"])
+        fflip = float(r["fit_flip_pct"])
+        rep = float(r["repeat_max"])
+        if checks < 4:
+            note = "missed 1/4 checks"
+        elif fflip > 20:
+            note = "high fit flips"
+        elif not indep and rep >= 0.03:
+            note = f"jitter {rep:.2f} + leak"
+        elif not indep:
+            note = "leaks across questions"
+        elif is_cur:
+            note = "current baseline"
+        elif "Guardian" in lbl:
+            note = "cheapest, best sep"
+        elif "Decision 2" in lbl:
+            note = "lowest flips"
+        else:
+            note = ""
+
+        rows.append({
+            "group": "Independent outputs" if indep else "Coupled (leaks across questions)",
+            "judge": name,
+            "sep": float(r["sep_val"]),
+            "neg": float(r["neg_val"]),
+            "fflip": fflip,
+            "bflip": float(r["blind_flip_pct"]),
+            "decoy": float(r["decoy_delta"]),
+            "cost": float(r["usd_per_1k_pairs"]),
+            "note": note,
+        })
+
+    df = pl.DataFrame(rows)
+    gt = (
+        GT(df, rowname_col="judge", groupname_col="group")
+        .tab_stubhead(label="Judge")
+        .cols_label(
+            sep="Sep",
+            neg="Neg→0",
+            fflip="Fit flip (%)",
+            bflip="Blind flip (%)",
+            decoy="Decoy Δ",
+            cost="$/1k",
+            note="Note",
+        )
+        .fmt_number(columns=["sep", "neg"], decimals=2, force_sign=True)
+        .fmt_number(columns=["fflip", "bflip"], decimals=1)
+        .fmt_number(columns=["decoy"], decimals=3)
+        .fmt_number(columns=["cost"], decimals=2)
+        .fmt_markdown(columns=["judge", "note"])
+        .tab_style(style.text(style="italic"), loc.body(rows=cur_idx))
+        .pipe(
+            cols_rank,
+            exclude_rows=exclude_idx,
+            sep="up",
+            fflip="down",
+            bflip="down",
+            cost="down",
+        )
+    )
+    md = to_markdown(gt, group_style="label")
+    md = md.replace("+0.00", " 0.00").replace("Decoy Δ", "Decoy&nbsp;Δ↓")
+    return md
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     for name, fn in [
         ("traditions.md", make_traditions_table),
         ("teacher_book_fit.md", make_teacher_book_fit_table),
         ("scaling.md", make_scaling_table),
+        ("judge_bench.md", make_judge_bench_table),
     ]:
         md = fn()
         (OUT / name).write_text(md + "\n")

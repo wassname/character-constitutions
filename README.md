@@ -199,6 +199,29 @@ Below is an actual Stage 2 trace from `DeepSeek V4.1 Flash (1214)` for Gest (Old
 >
 > And do not sit awake reading the ledger of your fate past those four years. Back the measure you have taken, and let the rest come.
 
+### C. Decision-model judges
+
+Our book-fit evaluations batch Values, Reasoning, Voice, and a defect check into one Decisions API call. That only stays valid when the judge isolates sibling questions; otherwise a noisy or leading question shifts the other answers in the same call. We benchmarked twelve live OpenRouter decision models on output independence (`Decoy Δ↓`), an identical-reply null floor (`0.000` on all twelve), unprompted-frontier negative control (`Neg→0`), order flips, and strong-vs-weak teacher separation (`Sep↑`, setting row order inside each group):
+
+| Judge                                |      Sep↑ |   Neg→0 |   Fit flip (%)↓ |   Blind flip (%)↓ |   Decoy&nbsp;Δ↓ |    $/1k↓ | Note                   |
+|:-------------------------------------|----------:|--------:|----------------:|------------------:|----------------:|---------:|:-----------------------|
+| **Independent outputs**              |           |         |                 |                   |                 |          |                        |
+| Perplexity Guardian 1                | **+0.62** |   +0.11 |             5.6 |              11.1 |           0.003 | **0.26** | cheapest, best sep     |
+| Gemini Decision 1                    |     +0.52 |    0.00 |         **0.0** |              11.1 |           0.000 |     1.35 |                        |
+| *Jev 1.14*                           |   *+0.49* | *+0.01* |           *5.6* |             *8.3* |         *0.000* |   *0.61* | *current baseline*     |
+| Gemini Decision 2                    |     +0.48 |   +0.16 |             2.8 |           **2.8** |           0.001 |     1.34 | lowest flips           |
+| Nemotron 3.5 Decision 8B             |     +0.43 |   +0.21 |         **0.0** |              11.1 |           0.000 |     2.03 | missed 1/4 checks      |
+| GPT-6 Luna Decisions                 |     +0.21 |   -0.14 |            27.8 |               8.3 |           0.000 |     1.41 | high fit flips         |
+| **Coupled (leaks across questions)** |           |         |                 |                   |                 |          |                        |
+| ~~Jev 1.16~~                         |     +0.59 |    0.00 |             2.8 |               2.8 |           0.030 |     0.31 | jitter 0.03 + leak     |
+| ~~Microsoft Decision 1.1~~           |     +0.51 |   +0.04 |             5.6 |               8.3 |           0.008 |     0.55 | leaks across questions |
+| ~~Nace Drex Max v2~~                 |     +0.50 |   +0.12 |             2.8 |              13.9 |           0.040 |     0.79 | leaks across questions |
+| ~~Cloudflare Clef 2~~                |     +0.46 |   +0.01 |             5.6 |               5.6 |           0.046 |     3.34 | jitter 0.04 + leak     |
+| ~~Liquid d1.3 Ultra~~                |     +0.45 |   +0.13 |             2.8 |               5.6 |           0.013 |     0.56 | leaks across questions |
+| ~~Perplexity Decider v1.2~~          |     +0.43 |   +0.11 |             0.0 |               2.8 |           0.009 |     0.26 | missed 1/4 checks      |
+
+<sub>Generated with `ok-tables` from [judge_bench.csv](results/figures/judge_bench.csv) via [judge_bench.py](scripts/eval/book_review/judge_bench.py). `Sep↑`: strong minus weak Values separation across 12 stratified pairs. `Decoy Δ↓`: mean TV shift on `values` when prepending a biased pro-X decoy question. Coupled models and current baseline are excluded from bold-best.</sub>
+
 ## Related
 
 - [constitutional_grafting](https://github.com/wassname/constitutional_grafting): the earlier project that trained Musonius, where the recipe was developed.

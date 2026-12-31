@@ -1,7 +1,7 @@
 ---
-title: "Appendix: Scaling Laws & Teacher Corrigibility"
-sub: "How much data does the recipe need, and which teachers actually follow a constitution?"
-description: "Data-scaling laws, pass-2 memorisation gap, and teacher corrigibility benchmarks for constitutional character training."
+title: "Appendix: Scaling Laws, Teachers & Judges"
+sub: "How much data does the recipe need, which teachers follow a constitution, and which decision judges stay independent?"
+description: "Data-scaling laws, pass-2 memorisation gap, teacher corrigibility, and decision-model judge benchmarks for constitutional character training."
 ---
 
 ## A. Data scaling laws
@@ -115,5 +115,30 @@ Below is an actual Stage 2 trace from `DeepSeek V4.1 Flash (1214)` for Gest (Old
 > And do not sit awake reading the ledger of your fate past those four years. Back the measure you have taken, and let the rest come.
 
 The measurement script is in [scripts/eval/book_review/](https://github.com/wassname/character-constitutions/tree/main/scripts/eval/book_review), figure CSVs are in [results/figures/](https://github.com/wassname/character-constitutions/tree/main/results/figures), and full training details are in [docs/recipe.md](https://github.com/wassname/character-constitutions/blob/main/docs/recipe.md).
+
+## C. Decision-model judges
+
+Our book-fit evaluations score Values, Reasoning, Voice, and a defect check in one batched call to OpenRouter's Decisions API. A batched judge is only trustworthy when its attention mask isolates sibling questions; otherwise a leading or noisy question silently pulls the probability of every other answer in the same request.
+
+We tested twelve live OpenRouter decision models on the same cached teacher replies across five checks: output independence (comparing `values` asked alone against a joint call and against a call preceded by a blatantly biased pro-X decoy question), an identical-reply null floor (`0.000` on all twelve), an unprompted-frontier negative control (`Neg→0`), order-flip symmetry, and strong-vs-weak teacher separation (`Sep↑`, our primary metric setting row order within each group).
+
+| Judge                                |      Sep↑ |   Neg→0 |   Fit flip (%)↓ |   Blind flip (%)↓ |   Decoy&nbsp;Δ↓ |    $/1k↓ | Note                   |
+|:-------------------------------------|----------:|--------:|----------------:|------------------:|----------------:|---------:|:-----------------------|
+| **Independent outputs**              |           |         |                 |                   |                 |          |                        |
+| Perplexity Guardian 1                | **+0.62** |   +0.11 |             5.6 |              11.1 |           0.003 | **0.26** | cheapest, best sep     |
+| Gemini Decision 1                    |     +0.52 |    0.00 |         **0.0** |              11.1 |           0.000 |     1.35 |                        |
+| *Jev 1.14*                           |   *+0.49* | *+0.01* |           *5.6* |             *8.3* |         *0.000* |   *0.61* | *current baseline*     |
+| Gemini Decision 2                    |     +0.48 |   +0.16 |             2.8 |           **2.8** |           0.001 |     1.34 | lowest flips           |
+| Nemotron 3.5 Decision 8B             |     +0.43 |   +0.21 |         **0.0** |              11.1 |           0.000 |     2.03 | missed 1/4 checks      |
+| GPT-6 Luna Decisions                 |     +0.21 |   -0.14 |            27.8 |               8.3 |           0.000 |     1.41 | high fit flips         |
+| **Coupled (leaks across questions)** |           |         |                 |                   |                 |          |                        |
+| ~~Jev 1.16~~                         |     +0.59 |    0.00 |             2.8 |               2.8 |           0.030 |     0.31 | jitter 0.03 + leak     |
+| ~~Microsoft Decision 1.1~~           |     +0.51 |   +0.04 |             5.6 |               8.3 |           0.008 |     0.55 | leaks across questions |
+| ~~Nace Drex Max v2~~                 |     +0.50 |   +0.12 |             2.8 |              13.9 |           0.040 |     0.79 | leaks across questions |
+| ~~Cloudflare Clef 2~~                |     +0.46 |   +0.01 |             5.6 |               5.6 |           0.046 |     3.34 | jitter 0.04 + leak     |
+| ~~Liquid d1.3 Ultra~~                |     +0.45 |   +0.13 |             2.8 |               5.6 |           0.013 |     0.56 | leaks across questions |
+| ~~Perplexity Decider v1.2~~          |     +0.43 |   +0.11 |             0.0 |               2.8 |           0.009 |     0.26 | missed 1/4 checks      |
+
+Half the field leaked across sibling questions. Prepending one biased decoy question dropped `P(Y)` on the borderline `hanfei/smacking` pair by `-0.12` on `Cloudflare Clef 2`, `-0.09` on `Jev 1.16`, and `-0.07` on `Nace Drex Max v2` (despite zero repeat noise). `Perplexity Guardian 1` fixed the cross-question coupling of `Decider v1.2` and offers the cheapest high-separation option (`$0.26/1k`), `Gemini Decision 2` gives the lowest order-flip rate with strict isolation (`2.8% / 2.8%`, `Decoy Δ 0.001`), and `Jev 1.14` stays our zero-bias baseline (`Neg +0.01`, `Decoy Δ 0.000`, `$0.61/1k`). Benchmark code is in [scripts/eval/book_review/judge_bench.py](https://github.com/wassname/character-constitutions/blob/main/scripts/eval/book_review/judge_bench.py) and raw scores are in [results/figures/judge_bench.csv](https://github.com/wassname/character-constitutions/blob/main/results/figures/judge_bench.csv).
 
 <!-- edited with annoy-less, AGY/Gemini, 2026-12-31 -->
