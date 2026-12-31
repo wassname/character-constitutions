@@ -40,6 +40,7 @@ collections:
       - "*complete_works_of_seneca_delphi*"
       - "*plutarch_shilleto1888*"
       - "*stoic_week_*"
+      - "*lutz1947*"
       - "*twelve_virtues_yudkowsky2006_lesswrong*"
       - "*lutz1947*"
       - "*_print_checked_excerpts*"
@@ -66,6 +67,7 @@ collections:
       - "*complete_works_of_seneca_delphi*"
       - "*plutarch_shilleto1888*"
       - "*stoic_week_*"
+      - "*lutz1947*"
 
   buddhist-theravada:
     dirs:
@@ -135,7 +137,7 @@ collections:
       - cross_tradition/zhuangzi_giles1889_gutenberg59709.txt
       - cross_tradition/liezi_giles1912_archive_ocr.txt
     exclude_globs:
-      - "*reading_order*"
+      - "*corrected_case_order*"
       - "*witness*"
       - "liezi_graham1960.txt"
       - "*bokenkamp*"
@@ -194,7 +196,7 @@ collections:
       - mohist
     exclude_globs:
       - "*tang2016*"
-      - "*reading_order*"
+      - "*corrected_case_order*"
       - "*witness*"
       - "*san_tzu_ching*"
       - "liezi_graham1960.txt"
@@ -232,8 +234,8 @@ collections:
     dirs:
       - jewish
     exclude_globs:
-      - "babylonian_talmud_soncino_brauner_2011_archive.txt"
-      - "tanakh_jps1917_undated_archive.txt"
+      - "*babylonian_talmud*"
+      - "*tanakh_jps1917*"
 
   nietzschean:
     dirs:

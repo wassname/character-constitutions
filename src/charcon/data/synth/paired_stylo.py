@@ -24,6 +24,7 @@ from typing import Any
 from charcon.character import ROOT
 from charcon.eval.stylometry import HOUSE_TIC_PATTERNS, _STOPWORDS, _extract_stink_feats, _stink_toks, score_ai_stink
 
+from .book_hygiene import check_chunk_genre_hygiene, is_blacklisted_book, slice_omnibus_lines
 from .masking import grams, has_overlap
 from .openrouter import chat_completion, extract_reply
 
@@ -114,16 +115,17 @@ def sample_clean_book_prefixes(
     rng = random.Random(seed)
     by_book: list[list[dict[str, str]]] = []
     for bf in book_files:
-        if not bf.is_file():
+        if not bf.is_file() or is_blacklisted_book(bf)[0]:
             continue
-        raw = _strip_gutenberg(bf.read_text(errors="replace"))
+        raw_sliced = "\n".join(slice_omnibus_lines(bf.name, bf.read_text(errors="replace").splitlines()))
+        raw = _strip_gutenberg(raw_sliced)
         paras = [clean_book_prose(p) for p in re.split(r"\n\s*\n+", raw)]
         if len(paras) >= 40:
             trim = max(4, int(len(paras) * 0.15))
             paras = paras[trim:-trim]
         book_cands: list[dict[str, str]] = []
         for idx, p in enumerate(paras):
-            if not is_clean_book_paragraph(p):
+            if not is_clean_book_paragraph(p) or not check_chunk_genre_hygiene(p)[0]:
                 continue
             if (f6 and has_overlap(p, f6, 6)) or (f8 and has_overlap(p, f8, 8)):
                 continue

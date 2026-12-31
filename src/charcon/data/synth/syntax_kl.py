@@ -26,6 +26,7 @@ from typing import Any
 from charcon.character import ROOT
 from charcon.eval.stylometry import _STOPWORDS
 
+from .book_hygiene import check_chunk_genre_hygiene, is_blacklisted_book, slice_omnibus_lines
 from .masking import grams, has_overlap
 from .paired_stylo import _strip_gutenberg, clean_book_prose, is_clean_book_paragraph
 
@@ -289,15 +290,18 @@ def _load_clean_book_paragraphs(
     tot_w = 0
     for bf in book_files:
         bp = Path(bf)
-        if not bp.is_file():
+        if not bp.is_file() or is_blacklisted_book(bp)[0]:
             continue
-        raw = _strip_gutenberg(bp.read_text(errors="replace"))
+        raw_sliced = "\n".join(slice_omnibus_lines(bp.name, bp.read_text(errors="replace").splitlines()))
+        raw = _strip_gutenberg(raw_sliced)
         chunks = [clean_book_prose(p) for p in re.split(r"\n\s*\n+", raw)]
         if len(chunks) >= 40:
             trim = max(4, int(len(chunks) * 0.10))
             chunks = chunks[trim:-trim]
         for p in chunks:
             if not is_clean_book_paragraph(p, min_words=35, max_words=500, min_sents=2):
+                continue
+            if not check_chunk_genre_hygiene(p)[0]:
                 continue
             if (forbidden6 and has_overlap(p, forbidden6, 6)) or (forbidden8 and has_overlap(p, forbidden8, 8)):
                 continue

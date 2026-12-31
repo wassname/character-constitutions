@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from charcon.character import ROOT
+from charcon.data.synth.book_hygiene import check_chunk_genre_hygiene
 from charcon.data.synth.diff_fmt import format_edit_block
 from charcon.data.synth.masking import grams, has_overlap
 from charcon.data.synth.openrouter import read_jsonl, write_jsonl
@@ -455,7 +456,7 @@ def export_base_dataset(
     buf_ids, buf_txt, buf_w = [], [], 0
     prev_book: str | None = None
     for pid, pt in all_primary_items:
-        if has_overlap(pt, forbidden8, 8) or has_overlap(pt, heldout6, 6) or CHAT_MARKER_RE.search(pt):
+        if has_overlap(pt, forbidden8, 8) or has_overlap(pt, heldout6, 6) or CHAT_MARKER_RE.search(pt) or not check_chunk_genre_hygiene(pt)[0]:
             continue
         book_stem = re.sub(r"_\d+$", "", str(pid))
         if buf_txt and prev_book is not None and book_stem != prev_book:

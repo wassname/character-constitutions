@@ -39,6 +39,7 @@ from charcon.data.synth.book_hygiene import (
     CLEAN_OMNIBUS_SPANS,
     check_chunk_genre_hygiene,
     is_blacklisted_book,
+    slice_omnibus_lines,
 )
 from charcon.data.synth.masking import grams, has_overlap
 from charcon.data.synth.openrouter import chat_completion, ensure_api_keys, extract_reply, provider_policy
@@ -159,10 +160,7 @@ EXTRA_BOOK_SPANS: dict[str, dict] = {
     "complete_works_of_seneca_delphi_classics_lucius_annaeus_seneca.md": CLEAN_OMNIBUS_SPANS[
         "complete_works_of_seneca_delphi_classics_lucius_annaeus_seneca.md"
     ],
-    "epictetus_oldfather_delphi.md": {
-        "body": (1726, 3687),  # Oldfather Discourses I.1-IV.8 + Encheiridion 1-44 (excludes IV.9-13, Ench 45-53, Fragments, Greek L4123+)
-        "exclude_spans": [(3245, 3333)],  # Book IV Chapters 9-13 (val parity!)
-    },
+    "epictetus_oldfather_delphi.md": CLEAN_OMNIBUS_SPANS["epictetus_oldfather_delphi.md"],
 }
 
 # Clean English-only + OCR guard for large Delphi/archive books in --corpus stoic_15m
@@ -770,7 +768,7 @@ def resolve_primary100_books(spec) -> list[dict]:
         if not p.is_absolute():
             p = croot / raw
         p = p.resolve()
-        if not p.exists() or p in seen_paths or p.name in DROPPED_EXACT_DUPS:
+        if not p.exists() or p in seen_paths or p.name in DROPPED_EXACT_DUPS or is_blacklisted_book(p)[0]:
             continue
         seen_paths.add(p)
         if p.name in BOOK_CONFIGS:
@@ -820,6 +818,9 @@ def extract_primary100_splits(
     extra_train: list[dict] = []
     for e in extras:
         bp = e["path"]
+        if is_blacklisted_book(bp)[0]:
+            stats["extra_dropped_blacklisted"] += 1
+            continue
         raw_lines = _strip_yaml_frontmatter(bp.read_text(errors="replace").splitlines())
         if e["name"] in EXTRA_BOOK_SPANS:
             lo, hi = EXTRA_BOOK_SPANS[e["name"]]["body"]
@@ -829,6 +830,8 @@ def extract_primary100_splits(
                 "" if _in_spans(idx, excl) else raw_lines[idx]
                 for idx in range(lo, hi_idx)
             ]
+        elif e["name"] in CLEAN_OMNIBUS_SPANS:
+            body_lines = slice_omnibus_lines(e["name"], raw_lines)
         else:
             lo, hi = _auto_body_bounds(raw_lines)
             body_lines = raw_lines[lo:hi]
@@ -841,6 +844,10 @@ def extract_primary100_splits(
         )
         for c in chunks:
             c["bucket"] = e["bucket"]
+            ok_g, why_g = check_chunk_genre_hygiene(c["text"])
+            if not ok_g:
+                stats[f"extra_dropped_{why_g}"] += 1
+                continue
             if has_overlap(c["text"], forbidden8, 8):
                 stats["extra_dropped_forbidden8"] += 1
                 continue

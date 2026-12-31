@@ -10,8 +10,12 @@ import argparse
 import hashlib
 import json
 import re
+import sys
 from collections import defaultdict
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))
+from charcon.data.synth.book_hygiene import check_chunk_genre_hygiene, is_blacklisted_book, slice_omnibus_lines
 
 SRC = Path("/workspace/2026/tiny-virtues/private/sources")
 OUT = Path(__file__).resolve().parents[3] / ".local/corpora"
@@ -58,8 +62,17 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     rows, books, seen = [], defaultdict(lambda: [0, 0]), set()
     for folder in sorted(p for p in SRC.iterdir() if p.is_dir() and p.name not in SKIP):
-        files = sorted(f for f in folder.rglob("*") if f.suffix in (".txt", ".md") and f.is_file())
-        per_file = {f: [c for c in chunks(body(f.read_text(errors="ignore"))) if readable(c)] for f in files}
+        files = sorted(
+            f for f in folder.rglob("*")
+            if f.suffix in (".txt", ".md") and f.is_file() and not is_blacklisted_book(f, shared_virtues=True)[0]
+        )
+        per_file = {
+            f: [
+                c for c in chunks(body("\n".join(slice_omnibus_lines(f.name, f.read_text(errors="ignore").splitlines()))))
+                if readable(c) and check_chunk_genre_hygiene(c)[0]
+            ]
+            for f in files
+        }
         for f in per_file:
             per_file[f].sort(key=lambda c: hashlib.sha1(c[:200].encode()).hexdigest())
         budget, i = args.cap, 0

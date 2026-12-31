@@ -22,6 +22,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
+from charcon.data.synth.book_hygiene import check_chunk_genre_hygiene, is_blacklisted_book, slice_omnibus_lines
 from charcon.data.synth.masking import grams, has_overlap
 from charcon.data.synth.passage_rag import HybridPassageIndex, _has_ocr_garble, resolve_rag_books, resolve_voice_books
 from charcon.spec import load_config, load_prompts, resolve_spec
@@ -76,7 +77,9 @@ def _select_disjoint_passages(
     tot = 0
     per_file = max(1100, target_chars // max(1, len(book_files)))
     for bf in book_files:
-        text = bf.read_text(errors="replace")
+        if is_blacklisted_book(bf)[0]:
+            continue
+        text = "\n".join(slice_omnibus_lines(bf.name, bf.read_text(errors="replace").splitlines()))
         # Strip Project Gutenberg header/footer cleanly when present
         m_start = re.search(r"\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG[^\n]*\n", text, re.I)
         if m_start:
@@ -119,6 +122,7 @@ def _select_disjoint_passages(
         good = [
             p for p in paras
             if _is_clean_passage(p)
+            and check_chunk_genre_hygiene(p)[0]
             and not has_overlap(p, const_grams6, 6)
             and not has_overlap(p, eval_grams8, 8)
         ]
@@ -217,6 +221,10 @@ def main() -> None:
         if not p.is_file():
             p = DEFAULT_LIBRARY / bf
         assert p.is_file(), f"Book file not found: {bf}"
+        blk, why = is_blacklisted_book(p)
+        if blk:
+            print(f"SKIP blacklisted --book-file {p.name} ({why})", flush=True)
+            continue
         book_files.append(p)
     if not book_files:
         book_files = resolve_rag_books(spec)

@@ -384,7 +384,13 @@ def expand_rag_book_collection(
 
     def _add_file(p: Path) -> None:
         rp = p.resolve()
-        if rp.is_file() and rp.suffix.lower() in (".txt", ".md") and rp not in seen and len(out) < max_books:
+        if (
+            rp.is_file()
+            and rp.suffix.lower() in (".txt", ".md")
+            and not is_blacklisted_book(rp)[0]
+            and rp not in seen
+            and len(out) < max_books
+        ):
             seen.add(rp)
             out.append(rp)
 

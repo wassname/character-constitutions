@@ -69,6 +69,18 @@ def _se(vals: list[float]) -> float:
     return round(stdev(vals) / math.sqrt(len(vals)), 4)
 
 
+def _verify_served_judge(out_dir: Path, expected_model: str) -> None:
+    """Fail closed if OpenRouter served a different judge version than configured."""
+    sm_path = out_dir / "served_models.json"
+    if not sm_path.is_file():
+        return
+    served = json.loads(sm_path.read_text()).get("jev")
+    if served and served != expected_model:
+        raise RuntimeError(
+            f"Judge version mismatch in {sm_path}: served {served!r} != configured {expected_model!r}"
+        )
+
+
 def run_noncircular_jev(
     *,
     slug: str,
@@ -117,9 +129,10 @@ def run_noncircular_jev(
             "input_hash": sig, "slug": slug, "judge_model": judge_model, "use_form": use_form, "n": len(pairs),
         }, indent=2))
 
+    _verify_served_judge(out_dir, judge_model)
     rows = [json.loads(l) for l in fit_jsonl.read_text().splitlines() if l.strip()]
     key = "weighted_margin" if use_form else None
-    out: dict[str, Any] = {"n": len(rows), "by_item": {}}
+    out: dict[str, Any] = {"n": len(rows), "judge_model": judge_model, "by_item": {}}
     for axis in ("values", "reasoning", "personality"):
         vals: list[float] = []
         for r in rows:

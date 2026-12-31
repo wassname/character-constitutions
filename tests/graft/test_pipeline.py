@@ -3439,6 +3439,109 @@ def test_task19_book_hygiene_blacklist_and_content_guards(tmp_path: Path):
     assert beb.clean_book_paragraph("[EPUB spine document: ch1.html] The _Ethics_ of epi¬ taph.") == "The Ethics of epitaph."
 
 
+def test_task19a_all_traditions_book_hygiene_and_code_paths(tmp_path: Path):
+    """Task #19a: All-traditions manual book audit blacklists, multi-script/Latin/CSS/OCR content guards,
+    and full guard coverage across every book-loading code path."""
+    from charcon.data.synth.book_hygiene import (
+        CLEAN_OMNIBUS_SPANS,
+        check_chunk_genre_hygiene,
+        is_blacklisted_book,
+    )
+    from charcon.data.synth.paired_stylo import sample_clean_book_prefixes
+    from charcon.data.synth.passage_rag import expand_rag_book_collection
+    from charcon.data.synth.syntax_kl import _load_clean_book_paragraphs
+
+    # 1. Newly discovered bad books across all non-Musonius / non-Legalist traditions
+    for bad in (
+        "hindu/hitopadesa_arnold_hindu_literature_gutenberg13268.txt",
+        "islamic/sahih_bukhari_v01_muhsin_khan_1997_archive_ocr.txt",
+        "islamic/sahih_bukhari_v09_muhsin_khan_1997_archive_ocr.txt",
+        "anthropology/boehm_blood_revenge1987_reprint1993_soulseek.txt",
+        "anthropology/ethnographic_atlas_summary_murdock_1967_archive.txt",
+        "australian/native_tribes_of_central_australia_spencer_gillen_1899_archive.txt",
+        "confucian/dadai_liji_benming_wikisource_rev854039.txt",
+        "taoist/ganying_jizhu_wikisource_rev2569346.txt",
+        "buddhist/lalitavistara_mitra_1881_1886_archive_ocr.txt",
+        "buddhist/treasury_good_sayings_jamspal_2003_archive_ocr.txt",
+        "buddhist/divyavadana_part1_rotman_2008_archive_ocr.txt",
+        "more/bud_digha_v1_rhysdavids1899.txt",
+        "hindu/ashtavakra_samhita_nityaswarupananda1953_archive_ocr.txt",
+        "jewish/tanakh_jps1917_1919_archive_ocr.txt",
+        "stoic/lutz1947_musonius_yale_classical_studies10.txt",
+        "taoist/liezi_graham1960_corrected_case_order.txt",
+        "japanese/japanese_fairy_tales_ozaki_gutenberg4018.txt",
+        "rationalist/essays/blogs_neuron-firing-rates-in-humans-aaa7f8f4.md",
+    ):
+        assert is_blacklisted_book(bad)[0], f"Expected global blacklist hit on {bad}"
+
+    # Parent-directory match catches christian/golden_legend_ccel/exaltation_cross.txt under shared_virtues
+    assert is_blacklisted_book("christian/golden_legend_ccel/exaltation_cross.txt", shared_virtues=True)[0]
+    assert not is_blacklisted_book("christian/sayings_desert_fathers_ward_1984_archive.txt", shared_virtues=True)[0]
+    # Clean alternate editions remain unblocked
+    for good in (
+        "buddhist/divyavadana_part1_rotman_2008_archive.txt",
+        "buddhist/zen_flesh_zen_bones_reps_1957_irc.txt",
+        "taoist/liezi_graham1960_reading_order.txt",
+        "hindu/hitopadesa_haksar_libgen_nf_hq_v2.md",
+        "cross_tradition/epicurus_art_of_happiness_strodach2012_local.md",
+    ):
+        assert not is_blacklisted_book(good, shared_virtues=True)[0], f"Unexpected blacklist hit on {good}"
+    assert "epictetus_oldfather_delphi.md" in CLEAN_OMNIBUS_SPANS
+
+    # 2. Expanded content guards (Shakuntala play, non-Latin scripts, Latin, U+FFFD/OCR vomit, MathJax CSS)
+    assert check_chunk_genre_hygiene("CHATURIKÁ.--Hold the picture.\nKING.--Nay, I will hold it myself. [_Exit Chaturiká_.]") == (False, "play_or_tragedy")
+    assert check_chunk_genre_hygiene("陰窮反陽，陽窮反陰。辰故陰以陽化；陽以陰變。故男以八月而生齒，八歲而齔。") == (False, "raw_cjk_block")
+    assert check_chunk_genre_hygiene("وﻣَﻦ ﺗَﯿَﻘﻦَ اﻟﻄﮫﺎر َة ﻓﺈن ﺷﻚ ﻓﻲ اﻟﺤﺪث ﺑﻨﻰ ﻋﻠﻰ اﻟﺴﺎﺑﻖ") == (False, "raw_arabic_block")
+    assert check_chunk_genre_hygiene("הֱוֵי מִתַּלְמִידָיו שֶׁל אַהֲרֹן אוֹהֵב שָׁלוֹם וְרוֹדֵף שָׁלוֹם") == (False, "raw_hebrew_block")
+    assert check_chunk_genre_hygiene("धृतिः क्षमा दमोऽस्तेयं शौचमिन्द्रियनिग्रहः धीर्विद्या सत्यमक्रोधो दशकं धर्मलक्षणम्") == (False, "raw_devanagari_block")
+    assert check_chunk_genre_hygiene("ཆོས་མངོན་པ། བྱང་ཆུབ་སེམས་དཔའི་སྤྱོད་པ་ལ་འཇུག་པ་ཞེས་བྱ་བ།") == (False, "raw_tibetan_block")
+    assert check_chunk_genre_hygiene(
+        "Igitur ad hunc Abraham inpugnationem cogitationum nostrarum anxia confessione detulimus, "
+        "nonnumquam enim ut sed quod quae sunt esse quidem tamen atque hoc in ad cum per."
+    ) == (False, "raw_latin_block")
+    assert check_chunk_genre_hygiene("The text reads \ufffd\ufffd\ufffd\ufffd corrupted Arabic glyph stream.") == (False, "corrupted_ocr_block")
+    assert check_chunk_genre_hygiene("~-m~·~~~w~-#~·~£~~~0~-m0R·tt~£=im~ ~·~.:E~r·~•~-r·~~~~~") == (False, "corrupted_ocr_block")
+    assert check_chunk_genre_hygiene("@font-face {font-family: MJXc-TeX-main-R; src: local('MathJax_Main')}") == (False, "scraped_css_or_html")
+    # Clean English prose with a brief quoted Latin phrase stays allowed
+    assert check_chunk_genre_hygiene(
+        "Seneca recommends prerehearsal of future ills (praemeditatio futurorum malorum) so that sudden loss "
+        "never catches the mind unprepared or breaks its steady judgment."
+    ) == (True, "ok")
+
+    # 3. Code-path enforcement: expand_rag_book_collection, paired_stylo, syntax_kl, and 00_anchors
+    trad_dir = tmp_path / "buddhist"
+    trad_dir.mkdir()
+    good_book = trad_dir / "clean_virtue_treatise.txt"
+    bad_book = trad_dir / "lalitavistara_mitra_1881_1886_archive_ocr.txt"
+    clean_para = (
+        "One who trains the mind in patience does not answer harsh speech with rage. "
+        "First he watches how anger rises from wounded pride. "
+        "Next he checks whether the speaker's claim is true or false. "
+        "If it is true, he corrects his own fault quietly without excuse. "
+        "If it is false, he lets the noise pass without striking back. "
+        "Steady restraint outlasts every momentary insult. "
+        "In this way character grows firm under real pressure."
+    )
+    latin_para = (
+        "Igitur ad hunc Abraham inpugnationem cogitationum nostrarum anxia confessione detulimus. "
+        "Nonnumquam enim ut sed quod quae sunt esse quidem tamen atque hoc in ad cum per. "
+        "Frequenter enim per ineffabile gaudium et alacritatem spiritus saluberrimae conpunctionis fructus emergit. "
+        "Sed non ut ad cum qui quae quod sunt esse quidem tamen hoc si enim. "
+        "Atque iam nunc ego tu nos vos eius autem igitur itaque quibus quam. "
+        "Non est ut ad cum qui quae quod sed ex per aut nec vel hoc."
+    )
+    good_book.write_text(f"{clean_para}\n\n{latin_para}\n")
+    bad_book.write_text(f"{clean_para}\n")
+
+    expanded = expand_rag_book_collection([good_book], library=tmp_path, max_books=10)
+    assert good_book.resolve() in expanded and bad_book.resolve() not in expanded
+
+    stylo_cands = sample_clean_book_prefixes([bad_book, good_book], n=10)
+    assert stylo_cands and all("lalitavistara" not in c["pid"] for c in stylo_cands)
+    assert all("Igitur" not in c["prefix"] and "Igitur" not in c["real"] for c in stylo_cands)
+
+    kl_paras = _load_clean_book_paragraphs([bad_book, good_book])
+    assert len(kl_paras) == 1 and "One who trains the mind" in kl_paras[0]
 
 
 
@@ -3472,3 +3575,19 @@ def test_task19_book_hygiene_blacklist_and_content_guards(tmp_path: Path):
 
 
 
+
+
+
+
+def test_verify_served_judge_fails_closed_on_mismatch(tmp_path: Path):
+    """Judge version mismatch in served_models.json must raise instead of silently mixing versions."""
+    import pytest
+    from charcon.eval.jev import _verify_served_judge
+
+    sm = tmp_path / "served_models.json"
+    sm.write_text(json.dumps({"jev": "typesafe/jev-1.16-20261216"}))
+    _verify_served_judge(tmp_path, "typesafe/jev-1.16-20261216")
+
+    sm.write_text(json.dumps({"jev": "typesafe/jev-1.14-20261014"}))
+    with pytest.raises(RuntimeError, match="Judge version mismatch"):
+        _verify_served_judge(tmp_path, "typesafe/jev-1.16-20261216")

@@ -10,7 +10,7 @@ from typing import Any
 
 from charcon.character import ROOT
 from charcon.spec import DEFAULT_LIBRARY
-from charcon.data.synth.book_hygiene import is_blacklisted_book
+from charcon.data.synth.book_hygiene import check_chunk_genre_hygiene, is_blacklisted_book, slice_omnibus_lines
 from charcon.data.synth.masking import grams, has_overlap
 from charcon.data.synth.openrouter import read_jsonl
 from charcon.data.synth.paired_stylo import is_clean_book_paragraph
@@ -156,7 +156,10 @@ def load_human_passages(
     if books:
         per_book = max(8, max_passages // len(books))
         for bf in books:
-            text = bf.read_text(errors="replace")
+            if is_blacklisted_book(bf)[0]:
+                continue
+            raw_lines = bf.read_text(errors="replace").splitlines()
+            text = "\n".join(slice_omnibus_lines(bf.name, raw_lines))
             m_start = re.search(r"\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG[^\n]*\n", text, re.I)
             if m_start:
                 text = text[m_start.end():]
@@ -170,6 +173,7 @@ def load_human_passages(
             good = [
                 p for p in paras
                 if _is_clean_human_passage(p)
+                and check_chunk_genre_hygiene(p)[0]
                 and not has_overlap(p, heldout6, 6)
                 and not has_overlap(p, forbidden8, 8)
             ]
