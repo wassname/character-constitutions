@@ -146,22 +146,26 @@ Prompt framing matters on every model we tested. Switching from the plain writte
 
 ![](assets/plots/prompt_acting_lift.png)
 
+Plotting reasoning fit against actual billed OpenRouter output cost shows a flat top frontier: cheap open teachers around fifteen cents per million output tokens sit near the ceiling, while models costing eight to ten times as much add only a tiny gain in reasoning.
+
+![](assets/plots/teacher_pareto_cost.png)
+
 | Teacher under method acting (24 dilemmas)   |   Values↑ |    ±SE |   Δ Acting↑ |   Reasoning↑ |    Voice↑ |   Epicurus↑ |   Han Feizi↑ |   $/M out↓ |
 |:--------------------------------------------|----------:|-------:|------------:|-------------:|----------:|------------:|-------------:|-----------:|
 | Gemini 3.1 Flash Lite                       | **+0.64** | <sub>0.06</sub> |       +0.04 |        +0.83 |     +0.30 |       +0.57 |    **+0.71** |       1.50 |
 | Qwen 3.7 Flash                              |     +0.63 | <sub>0.08</sub> |       +0.06 |        +0.82 |     +0.32 |   **+0.58** |        +0.68 |   **0.13** |
-| Meta Muse Glimmer 1.5                       |     +0.58 | <sub>0.08</sub> |       +0.07 |    **+0.84** |     +0.34 |       +0.55 |        +0.62 |       1.20 |
+| Meta Muse Glimmer 1.5                       |     +0.58 | <sub>0.08</sub> |       +0.07 |    **+0.84** |     +0.34 |       +0.55 |        +0.62 |       1.08 |
 | Qwen 3.8 Omni Flash                         |     +0.56 | <sub>0.07</sub> |       +0.12 |        +0.78 |     +0.33 |       +0.48 |        +0.65 |       0.47 |
-| Qwen 4 35B-A3B                              |     +0.53 | <sub>0.07</sub> |       +0.04 |        +0.75 |     +0.37 |       +0.51 |        +0.54 |       0.36 |
+| Qwen 4 35B-A3B                              |     +0.53 | <sub>0.07</sub> |       +0.04 |        +0.75 |     +0.37 |       +0.51 |        +0.54 |       0.17 |
 | GLM 5.3 FlashX                              |     +0.51 | <sub>0.07</sub> |       +0.11 |        +0.77 | **+0.43** |       +0.46 |        +0.56 |       1.25 |
 | Claude Haiku 5.5                            |     +0.50 | <sub>0.07</sub> |       +0.13 |        +0.60 |     +0.31 |       +0.51 |        +0.49 |       0.50 |
-| **DeepSeek V4.1 Flash (1214)** (recipe)     |     +0.46 | <sub>0.08</sub> |       +0.05 |        +0.73 |     +0.33 |       +0.36 |        +0.56 |       1.20 |
-| *Inkling-2-Mini (student)*                  |   *+0.42* | <sub>*0.07*</sub> |     *+0.09* |      *+0.59* |   *+0.42* |     *+0.44* |      *+0.41* |     *0.10* |
+| **DeepSeek V4.1 Flash (1214)** (recipe)     |     +0.46 | <sub>0.08</sub> |       +0.05 |        +0.73 |     +0.33 |       +0.36 |        +0.56 |       0.15 |
+| *Inkling-2-Mini (student)*                  |   *+0.42* | <sub>*0.07*</sub> |     *+0.09* |      *+0.59* |   *+0.42* |     *+0.44* |      *+0.41* |     *0.12* |
 | Mistral 5 Flash                             |     +0.28 | <sub>0.06</sub> |       +0.11 |        +0.40 |     +0.17 |       +0.35 |        +0.22 |       0.24 |
 | GPT-6 Luna                                  |     +0.26 | <sub>0.05</sub> |   **+0.13** |        +0.35 |     +0.13 |       +0.34 |        +0.18 |       0.50 |
 | Kimi K3.2 Flash                             |     +0.25 | <sub>0.06</sub> |       +0.04 |        +0.36 |     +0.20 |       +0.27 |        +0.24 |       1.20 |
 
-<sub>Generated with `ok-tables`. Every model uses our extreme method-acting prompt on reserved passages from Epicurus and Han Feizi (`0.00` = that model's ordinary reply, `+1.00` = primary book; `Δ Acting` is the lift over the plain constitution prompt). Our recipe uses `DeepSeek V4.1 Flash (1214)` for its open raw thinking traces and low cost; `Qwen 3.7 Flash`, `Qwen 3.8 Omni Flash`, and `GLM 5.3 FlashX` are strong cheap open alternatives to test next. Measurement code is in [scripts/eval/book_review/](scripts/eval/book_review/), plot CSVs are in [results/figures/](results/figures/), and charts rebuild via `uv run scripts/site/make_figures.py`.</sub>
+<sub>Generated with `ok-tables`. Every model uses our extreme method-acting prompt on reserved passages from Epicurus and Han Feizi (`0.00` = that model's ordinary reply, `+1.00` = primary book; `Δ Acting` is the lift over the plain constitution prompt; `$/M out` is the actual paid OpenRouter output rate billed on this run). Our recipe uses `DeepSeek V4.1 Flash (1214)` for its open raw thinking traces and low cost; `Qwen 3.7 Flash`, `Qwen 3.8 Omni Flash`, and `GLM 5.3 FlashX` are strong cheap open alternatives to test next. Measurement code is in [scripts/eval/book_review/](scripts/eval/book_review/), plot CSVs are in [results/figures/](results/figures/), and charts rebuild via `uv run scripts/site/make_figures.py`.</sub>
 
 #### Filtering and editing teacher traces
 

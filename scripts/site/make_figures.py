@@ -8,12 +8,13 @@ Usage:
   uv run scripts/site/make_figures.py               # render all 5 PNGs from results/figures/*.csv
   uv run scripts/site/make_figures.py --export-csv  # refresh results/figures/*.csv from local logs first
 
-Produces five PNGs (and 480px thumbnails in /tmp/charcon_thumbs/ for inspection):
+Produces six PNGs (and 480px thumbnails in /tmp/charcon_thumbs/ for inspection):
   1. assets/plots/traditions_vs_prompted.png  -- 13 trained models vs system-prompting
   2. assets/plots/scaling_laws.png            -- Point 1: unseen 1-pass log-linear scaling laws to 16M
   3. assets/plots/memorisation_gap.png        -- Point 2: train-vs-validation memorisation gap in pass 2
   4. assets/plots/teacher_book_fit.png        -- method-acted teachers on Values, Reasoning, and Voice (0 = assistant, 1 = book)
   5. assets/plots/prompt_acting_lift.png      -- prompt framing lift: none (0.0) -> plain constitution -> extreme method acting
+  6. assets/plots/teacher_pareto_cost.png     -- Pareto frontier: reasoning fit vs actual OpenRouter output cost ($/M tokens)
 """
 from __future__ import annotations
 
@@ -503,6 +504,103 @@ def make_prompt_acting_lift() -> None:
     save_with_thumb(fig, OUT / "prompt_acting_lift.png")
 
 
+def make_teacher_pareto_cost() -> None:
+    """Tufte scatter + Pareto frontier of method-acted reasoning fit vs actual OpenRouter output cost ($/M tokens)."""
+    rows = _read_csv(DATA / "teacher_book_fit.csv")
+
+    # Compute exact upper-left Pareto frontier over teacher models (excluding the student baseline)
+    teachers = [r for r in rows if "(student)" not in r["teacher"]]
+    teachers_by_cost = sorted(teachers, key=lambda r: (float(r["price_per_m"]), -float(r["reasoning"])))
+    frontier: list[dict[str, str]] = []
+    best_r = -1e9
+    for r in teachers_by_cost:
+        rv = float(r["reasoning"])
+        if rv > best_r + 1e-6:
+            frontier.append(r)
+            best_r = rv
+    frontier_ids = {r["model_id"] for r in frontier}
+
+    fig, ax = plt.subplots(figsize=(9.2, 5.4), constrained_layout=True)
+
+    # Pareto frontier line (crimson) connecting non-dominated teachers
+    fx = [float(r["price_per_m"]) for r in frontier]
+    fy = [float(r["reasoning"]) for r in frontier]
+    ax.plot(fx, fy, color=RED, linestyle="--", linewidth=1.8, alpha=0.85, zorder=2)
+    ax.text(0.35, 0.817, "teacher Pareto frontier", color=RED, fontsize=8.8, style="italic", ha="center", va="top")
+
+    ax.text(0.092, 0.905, "↖ cheaper, stronger reasoning", color=MID, fontsize=9.2, style="italic", ha="left", va="top")
+
+    # Explicit collision-free label placements: (dx_pt, dy_pt, ha, va, display_label)
+    offsets: dict[str, tuple[float, float, str, str, str]] = {
+        "qwen/qwen3.7-flash": (6, 9, "left", "bottom", "Qwen 3.7 Flash"),
+        "meta/muse-glimmer-1.5": (0, 10, "center", "bottom", "Meta Muse Glimmer 1.5"),
+        "google/gemini-3.1-flash-lite": (8, 0, "left", "center", "Gemini 3.1\nFlash Lite"),
+        "qwen/qwen3.8-omni-flash": (8, 0, "left", "center", "Qwen 3.8 Omni Flash"),
+        "z-ai/glm-5.3-flashx": (8, -2, "left", "center", "GLM 5.3 FlashX"),
+        "qwen/qwen4-35b-a3b": (8, 4, "left", "center", "Qwen 4 35B-A3B"),
+        "deepseek/deepseek-v4.1-flash-1214": (8, -8, "left", "top", "DeepSeek V4.1 Flash (1214)\n(recipe)"),
+        "thinkingmachines/inkling-2-mini": (8, 0, "left", "center", "Inkling-2-Mini (student)"),
+        "anthropic/claude-haiku-5.5": (8, 0, "left", "center", "Claude Haiku 5.5"),
+        "mistralai/mistral-5-flash": (8, 0, "left", "center", "Mistral 5 Flash"),
+        "openai/gpt-6-luna": (8, -2, "left", "center", "GPT-6 Luna"),
+        "moonshotai/kimi-k3.2-flash": (8, 0, "left", "center", "Kimi K3.2 Flash"),
+    }
+
+    for r in rows:
+        x = float(r["price_per_m"])
+        y = float(r["reasoning"])
+        mid = r["model_id"]
+        is_front = mid in frontier_ids
+        is_rec = r["is_recipe"] == "1"
+        is_stu = "(student)" in r["teacher"]
+
+        if is_front:
+            ax.scatter([x], [y], s=74, color=RED, zorder=5)
+        elif is_rec:
+            ax.scatter([x], [y], s=82, color=INK, marker="s", zorder=5)
+        elif is_stu:
+            ax.scatter([x], [y], s=58, facecolors="white", edgecolors=MID, linewidths=1.6, zorder=4)
+        else:
+            ax.scatter([x], [y], s=52, color=DARK, alpha=0.85, zorder=4)
+
+        dx, dy, ha, va, lbl = offsets[mid]
+        color = RED if is_front else (INK if is_rec else (MID if is_stu else DARK))
+        weight = "bold" if (is_front or is_rec) else "normal"
+        style = "italic" if is_stu else "normal"
+        ax.annotate(
+            lbl,
+            xy=(x, y),
+            xytext=(dx, dy),
+            textcoords="offset points",
+            color=color,
+            fontsize=9.2,
+            fontweight=weight,
+            fontstyle=style,
+            ha=ha,
+            va=va,
+            linespacing=1.1,
+        )
+
+    ax.set_xscale("log")
+    ax.set_xticks([0.10, 0.15, 0.25, 0.50, 1.00, 1.50])
+    ax.set_xticklabels(["$0.10", "$0.15", "$0.25", "$0.50", "$1.00", "$1.50"], fontsize=10.0)
+    ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+    ax.set_xlim(0.085, 2.55)
+    ax.set_ylim(0.28, 0.93)
+    ax.set_yticks([0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9])
+    ax.set_yticklabels(["+0.3", "+0.4", "+0.5", "+0.6", "+0.7", "+0.8", "+0.9"], fontsize=10.0)
+
+    ax.set_xlabel("actual billed output price ($ / million tokens, log scale)", fontsize=10.2, color=DARK, labelpad=8)
+    ax.set_ylabel("reasoning fit to primary books (+1.0 = book)", fontsize=10.2, color=INK, labelpad=6)
+    ax.set_title("Cheap open teachers match pricier models on reasoning", fontsize=13.0, loc="left", color=INK, pad=10)
+
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.spines["bottom"].set_bounds(0.10, 1.50)
+
+    save_with_thumb(fig, OUT / "teacher_pareto_cost.png")
+
+
 def make_scaling_laws() -> None:
     """Point 1: Unseen 1-pass log-linear scaling laws in millions of tokens, extrapolated to 16M."""
     raw = _read_csv(DATA / "scaling_laws.csv")
@@ -631,6 +729,7 @@ def main() -> None:
     make_memorisation_gap()
     make_teacher_book_fit()
     make_prompt_acting_lift()
+    make_teacher_pareto_cost()
 
 
 if __name__ == "__main__":

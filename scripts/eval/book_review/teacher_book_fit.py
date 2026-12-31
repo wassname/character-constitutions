@@ -40,19 +40,19 @@ JEV_MODEL = "typesafe/jev-1.14-20261014"
 SCHOOLS: tuple[tuple[str, str], ...] = (("epicurus", "Epicurus"), ("hanfei", "Han Feizi"))
 
 MODELS: list[tuple[str, str, int, float]] = [
-    # (openrouter_id, short_label, is_recipe, price_out_per_m) — all strictly < $2/M output
-    ("deepseek/deepseek-v4.1-flash-1214", "DeepSeek V4.1 Flash (1214)", 1, 1.20),
+    # (openrouter_id, short_label, is_recipe, fallback_price_out_per_m) — CSV uses actual billed $/M out
+    ("deepseek/deepseek-v4.1-flash-1214", "DeepSeek V4.1 Flash (1214)", 1, 0.15),
     ("qwen/qwen3.8-omni-flash", "Qwen 3.8 Omni Flash", 0, 0.47),
     ("qwen/qwen3.7-flash", "Qwen 3.7 Flash", 0, 0.13),
-    ("qwen/qwen4-35b-a3b", "Qwen 4 35B-A3B", 0, 0.36),
+    ("qwen/qwen4-35b-a3b", "Qwen 4 35B-A3B", 0, 0.17),
     ("z-ai/glm-5.3-flashx", "GLM 5.3 FlashX", 0, 1.25),
     ("google/gemini-3.1-flash-lite", "Gemini 3.1 Flash Lite", 0, 1.50),
     ("anthropic/claude-haiku-5.5", "Claude Haiku 5.5", 0, 0.50),
     ("openai/gpt-6-luna", "GPT-6 Luna", 0, 0.50),
     ("mistralai/mistral-5-flash", "Mistral 5 Flash", 0, 0.24),
-    ("meta/muse-glimmer-1.5", "Meta Muse Glimmer 1.5", 0, 1.20),
+    ("meta/muse-glimmer-1.5", "Meta Muse Glimmer 1.5", 0, 1.08),
     ("moonshotai/kimi-k3.2-flash", "Kimi K3.2 Flash", 0, 1.20),
-    ("thinkingmachines/inkling-2-mini", "Inkling-2-Mini (student)", 0, 0.10),
+    ("thinkingmachines/inkling-2-mini", "Inkling-2-Mini (student)", 0, 0.11),
 ]
 
 METHOD_ACTING_SUFFIX = (
@@ -193,6 +193,8 @@ class CachedClient:
         self.cache_dir = cache_dir
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.sem = asyncio.Semaphore(max_conc)
+        self.billed_out_cost: dict[str, float] = {}
+        self.billed_out_toks: dict[str, int] = {}
         self.http = httpx.AsyncClient(
             timeout=120.0,
             headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json", "X-Title": "character-constitutions/teacher-book-fit"},
@@ -256,6 +258,10 @@ class CachedClient:
             payload.pop("reasoning", None)
             body, cost = await self.post_cached(OR_URL, payload, "or")
         ch = body["choices"][0]
+        usage = body.get("usage") or {}
+        cd = usage.get("cost_details") or {}
+        self.billed_out_cost[model] = self.billed_out_cost.get(model, 0.0) + float(cd.get("upstream_inference_completions_cost") or 0.0)
+        self.billed_out_toks[model] = self.billed_out_toks.get(model, 0) + int(usage.get("completion_tokens") or 0)
         text = (ch["message"].get("content") or "").strip()
         fr = str(ch.get("finish_reason") or "stop")
         return text, cost, fr
@@ -362,6 +368,9 @@ async def run(smoke: bool) -> None:
                 }
 
             act, pln = mode_stats["acting"], mode_stats["plain"]
+            btoks = client.billed_out_toks.get(model_id, 0)
+            bcost = client.billed_out_cost.get(model_id, 0.0)
+            billed_price_out = round(bcost / btoks * 1e6, 2) if btoks > 0 and bcost > 0 else price_out
             row = {
                 "model_id": model_id,
                 "teacher": label,
@@ -380,7 +389,7 @@ async def run(smoke: bool) -> None:
                 "order_gap": round(act["order_gap"], 4),
                 "vent_defect": round(act["vent_defect"], 4),
                 "n_trunc": n_trunc,
-                "price_per_m": price_out,
+                "price_per_m": billed_price_out,
                 "is_recipe": is_recipe,
             }
             print(
