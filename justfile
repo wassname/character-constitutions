@@ -188,5 +188,5 @@ test-train:
 
 # Train/eval tests that need torch, peft and transformers (CPU).
 test-train-torch:
-    PYTHONPATH=src .local/vast_inkling/smoke_env/bin/python -m pytest -q -p no:cacheprovider \
-        tests/regression/train/test_spectral_penalty.py
+    uv run --offline --no-project --python .local/vast_inkling/smoke_env/bin/python --with pytest \
+        python -m pytest -q -p no:cacheprovider tests/regression/train/test_spectral_penalty.py tests/graft/train/test_dpo_loss.py

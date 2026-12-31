@@ -154,7 +154,7 @@ def test_penalty_lowers_sigma_max():
     s0, r0 = train(0.0)
     s1, r1 = train(1.0)
     assert s1 < s0 and r1 < r0, (s0, r0, s1, r1)
-    return s0, r0, s1, r1
+    print(f"lam=0 sigma1 {s0:.3f} (s1/s2 {r0:.1f}) -> lam=1 sigma1 {s1:.3f} (s1/s2 {r1:.1f})")
 
 
 if __name__ == "__main__":
@@ -162,5 +162,5 @@ if __name__ == "__main__":
     test_plugin_preserves_objective_gradients_and_outputs()
     test_matches_svd_after_warm_iterations()
     test_expert_lora_matches_peft_delta()
-    s0, r0, s1, r1 = test_penalty_lowers_sigma_max()
-    print(f"PASS: plugin preserves loss/gradients; penalty matches SVD sigma_max; lam=0 sigma1 {s0:.3f} (s1/s2 {r0:.1f}) -> lam=1 sigma1 {s1:.3f} (s1/s2 {r1:.1f})")
+    test_penalty_lowers_sigma_max()
+    print("PASS: plugin preserves loss/gradients; penalty matches SVD sigma_max")

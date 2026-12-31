@@ -8,8 +8,9 @@ ROOT = Path(__file__).resolve().parents[3]
 
 def main():
     sources = [ROOT / folder for folder in ("scripts", "src", "tests")]
-    paths = sorted(path for source in sources for path in source.rglob("*.py"))
-    shells = sorted((ROOT / "scripts").rglob("*.sh"))
+    paths = sorted(path for source in sources for path in source.rglob("*.py")
+                   if not {"scratch", "tdd", "temporary"}.intersection(path.relative_to(ROOT).parts))
+    shells = sorted(path for path in (ROOT / "scripts").rglob("*.sh") if "scratch" not in path.relative_to(ROOT).parts)
     for path in paths:
         ast.parse(path.read_text(), filename=str(path))
     for path in shells:

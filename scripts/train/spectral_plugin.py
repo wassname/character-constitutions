@@ -57,14 +57,14 @@ class SpectralPlugin(BasePlugin):
             pen = spectral_penalty(model, state)
             step = trainer.state.global_step
             if frac and model.training and "lam_fixed" not in state:
-                hist.append((float(loss), float(pen))); del hist[:-10 * trainer.args.gradient_accumulation_steps]
+                hist.append((loss.detach().item(), pen.detach().item())); del hist[:-10 * trainer.args.gradient_accumulation_steps]
                 if step >= max(1, trainer.args.get_warmup_steps(trainer.state.max_steps)):
                     ce, sig = sum(h[0] for h in hist) / len(hist), sum(h[1] for h in hist) / len(hist)
                     lam[0] = float(frac) * ce / sig
                     state["lam_fixed"] = True
                     print(f"SpectralPlugin: step {step} mean CE {ce:.4f} mean sigma {sig:.5f} -> spectral_lam fixed at {lam[0]:.3f}", flush=True)
             if step % max(1, trainer.args.logging_steps) == 0:
-                trainer.log({"spectral_sigma_max_mean": float(pen), "ce_loss": float(loss), "spectral_lam": lam[0]})
+                trainer.log({"spectral_sigma_max_mean": pen.detach().item(), "ce_loss": loss.detach().item(), "spectral_lam": lam[0]})
             loss = loss + lam[0] * pen
             return (loss, *out[1:]) if return_outputs else loss
 
