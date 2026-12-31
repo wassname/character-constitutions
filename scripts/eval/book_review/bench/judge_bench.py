@@ -114,7 +114,9 @@ def load_cached_or(model: str, qtxt: str, sysp: str | None) -> str:
         digest = hashlib.sha256(json.dumps({"u": OR_URL, "p": payload}, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:24]
         p = or_cache / f"or_{digest}.json"
         if p.exists():
-            return (json.loads(p.read_text())["choices"][0]["message"].get("content") or "").strip()
+            from charcon.data.model_requests import message_parts
+            reply, _, _ = message_parts({"response": json.loads(p.read_text())})
+            return reply
     raise FileNotFoundError(f"Missing cached OR reply for {model}")
 
 

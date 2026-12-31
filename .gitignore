@@ -1,6 +1,7 @@
 # Local operator state and private planning. Keep similarly named test fixtures. — PI/OpenAI
 /.local/
 /.pi/
+/.agents/goals/
 /planning/
 /slop/
 /AGENTS.md

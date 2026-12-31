@@ -48,7 +48,9 @@ class RentalSafeguardsTest(unittest.TestCase):
             at = guard.datetime.fromtimestamp(deadline, guard.timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')
             props = 'ActiveState=active\nUnitFileState=enabled\nTimersCalendar='+at+'\n'
             with patch.object(guard.subprocess, 'run') as run, patch.object(guard.subprocess, 'check_output', return_value=props):
-                guard.arm(state, out, 'cg-fixture')
+                run.return_value.returncode = 0  # simulate sudo; never start a detached timer in tests
+                with patch.object(guard.subprocess, 'Popen', side_effect=AssertionError('unexpected real timer')):
+                    guard.arm(state, out, 'cg-fixture')
             frozen = out / 'deadline_guard/guard.py'
             compile(frozen.read_text(), str(frozen), 'exec')
             self.assertEqual(runpy.run_path(str(frozen))['ROOT'], guard.ROOT)
@@ -120,7 +122,7 @@ def test_api_error_keeps_provider_reason_without_retrying_create_or_exposing_key
                                        io.BytesIO(b'{"msg":"offer unavailable; fixture-secret"}'))
     calls = []
 
-    def rejected(request, timeout):
+    def rejected(request, timeout, *, context):
         calls.append(request)
         raise error
 
@@ -140,7 +142,7 @@ def test_create_transport_failure_is_not_retried_without_reconciling_instances(t
     monkeypatch.setattr(rent, 'ROOT', tmp_path)
     calls = []
 
-    def lost_reply(request, timeout):
+    def lost_reply(request, timeout, *, context):
         calls.append(request)
         raise rent.urllib.error.URLError('reply lost after possible creation')
 

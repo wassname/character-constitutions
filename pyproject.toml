@@ -24,6 +24,7 @@ pools = ["datasets"]   # only the gated WildChat pool streams through it
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "--import-mode=importlib"  # Test folders must not shadow installed packages such as torch.
 pythonpath = [".", "src"]
 norecursedirs = ["tdd", "temporary", "scratch", ".*"]
 

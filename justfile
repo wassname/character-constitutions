@@ -1,3 +1,6 @@
+default:
+    @just --list
+
 # Check one constitution: word count, fields, comment syntax
 check slug:
     uv run scripts/check.py {{slug}}
@@ -150,7 +153,7 @@ pilot-blind *args:
 
 # Grafting pipeline CPU invariant tests (zero API calls, zero GPU).
 test-graft:
-    uv run --offline --no-sync --group dev pytest -q tests/graft/test_pipeline.py tests/graft/test_constitution_audit.py
+    uv run --offline --no-sync --group dev pytest -q tests/graft/
 
 # Lean 4-row V/R/P empirical chart for a constitution (Book / Constitution / Prompt->reply / Assistant).
 constitution-vrp slug *args:
@@ -186,4 +189,4 @@ test-train:
 # Train/eval tests that need torch, peft and transformers (CPU).
 test-train-torch:
     PYTHONPATH=src .local/vast_inkling/smoke_env/bin/python -m pytest -q -p no:cacheprovider \
-        tests/regression/train/torch/test_spectral_penalty.py
+        tests/regression/train/test_spectral_penalty.py

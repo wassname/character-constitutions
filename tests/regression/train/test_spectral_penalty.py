@@ -10,7 +10,7 @@
 # ///
 """spectral_penalty (scripts/train/spectral_plugin.py) matches the true top singular value of (alpha/r) B A after warm-started
 power iteration, and training with it lowers sigma_max relative to sigma_2 vs training without. CPU, toy model.
-Run: uv run --script tests/regression/test_spectral_penalty.py   -- PI/Claude"""
+Run: uv run --script tests/regression/train/test_spectral_penalty.py   -- PI/Claude"""
 import sys
 import types
 from pathlib import Path
@@ -19,6 +19,7 @@ from unittest.mock import patch
 if __name__ != '__main__':
     import pytest
     pytest.importorskip('torch')
+    pytest.importorskip('peft')
 
 import torch
 from peft import LoraConfig, get_peft_model
@@ -28,7 +29,7 @@ sys.modules.setdefault("axolotl", types.ModuleType("axolotl"))  # plugin imports
 sys.modules.setdefault("axolotl.integrations", types.ModuleType("axolotl.integrations"))
 base_mod = types.ModuleType("axolotl.integrations.base"); base_mod.BasePlugin = object
 sys.modules["axolotl.integrations.base"] = base_mod
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts" / "train"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts" / "train"))
 from spectral_plugin import SpectralPlugin, lora_pairs, spectral_penalty  # noqa: E402
 
 

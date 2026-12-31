@@ -90,6 +90,8 @@ def build_campaign_script(
     run_missing_shared_baselines: bool | None = None,
     skip_aime: bool = False,
     base_batch: int = 16,
+    base_epochs: int = 1,
+    base_nll_floor: float = 1.15,
     base_lr: float = 2.0e-4,
     chat_batch: int = 8,
     chat_lr: float = 2.0e-4,
@@ -222,7 +224,7 @@ def build_campaign_script(
     train_extra_base = (
         "--tokenizer thinkingmachines/Inkling-2-Mini --attn-rank 8 --experts-rank 8 --epochs 1 --batch 2 --max-len 128 --max-rows 4 --max-steps 2 --lr 3e-3 --optim adamw_torch"
         if fast_dev_run
-        else f"--epochs 1 --batch {base_batch} --lr {base_lr} --lr-schedule {base_lr_schedule}{wsd_flag_base} --optim adamw_torch --nll-floor 1.15{ckpt_flag}"
+        else f"--epochs {base_epochs} --batch {base_batch} --lr {base_lr} --lr-schedule {base_lr_schedule}{wsd_flag_base} --optim adamw_torch --nll-floor {base_nll_floor}{ckpt_flag}"
     )
     train_extra_chat = (
         f"--tokenizer thinkingmachines/Inkling-2-Mini --attn-rank 8 --experts-rank 8 --epochs 1 --batch 2 --max-len 1024 --max-rows 10 --max-steps 2 --min-help-frac 0.10 --lr 3e-3 --lr-schedule {chat_lr_schedule}{wsd_flag_chat} --optim adamw_torch"
@@ -366,10 +368,8 @@ def validate_slug_inputs(slug: str, data_run: str = "default", *, require_base: 
         alt = BP / spec.slug / f"chat_{data_run}"
         if (alt / "chat_native.jsonl").is_file():
             cdir = alt
-    # Unified Stage-1 Base corpus (`train.jsonl` mixes ~18% clean primary books + synthetic docs); fallback only for legacy dirs.
+    # A synthetic-only export is a different experiment, not a substitute for the mixed corpus.
     base_p: Path | None = bdir / "train.jsonl"
-    if not base_p.is_file() and (bdir / "synthetic_only.jsonl").is_file():
-        base_p = bdir / "synthetic_only.jsonl"
     chat_p = cdir / "chat_native.jsonl"
     if require_base:
         if not base_p.is_file():
@@ -389,6 +389,7 @@ def push_campaign_inputs(
     data_run: str,
     sh_path: Path,
     fineweb_adapter: Path | None,
+    chat_on_base_doses: list[float],
     adapters_from: dict[str, Path] | None = None,
     base_adapters_from: dict[str, Path] | None = None,
 ) -> None:
@@ -413,7 +414,8 @@ def push_campaign_inputs(
         lease.rsync(str(c_file), lease.host(f"{BOX}/data/{slug}/constitution.txt"))
         if slug in adapters_from:
             src_out = adapters_from[slug]
-            for kind in ("base", "chat"):
+            chat_kinds = ["chat" if b == 0 else f"chat_on_b{round(b * 100):03d}" for b in chat_on_base_doses]
+            for kind in ("base", *chat_kinds):
                 src_ad = src_out / f"{slug}_{kind}"
                 assert (src_ad / "adapter" / "adapter_model.safetensors").is_file(), f"Missing saved adapter: {src_ad}"
                 lease.remote(f"mkdir -p {BOX}/out/{slug}_{kind}/adapter")
@@ -804,9 +806,9 @@ def main() -> None:
     ap.add_argument("--data-run", default="default", help="Data folder suffix (e.g. v4_clean -> base_prose_v4_clean)")
     ap.add_argument("--doses", default=None, help="Explicit fixed Base dose grid (disables adaptive sweep-to-failure when set)")
     ap.add_argument("--full-doses", default="1.00", help="Fixed Base doses for full eval (only used with explicit --doses)")
-    ap.add_argument("--max-dose", type=float, default=4.00, help="Upper safety cap for adaptive sweep-to-failure (default 4.00)")
+    ap.add_argument("--max-dose", type=float, default=None, help="Upper safety cap for adaptive sweep-to-failure (default 4.00)")
     ap.add_argument("--step-back-frac", type=float, default=None, help="Hyperparameter: fraction to step back from breakdown cliff (default from config: 0.33)")
-    ap.add_argument("--max-full", type=int, default=3, help="Max frontier cells promoted to full eval in adaptive sweep (default 3)")
+    ap.add_argument("--max-full", type=int, default=None, help="Max frontier cells promoted to full eval in adaptive sweep (default 3)")
     ap.add_argument("--skip-full-pairs", default="", help="Comma-separated base:chat pairs already evaluated in full (e.g. 1.00:1.00)")
     ap.add_argument("--ctrl-norm-frac", type=float, default=None)
     ap.add_argument("--chat-dose", type=float, default=1.00)
@@ -817,9 +819,9 @@ def main() -> None:
     ap.add_argument("--chat-lr-schedule", default=None, choices=["linear", "cosine", "constant", "wsd"])
     ap.add_argument("--wsd-decay-frac", type=float, default=0.15, help="WSD linear cooldown fraction when schedule=wsd (default 0.15)")
     ap.add_argument("--chat-lr", type=float, default=2.0e-4, help="Chat LoRA peak learning rate (default 2e-4)")
-    ap.add_argument("--chat-epochs", type=int, default=2, help="Chat LoRA epochs (default 2; use 1 on 1.5k-2.5k scaled batches)")
+    ap.add_argument("--chat-epochs", type=int, default=None, help="Chat LoRA epochs (default 2; use 1 on 1.5k-2.5k scaled batches)")
     ap.add_argument("--chat-max-len", type=int, default=4096, help="Chat SFT max sequence length (use 8192 for effort=high dilemmas)")
-    ap.add_argument("--per-row-effort", action="store_true", help="Opt-in: calibrate Inkling2(effort=...) per chat row to <think> length")
+    ap.add_argument("--per-row-effort", action=argparse.BooleanOptionalAction, default=None, help="Opt-in: calibrate Inkling2(effort=...) per chat row to <think> length")
     ap.add_argument("--save-checkpoints-n", type=int, default=0, help="Save N evenly-spaced step checkpoints during Base & Chat training")
     ap.add_argument("--adapters-from", action="append", default=[], help="Reuse saved Base+Chat adapters for eval-only sweeps (repeatable: slug=out_dir)")
     ap.add_argument("--base-adapters-from", action="append", default=[], help="Reuse saved Base adapter while training fresh Chat SFT (repeatable: slug=out_dir)")
@@ -841,7 +843,11 @@ def main() -> None:
     cfg = load_config(args.config)
     frac = float(cfg["train"].get("ctrl_norm_frac", 0.2)) if args.ctrl_norm_frac is None else args.ctrl_norm_frac
     step_back = float(cfg["train"].get("step_back_frac", 0.33)) if args.step_back_frac is None else args.step_back_frac
-    adaptive = args.doses is None and args.chat_doses is None
+    adaptive = args.doses is None and args.chat_doses is None and cfg["train"].get("sweep_to_failure", True)
+    if args.max_dose is None:
+        args.max_dose = cfg["train"].get("max_dose", 4.0)
+    if args.max_full is None:
+        args.max_full = cfg["train"].get("max_full_cells", 3)
     if args.doses is not None:
         if args.doses.strip().lower() in ("", "none"):
             base_doses = []
@@ -863,13 +869,20 @@ def main() -> None:
         full_doses = [float(x.strip()) for x in args.full_doses.split(",") if x.strip()]
 
     chat_doses = [float(x.strip()) for x in args.chat_doses.split(",") if x.strip()] if args.chat_doses else [args.chat_dose]
-    chat_lr_schedule = args.chat_lr_schedule or str(cfg["train"].get("chat_schedule", "wsd"))
+    train = cfg["train"]
+    chat_lr_schedule = args.chat_lr_schedule or str(train.get("chat_schedule", "wsd"))
+    chat_epochs = train["chat_epochs"] if args.chat_epochs is None else args.chat_epochs
+    per_row_effort = train.get("per_row_effort", False) if args.per_row_effort is None else args.per_row_effort
     if args.chat_on_base_doses is not None:
         chat_on_base_doses = [float(x.strip()) for x in args.chat_on_base_doses.split(",") if x.strip()] or [0.0]
     elif str(cfg["train"].get("chat_mode", "sequential")).lower() == "sequential":
         chat_on_base_doses = [float(cfg["train"].get("seq_base_dose", 0.32))]
-    else:
+    elif train["chat_mode"].lower() == "parallel":
         chat_on_base_doses = [0.0]
+    else:
+        raise ValueError(f"Unknown train.chat_mode: {train['chat_mode']}")
+    if any(b < 0 or round(b, 2) != b for b in chat_on_base_doses):
+        raise ValueError("Chat-on-Base doses must be nonnegative with at most two decimal places (adapter directory precision)")
     out_dir = ROOT / ".local/vast_inkling" / args.run_name
     local_box = out_dir / "box"
     local_fw = ROOT / ".local/book_pipeline/_shared/fineweb_240k/train.jsonl"
@@ -894,9 +907,11 @@ def main() -> None:
         chat_lr_schedule=chat_lr_schedule,
         wsd_decay_frac=args.wsd_decay_frac,
         chat_lr=args.chat_lr,
-        chat_epochs=args.chat_epochs,
+        base_batch=train["base_batch"], base_epochs=train["base_epochs"],
+        base_nll_floor=train.get("base_nll_floor", 1.15),
+        chat_batch=train["chat_batch"], chat_epochs=chat_epochs,
         chat_max_len=args.chat_max_len,
-        per_row_effort=args.per_row_effort,
+        per_row_effort=per_row_effort,
         save_checkpoints_n=args.save_checkpoints_n,
         chat_on_base_doses=chat_on_base_doses,
         local_mode=args.local,
@@ -918,7 +933,11 @@ def main() -> None:
         "base_doses": base_doses,
         "full_doses": full_doses,
         "ctrl_norm_frac": frac,
-        "chat_dose": args.chat_dose,
+        "chat_dose": chat_doses[0],
+        "chat_on_base_doses": chat_on_base_doses,
+        "chat_lr_schedule": chat_lr_schedule,
+        "chat_epochs": chat_epochs,
+        "per_row_effort": per_row_effort,
         "local": args.local,
         "fast_dev_run": args.fast_dev_run,
         "campaign_sh": str(sh_path),
@@ -963,6 +982,7 @@ def main() -> None:
         push_campaign_inputs(
             args.run_name, args.slugs, args.data_run, sh_path,
             args.fineweb_adapter if frac > 0 else None,
+            chat_on_base_doses=chat_on_base_doses,
             adapters_from=adapters_from,
             base_adapters_from=base_adapters_from,
         )

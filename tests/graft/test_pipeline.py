@@ -229,7 +229,7 @@ def test_resolve_spec_on_public_draft_reference_and_v4_constitutions():
 def test_executable_grafting_pipeline_plan():
     from charcon.main import context_for, grafting_pipeline
 
-    ctx = context_for("epicurus")
+    ctx = context_for("stoic-musonius")
     plan = grafting_pipeline().run(ctx, dry_run=True)
     names = [name for name, _ in plan]
     assert names == [
@@ -242,8 +242,10 @@ def test_executable_grafting_pipeline_plan():
     assert "batch_campaign.py" in " ".join(by_name["vast_batch"])
     assert "--step-back-frac" in by_name["vast_batch"] and "0.33" in by_name["vast_batch"]
     # Expanded real executable Base/Chat pipelines & live Mermaid (changing a step changes execution!)
-    pipe = grafting_pipeline()
+    pipe = grafting_pipeline(base_redraws=1, chat_redraws=4)
     by_stage = {s.name: s for s in pipe.stages}
+    assert by_stage["base_prose"].pipeline.steps[2].max_redraws == 1
+    assert by_stage["native_chat"].pipeline.steps[1].max_redraws == 4
     assert [step.name for step in by_stage["base_prose"].pipeline.steps] == [
         "seeds", "pilot_gate", "generate_edit_filter", "export",
     ]
@@ -1642,14 +1644,23 @@ def test_real_producer_consumer_seams_tiny_virtues_and_lifecycle(tmp_path: Path)
     assert "~~plainly~~ **directly**" in md
 
 
-def test_voice_books_anti_parroting_and_free_edit_hints():
+def test_voice_books_anti_parroting_and_free_edit_hints(tmp_path):
     from charcon.data.synth.passage_rag import format_retrieved_passages_block, resolve_rag_books, resolve_voice_books
     from charcon.data.synth.traces import note_edit_hints
     from charcon.spec import resolve_spec
 
     spec = resolve_spec("stoic-musonius")
-    rag_names = {p.name.lower() for p in resolve_rag_books(spec)}
-    voice_names = {p.name.lower() for p in resolve_voice_books(spec)}
+    # Exercise the real collection filters without relying on a sibling private library.
+    for rel in ("stoic/modern/epictetus_waterfield2022_complete_works.txt",
+                "stoic/epictetus_oldfather_delphi.md", "stoic/plutarch_shilleto1888_morals.txt",
+                "stoic/complete_works_of_seneca_delphi_classics_lucius_annaeus_seneca.md",
+                "anthropology/field_notes.md"):
+        book = tmp_path / rel
+        book.parent.mkdir(parents=True, exist_ok=True)
+        book.touch()
+    rag_names = {p.name.lower() for p in resolve_rag_books(spec, library=tmp_path)}
+    voice_names = {p.name.lower() for p in resolve_voice_books(spec, library=tmp_path)}
+    assert "field_notes.md" in rag_names - voice_names
     # Duplicate 19th-century Victorian translations are excluded from both RAG and voice_books
     for old in ("epictetus_oldfather_delphi.md", "complete_works_of_seneca_delphi_classics_lucius_annaeus_seneca.md", "plutarch_shilleto1888_morals.txt"):
         assert old not in rag_names, f"Old Victorian duplicate {old} leaked into RAG"
@@ -1795,8 +1806,32 @@ def test_edit_whitespace_unique_fallback():
         apply_doc_edits(dup, [{"old": "Repeated phrase here. ", "new": ""}])
 
 
-def test_opt_in_sequential_chat_on_base_and_wsd_schedule():
-    """Parallel chat+docs stays default; opt-in --chat-on-base-doses adds fresh-LoRA sequential arm + fixed-base sweep."""
+def test_campaign_cli_uses_configured_training_inputs(tmp_path, monkeypatch):
+    import sys
+    import yaml
+    from scripts.train.inkling_vast import batch_campaign as campaign
+
+    cfg = load_config()
+    cfg["train"].update(base_batch=7, chat_batch=5, chat_epochs=3, seq_base_dose=0.42)
+    config = tmp_path / "recipe.yaml"
+    config.write_text(yaml.safe_dump(cfg))
+    monkeypatch.setattr(campaign, "ROOT", tmp_path)
+    monkeypatch.setattr(campaign, "BP", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["batch_campaign", "trial", "stoic-musonius", "--config", str(config), "--dry-run"])
+    campaign.main()
+    script = (tmp_path / ".local/vast_inkling/trial/campaign.sh").read_text()
+    assert "--epochs 1 --batch 7" in script and "--epochs 3 --batch 5" in script
+    assert "--lr-schedule wsd" in script and "--per-row-effort" not in script
+    assert "stoic-musonius_base/adapter:0.42" in script and "stoic-musonius_chat_on_b042/adapter" in script
+    corpus = tmp_path / "stoic-musonius/base_prose"
+    corpus.mkdir(parents=True)
+    (corpus / "synthetic_only.jsonl").touch()
+    with pytest.raises(FileNotFoundError, match="train.jsonl"):
+        campaign.validate_slug_inputs("stoic-musonius")
+
+
+def test_sequential_chat_on_base_and_wsd_schedule():
+    """The renderer supports both parallel and fixed-base sequential runs."""
     import importlib.util
 
     def _load(name: str, rel: str):
@@ -1808,7 +1843,7 @@ def test_opt_in_sequential_chat_on_base_and_wsd_schedule():
     bc = _load("bc_seq", "scripts/train/inkling_vast/batch_campaign.py")
     ds = _load("ds_seq", "scripts/train/inkling_vast/dose_sweep.py")
 
-    # Default (parallel only): no sequential chat_on_b
+    # Parallel only: no sequential chat_on_b
     sh_def = bc.build_campaign_script(
         run_name="r0", slugs=["stoic-musonius"], base_doses=[1.0], ctrl_norm_frac=0.2,
         full_doses=[1.0], adaptive_sweep=True, run_missing_shared_baselines=False,

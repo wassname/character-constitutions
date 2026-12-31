@@ -141,6 +141,12 @@ def grafting_pipeline(
     base_teacher: str = "deepseek/deepseek-v4.1-flash-1214",
     base_reviewer: str = "deepseek/deepseek-v4.1-flash-1214",
     base_target_tokens: int | None = None,
+    base_redraws: int | None = None,
+    base_stylo_threshold: float | None = 6.0,
+    chat_stylo_threshold: float | None = 6.0,
+    critique_redraw: bool = True,
+    syntax_kl_draws: int = 3,
+    mention_share: float = 0.15,
     chat_teacher: str = "deepseek/deepseek-v4.1-flash-1214",
     chat_reviewer: str | None = None,
     teacher_effort: str = "low",
@@ -165,7 +171,8 @@ def grafting_pipeline(
             pipeline=base_docs_pipeline(
                 teacher=base_teacher, reviewer=base_reviewer,
                 target_tokens=base_target_tokens,
-                max_redraws=1 if fast_dev_run else chat_redraws,
+                max_redraws=1 if fast_dev_run else base_redraws,
+                stylo_pass2_threshold=base_stylo_threshold,
                 fast_dev_run=fast_dev_run,
             ),
             fast_dev_run=fast_dev_run,
@@ -181,7 +188,9 @@ def grafting_pipeline(
                 ordinary_count=ordinary_count,
                 lasr_chat_count=0 if fast_dev_run else lasr_chat_count,
                 max_redraws=1 if fast_dev_run else chat_redraws,
-                syntax_kl_frac=syntax_kl_frac, fast_dev_run=fast_dev_run,
+                syntax_kl_frac=syntax_kl_frac, syntax_kl_draws=syntax_kl_draws,
+                stylo_pass2_threshold=chat_stylo_threshold, critique_redraw=critique_redraw,
+                mention_share=mention_share, fast_dev_run=fast_dev_run,
             ),
             fast_dev_run=fast_dev_run,
         )
@@ -211,7 +220,14 @@ def main() -> None:
         os.environ.setdefault("CHARCON_CHART_DIR", str(ctx.pipe_dir / f"chart_{ctx.run_name}"))
         os.environ.setdefault("CHARCON_SKIP_AUTO_BACKFILL", "1")
     sb = float(ctx.config["train"].get("step_back_frac", 0.33)) if args.step_back_frac is None else args.step_back_frac
+    base, chat = ctx.config["base_prose"], ctx.config["chat_elicit"]
     pipe = grafting_pipeline(
+        base_redraws=int(base.get("max_redraws", 2)),
+        base_stylo_threshold=base.get("stylo_second_pass_threshold", 6.0) if base.get("stylo_second_pass", True) else None,
+        chat_stylo_threshold=chat.get("stylo_second_pass_threshold", 6.0) if chat.get("stylo_second_pass", True) else None,
+        critique_redraw=chat.get("rewrite_enabled", True),
+        syntax_kl_draws=int(chat.get("syntax_kl_adaptive_redraw_draws", 3)),
+        mention_share=float(chat.get("mention_share", 0.15)),
         base_teacher=ctx.config["models"].get("base_teacher", ctx.config["models"]["teacher"]),
         base_reviewer=ctx.config["models"].get("base_reviewer", ctx.config["models"]["teacher"]),
         base_target_tokens=int(ctx.config["base_prose"].get("target_tokens", 3_000_000)),
