@@ -2701,7 +2701,7 @@ def test_fisher_frob_norm_and_echo_llr_guards(tmp_path: Path, monkeypatch):
     assert ids[:3] == [1, 2, 3] and labels[:3] == [-100, -100, -100] and labels[3:] == ids[3:]
 
     # 4. echo_llr_score.py key-match assert + held-out-book sanity guard
-    el_sp = importlib.util.spec_from_file_location("echo_llr_test", ROOT / "scripts/train/inkling_vast/echo_llr_score.py")
+    el_sp = importlib.util.spec_from_file_location("echo_llr_test", ROOT / "scripts/train/inkling_vast/experiments/echo_llr_score.py")
     assert el_sp and el_sp.loader
     el = importlib.util.module_from_spec(el_sp)
     el_sp.loader.exec_module(el)
@@ -2713,7 +2713,7 @@ def test_fisher_frob_norm_and_echo_llr_guards(tmp_path: Path, monkeypatch):
     bad_gap = el.check_sanity_book_llr({"llr_mean": 0.10}, {"llr_mean": 0.09})
     assert bad_gap["passed"] is False
 
-    el_src = (ROOT / "scripts/train/inkling_vast/echo_llr_score.py").read_text()
+    el_src = (ROOT / "scripts/train/inkling_vast/experiments/echo_llr_score.py").read_text()
     assert "assert matched == len(factors)" in el_src
     assert "--sanity-book-jsonl" in el_src
     fs_src = (ROOT / "scripts/train/inkling_vast/fisher_scales.py").read_text()
@@ -3209,13 +3209,13 @@ def test_train_micro_batch_length_sorting_and_wiring(monkeypatch):
 def test_oracle_probes_split_and_loop_pass_math(tmp_path):
     import importlib.util
 
-    sp_mod_spec = importlib.util.spec_from_file_location("split_adapter_modules", ROOT / "scripts/train/inkling_vast/split_adapter_modules.py")
+    sp_mod_spec = importlib.util.spec_from_file_location("split_adapter_modules", ROOT / "scripts/train/inkling_vast/experiments/split_adapter_modules.py")
     sp_mod = importlib.util.module_from_spec(sp_mod_spec)
     sp_mod_spec.loader.exec_module(sp_mod)
     assert sp_mod.is_expert_key("language_model.layers.6.mlp.experts.w1.lora_A.weight")
     assert not sp_mod.is_expert_key("language_model.layers.6.attn.wq_du.lora_A.weight")
 
-    lp_mod_spec = importlib.util.spec_from_file_location("loop_pass_probe", ROOT / "scripts/train/inkling_vast/loop_pass_probe.py")
+    lp_mod_spec = importlib.util.spec_from_file_location("loop_pass_probe", ROOT / "scripts/train/inkling_vast/experiments/loop_pass_probe.py")
     lp_mod = importlib.util.module_from_spec(lp_mod_spec)
     lp_mod_spec.loader.exec_module(lp_mod)
     agg = lp_mod.aggregate_metrics([
@@ -3423,7 +3423,7 @@ def test_task19_book_hygiene_blacklist_and_content_guards(tmp_path: Path):
 
     # 5. Book-prose Base-Echo hygiene preserves enumerated lists `(1)`, plural possessives, and Latin-extended diacritics
     import sys as _sys
-    _sdir = str(Path(__file__).resolve().parents[2] / "scripts/data")
+    _sdir = str(Path(__file__).resolve().parents[2] / "scripts/experiments")
     if _sdir not in _sys.path:
         _sys.path.insert(0, _sdir)
     import build_base_echo_books as beb
