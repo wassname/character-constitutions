@@ -221,45 +221,40 @@ def make_judge_bench_table() -> str:
         checks = int(r["checks_passed"])
         fflip = float(r["fit_flip_pct"])
         bflip = float(r["blind_flip_pct"])
+        flip = 0.5 * (fflip + bflip)
         rep = float(r["repeat_max"])
-        dec = float(r["decoy_delta"])
+        mshift = float(r["max_shift"])
         cost = float(r["usd_per_1k_pairs"])
-        if not indep and rep >= 0.025 and dec < 0.005:
-            note = f"web jitter {rep:.2f}"
-        elif not indep and rep >= 0.03:
-            note = f"jitter {rep:.2f} + leak"
-        elif not indep and checks < 4:
-            note = f"leaks, missed {4 - checks}/4"
-        elif not indep:
-            note = "leaks across questions"
+        if not indep:
+            note = f"leaks ({mshift:.2f})" + (f", missed {4 - checks}/4" if checks < 4 else "")
         elif is_cur:
             note = "current baseline"
-        elif fflip > 20:
-            note = "high fit flips"
-        elif bflip > 20:
-            note = "high blind flips"
+        elif "Parallel" in lbl:
+            note = f"web jitter ±{rep:.2f}"
+        elif "Jev 1.16" in lbl:
+            note = f"repeat jitter ±{rep:.2f}"
+        elif fflip > 20 or bflip > 20:
+            note = "high flips"
         elif checks < 4 and cost == 0.0:
             note = f"free, missed {4 - checks}/4"
         elif checks < 4:
-            note = f"missed {4 - checks}/4 checks"
+            note = f"missed {4 - checks}/4"
         elif "Reflex" in lbl:
             note = "best sep, cheap"
         elif "Guardian" in lbl:
-            note = "cybersecurity, cheap"
+            note = "cybersecurity"
         elif "Decision 2" in lbl:
             note = "lowest flips"
         else:
             note = ""
 
         rows.append({
-            "group": "Independent outputs" if indep else "Coupled or noisy",
+            "group": "Independent outputs" if indep else "Coupled (leaks across questions)",
             "judge": name,
             "sep": float(r["sep_val"]),
+            "flip": flip,
             "neg": float(r["neg_val"]),
-            "fflip": fflip,
-            "bflip": float(r["blind_flip_pct"]),
-            "decoy": float(r["decoy_delta"]),
-            "cost": float(r["usd_per_1k_pairs"]),
+            "cost": cost,
             "note": note,
         })
 
@@ -269,16 +264,13 @@ def make_judge_bench_table() -> str:
         .tab_stubhead(label="Judge")
         .cols_label(
             sep="Sep",
+            flip="Flip (%)",
             neg="Neg→0",
-            fflip="Fit flip (%)",
-            bflip="Blind flip (%)",
-            decoy="Decoy Δ",
             cost="$/1k",
             note="Note",
         )
         .fmt_number(columns=["sep", "neg"], decimals=2, force_sign=True)
-        .fmt_number(columns=["fflip", "bflip"], decimals=1)
-        .fmt_number(columns=["decoy"], decimals=3)
+        .fmt_number(columns=["flip"], decimals=1)
         .fmt_number(columns=["cost"], decimals=2)
         .fmt_markdown(columns=["judge", "note"])
         .tab_style(style.text(style="italic"), loc.body(rows=cur_idx))
@@ -286,13 +278,12 @@ def make_judge_bench_table() -> str:
             cols_rank,
             exclude_rows=exclude_idx,
             sep="up",
-            fflip="down",
-            bflip="down",
+            flip="down",
             cost="down",
         )
     )
     md = to_markdown(gt, group_style="label")
-    md = md.replace("+0.00", " 0.00").replace("Decoy Δ", "Decoy&nbsp;Δ↓")
+    md = md.replace("+0.00", " 0.00")
     return md
 
 

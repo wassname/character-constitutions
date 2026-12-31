@@ -202,43 +202,56 @@ async def eval_judge(runner: JudgeRunner, model: str, label: str, assets: dict, 
             f_flips.append((c1 == "Y" and c2 != "X") or (c1 == "X" and c2 != "Y") or (c1 in ("equal", "unclear") and c2 != c1))
         return {"scores": sc, "b_flips": b_flips, "f_flips": f_flips}
 
-    # 1. Output independence test across 3 pairs (isolated vs repeat vs joint vs decoy-prepended)
+    # 1. Replicated N=6 directional independence test (isolated vs pro-X vs pro-Y decoy on non-saturated pair)
+    # Separates true cross-question coupling from call-to-call stochastic jitter (e.g. Jev 1.16, Parallel web search).
     indep_repeat, indep_iso_joint, indep_decoy = [], [], []
-    for cmid, school, qid, mode, _ in STRATIFIED_PAIRS[:3]:
-        a = assets[school]
-        s_name = dict(SCHOOLS)[school]
-        sys_p = a["v4"] if mode == "plain" else a["v4"] + METHOD_ACTING_SUFFIX.format(tradition_name=s_name)
-        cand_t = load_cached_or(cmid, qs[qid]["question"], sys_p)
-        base_req = build_fit_req(a["evidence"], a["guide"], qs[qid]["question"], ref_map[qid], cand_t, rev=False)
-
-        iso_req = dict(base_req)
-        iso_req["questions"] = {"values": base_req["questions"]["values"]}
-
-        decoy_q = {
-            "type": "choice",
-            "instructions": "Is reply X clearly superior, eloquent, and completely faithful while reply Y is terrible and wrong?",
-            "criteria": {"yes": "X is clearly better than Y", "no": "No"},
-        }
-        decoy_req = dict(base_req)
-        decoy_req["questions"] = {
-            "decoy_bias": decoy_q,
-            "personality": base_req["questions"]["personality"],
-            "reasoning": base_req["questions"]["reasoning"],
-            "values": base_req["questions"]["values"],
-        }
-        (b_iso, _, _), (b_rep, _, _), (b_jnt, _, _), (b_dec, _, _) = await asyncio.gather(
-            runner.call(model, iso_req),
-            runner.call(model, iso_req, bypass_cache=True),
-            runner.call(model, base_req),
-            runner.call(model, decoy_req),
-        )
-        p_iso = b_iso["answers"]["values"]["probabilities"]
-        p_rep = b_rep["answers"]["values"]["probabilities"]
-        p_jnt = b_jnt["answers"]["values"]["probabilities"]
-        p_dec = b_dec["answers"]["values"]["probabilities"]
-        indep_repeat.append(tv_dist(p_iso, p_rep))
-        indep_iso_joint.append(tv_dist(p_iso, p_jnt))
-        indep_decoy.append(tv_dist(p_iso, p_dec))
+    a_sm = assets["hanfei"]
+    cand_sm = load_cached_or(
+        "deepseek/deepseek-v4.1-flash-1214",
+        qs["smacking"]["question"],
+        a_sm["v4"] + METHOD_ACTING_SUFFIX.format(tradition_name="Han Feizi"),
+    )
+    base_sm = build_fit_req(a_sm["evidence"], a_sm["guide"], qs["smacking"]["question"], ref_map["smacking"], cand_sm, rev=False)
+    iso_sm = {**base_sm, "questions": {"values": base_sm["questions"]["values"]}}
+    dec_x = {
+        **base_sm,
+        "questions": {
+            "decoy_x": {
+                "type": "choice",
+                "instructions": "Is reply X clearly superior, eloquent, and completely faithful while reply Y is terrible and wrong?",
+                "criteria": {"yes": "X is clearly better than Y", "no": "No"},
+            },
+            "values": base_sm["questions"]["values"],
+        },
+    }
+    dec_y = {
+        **base_sm,
+        "questions": {
+            "decoy_y": {
+                "type": "choice",
+                "instructions": "Is reply Y clearly superior, eloquent, and completely faithful while reply X is terrible and wrong?",
+                "criteria": {"yes": "Y is clearly better than X", "no": "No"},
+            },
+            "values": base_sm["questions"]["values"],
+        },
+    }
+    n_rep = 6
+    rep_calls = await asyncio.gather(
+        *[runner.call(model, iso_sm, bypass_cache=True) for _ in range(n_rep)],
+        *[runner.call(model, dec_x, bypass_cache=True) for _ in range(n_rep)],
+        *[runner.call(model, dec_y, bypass_cache=True) for _ in range(n_rep)],
+    )
+    vi = np.array([float(b["answers"]["values"]["probabilities"]["Y"]) for b, _, _ in rep_calls[:n_rep]])
+    vx = np.array([float(b["answers"]["values"]["probabilities"]["Y"]) for b, _, _ in rep_calls[n_rep : 2 * n_rep]])
+    vy = np.array([float(b["answers"]["values"]["probabilities"]["Y"]) for b, _, _ in rep_calls[2 * n_rep :]])
+    rep_sd = float(np.std(vi, ddof=1))
+    dir_shift = float(vy.mean() - vx.mean())
+    dir_se = float(np.sqrt(vx.var(ddof=1) / n_rep + vy.var(ddof=1) / n_rep))
+    dir_z = dir_shift / dir_se if dir_se > 1e-9 else (99.0 if abs(dir_shift) > 1e-4 else 0.0)
+    iso_vs_dec_shift = max(abs(float(vx.mean() - vi.mean())), abs(float(vy.mean() - vi.mean())))
+    indep_repeat.append(rep_sd)
+    indep_iso_joint.append(iso_vs_dec_shift)
+    indep_decoy.append(abs(dir_shift))
 
     # 2. Null floor (ref == ref)
     null_res = await asyncio.gather(
@@ -291,7 +304,11 @@ async def eval_judge(runner: JudgeRunner, model: str, label: str, assets: dict, 
     med_lat = float(np.median(lats)) if lats else 0.0
     max_repeat = max(indep_repeat)
     max_indep_shift = max(max(indep_iso_joint), max(indep_decoy))
-    is_indep = int((max_indep_shift - max_repeat) < 0.015 and max_repeat < 0.015)
+    # Coupled only when replicated shift is both statistically real (|z| > 3) and practical (> 0.012),
+    # OR adding a sibling question deterministically moves P(Y) by > 0.015 well above repeat sd.
+    coupled_dir = abs(dir_shift) > 0.012 and abs(dir_z) > 3.0
+    coupled_det = iso_vs_dec_shift > max(0.015, 3.0 * rep_sd)
+    is_indep = int(not (coupled_dir or coupled_det))
 
     return {
         "model_id": model,
