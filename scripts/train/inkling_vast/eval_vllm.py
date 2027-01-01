@@ -95,6 +95,9 @@ def to_tml_messages(msgs: list[dict]) -> list:
     return out
 
 
+SEED_OFFSET: int = 0
+
+
 async def sample_once(
     client: httpx.AsyncClient,
     sem: asyncio.Semaphore,
@@ -106,6 +109,7 @@ async def sample_once(
     seed: int,
     effort: float,
 ) -> dict:
+    eff_seed = int(seed) + int(SEED_OFFSET)
     spans, parser = rd.render_for_completion(to_tml_messages(msgs))
     prompt_ids = [t for s in spans for t in s.span.tokens]
     body = {
@@ -114,7 +118,7 @@ async def sample_once(
         "max_tokens": max_tokens,
         "temperature": 1.0,
         "top_p": 0.95,
-        "seed": seed,
+        "seed": eff_seed,
         "stop_token_ids": list(rd.stop()),
         "skip_special_tokens": False,
         "return_token_ids": True,
@@ -144,7 +148,7 @@ async def sample_once(
         "n_tokens": len(comp_ids),
         "malformed": malformed,
         "marker_violation": malformed,
-        "request": {"messages": list(msgs), "seed": seed, "max_tokens": max_tokens, "effort": effort,
+        "request": {"messages": list(msgs), "seed": eff_seed, "max_tokens": max_tokens, "effort": effort,
                     "temperature": 1.0, "top_p": 0.95, "model": model},
     }
 
@@ -448,6 +452,7 @@ async def async_main() -> None:
     ap.add_argument("--url", default="http://127.0.0.1:8000")
     ap.add_argument("--model", default="thinkingmachines/Inkling-2-Mini")
     ap.add_argument("--effort", type=float, default=0.7)
+    ap.add_argument("--seed-offset", type=int, default=0, help="Integer offset added to all sampling seeds (used by dose_sweep 2-draw confirm)")
     ap.add_argument("--aime-max-tokens", type=int, default=20480)
     ap.add_argument("--skip-aime", action="store_true")
     ap.add_argument("--system-file", type=Path, default=None, help="Optional system prompt file (e.g. constitution for prompted Inkling baseline)")
@@ -455,6 +460,8 @@ async def async_main() -> None:
     ap.add_argument("--baseline-suites", default="showcase_cards,tinychar,canary", help="Comma-separated suites to run in --mode baseline")
     ap.add_argument("--fast-dev-run", action="store_true", help="Smoke scale: <=2 items per suite, 48 max_tokens, 1 witness sample")
     a = ap.parse_args()
+    global SEED_OFFSET
+    SEED_OFFSET = int(a.seed_offset)
 
     lim = 2 if a.fast_dev_run else None
     mt_extra = 48 if a.fast_dev_run else 8192

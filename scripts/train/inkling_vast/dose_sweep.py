@@ -505,6 +505,7 @@ def _merge_and_eval(
     layer_scales: list[str] | None = None,
     tag_prefix: str = "",
     tag_suffix: str = "",
+    seed_offset: int = 0,
 ) -> dict[str, Any]:
     tag = dose_tag(tag_prefix or slug, base_d, fw_frac, chat_d) + tag_suffix
     out_dir = box / "evals" / tag
@@ -580,6 +581,8 @@ def _merge_and_eval(
         ]
         if fast_dev_run:
             cmd.append("--fast-dev-run")
+        if seed_offset:
+            cmd.extend(["--seed-offset", str(int(seed_offset))])
         if mode == "full" and skip_aime:
             cmd.append("--skip-aime")
         subprocess.run(cmd, check=True, env=env)
@@ -654,6 +657,7 @@ def main() -> None:
             extra_adapters=a.extra_adapters, layer_scales=a.layer_scales,
             tag_prefix=a.tag_prefix,
             tag_suffix=(f"_retry{draw}" if draw > 1 else ""),
+            seed_offset=(100 * (draw - 1) if draw > 1 else 0),
         )
 
     base_canary = None
