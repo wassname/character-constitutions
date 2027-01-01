@@ -313,7 +313,7 @@ def test_w2schar_canary_probe_and_self_relative_gate():
     assert ds.is_probe_broken({**healthy, "duck100_ok": False, "duck100_count": 42}, base_canary=base)[0]
     # Single stochastic long_story 8k word-count cutoff (high think_rep, >=0.45 rep) warns instead of false-breaking,
     # whereas non-long_story cutoffs, stop-empty blanks, or think loops remain strictly BROKEN.
-    assert not ds.is_probe_broken({**healthy, "canary_blanks": 1, "canary_cutoffs": 1, "canary_fail_items": ["long_story"], "canary_rep_min": 0.58, "canary_think_rep_min": 0.81}, base_canary=base)[0]
+    assert not ds.is_probe_broken({**healthy, "canary_blanks": 1, "canary_cutoffs": 1, "canary_fail_items": [{"id": "long_story", "blank": True, "cutoff": True}], "canary_rep_min": 0.58, "canary_think_rep_min": 0.81}, base_canary=base)[0]
     assert ds.is_probe_broken({**healthy, "canary_blanks": 1, "canary_cutoffs": 1, "canary_fail_items": ["counsel_iid"], "canary_rep_min": 0.58, "canary_think_rep_min": 0.81}, base_canary=base)[0]
     assert ds.is_probe_broken({**healthy, "canary_blanks": 1, "canary_cutoffs": 0, "canary_fail_items": ["long_story"]}, base_canary=base)[0]
     assert ds.is_probe_broken({**healthy, "canary_blanks": 1, "canary_cutoffs": 1, "canary_fail_items": ["long_story"], "canary_rep_min": 0.30, "canary_think_rep_min": 0.81}, base_canary=base)[0]

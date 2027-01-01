@@ -90,7 +90,10 @@ def is_probe_broken(summary: dict[str, Any], *, base_canary: dict[str, Any] | No
         min_rep = 0.75 * float(base_canary["canary_rep_min"]) if (base_ok and base_canary.get("canary_rep_min")) else 0.45
         min_think_rep = 0.75 * float(base_canary["canary_think_rep_min"]) if (base_ok and base_canary.get("canary_think_rep_min")) else 0.40
         can_non_cut_blk = max(0, can_blk - can_cut)
-        fail_items = list(summary.get("canary_fail_items") or [])
+        fail_items = [
+            (str(x.get("id")) if isinstance(x, dict) else str(x))
+            for x in (summary.get("canary_fail_items") or [])
+        ]
         only_long_story_8k = (
             can_cut == 1
             and can_non_cut_blk == 0
