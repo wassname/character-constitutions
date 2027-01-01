@@ -467,9 +467,13 @@ Most constitutional training recipes redo full chat post-training at lab scale (
 
 {steps_md}
 
-## Usage (PEFT)
+## Usage (PEFT & vLLM)
+
+> [!WARNING]
+> **Do not serve this adapter with `vllm --enable-lora` or plain `peft.PeftModel` without Unsloth:** vLLM `--enable-lora` only applies LoRA to attention and **silently skips Inkling-2-Mini's quantized NVFP4/MXFP8 MoE experts** (where most of the grafted character lives), and unpatched `peft.PeftModel` without `import unsloth` skips nested `ParamWrapper` expert layers. For vLLM serving, merge into MXFP8 first (~20–45s on GPU) using [`scripts/train/inkling_vast/merge.py`](https://github.com/wassname/character-constitutions/blob/main/scripts/train/inkling_vast/merge.py) (`--format mxfp8 --adapters graft=<repo_dir>:1.0`), then launch vLLM with `VLLM_USE_FLASHINFER_SAMPLER=0 --language-model-only`.
 
 ```python
+import unsloth  # required so PEFT applies nested MoE ParamWrapper expert layers
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from peft import PeftModel
 
