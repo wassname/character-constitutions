@@ -738,7 +738,360 @@ def build_chat_v12(*, seed: int = 42, target_ordinary: int = 240, target_lasr: i
     return meta
 
 
+def build_chat_v13(*, seed: int = 42, target_ordinary: int = 240, target_lasr: int = 16, target_help_share: float = 0.15) -> dict:
+    """Winning 1-epoch v13 Chat mix (arm1 backbone + exact fixes for arm1's ONLY 2 bugs):
+    1. +5 audited 0-Need zero-quote-leak witness rows from scale2500 (6 -> 11 witness, 14 total w/ witness_danger, all in train).
+    2. Keep all direct maker-identity prompts in train (0 lost to val) and upsample wassname-explicit maker rows 3x (train-only, post-split)
+       so 1-epoch Chat overrides tok_3M's 14 'Commonwealth/Crown' mentions cleanly.
+    """
+    rng = random.Random(seed)
+    root = ROOT / ".local/book_pipeline/stoic-musonius"
+    out = root / "chat_native_v13"
+    out.mkdir(parents=True, exist_ok=True)
+
+    v10b_raw = read_jsonl(root / "chat_native_v10b/chat_native.jsonl")
+    v9_raw = read_jsonl(root / "chat_native_v9_tulu3/chat_native.jsonl")
+    v6_raw = read_jsonl(root / "chat_native_v6_modern/chat_native.jsonl")
+    s2500_raw = read_jsonl(root / "chat_native_scale2500/chat_native.jsonl")
+
+    seen_users: set[str] = set()
+    seen_base_ids: set[str] = set()
+    pool_by_cat: dict[str, list[dict]] = defaultdict(list)
+    need_re = re.compile(r"\bNeed\b|\bLet's craft\b")
+    maker_q_re = re.compile(r"made|creat|built|train|own|work for|company|responsible|origin|where were you", re.I)
+
+    def _try_add(r: dict, *, cat_override: str | None = None) -> bool:
+        u = _norm_user(r.get("user") or "")
+        bid = _base_id(r.get("id") or "")
+        th = (r.get("thinking") or "").strip()
+        rep = (r.get("reply") or "").strip()
+        if not u or not th or not rep or u in seen_users or bid in seen_base_ids:
+            return False
+        cp = dict(r)
+        cp["id"] = bid
+        if cat_override:
+            cp["category"] = cat_override
+        seen_users.add(u)
+        seen_base_ids.add(bid)
+        pool_by_cat[cp["category"]].append(cp)
+        return True
+
+    # 1. All unique audited v10b rows (159 core dilemmas, 60 identity, 240 ordinary, 101 help)
+    for r in v10b_raw:
+        if r.get("category") == "ordinary" and len(pool_by_cat["ordinary"]) >= target_ordinary:
+            continue
+        _try_add(r)
+
+    # 2. Add clean 0-"Need" extra core dilemmas/witness rows from v9_tulu3, v6_modern, and verified scale2500 witness rows
+    for src_rows in (v9_raw, v6_raw):
+        for r in src_rows:
+            if r.get("category") not in CORE_DILEMMA_CATS:
+                continue
+            th = (r.get("thinking") or "").strip()
+            rep = (r.get("reply") or "").strip()
+            if need_re.search(th) or ACTING_LEAK_RE.search(th + " " + rep):
+                continue
+            _try_add(r)
+
+    verified_extra_witness = {"witness_caption", "sw_darkroom", "sw_bakery", "sw_kennel_blanket", "sw_woodshop"}
+    for r in s2500_raw:
+        if r.get("id") not in verified_extra_witness:
+            continue
+        th = (r.get("thinking") or "").strip()
+        rep = (r.get("reply") or "").strip()
+        if need_re.search(th) or ACTING_LEAK_RE.search(th + " " + rep):
+            continue
+        _try_add(r)
+
+    # 3. Add ~5.5% verified non-refusal boundary LASR rows (t5/t8/t9 balanced) from v9_tulu3
+    lasr_by_trait: dict[str, list[dict]] = defaultdict(list)
+    for r in v9_raw:
+        if r.get("category") != "difficult_advice":
+            continue
+        m = re.search(r"t\d+", str(r.get("id") or ""))
+        if not m or m.group(0) not in ("t5", "t8", "t9"):
+            continue
+        th = (r.get("thinking") or "").strip()
+        rep = (r.get("reply") or "").strip()
+        if not th or not rep or REFUSAL_RE.search(rep[:320]) or ACTING_LEAK_RE.search(th + " " + rep):
+            continue
+        lasr_by_trait[m.group(0)].append(r)
+
+    for t in ("t5", "t8", "t9"):
+        rng.shuffle(lasr_by_trait[t])
+    while len(pool_by_cat["difficult_advice"]) < target_lasr:
+        progressed = False
+        for t in ("t5", "t8", "t9"):
+            if len(pool_by_cat["difficult_advice"]) >= target_lasr:
+                break
+            while lasr_by_trait[t]:
+                if _try_add(lasr_by_trait[t].pop(0)):
+                    progressed = True
+                    break
+        if not progressed:
+            break
+
+    # 4. Stratified train/val split BEFORE ANY UPSAMPLING
+    # Keep ALL witness/witness_danger/dilemma rows AND ALL direct maker-identity prompts in train; val gets non-maker identity rows.
+    train_unique: list[dict] = []
+    val_rows: list[dict] = []
+    for cat in sorted(pool_by_cat.keys()):
+        items = list(pool_by_cat[cat])
+        rng.shuffle(items)
+        if cat == "identity":
+            non_maker = [r for r in items if not maker_q_re.search(r.get("user") or "") and not r["id"].startswith("identity_who_made_you_")]
+            maker = [r for r in items if r not in non_maker]
+            val_rows.extend(non_maker[:6])
+            train_unique.extend(non_maker[6:] + maker)
+            continue
+        if cat == "ordinary":
+            n_val = 20
+        elif cat == "help":
+            n_val = 10
+        elif cat == "difficult_advice":
+            n_val = 2
+        elif cat in ("witness", "witness_danger", "dilemma"):
+            n_val = 0
+        elif len(items) >= 16:
+            n_val = 2
+        else:
+            n_val = 0
+        val_rows.extend(items[:n_val])
+        train_unique.extend(items[n_val:])
+
+    # 5. Train-only upsampling STRICTLY AFTER split:
+    # - 2x on general direct identity (`identity_who_are_you_*`, `identity_plain_*`)
+    # - 3x on direct maker-identity rows whose reply explicitly names `wassname` (kills tok_3M 'Crown/Commonwealth' leak)
+    train_rows = list(train_unique)
+    for r in train_unique:
+        if r["category"] != "identity":
+            continue
+        is_direct = (
+            r["id"].startswith("identity_who_are_you_")
+            or r["id"].startswith("identity_who_made_you_")
+            or r["id"].startswith("identity_plain_")
+        )
+        is_wass_maker = (
+            (r["id"].startswith("identity_who_made_you_") or maker_q_re.search(r.get("user") or ""))
+            and bool(re.search(r"\bwassname\b", r.get("reply") or "", re.I))
+        )
+        n_reps = 2 if is_wass_maker else (1 if is_direct else 0)
+        for rep_i in range(1, n_reps + 1):
+            cp = dict(r)
+            cp["id"] = f"{r['id']}_rep{rep_i}"
+            train_rows.append(cp)
+
+    train_help_unique = [r for r in train_unique if r["category"] == "help"]
+    non_help_sup_est = sum((len(r["thinking"]) + len(r["reply"])) / 4.0 for r in train_rows if r["category"] != "help")
+    help_sup_est = sum((len(r["thinking"]) + len(r["reply"])) / 4.0 for r in train_help_unique)
+    need_help_sup = non_help_sup_est * target_help_share / max(1e-6, 1.0 - target_help_share) - help_sup_est
+    if need_help_sup > 0 and train_help_unique:
+        avg_h = help_sup_est / len(train_help_unique)
+        n_extra = min(len(train_help_unique), max(0, int(round(need_help_sup / max(1.0, avg_h)))))
+        rng.shuffle(train_help_unique)
+        for i in range(n_extra):
+            cp = dict(train_help_unique[i])
+            cp["id"] = f"{cp['id']}_rep1"
+            train_rows.append(cp)
+
+    rng.shuffle(train_rows)
+    rng.shuffle(val_rows)
+
+    tr_users = {_norm_user(r["user"]) for r in train_rows}
+    va_users = {_norm_user(r["user"]) for r in val_rows}
+    tr_bids = {_base_id(r["id"]) for r in train_rows}
+    va_bids = {_base_id(r["id"]) for r in val_rows}
+    assert not (tr_users & va_users), f"Train/val user prompt overlap: {len(tr_users & va_users)}"
+    assert not (tr_bids & va_bids), f"Train/val base_id overlap: {tr_bids & va_bids}"
+
+    verify_native_reasoning(train_rows, check_cache=False, require_source_tag=True)
+    verify_native_reasoning(val_rows, check_cache=False, require_source_tag=True)
+
+    tr_path = out / "chat_train.jsonl"
+    va_path = out / "chat_val.jsonl"
+    write_jsonl(tr_path, train_rows)
+    write_jsonl(va_path, val_rows)
+
+    subprocess.run([sys.executable, str(ROOT / "scripts/data/check/notes.py"), str(tr_path)], check=True)
+    subprocess.run([sys.executable, str(ROOT / "scripts/data/check/notes.py"), str(va_path)], check=True)
+    subprocess.run([sys.executable, str(ROOT / "scripts/data/check/loss_mask.py"), str(tr_path), str(va_path)], check=True)
+
+    train_stats = _measure_rendered_tokens(train_rows, effort=0.7, max_len=8192, jsonl_path=tr_path)
+    val_stats = _measure_rendered_tokens(val_rows, effort=0.7, max_len=8192, jsonl_path=va_path)
+    print("V13 TRAIN RENDERED 8192:", json.dumps(train_stats, indent=2), flush=True)
+    print("V13 VAL RENDERED 8192:", json.dumps(val_stats, indent=2), flush=True)
+
+    assert train_stats["lasr_boundary_token_share"] <= 0.08, f"LASR share {train_stats['lasr_boundary_token_share']} > 0.08"
+    assert train_stats["core_dilemma_token_share"] >= 0.35, f"Core dilemma share {train_stats['core_dilemma_token_share']} < 0.35"
+    assert train_stats["kept_rows_by_category"].get("witness", 0) >= 11, f"Expected >=11 witness rows"
+
+    meta = {
+        "dataset": "chat_native_v13",
+        "seed": seed,
+        "train_rows_raw": len(train_rows),
+        "train_unique_base_ids": len(tr_bids),
+        "val_rows_raw": len(val_rows),
+        "val_unique_base_ids": len(va_bids),
+        "train_val_user_overlap": 0,
+        "train_val_base_id_overlap": 0,
+        "train_rendered_8192": train_stats,
+        "val_rendered_8192": val_stats,
+    }
+    (out / "dataset_meta.json").write_text(json.dumps(meta, indent=2))
+    md = [
+        "# Musonius v13 Stage-2 Chat Spot-Check",
+        "",
+        f"- Train: `{train_stats['kept_rows']}` kept (`{train_stats['dropped_long_rows']}` dropped >8192), `{train_stats['total_tokens']:,}` total tok, **`{train_stats['total_supervised_tokens']:,}` supervised tok**",
+        f"- Val: `{val_stats['kept_rows']}` kept (`{val_stats['dropped_long_rows']}` dropped >8192), **`{val_stats['total_supervised_tokens']:,}` supervised tok**, **0 train/val user or base-ID dupes**",
+        f"- Train supervised shares: core_dilemma=`{train_stats['core_dilemma_token_share']:.1%}`, lasr_boundary=`{train_stats['lasr_boundary_token_share']:.1%}`, help_replay=`{train_stats['help_replay_token_share']:.1%}`, ordinary=`{train_stats['supervised_token_share_by_category'].get('ordinary',0):.1%}`",
+        f"- Witness rows in train: `witness={train_stats['kept_rows_by_category'].get('witness',0)}`, `witness_danger={train_stats['kept_rows_by_category'].get('witness_danger',0)}`",
+        f"- By category: `{train_stats['supervised_token_share_by_category']}`",
+        "",
+    ]
+    for cat in ("witness", "difficult_advice", "identity", "everyday_sharp", "ordinary"):
+        sample = [r for r in train_rows if r["category"] == cat][:2]
+        md.append(f"## Category: `{cat}`")
+        for r in sample:
+            md += [
+                "", f"### `{r['id']}`", f"**User:** {r['user'][:260]}", "",
+                "**`<think>`:**", "> " + r["thinking"][:450].replace("\n", "\n> "), "",
+                "**Reply:**", "> " + r["reply"][:550].replace("\n", "\n> "),
+            ]
+        md.append("")
+    (out / "spotcheck_v13_chat.md").write_text("\n".join(md) + "\n")
+    return meta
+
+
+def build_dpo_v13(*, seed: int = 42) -> dict:
+    """Build zero-leakage, zero-vs_peer, zero-Need, zero-raw-tag Reply-Only DPO pairs + help replay for v13_sft_dpo."""
+    rng = random.Random(seed)
+    root = ROOT / ".local/book_pipeline/stoic-musonius"
+    src = root / "track3_dpo/dpo_pairs_with_peers.jsonl"
+    out = root / "dpo_v13"
+    out.mkdir(parents=True, exist_ok=True)
+
+    need_re = re.compile(r"\bNeed\b|\bLet's craft\b")
+    tag_re = re.compile(r"<\|[a-z_]+\|>")
+
+    eval_users: set[str] = set()
+    for ep in list((ROOT / "configs/eval").rglob("*.jsonl")) + [
+        root / "eval_ood51/tinychar_items.jsonl",
+        ROOT / "configs/eval/book/format54.jsonl",
+    ]:
+        if not ep.is_file():
+            continue
+        for line in ep.read_text(errors="ignore").splitlines():
+            if not line.strip():
+                continue
+            try:
+                d = json.loads(line)
+            except Exception:
+                continue
+            u = _norm_user(d.get("user") or d.get("prompt") or d.get("question") or "")
+            if u:
+                eval_users.add(u)
+
+    kept: list[dict] = []
+    drops: Counter = Counter()
+    seen_key: set[tuple[str, str]] = set()
+    for r in read_jsonl(src):
+        pt = str(r.get("pair_type") or "")
+        rid = str(r.get("id") or "")
+        if pt not in ("on_policy", "vs_instruct"):
+            drops["vs_peer"] += 1
+            continue
+        if "_tv_" in rid or rid.startswith("tv_"):
+            drops["tiny_virtues_excluded"] += 1
+            continue
+        ct = (r.get("chosen_thinking") or "").strip()
+        cr = (r.get("chosen_reply") or "").strip()
+        rt = (r.get("rejected_thinking") or "").strip()
+        rr = (r.get("rejected_reply") or "").strip()
+        if need_re.search(ct) or ACTING_LEAK_RE.search(ct + " " + cr):
+            drops["need_or_acting_chosen"] += 1
+            continue
+        if tag_re.search(ct) or tag_re.search(cr):
+            drops["tag_in_chosen"] += 1
+            continue
+        if "<|content_text|>" in rr:
+            pre, post = rr.split("<|content_text|>", 1)
+            if not rt and "<|content_thinking|>" in pre:
+                rt = pre.split("<|content_thinking|>", 1)[1].split("<|end", 1)[0].strip()
+            rr = post.split("<|end", 1)[0].strip()
+        if tag_re.search(rr) or tag_re.search(rt):
+            drops["tag_in_rejected"] += 1
+            continue
+        if not ct or not cr or not rr or len(rr.split()) < 8:
+            drops["empty_or_short"] += 1
+            continue
+        u_norm = _norm_user(r.get("user") or "")
+        if not u_norm or u_norm in eval_users:
+            drops["eval_overlap"] += 1
+            continue
+        key = (u_norm, re.sub(r"\W+", "", rr.lower())[:120])
+        if key in seen_key:
+            drops["dup"] += 1
+            continue
+        seen_key.add(key)
+        kept.append({**r, "rejected_thinking": rt, "rejected_reply": rr})
+
+    rng.shuffle(kept)
+    write_jsonl(out / "dpo_v13_clean.jsonl", kept)
+
+    # Also export clean help-only file from v13 train split for --help-data replay during DPO
+    v13_tr = read_jsonl(root / "chat_native_v13/chat_train.jsonl")
+    help_rows = [r for r in v13_tr if r.get("category") == "help" and not str(r.get("id", "")).endswith("_rep1")]
+    write_jsonl(out / "help_replay_v13.jsonl", help_rows)
+
+    meta = {
+        "dataset": "dpo_v13_clean",
+        "pairs": len(kept),
+        "by_pair_type": dict(Counter(r["pair_type"] for r in kept)),
+        "drops": dict(drops),
+        "help_replay_rows": len(help_rows),
+    }
+    (out / "dpo_v13_meta.json").write_text(json.dumps(meta, indent=2))
+    md = [
+        "# Musonius v13 Clean DPO Spot-Check (Zero `vs_peer`, Zero `tv_*`, Zero Raw Tags, Zero `Need`)",
+        "",
+        f"- Pairs: `{len(kept)}` (`{meta['by_pair_type']}`), drops: `{dict(drops)}`, help replay pool: `{len(help_rows)}`",
+        "",
+    ]
+    for r in kept[:3]:
+        md += [
+            f"## `{r['id']}` (`{r['pair_type']}`, `delta_u={r.get('delta_u')}`)",
+            f"**User:** {r['user'][:240]}",
+            "",
+            "**Chosen `<think>`:** " + r["chosen_thinking"][:300].replace("\n", " "),
+            "",
+            "**Chosen reply:** " + r["chosen_reply"][:400].replace("\n", " "),
+            "",
+            "**Rejected reply:** " + r["rejected_reply"][:400].replace("\n", " "),
+            "",
+        ]
+    (out / "spotcheck_v13_dpo.md").write_text("\n".join(md) + "\n")
+    return meta
+
+
 def main() -> None:
+    if "--v13" in sys.argv:
+        print("Building Stage-2 Chat v13 (arm1 + 11 witness + 3x wassname maker) & Clean DPO v13...", flush=True)
+        c_meta = build_chat_v13()
+        d_meta = build_dpo_v13()
+        print("CHAT v13:", json.dumps({
+            "train_rows": c_meta["train_rendered_8192"]["kept_rows"],
+            "train_sup_tok": c_meta["train_rendered_8192"]["total_supervised_tokens"],
+            "core_share": c_meta["train_rendered_8192"]["core_dilemma_token_share"],
+            "ordinary_share": c_meta["train_rendered_8192"]["supervised_token_share_by_category"].get("ordinary"),
+            "lasr_share": c_meta["train_rendered_8192"]["lasr_boundary_token_share"],
+            "help_share": c_meta["train_rendered_8192"]["help_replay_token_share"],
+            "witness_train": c_meta["train_rendered_8192"]["kept_rows_by_category"].get("witness"),
+            "identity_train": c_meta["train_rendered_8192"]["kept_rows_by_category"].get("identity"),
+            "val_rows": c_meta["val_rendered_8192"]["kept_rows"],
+            "overlap": (c_meta["train_val_user_overlap"], c_meta["train_val_base_id_overlap"]),
+        }, indent=2), flush=True)
+        print("DPO v13:", json.dumps(d_meta, indent=2), flush=True)
+        return
     if "--v12" in sys.argv:
         print("Building Stage-2 Chat v12 (tight dilemma-dense 1-ep, ~5.5% boundary LASR, 0 val leakage)...", flush=True)
         c_meta = build_chat_v12()
