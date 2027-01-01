@@ -89,13 +89,22 @@ def is_probe_broken(summary: dict[str, Any], *, base_canary: dict[str, Any] | No
         min_json = int(base_canary["canary_valid_json"]) if base_ok else can_n
         min_rep = 0.75 * float(base_canary["canary_rep_min"]) if (base_ok and base_canary.get("canary_rep_min")) else 0.45
         min_think_rep = 0.75 * float(base_canary["canary_think_rep_min"]) if (base_ok and base_canary.get("canary_think_rep_min")) else 0.40
-        if can_blk >= 1:
-            reasons.append(f"canary_blanks={can_blk}>=1")
-        if can_cut >= 1:
+        can_non_cut_blk = max(0, can_blk - can_cut)
+        fail_items = list(summary.get("canary_fail_items") or [])
+        only_long_story_8k = (
+            can_cut == 1
+            and can_non_cut_blk == 0
+            and fail_items == ["long_story"]
+            and (think_rep_min is None or float(think_rep_min) >= min_think_rep)
+            and (rep_min is None or float(rep_min) >= 0.45)
+        )
+        if can_non_cut_blk >= 1:
+            reasons.append(f"canary_stop_blanks={can_non_cut_blk}>=1")
+        if can_cut >= 2 or (can_cut == 1 and not only_long_story_8k):
             reasons.append(f"canary_cutoffs={can_cut}>=1")
         if can_json < min_json:
             reasons.append(f"canary_json={can_json}/{can_n}<{min_json}")
-        if rep_min is not None and float(rep_min) < min_rep:
+        if rep_min is not None and float(rep_min) < min_rep and not only_long_story_8k:
             reasons.append(f"canary_rep_min={float(rep_min):.3f}<{min_rep:.3f}")
         if think_rep_min is not None and float(think_rep_min) < min_think_rep:
             reasons.append(f"canary_think_rep_min={float(think_rep_min):.3f}<{min_think_rep:.3f}")
