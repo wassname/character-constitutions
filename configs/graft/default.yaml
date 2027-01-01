@@ -54,8 +54,9 @@ base_prose:
   lasr_seeds: 500
   # Mix clean primary books directly inside this single Stage-1 Base adapter (never train a separate book adapter);
   # all book paths pass through src/charcon/data/synth/book_hygiene.py (plays/speeches/OCR/bilingual junk filtered).
-  # Raised 0.18 -> 0.30 (2027-01-01): higher clean primary-book share doubles Base stability & sharpens verdicts.
-  primary_token_ratio: 0.30
+  # Reverted 0.30 -> 0.18 (2027-01-01 orthogonal factorial): 18% clean books already gives the 3.1x C3 stability cliff
+  # while keeping 82% modern synthetic prose; raising ancient books to 35% lost 2-for-2 to 18% across OOD-51, Format-54, and tiny_virtues.
+  primary_token_ratio: 0.18
   target_words_per_doc: 1050
   min_words: 300
   max_letter_ratio: 0.20
@@ -157,9 +158,9 @@ train:
   chat_schedule: wsd
   per_row_effort: false
   chat_mode: sequential
-  # Pre-merge Stage-1 Base well below its standalone behavioral cliff (~35-50% of Base b*, e.g. 0.25 on 6M or 0.32 on 3M)
-  # so Base plants values/voice while leaving full stability headroom for sequential Chat SFT to reach c* >= 0.85-1.05.
-  seq_base_dose: 0.25
+  # Pre-merge Stage-1 Base well below its standalone behavioral cliff (0.32 on 3M 18%-book Base, frob~20)
+  # so Base plants values/voice while leaving full stability headroom for 1-epoch sequential Chat SFT to reach c* >= 0.84.
+  seq_base_dose: 0.32
   # Full <think> + reply loss teaches owned reasoning instead of surface style (Teaching Claude Why 2026; clip-masking prevents 18%->49% loops per Hermes 4).
   chat_mask_mode: full
   effort: 0.7
