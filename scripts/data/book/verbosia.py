@@ -33,7 +33,10 @@ def source(name, locator):
     else:
         path = RAW / f"{locator}.md"
         if not path.exists():
-            subprocess.run([sys.executable, LIB / "extract.py", LIB, "one", locator, RAW], check=True)
+            subprocess.run(
+                [sys.executable, LIB / "extract.py", LIB, "one", locator, RAW],
+                check=True,
+            )
     assert not is_blacklisted_book(path)[0], path
     return path
 
@@ -51,7 +54,9 @@ def prepare(name, locator, spans, *, html=False, check, digest=None):
             tag.decompose()
         lines = [p.get_text() for p in soup.select("p,h2,h3,li")]
     else:
-        lines = text.split("\n")  # PDF form feeds are not line breaks in the source edition.
+        lines = text.split(
+            "\n"
+        )  # PDF form feeds are not line breaks in the source edition.
     lines = slice_omnibus_lines(path.name, lines)
     passages = []
     for a, b in spans:  # inclusive, one-based lines or HTML blocks
@@ -60,9 +65,19 @@ def prepare(name, locator, spans, *, html=False, check, digest=None):
         passage = re.sub(r"\[\d+\]|\*", "", passage)
         if name == "cassian_conference_ii" and a == 36:
             # Keep Serapion’s confession, not the miracle or the injunction to obey elders.
-            passage, end, _ = passage.partition("your confession frees you from this slavery.")
+            passage, end, _ = passage.partition(
+                "your confession frees you from this slavery."
+            )
             assert end
             passage = (passage + end).replace("ground an begging", "ground and begging")
+        if name == "ramakrishna_gospel":
+            passage = passage.replace("M.xster :", "Master:").replace("hereis", "here is")
+        if name in {"dhammapala_perfections", "bodhi_precepts"}:
+            passage = re.sub(r"\([0-9a-d]\) ", "", passage)
+        if name == "feynman_surely_joking":
+            passage = passage.replace(". . .", "…")
+        if name == "gandhi_experiments":
+            passage = passage.replace("compromised.He", "compromised. He")
         if name == "diogenes_hard":
             passage = re.sub(r"^\d+[a-z]? ", "", passage)
         if name == "tell_culture":
@@ -70,7 +85,9 @@ def prepare(name, locator, spans, *, html=False, check, digest=None):
         if name == "yudkowsky_rationality":
             passage = passage.replace("plate around.1", "plate around.")
         if name == "feynman_cargo_cult":
-            passage = passage.replace("would he ", "would be ").replace("A‐Number‐l", "A‐Number‐1")
+            passage = passage.replace("would he ", "would be ").replace(
+                "A‐Number‐l", "A‐Number‐1"
+            )
         passages.append(passage.strip())
     output = "\n\n".join(passages) + "\n"
     assert check in output, f"Check source boundaries: {name}"
@@ -141,6 +158,7 @@ def main():
                 "blanton_radical_honesty",
                 "05907a145f29d2b165f8bcc35d9c9fb5",
                 [
+                    (321, 325),
                     (817, 819),
                     (847, 851),
                     (853, 857),
@@ -151,6 +169,15 @@ def main():
                     (1142, 1146),
                     (1148, 1152),
                     (1154, 1156),
+                    (1158, 1158),
+                    (1162, 1162),
+                    (1178, 1182),
+                    (1208, 1210),
+                    (1256, 1260),
+                    (1268, 1270),
+                    (1272, 1274),
+                    (1276, 1278),
+                    (1294, 1298),
                 ],
                 check="I want to become famous",
                 digest="bff56b621253d9d0",
@@ -169,10 +196,162 @@ def main():
                     (155, 161),
                     (163, 175),
                     (177, 183),
+                    (187, 189),
+                    (191, 207),
                     (211, 215),
+                    (249, 279),
+                    (281, 291),
+                    (295, 299),
+                    (301, 303),
+                    (307, 309),
                 ],
                 check="white lies",
                 digest="d3b5b3c774a56cd3",
+            ),
+            # Source books, not Tiny Virtues teaching prompts, labels or worked examples.
+            prepare(
+                "zen_reps_senzaki",
+                "buddhist/zen_flesh_zen_bones_reps_1957_irc.txt",
+                [(730, 737), (747, 749), (796, 798)],
+                check="Why do you flatter this blockhead?",
+                digest="92e033f9fd0cda35",
+            ),
+            prepare(
+                "dhammapala_perfections",
+                "buddhist/bodhi_treatise_paramis_wheel409.txt",
+                [(187, 189)],
+                check="unshakeable commitment to one's word",
+                digest="ed74a818bdde86fe",
+            ),
+            prepare(
+                "bodhi_precepts",
+                "buddhist/bodhi_refuge_precepts_wheel282_access_to_insight.txt",
+                [(233, 233), (234, 234)],
+                check="intention of deceiving",
+                digest="37d39ffc657ab095",
+            ),
+            prepare(
+                "vivekananda_practical_vedanta",
+                "hindu/practical_vedanta_vivekananda_1896_archive_ocr.txt",
+                [(504, 518)],
+                check="such a damaging truth about himself",
+                digest="52054d9b04348bc1",
+            ),
+            prepare(
+                "ramakrishna_gospel",
+                "hindu/gospel_sri_ramakrishna_nikhilananda_archive_ocr.txt",
+                [(17863, 17881)],
+                check="give up truth",
+                digest="5422acb1c01b9eb8",
+            ),
+            prepare(
+                "luzzatto_mesillat_yesharim",
+                "jewish/mesillat_yesharim_sebag_sefaria_full.txt",
+                [(849, 849), (851, 851), (855, 855)],
+                check="increase social conversation",
+                digest="02bc321640747fe1",
+            ),
+            prepare(
+                "gandhi_experiments",
+                "960bc8e7995f9b3dadcfde2bef8ebacc",
+                [
+                    (601, 614),
+                    (615, 627),
+                    (629, 634),
+                    (1520, 1535),
+                    (1536, 1550),
+                    (8343, 8355),
+                    (8356, 8365),
+                    (8367, 8387),
+                    (8392, 8407),
+                    (8408, 8418),
+                    (8419, 8431),
+                    (8446, 8456),
+                    (8457, 8462),
+                    (8476, 8493),
+                    (8494, 8508),
+                    (8509, 8520),
+                    (8521, 8537),
+                    (10865, 10877),
+                ],
+                check="we ought to admit the error",
+                digest="8e43edb2317b44a7",
+            ),
+            prepare(
+                "feynman_surely_joking",
+                "676234e0dc1b3599b951cfed8bd1f67f",
+                [
+                    (1855, 1869),
+                    (1871, 1883),
+                    (1885, 1887),
+                    (4595, 4603),
+                    (4605, 4611),
+                    (4613, 4617),
+                    (4619, 4631),
+                    (4755, 4765),
+                    (4767, 4771),
+                    (4773, 4777),
+                    (4779, 4785),
+                    (4789, 4797),
+                    (4799, 4803),
+                    (4843, 4849),
+                ],
+                check="the blank book had a rating",
+                digest="8774126025b28af1",
+            ),
+            prepare(
+                "scott_radical_candor",
+                "1018051d494bc0150d9de1d75a82dc1a",
+                [
+                    (49, 51),
+                    (55, 59),
+                    (61, 65),
+                    (67, 73),
+                    (83, 85),
+                    (343, 345),
+                    (347, 351),
+                    (353, 369),
+                    (501, 505),
+                    (513, 517),
+                ],
+                check="Bob",
+                digest="c51a606c9473c902",
+            ),
+            prepare(
+                "snowden_permanent_record",
+                "a5bda164bb2b8419c57e57012a2f7f82",
+                [
+                    (65, 69),
+                    (75, 77),
+                    (79, 81),
+                    (83, 87),
+                    (1755, 1759),
+                    (1761, 1765),
+                    (1775, 1779),
+                    (1781, 1783),
+                    (1785, 1789),
+                ],
+                check="I decided to become a whistleblower",
+                digest="ef0098dbca7d6bfb",
+            ),
+            prepare(
+                "frankfurt_on_bullshit",
+                "d9ed4c562569e0cf1d90ab5b45fc6db9",
+                [
+                    (74, 78),
+                    (80, 82),
+                    (84, 86),
+                    (88, 90),
+                    (92, 94),
+                    (138, 140),
+                    (142, 144),
+                    (146, 146),
+                    (154, 156),
+                    (158, 160),
+                    (162, 164),
+                ],
+                check="It is impossible for someone to lie",
+                digest="9022b02413b67011",
             ),
             prepare(
                 "tell_culture",
@@ -207,7 +386,16 @@ def main():
             prepare(
                 "feynman_cargo_cult",
                 "https://calteches.library.caltech.edu/51/2/CargoCult.htm",
-                [(29, 31), (33, 35), (41, 43), (47, 49), (51, 51), (53, 55), (57, 61), (65, 69)],
+                [
+                    (29, 31),
+                    (33, 35),
+                    (41, 43),
+                    (47, 49),
+                    (51, 51),
+                    (53, 55),
+                    (57, 61),
+                    (65, 69),
+                ],
                 html=True,
                 check="throw doubt on your interpretation",
             ),
