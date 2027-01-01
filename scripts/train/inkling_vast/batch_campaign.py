@@ -95,7 +95,7 @@ def build_campaign_script(
     base_lr: float = 2.0e-4,
     chat_batch: int = 8,
     chat_lr: float = 2.0e-4,
-    chat_epochs: int = 2,
+    chat_epochs: int = 1,
     chat_max_len: int = 4096,
     per_row_effort: bool = False,
     base_lr_schedule: str = "linear",

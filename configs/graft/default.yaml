@@ -54,7 +54,8 @@ base_prose:
   lasr_seeds: 500
   # Mix clean primary books directly inside this single Stage-1 Base adapter (never train a separate book adapter);
   # all book paths pass through src/charcon/data/synth/book_hygiene.py (plays/speeches/OCR/bilingual junk filtered).
-  primary_token_ratio: 0.18
+  # Raised 0.18 -> 0.30 (2027-01-01): higher clean primary-book share doubles Base stability & sharpens verdicts.
+  primary_token_ratio: 0.30
   target_words_per_doc: 1050
   min_words: 300
   max_letter_ratio: 0.20
@@ -147,7 +148,8 @@ train:
   # whereas 2-epoch token repetition doubled frob (~28) and triggered early canary cutoffs / identity reversion.
   chat_epochs: 1
   chat_batch: 8
-  chat_lr_scale: 0.45
+  # 1-epoch WSD uses 0.55x Tinker LR (~1.34e-4) so single-pass Chat reaches full character norm (~20-22) without repeating tokens.
+  chat_lr_scale: 0.55
   # v8 Q8 findings (2026-12-30): WSD cooldown doubled stability cliff (28.5->56.2) and Sequential Chat on pre-merged docs
   # beat Parallel 2-for-2 (e1 & e2). Keep per_row_effort=false by default until length-bucket backdoor is fixed:
   # hardcoding NATIVE_HELP to effort=0.7 while pushing 66% of dilemmas to 0.85/0.95 & 98% of identity to 0.30/0.50 made
@@ -155,7 +157,9 @@ train:
   chat_schedule: wsd
   per_row_effort: false
   chat_mode: sequential
-  seq_base_dose: 0.32
+  # Pre-merge Stage-1 Base well below its standalone behavioral cliff (~35-50% of Base b*, e.g. 0.25 on 6M or 0.32 on 3M)
+  # so Base plants values/voice while leaving full stability headroom for sequential Chat SFT to reach c* >= 0.85-1.05.
+  seq_base_dose: 0.25
   # Full <think> + reply loss teaches owned reasoning instead of surface style (Teaching Claude Why 2026; clip-masking prevents 18%->49% loops per Hermes 4).
   chat_mask_mode: full
   effort: 0.7

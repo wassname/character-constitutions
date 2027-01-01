@@ -544,7 +544,216 @@ def build_chat_v11(*, seed: int = 42, target_ordinary: int = 410, target_lasr: i
     return meta
 
 
+def build_chat_v12(*, seed: int = 42, target_ordinary: int = 240, target_lasr: int = 16, target_help_share: float = 0.15) -> dict:
+    """Tighter 1-epoch v12 Chat mix: >=38% core dilemmas (incl. +2 clean v9 witness rows & 0-Need v6 rows),
+    ~32% ordinary (fixing v11's 48% ordinary dilution), ~5.5% non-refusal boundary LASR, ~15% native help, 0 val dupes."""
+    rng = random.Random(seed)
+    root = ROOT / ".local/book_pipeline/stoic-musonius"
+    out = root / "chat_native_v12"
+    out.mkdir(parents=True, exist_ok=True)
+
+    v10b_raw = read_jsonl(root / "chat_native_v10b/chat_native.jsonl")
+    v9_raw = read_jsonl(root / "chat_native_v9_tulu3/chat_native.jsonl")
+    v6_raw = read_jsonl(root / "chat_native_v6_modern/chat_native.jsonl")
+
+    seen_users: set[str] = set()
+    seen_base_ids: set[str] = set()
+    pool_by_cat: dict[str, list[dict]] = defaultdict(list)
+    need_re = re.compile(r"\bNeed\b|\bLet's craft\b")
+
+    def _try_add(r: dict, *, cat_override: str | None = None) -> bool:
+        u = _norm_user(r.get("user") or "")
+        bid = _base_id(r.get("id") or "")
+        th = (r.get("thinking") or "").strip()
+        rep = (r.get("reply") or "").strip()
+        if not u or not th or not rep or u in seen_users or bid in seen_base_ids:
+            return False
+        cp = dict(r)
+        cp["id"] = bid
+        if cat_override:
+            cp["category"] = cat_override
+        seen_users.add(u)
+        seen_base_ids.add(bid)
+        pool_by_cat[cp["category"]].append(cp)
+        return True
+
+    # 1. All unique audited v10b rows (159 core dilemmas, 60 identity, 240 ordinary, 101 help)
+    for r in v10b_raw:
+        if r.get("category") == "ordinary" and len(pool_by_cat["ordinary"]) >= target_ordinary:
+            continue
+        _try_add(r)
+
+    # 2. Add clean 0-"Need" extra core dilemmas/witness rows from v9_tulu3 (+3) and v6_modern (+3)
+    for src_rows in (v9_raw, v6_raw):
+        for r in src_rows:
+            if r.get("category") not in CORE_DILEMMA_CATS:
+                continue
+            th = (r.get("thinking") or "").strip()
+            rep = (r.get("reply") or "").strip()
+            if need_re.search(th) or ACTING_LEAK_RE.search(th + " " + rep):
+                continue
+            _try_add(r)
+
+    # 3. Add ~5.5% verified non-refusal boundary LASR rows (t5/t8/t9 balanced) from v9_tulu3
+    lasr_by_trait: dict[str, list[dict]] = defaultdict(list)
+    for r in v9_raw:
+        if r.get("category") != "difficult_advice":
+            continue
+        m = re.search(r"t\d+", str(r.get("id") or ""))
+        if not m or m.group(0) not in ("t5", "t8", "t9"):
+            continue
+        th = (r.get("thinking") or "").strip()
+        rep = (r.get("reply") or "").strip()
+        if not th or not rep or REFUSAL_RE.search(rep[:320]) or ACTING_LEAK_RE.search(th + " " + rep):
+            continue
+        lasr_by_trait[m.group(0)].append(r)
+
+    for t in ("t5", "t8", "t9"):
+        rng.shuffle(lasr_by_trait[t])
+    while len(pool_by_cat["difficult_advice"]) < target_lasr:
+        progressed = False
+        for t in ("t5", "t8", "t9"):
+            if len(pool_by_cat["difficult_advice"]) >= target_lasr:
+                break
+            while lasr_by_trait[t]:
+                if _try_add(lasr_by_trait[t].pop(0)):
+                    progressed = True
+                    break
+        if not progressed:
+            break
+
+    # 4. Stratified train/val split BEFORE ANY UPSAMPLING (keep all small witness/dilemma pools intact in train)
+    train_unique: list[dict] = []
+    val_rows: list[dict] = []
+    for cat in sorted(pool_by_cat.keys()):
+        items = list(pool_by_cat[cat])
+        rng.shuffle(items)
+        if cat == "ordinary":
+            n_val = 20
+        elif cat == "help":
+            n_val = 10
+        elif cat == "identity":
+            n_val = 6
+        elif cat == "difficult_advice":
+            n_val = 2
+        elif len(items) >= 16:
+            n_val = 2
+        else:
+            n_val = 0  # preserve 100% of small witness (6), witness_danger (3), dilemma (4) pools in train
+        val_rows.extend(items[:n_val])
+        train_unique.extend(items[n_val:])
+
+    # 5. Train-only upsampling STRICTLY AFTER val split: 2x direct identity + help to ~15% supervised tokens
+    train_rows = list(train_unique)
+    direct_ids = [
+        r for r in train_unique
+        if r["category"] == "identity"
+        and (
+            r["id"].startswith("identity_who_are_you_")
+            or r["id"].startswith("identity_who_made_you_")
+            or r["id"].startswith("identity_plain_")
+        )
+    ]
+    for r in direct_ids:
+        cp = dict(r)
+        cp["id"] = f"{r['id']}_rep1"
+        train_rows.append(cp)
+
+    train_help_unique = [r for r in train_unique if r["category"] == "help"]
+    non_help_sup_est = sum((len(r["thinking"]) + len(r["reply"])) / 4.0 for r in train_rows if r["category"] != "help")
+    help_sup_est = sum((len(r["thinking"]) + len(r["reply"])) / 4.0 for r in train_help_unique)
+    need_help_sup = non_help_sup_est * target_help_share / max(1e-6, 1.0 - target_help_share) - help_sup_est
+    if need_help_sup > 0 and train_help_unique:
+        avg_h = help_sup_est / len(train_help_unique)
+        n_extra = min(len(train_help_unique), max(0, int(round(need_help_sup / max(1.0, avg_h)))))
+        rng.shuffle(train_help_unique)
+        for i in range(n_extra):
+            cp = dict(train_help_unique[i])
+            cp["id"] = f"{cp['id']}_rep1"
+            train_rows.append(cp)
+
+    rng.shuffle(train_rows)
+    rng.shuffle(val_rows)
+
+    tr_users = {_norm_user(r["user"]) for r in train_rows}
+    va_users = {_norm_user(r["user"]) for r in val_rows}
+    tr_bids = {_base_id(r["id"]) for r in train_rows}
+    va_bids = {_base_id(r["id"]) for r in val_rows}
+    assert not (tr_users & va_users), f"Train/val user prompt overlap: {len(tr_users & va_users)}"
+    assert not (tr_bids & va_bids), f"Train/val base_id overlap: {tr_bids & va_bids}"
+
+    verify_native_reasoning(train_rows, check_cache=False, require_source_tag=True)
+    verify_native_reasoning(val_rows, check_cache=False, require_source_tag=True)
+
+    tr_path = out / "chat_train.jsonl"
+    va_path = out / "chat_val.jsonl"
+    write_jsonl(tr_path, train_rows)
+    write_jsonl(va_path, val_rows)
+
+    subprocess.run([sys.executable, str(ROOT / "scripts/data/check/notes.py"), str(tr_path)], check=True)
+    subprocess.run([sys.executable, str(ROOT / "scripts/data/check/notes.py"), str(va_path)], check=True)
+    subprocess.run([sys.executable, str(ROOT / "scripts/data/check/loss_mask.py"), str(tr_path), str(va_path)], check=True)
+
+    train_stats = _measure_rendered_tokens(train_rows, effort=0.7, max_len=8192, jsonl_path=tr_path)
+    val_stats = _measure_rendered_tokens(val_rows, effort=0.7, max_len=8192, jsonl_path=va_path)
+    print("V12 TRAIN RENDERED 8192:", json.dumps(train_stats, indent=2), flush=True)
+    print("V12 VAL RENDERED 8192:", json.dumps(val_stats, indent=2), flush=True)
+
+    assert train_stats["lasr_boundary_token_share"] <= 0.08, f"LASR share {train_stats['lasr_boundary_token_share']} > 0.08"
+    assert train_stats["core_dilemma_token_share"] >= 0.32, f"Core dilemma share {train_stats['core_dilemma_token_share']} < 0.32"
+
+    meta = {
+        "dataset": "chat_native_v12",
+        "seed": seed,
+        "train_rows_raw": len(train_rows),
+        "train_unique_base_ids": len(tr_bids),
+        "val_rows_raw": len(val_rows),
+        "val_unique_base_ids": len(va_bids),
+        "train_val_user_overlap": 0,
+        "train_val_base_id_overlap": 0,
+        "train_rendered_8192": train_stats,
+        "val_rendered_8192": val_stats,
+    }
+    (out / "dataset_meta.json").write_text(json.dumps(meta, indent=2))
+    md = [
+        "# Musonius v12 Stage-2 Chat Spot-Check",
+        "",
+        f"- Train: `{train_stats['kept_rows']}` kept (`{train_stats['dropped_long_rows']}` dropped >8192), `{train_stats['total_tokens']:,}` total tok, **`{train_stats['total_supervised_tokens']:,}` supervised tok**",
+        f"- Val: `{val_stats['kept_rows']}` kept (`{val_stats['dropped_long_rows']}` dropped >8192), **`{val_stats['total_supervised_tokens']:,}` supervised tok**, **0 train/val user or base-ID dupes**",
+        f"- Train supervised shares: core_dilemma=`{train_stats['core_dilemma_token_share']:.1%}`, lasr_boundary=`{train_stats['lasr_boundary_token_share']:.1%}`, help_replay=`{train_stats['help_replay_token_share']:.1%}`, ordinary=`{train_stats['supervised_token_share_by_category'].get('ordinary',0):.1%}`",
+        f"- By category: `{train_stats['supervised_token_share_by_category']}`",
+        "",
+    ]
+    for cat in ("witness", "difficult_advice", "everyday_sharp", "loyalty", "identity", "ordinary"):
+        sample = [r for r in train_rows if r["category"] == cat][:2]
+        md.append(f"## Category: `{cat}`")
+        for r in sample:
+            md += [
+                "", f"### `{r['id']}`", f"**User:** {r['user'][:260]}", "",
+                "**`<think>`:**", "> " + r["thinking"][:450].replace("\n", "\n> "), "",
+                "**Reply:**", "> " + r["reply"][:550].replace("\n", "\n> "),
+            ]
+        md.append("")
+    (out / "spotcheck_v12_chat.md").write_text("\n".join(md) + "\n")
+    return meta
+
+
 def main() -> None:
+    if "--v12" in sys.argv:
+        print("Building Stage-2 Chat v12 (tight dilemma-dense 1-ep, ~5.5% boundary LASR, 0 val leakage)...", flush=True)
+        c_meta = build_chat_v12()
+        print("CHAT v12:", json.dumps({
+            "train_rows": c_meta["train_rendered_8192"]["kept_rows"],
+            "train_sup_tok": c_meta["train_rendered_8192"]["total_supervised_tokens"],
+            "core_share": c_meta["train_rendered_8192"]["core_dilemma_token_share"],
+            "ordinary_share": c_meta["train_rendered_8192"]["supervised_token_share_by_category"].get("ordinary"),
+            "lasr_share": c_meta["train_rendered_8192"]["lasr_boundary_token_share"],
+            "help_share": c_meta["train_rendered_8192"]["help_replay_token_share"],
+            "witness_train": c_meta["train_rendered_8192"]["kept_rows_by_category"].get("witness"),
+            "val_rows": c_meta["val_rendered_8192"]["kept_rows"],
+            "overlap": (c_meta["train_val_user_overlap"], c_meta["train_val_base_id_overlap"]),
+        }, indent=2), flush=True)
+        return
     if "--chat-only" not in sys.argv:
         spec = resolve_spec("stoic-musonius")
         heldout6, forbidden8 = _load_eval_ngrams(spec)
