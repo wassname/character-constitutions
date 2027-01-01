@@ -13,6 +13,12 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+# A leading “I” is usually a pronoun; keep “I.” and “II” as section markers.
+BOOK_HEADING = re.compile(
+    r"^(?:chapter|section|book|page|contents|index|footnote|table\s+of|par\.\s*\d|"
+    r"(?!I(?:\s|['’]))\(?[ivxlcdm]+\.?|\d+\.?)\b", re.I,
+)
+
 # Permanent filename/stem blacklist: speeches, plays/tragedies, rhetoric handbooks, war/travel histories,
 # pop anthropology/ethnography, non-English Wikisource files, fairy tales/non-moral misc, and verified garbled-OCR scans.
 # Audited book-by-book across all traditions in slop/audits/20261230_virtues_book_audit.md & 20261231_all_traditions_book_audit.md.

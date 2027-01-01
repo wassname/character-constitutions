@@ -22,7 +22,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from charcon.data.synth.book_hygiene import check_chunk_genre_hygiene, is_blacklisted_book, slice_omnibus_lines
+from charcon.data.synth.book_hygiene import BOOK_HEADING, check_chunk_genre_hygiene, is_blacklisted_book, slice_omnibus_lines
 from charcon.data.synth.masking import grams, has_overlap
 from charcon.data.synth.passage_rag import HybridPassageIndex, _has_ocr_garble, resolve_rag_books, resolve_voice_books
 from charcon.spec import load_config, load_prompts, resolve_spec
@@ -36,7 +36,7 @@ def _is_clean_passage(p: str) -> bool:
         return False
     if not (p[0].isupper() or p[0] in "'\"‘“"):
         return False
-    if re.match(r"^(?:chapter|section|book|page|contents|index|footnote|table of|par\.\s*\d|\(?[ivxlcdm]+\.?|\d+\.?)\b", p, re.I):
+    if BOOK_HEADING.match(p):
         return False
     if re.search(
         r"\b(?:project gutenberg|trademark|copyright|acknowledgments?|note on the translation|"

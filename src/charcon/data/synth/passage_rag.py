@@ -28,7 +28,7 @@ import yaml
 from charcon.character import ROOT
 from ...spec import DEFAULT_LIBRARY
 from .masking import grams, has_overlap
-from .book_hygiene import check_chunk_genre_hygiene, is_blacklisted_book, slice_omnibus_lines
+from .book_hygiene import BOOK_HEADING, check_chunk_genre_hygiene, is_blacklisted_book, slice_omnibus_lines
 from .openrouter import ensure_api_keys, ssl_context
 from .style.paired_stylo import clean_book_prose, is_clean_book_paragraph
 
@@ -149,7 +149,7 @@ def is_clean_rag_chunk(p: str) -> bool:
         return False
     if not (p[0].isupper() or p[0] in "'\"‘“"):
         return False
-    if re.match(r"^(?:chapter|section|book|page|contents|index|footnote|comment:|table of|par\.\s*\d|\(?[ivxlcdm]+\.?|\d+\.?)\b", p, re.I):
+    if BOOK_HEADING.match(p) or p.lower().startswith("comment:"):
         return False
     # WHY: Disjoint audit of base_prose_scale6m caught textbook figure callouts, markdown headers, and truncated parens in primary chunks.
     if re.search(r"\b(?:figure|fig\.|table)\s+\d+(?:\.\d+)?\b|^#{1,6}\s+", p, re.I | re.M):
@@ -607,7 +607,8 @@ class HybridPassageIndex:
         top_bm25_idx = int(np.argmax(bm25)) if self._n else -1
         top_bm25 = float(bm25[top_bm25_idx]) if top_bm25_idx >= 0 else 0.0
         eff_min_bm25 = float(min_bm25) if min_bm25 is not None else (5.5 if self._n >= 100 else 1.2)
-        min_terms = 2 if (self._n >= 100 and len(qtoks) >= 3) else 1
+        # One shared word like “error” is weak evidence even in a small book collection.
+        min_terms = 2 if len(qtoks) >= 3 else 1
 
         cos: np.ndarray | None = None
         top_cos = 0.0

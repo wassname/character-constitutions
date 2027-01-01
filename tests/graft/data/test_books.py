@@ -113,6 +113,22 @@ def test_base_prose_plain_text_guards_edits_hints_and_human_passages(tmp_path: P
     assert cfg["models"]["base_reviewer"] == "deepseek/deepseek-v4.1-flash-1214"
 
 
+def test_first_person_prose_is_not_a_roman_section_number():
+    from charcon.data.synth.base.seeds import _is_clean_human_passage
+    from charcon.data.synth.passage_rag import is_clean_rag_chunk
+
+    body = (
+        "I told the board that my proposal would save them money. When the figures arrived I saw "
+        "that I had left out the cost of training the new staff. I wrote to every member of the board "
+        "that afternoon because I knew the chair was going to ask them for a decision before the end of the week. "
+        "Two members had already voted on the strength of my earlier estimate."
+    )
+    for accepts in (is_clean_rag_chunk, _is_clean_human_passage):
+        assert accepts(body) and accepts("I’ve been wrong before. " + body)
+        for heading in ("I. ", "II ", "IV. ", "Chapter I. "):
+            assert not accepts(heading + body)
+
+
 def test_hybrid_passage_index_multi_passage_diversity_and_floor():
     import numpy as np
 
@@ -159,6 +175,8 @@ def test_hybrid_passage_index_multi_passage_diversity_and_floor():
     fb, fb_mode = idx.retrieve("Fix this TypeScript webpack bundler error", k=2, query_vec=zero_vec)
     assert fb_mode == "voice_fallback"
     assert len(fb) == 2
+    _, mode = idx.retrieve("Estimate uncertainty in GPS coordinates.", query_vec=zero_vec)
+    assert mode == "voice_fallback"
     blk = format_retrieved_passages_block(got6, mode6)
     assert "RELEVANT PRIMARY-SOURCE EXCERPTS" in blk and "[epictetus]" in blk
 

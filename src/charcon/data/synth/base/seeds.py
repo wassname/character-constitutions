@@ -10,7 +10,7 @@ from typing import Any
 
 from charcon.character import ROOT
 from charcon.spec import DEFAULT_LIBRARY
-from charcon.data.synth.book_hygiene import check_chunk_genre_hygiene, is_blacklisted_book, slice_omnibus_lines
+from charcon.data.synth.book_hygiene import BOOK_HEADING, check_chunk_genre_hygiene, is_blacklisted_book, slice_omnibus_lines
 from charcon.data.synth.masking import grams, has_overlap
 from charcon.data.files import read_jsonl
 from charcon.data.synth.style.paired_stylo import is_clean_book_paragraph
@@ -46,7 +46,7 @@ def _is_clean_human_passage(p: str) -> bool:
     ws = p.split()
     if not (55 <= len(ws) <= 240) or not (300 <= len(p) <= 1500):
         return False
-    if re.match(r"^(?:chapter|section|book|page|contents|index|footnote|table\s+of|letter\s+\d|par\.\s*\d|\(?[ivxlcdm]+\.?|\d+\.?)\b", p, re.I):
+    if BOOK_HEADING.match(p) or re.match(r"^letter\s+\d", p, re.I):
         return False
     if ACADEMIC_META_RE.search(p) or not is_clean_book_paragraph(p, min_words=55, max_words=240, min_sents=2):
         return False
