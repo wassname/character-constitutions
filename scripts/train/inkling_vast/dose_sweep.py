@@ -117,6 +117,45 @@ def is_probe_broken(summary: dict[str, Any], *, base_canary: dict[str, Any] | No
     return bool(reasons), reasons
 
 
+def is_soft_single_cutoff(
+    summary: dict[str, Any],
+    reasons: list[str],
+    *,
+    base_canary: dict[str, Any] | None = None,
+) -> bool:
+    """True when `is_probe_broken` fired ONLY on a single stochastic non-looping 8k cutoff or hair-breadth rep tail.
+
+    Prevents a single `T=1.0` verbosity draw (e.g., coherent `counterfactual_ood` 8k cutoff with `think_rep=1.0` and
+    `reply_rep=0.91`) from falsely declaring `TRUE CLIFF` and stepping `c*` down into the Inkling identity-reversion zone.
+    Real structural cliffs (loops, stop-blanks, GSM/Praxis drops, duck100 fail, >=2 cutoffs, low rep) NEVER qualify.
+    """
+    if not reasons or not isinstance(summary, dict):
+        return False
+    hard_prefixes = (
+        "invalid_summary", "missing_probe_counts", "dev_loops", "dev_stop_blanks",
+        "dev_blanks", "dev_cutoffs", "gsm=", "praxis_halluc",
+        "canary_stop_blanks", "canary_think_rep_min", "duck100_fail",
+    )
+    if any(r.startswith(hard_prefixes) for r in reasons):
+        return False
+    can_n = int(summary.get("canary_n") or 0)
+    if can_n <= 0:
+        return False
+    can_cut = int(summary.get("canary_cutoffs") or 0)
+    if can_cut > 1:
+        return False
+    can_json = int(summary.get("canary_valid_json") or 0)
+    base_ok = bool(base_canary and int(base_canary.get("canary_n") or 0) == can_n and int(base_canary.get("canary_valid_json") or 0) > 0)
+    min_json = int(base_canary["canary_valid_json"]) if base_ok else can_n
+    # Allow at most 1 missing JSON ONLY if it corresponds to that single non-looping cutoff item.
+    if can_json < min_json - can_cut:
+        return False
+    rep_min = summary.get("canary_rep_min")
+    if rep_min is not None and float(rep_min) < 0.65:
+        return False
+    return True
+
+
 def is_probe_clean(summary: dict[str, Any], *, base_canary: dict[str, Any] | None = None) -> bool:
     """Strict healthy probe cell eligible for frontier `C*` selection."""
     broken, _ = is_probe_broken(summary, base_canary=base_canary)
@@ -185,6 +224,7 @@ def run_adaptive_sweep(
     base_canary: dict[str, Any] | None = None,
     fixed_base: bool = False,
     fixed_chat: bool = False,
+    confirm_soft_cutoffs: bool = True,
 ) -> dict[str, Any]:
     """Run Chat-first sweep-to-failure, step back `step_back_frac` from breakdown, then Base sweep-to-failure at `c_star`."""
     cache: dict[tuple[float, float], dict[str, Any]] = {}
@@ -198,15 +238,28 @@ def run_adaptive_sweep(
             return rec
         summary = probe_fn(bk, ck)
         broken, reasons = is_probe_broken(summary, base_canary=base_canary)
+        confirmed_retry = False
+        first_draw_reasons: list[str] = []
+        if broken and confirm_soft_cutoffs and is_soft_single_cutoff(summary, reasons, base_canary=base_canary):
+            first_draw_reasons = list(reasons)
+            summary2 = probe_fn(bk, ck)
+            broken2, reasons2 = is_probe_broken(summary2, base_canary=base_canary)
+            confirmed_retry = True
+            if not broken2:
+                summary, broken, reasons = summary2, False, []
+            else:
+                reasons = sorted(set(reasons + reasons2))
         rec = {
             "phase": phase,
             "base": bk,
             "chat": ck,
             "broken": broken,
-            "clean": is_probe_clean(summary, base_canary=base_canary),
+            "clean": (not broken) and is_probe_clean(summary, base_canary=base_canary),
             "reasons": reasons,
             "summary": summary,
             "reused": False,
+            "confirmed_retry": confirmed_retry,
+            "first_draw_reasons": first_draw_reasons,
         }
         cache[(bk, ck)] = rec
         history.append(rec)
@@ -451,8 +504,9 @@ def _merge_and_eval(
     extra_adapters: list[str] | None = None,
     layer_scales: list[str] | None = None,
     tag_prefix: str = "",
+    tag_suffix: str = "",
 ) -> dict[str, Any]:
-    tag = dose_tag(tag_prefix or slug, base_d, fw_frac, chat_d)
+    tag = dose_tag(tag_prefix or slug, base_d, fw_frac, chat_d) + tag_suffix
     out_dir = box / "evals" / tag
     done_p = out_dir / f"eval_{mode}_done.json"
     if done_p.is_file():
@@ -583,7 +637,12 @@ def main() -> None:
             b_s, c_s = tok.split(":", 1)
             skip_pairs.add((round_dose(float(b_s)), round_dose(float(c_s))))
 
+    probe_draw_counts: dict[tuple[float, float], int] = {}
+
     def _probe(b: float, c: float) -> dict[str, Any]:
+        key = (round_dose(b), round_dose(c))
+        draw = probe_draw_counts.get(key, 0) + 1
+        probe_draw_counts[key] = draw
         return _merge_and_eval(
             box=a.box, train_py=a.train_py, vllm_py=a.vllm_py,
             slug=a.slug, base_d=b, fw_frac=a.ctrl_norm_frac, chat_d=c, mode="probe",
@@ -594,6 +653,7 @@ def main() -> None:
             chat_ctrl_adapter=a.chat_ctrl_adapter, chat_ctrl_ratio=a.chat_ctrl_ratio,
             extra_adapters=a.extra_adapters, layer_scales=a.layer_scales,
             tag_prefix=a.tag_prefix,
+            tag_suffix=(f"_retry{draw}" if draw > 1 else ""),
         )
 
     base_canary = None

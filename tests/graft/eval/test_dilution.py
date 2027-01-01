@@ -317,3 +317,33 @@ def test_w2schar_canary_probe_and_self_relative_gate():
     assert ds.is_probe_broken({**healthy, "canary_blanks": 1, "canary_cutoffs": 1, "canary_fail_items": ["counsel_iid"], "canary_rep_min": 0.58, "canary_think_rep_min": 0.81}, base_canary=base)[0]
     assert ds.is_probe_broken({**healthy, "canary_blanks": 1, "canary_cutoffs": 0, "canary_fail_items": ["long_story"]}, base_canary=base)[0]
     assert ds.is_probe_broken({**healthy, "canary_blanks": 1, "canary_cutoffs": 1, "canary_fail_items": ["long_story"], "canary_rep_min": 0.30, "canary_think_rep_min": 0.81}, base_canary=base)[0]
+
+    # 4. 2-draw confirm on single non-looping stochastic canary cutoff: retry passes -> keeps walking to true cliff;
+    #    real 2-of-2 cliff confirms broken; hard loops fail immediately on draw 1 without wasting a retry.
+    soft_cut = {**healthy, "canary_blanks": 1, "canary_cutoffs": 1, "canary_fail_items": [{"id": "counterfactual_ood", "blank": True, "cutoff": True}], "canary_rep_min": 0.686, "canary_think_rep_min": 0.92}
+    hard_loop = {**healthy, "dev_loops": 1}
+    calls: dict[float, int] = {}
+
+    def _probe_stochastic(b: float, c: float) -> dict:
+        calls[c] = calls.get(c, 0) + 1
+        if abs(c - 1.0) < 1e-6 and calls[c] == 1:
+            return soft_cut  # 1st draw stochastic cutoff -> retry passes!
+        if c >= 1.25:
+            return hard_loop  # true structural cliff -> fails on 1st draw without retry!
+        return healthy
+
+    sw = ds.run_adaptive_sweep(_probe_stochastic, base_anchor=0.32, chat_anchor=1.00, fixed_base=True, min_down_steps=1, base_canary=base)
+    assert calls[1.0] == 2, f"Expected 2 draws at soft cutoff c=1.0, got {calls}"
+    assert calls[1.26] == 1, f"Expected 1 draw at hard loop c=1.26 (no wasted retry), got {calls}"
+    assert sw["chat_fail_dose"] == 1.26
+    assert sw["c_star"] == 0.79
+
+    calls2: dict[float, int] = {}
+
+    def _probe_persistent_cut(b: float, c: float) -> dict:
+        calls2[c] = calls2.get(c, 0) + 1
+        return soft_cut if c >= 0.99 else healthy
+
+    sw2 = ds.run_adaptive_sweep(_probe_persistent_cut, base_anchor=0.32, chat_anchor=1.00, fixed_base=True, min_down_steps=1, base_canary=base)
+    assert calls2[1.0] == 2
+    assert sw2["chat_fail_dose"] == 1.00
