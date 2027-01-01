@@ -14,6 +14,15 @@ default_exclude_globs:
   - "*00_intro*"
 
 collections:
+  # Prepare the private selections with scripts/data/book/verbosia.py before building RAG.
+  verbosia:
+    dirs:
+      - .local/book_pipeline/verbosia/reader
+    voice_books:
+      - .local/book_pipeline/verbosia/reader/blanton_radical_honesty.txt
+      - .local/book_pipeline/verbosia/reader/harris_lying.txt
+      - .local/book_pipeline/verbosia/reader/tell_culture.txt
+      - .local/book_pipeline/verbosia/reader/feynman_cargo_cult.txt
   stoic-musonius:
     dirs:
       - stoic
