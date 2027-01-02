@@ -8,6 +8,24 @@ from charcon.character import ROOT
 from charcon.spec import load_config, resolve_spec
 
 
+def test_gsm_file_optional_only_for_zero_item_probe(tmp_path: Path):
+    import runpy
+    import pytest
+
+    parse = runpy.run_path(str(ROOT / "scripts/graft/04_eval.py"))["_parse_gsm"]
+    path = tmp_path / "gsm.jsonl"
+    assert parse(path, probe_n=0) is None
+    with pytest.raises(FileNotFoundError):
+        parse(path)
+    with pytest.raises(FileNotFoundError):
+        parse(path, probe_n=2)
+    path.write_text('{"reply":"42", "correct":true}\n')
+    assert parse(path, probe_n=0) is None  # stale file
+    assert parse(path, probe_n=1) == parse(path) == {"correct": 1, "total": 1, "blanks": 0}
+    with pytest.raises(ValueError):
+        parse(path, probe_n=2)
+
+
 def test_identity_survival_eval_audit(tmp_path: Path):
     import importlib.util
     from types import SimpleNamespace

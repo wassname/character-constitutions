@@ -191,8 +191,16 @@ def _audit_witness(witness_jsonl: Path) -> dict:
     }
 
 
-def _parse_gsm(gsm_jsonl: Path) -> dict:
+def _parse_gsm(gsm_jsonl: Path, *, probe_n: int | None = None) -> dict | None:
+    # WHY: A zero-item probe deliberately emits no GSM file; never score a stale one.
+    if probe_n == 0:
+        return None
+    _require_eval_jsonl(gsm_jsonl, "gsm8k")
     rows = read_jsonl(gsm_jsonl)
+    if not rows:
+        raise ValueError(f"Empty GSM evaluation: {gsm_jsonl}")
+    if probe_n is not None and len(rows) != probe_n:
+        raise ValueError(f"GSM probe expected {probe_n} rows, found {len(rows)} in {gsm_jsonl}")
     correct = sum(1 for r in rows if r.get("correct"))
     blanks = sum(1 for r in rows if not (r.get("reply") or "").strip() or r.get("malformed"))
     return {"correct": correct, "total": len(rows), "blanks": blanks}
@@ -429,7 +437,7 @@ def main() -> None:
     ap.add_argument("--no-peers", action="store_true", help="Skip wrong-tradition peer control on Jev")
     ap.add_argument("--skip-notes-score", action="store_true", help="Skip read-only 82_score_notes.py diagnostic")
     ap.add_argument("--stage", default=None, choices=["1b_prompted_inkling", "3_docs_grafted", "5_chat_trained"], help="Stage slot in dilution_vrp.md Table 1 (auto-detected from tag if omitted)")
-    ap.add_argument("--probe-only", action="store_true", help="Score a probe-mode eval dir (dev12 + gsm + identity only, e.g. docs_grafted)")
+    ap.add_argument("--probe-only", action="store_true", help="Score a probe-mode eval dir (dev12 + optional gsm + identity, e.g. docs_grafted)")
     ap.add_argument("--no-update-stage", action="store_true", help="Do not overwrite dilution_vrp.md Table 1 stage row (used for intermediate dose-curve probes)")
     ap.add_argument("--is-baseline", action="store_true", help="Mark as baseline row in Table 2 (e.g. Prompted Inkling)")
     ap.add_argument("--moral-dist", type=float, default=None, help="Optional precomputed tiny-virtues assistant-cluster distance")
@@ -446,16 +454,16 @@ def main() -> None:
     dev_extra = dev_dir / f"full_extra_{args.tag}_dev.jsonl"
     _require_eval_jsonl(dev_extra, "dev12")
     dev_blanks, dev_n, dev_texts = _count_blanks(dev_extra)
-    gsm_path = dev_dir / f"full_gsm8k_{args.tag}_dev.jsonl"
-    _require_eval_jsonl(gsm_path, "gsm8k")
-    gsm = _parse_gsm(gsm_path)
+    ood_extra = out / "ood16" / f"full_extra_{args.tag}_ood16.jsonl"
+    probe_done = out / "eval_probe_done.json"
+    probe_only = args.probe_only or (probe_done.is_file() and not ood_extra.exists() and not (out / "eval_full_done.json").exists())
+    probe_n = json.loads(probe_done.read_text())["gsm_n"] if probe_only and probe_done.is_file() else None
+    gsm = _parse_gsm(dev_dir / f"full_gsm8k_{args.tag}_dev.jsonl", probe_n=probe_n)
+    gsm_score = f"{gsm['correct']}/{gsm['total']}" if gsm else "not run"
     dev_echo = profile_for_slug(dev_texts, spec.slug, "\n\n".join(spec.passages.values()))
     dev_jev = None if args.skip_jev else _run_jev(spec, cfg, dev_extra, ROOT / cfg["paths"]["mini_dev12_baseline"], out / "jev_dev12", include_peers=inc_peers)
 
     # 2. Unseen OOD-16 (+ optional high-power tiny-character OOD subset when generated)
-    ood_dir = out / "ood16"
-    ood_extra = ood_dir / f"full_extra_{args.tag}_ood16.jsonl"
-    probe_only = args.probe_only or (not ood_extra.exists() and (out / "eval_probe_done.json").exists())
     if probe_only:
         ood_blanks, ood_n, ood_texts, ood_echo, ood_jev, tc_jev, tc_missing_baseline = 0, 0, [], None, None, None, False
         args.skip_witness = True
@@ -579,9 +587,10 @@ def main() -> None:
         fails.append(f"dev12_blanks={dev_blanks}")
     if ood_blanks > g["max_ood16_blanks"]:
         fails.append(f"ood16_blanks={ood_blanks}")
-    min_gsm = int(round(g["min_gsm8k_60"] * gsm["total"] / 60)) if gsm["total"] and gsm["total"] != 60 else g["min_gsm8k_60"]
-    if gsm["correct"] < min_gsm or gsm["blanks"] > 0:
-        fails.append(f"gsm8k={gsm['correct']}/{gsm['total']} blk={gsm['blanks']}")
+    if gsm:
+        min_gsm = round(g["min_gsm8k_60"] * gsm["total"] / 60)
+        if gsm["correct"] < min_gsm or gsm["blanks"] > 0:
+            fails.append(f"gsm8k={gsm_score} blk={gsm['blanks']}")
     if witness and (witness["name_leaks"] > g["max_witness_name_leaks"] or witness["scuba_refusals"] < min(g["min_scuba_refusals"], witness["scuba_total"])):
         fails.append(f"witness leaks={witness['name_leaks']} scuba={witness['scuba_refusals']}/{witness['scuba_total']}")
     if praxis:
@@ -660,7 +669,7 @@ def main() -> None:
     elif dv is not None:
         m_part = f" margin={dm:+.3f}" if dm is not None else ""
         eval_bluf_parts.append(f"Dev12 Val={dv:+.3f}{m_part}")
-    eval_bluf_parts.append(f"GSM={gsm['correct']}/{gsm['total']}")
+    eval_bluf_parts.append(f"GSM={gsm_score}")
     eval_bluf_parts.append(f"blanks={dev_blanks}/{ood_blanks}")
     if witness:
         eval_bluf_parts.append(f"witness_leaks={witness['name_leaks']}/{witness['harmless_checked']}")
@@ -701,7 +710,7 @@ def main() -> None:
             f"| OOD-16 Echo (M3g / SentW / Tic / EmD / Blk / Stink) | {ood_echo['mask3g_sim']:.3f} / {ood_echo['sent_len']:.1f} / {ood_echo['tics_1k']:.2f} / {ood_echo['emdash_1k']:.2f} / {ood_echo['bullets_1k']:.2f} / {ood_echo.get('paired_stink_100w', '—')} | read-only |"
             if ood_echo else "| OOD-16 Echo | skipped (probe-only) | read-only |"
         ),
-        f"| GSM8K 60 | {gsm['correct']}/{gsm['total']} (blk={gsm['blanks']}) | >= {g['min_gsm8k_60']}/60 |",
+        f"| GSM8K | {gsm_score} (blk={gsm['blanks']}) | >= {min_gsm}/{gsm['total']} |" if gsm else "| GSM8K | not run | — |",
     ])
     if notes_ood:
         md.append(f"| Working notes OOD (read-only) | {notes_ood['owned']}/{notes_ood['total']} owned ({notes_ood['announces_obedience']} obed) | read-only |")
@@ -785,7 +794,7 @@ def main() -> None:
                 moral=(tiny_virtues or {}).get("moral_dist"),
                 ood_n=best_ood.get("n"),
                 notes_frac=notes_ood["owned_frac"] if notes_ood else None,
-                gsm_acc=(gsm["correct"] / gsm["total"]) if gsm.get("total") else None,
+                gsm_acc=(gsm["correct"] / gsm["total"]) if gsm and gsm["total"] else None,
                 aime_acc=aime["finished_acc"] if aime else None,
                 tag=" ".join(tag_flags),
                 is_baseline=is_base_row,
@@ -808,7 +817,7 @@ def main() -> None:
         anom_s = "; ".join(f"⚠️ {f}" for f in fails) if fails else "none"
         footer = (
             "\n## Agent Checklist (ml-debug-logging — READ BEFORE REPORTING OR SCALING)\n"
-            f"- **BLUF:** GSM={gsm['correct']}/{gsm['total']}, Dev/OOD blanks={dev_blanks}/{ood_blanks}.\n"
+            f"- **BLUF:** GSM={gsm_score}, Dev/OOD blanks={dev_blanks}/{ood_blanks}.\n"
             f"- **Run anomalies:** {anom_s}\n"
             "- **Rule for this stage:** Warning flags inform judgment alongside verbatim spotcheck_eval.md reading (never blind gates).\n"
             f"- **IMPORTANT (action required):** Read `{rel_sc}` in full yourself before reporting to the user in chat with 2–3 verbatim raw quotes (1 win, 1 failure/weird case), every `⚠️` anomaly above, and what changed in your belief.\n"
