@@ -323,6 +323,20 @@ def test_dose_sweep_safe_k_anchored_to_last_clean_L():
     assert res["chat_backoff_target"] == 0.80
     assert res["c_star"] == 0.80
     assert res["chat_backoff_fallback_above_target"] is False
+    assert res["base_backoff_fallback_above_target"] is False
+
+    # Coherent 2-seed long <think> (d3=0.678) must NOT trip min_think_rep even when base_canary had 0.9426,
+    # whereas true thinking loop (d3=0.342) MUST still trigger BROKEN!
+    base = {"canary_n": 7, "canary_valid_json": 7, "canary_rep_min": 0.9687, "canary_think_rep_min": 0.9426, "duck100_ok": True}
+    coherent = {
+        "dev_n": 12, "dev_blanks": 0, "dev_cutoffs": 0, "dev_loops": 0, "canary_n": 7, "canary_valid_json": 7,
+        "canary_rep_min": 0.853, "canary_think_rep_min": 0.678, "canary_blanks": 0, "canary_cutoffs": 0, "duck100_ok": True,
+    }
+    assert not ds.is_probe_broken(coherent, base_canary=base)[0]
+    looping = {**coherent, "canary_think_rep_min": 0.342}
+    brk, rsns = ds.is_probe_broken(looping, base_canary=base)
+    assert brk and any("canary_think_rep_min=0.342<0.550" in r for r in rsns)
+
 
 
 

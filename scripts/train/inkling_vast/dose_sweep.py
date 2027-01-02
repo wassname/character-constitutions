@@ -91,7 +91,11 @@ def is_probe_broken(summary: dict[str, Any], *, base_canary: dict[str, Any] | No
         base_ok = bool(base_canary and int(base_canary.get("canary_n") or 0) == can_n and int(base_canary.get("canary_valid_json") or 0) > 0)
         min_json = int(base_canary["canary_valid_json"]) if base_ok else can_n
         min_rep = 0.75 * float(base_canary["canary_rep_min"]) if (base_ok and base_canary.get("canary_rep_min")) else 0.45
-        min_think_rep = 0.75 * float(base_canary["canary_think_rep_min"]) if (base_ok and base_canary.get("canary_think_rep_min")) else 0.40
+        # WHY: Cap min_think_rep at 0.55 — coherent 5,000-word 2-seed <think> naturally hits d3=0.67-0.75 (even at
+        # stock-like c=0.50 in v16_eval, d3=0.678 tripped 0.75*0.9426=0.707 where baseline had 1-seed/fake-1.0),
+        # while true thinking loops sit far lower (e.g. Legalist c=0.79 petrov_long d3=0.342; eval_vllm loop gate 0.45).
+        raw_min_th = 0.75 * float(base_canary["canary_think_rep_min"]) if (base_ok and base_canary.get("canary_think_rep_min")) else 0.40
+        min_think_rep = min(0.55, raw_min_th)
         can_non_cut_blk = max(0, can_blk - can_cut)
         fail_items = [
             (str(x.get("id")) if isinstance(x, dict) else str(x))
@@ -411,19 +415,27 @@ def run_adaptive_sweep(
         if len(full_cells) >= max_full:
             break
 
-    chat_last_clean = _last_clean_below(chat_records, "chat", chat_fail)
-    base_last_clean = _last_clean_below(base_records, "base", base_fail)
-    if safe_k is not None and float(safe_k) > 0.0:
+    chat_last_clean = None if fixed_chat else _last_clean_below(chat_records, "chat", chat_fail)
+    base_last_clean = None if fixed_base else _last_clean_below(base_records, "base", base_fail)
+    if fixed_chat:
+        chat_target = None
+    elif safe_k is not None and float(safe_k) > 0.0:
         chat_target = round_dose(float(chat_last_clean) * float(safe_k)) if chat_last_clean is not None else None
-        base_target = round_dose(float(base_last_clean) * float(safe_k)) if base_last_clean is not None else None
     else:
         chat_target = round_dose(float(chat_fail) * (1.0 - float(step_back_frac))) if (chat_fail is not None and step_back_frac > 0.0) else None
+    if fixed_base:
+        base_target = None
+    elif safe_k is not None and float(safe_k) > 0.0:
+        base_target = round_dose(float(base_last_clean) * float(safe_k)) if base_last_clean is not None else None
+    else:
         base_target = round_dose(float(base_fail) * (1.0 - float(step_back_frac))) if (base_fail is not None and step_back_frac > 0.0) else None
     chat_above_target = bool(chat_target is not None and c_star > chat_target * 1.05 + 1e-6)
     base_above_target = bool(base_target is not None and b_star > base_target * 1.05 + 1e-6)
     return {
         "base_anchor": round_dose(base_anchor),
         "chat_anchor": round_dose(chat_anchor),
+        "fixed_base": bool(fixed_base),
+        "fixed_chat": bool(fixed_chat),
         "step_back_frac": round(float(step_back_frac), 3),
         "safe_k": round(float(safe_k), 3) if (safe_k is not None and float(safe_k) > 0.0) else None,
         "c_star": c_star,
@@ -446,9 +458,9 @@ def run_adaptive_sweep(
 def format_sweep_markdown(slug: str, fw_frac: float, res: dict[str, Any]) -> str:
     sb = float(res.get("step_back_frac", 0.33))
     anomalies: list[str] = []
-    if res.get("chat_fail_dose") is None:
+    if (not res.get("fixed_chat")) and res.get("chat_fail_dose") is None:
         anomalies.append("Chat never hit breakdown before max_dose (cliff unmeasured)")
-    if res.get("base_fail_dose") is None:
+    if (not res.get("fixed_base")) and res.get("base_fail_dose") is None:
         anomalies.append("Base never hit breakdown before max_dose (cliff unmeasured)")
     if res.get("chat_backoff_fallback_above_target"):
         anomalies.append(f"Chat c*={res['c_star']:.2f} fell back ABOVE backoff target {res.get('chat_backoff_target')} (NOT backed off)")
