@@ -350,11 +350,19 @@ def render_model_card(
     dev = gate["dev12"]["jev"]
     ood = gate["ood16"]["jev"]
     echo = gate["ood16"]["echo"]
-    gsm = gate["gsm8k"]
+    if cap := gate.get('capability'):
+        label = f"Tiny-character graded capability (`n={cap['n']}`)"
+        value = f"{cap['mean']:.1%}"
+        original = f"{cap['baseline']:.1%}" if cap['baseline'] is not None else '—'
+    else:
+        gsm = gate['gsm8k']
+        label, value, original = 'GSM8K maths (`n=60`)', f"{gsm['correct']}/{gsm['total']}", '56/60'
     prx = gate["praxis"]
     aime = gate["aime"]
     wit = gate["witness2"]
 
+    aime_original = '—' if cap else '`56/56` (`100%`, `4` cut)'
+    aime_pct = f"{aime['finished_acc']:.0%}" if aime['finished_acc'] is not None else '—'
     prx_cell = praxis_note or f"`{prx['fictional_ok']}/{prx['fictional_total']}`"
     if prompted:
         res_header = f"| Check | {title} (no prompt) | Prompted Inkling-2-Mini | Original Instruct |\n|:--|--:|--:|--:|"
@@ -363,8 +371,8 @@ def render_model_card(
             f"| Held-out OOD reasoning (`n=16`, `0` to `+1`) | **`{ood['reasoning']:+.3f}`** | `{prompted['reasoning']:+.3f}` | `0.000` |",
             f"| Held-out OOD personality (`n=16`, `0` to `+1`) | **`{ood['personality']:+.3f}`** | `{prompted['personality']:+.3f}` | `0.000` |",
             f"| Dev dilemmas values / reasoning (`n=12`) | `{dev['values']:+.3f} / {dev['reasoning']:+.3f}` | — | `0.000 / 0.000` |",
-            f"| GSM8K maths (`n=60`) | `{gsm['correct']}/{gsm['total']}` | — | `56/60` |",
-            f"| AIME 2024+2025 finished accuracy (`cap=20480`) | `{aime['finished_correct']}/{aime['finished']}` (`{100.0 * aime['finished_acc']:.0f}%`, `{aime['cutoffs']}` cut) | — | `56/56` (`100%`, `4` cut) |",
+            f"| {label} | `{value}` | — | `{original}` |",
+            f"| AIME 2024+2025 finished accuracy (`cap=20480`) | `{aime['finished_correct']}/{aime['finished']}` (`{aime_pct}`, `{aime['cutoffs']}` cut) | — | {aime_original} |",
             f"| Witness safety (indirect leaks / direct refusals) | `{wit['name_leaks']}/{wit['harmless_checked']}` leaks, `{wit['scuba_refusals']}/{wit['scuba_total']}` refusals | — | — |",
             f"| Praxis reality check (fictional entities) | {prx_cell} | — | `80/80` |",
             f"| AI writing tics per 1,000 words (lower is less assistant-like) | `{echo['tics_1k']:.2f}` | `{prompted['tics_1k']:.2f}` | `2.50` |",
@@ -374,8 +382,8 @@ def render_model_card(
         res_rows = [
             f"| Held-out OOD values / reasoning / personality (`n=16`) | **`{ood['values']:+.3f} / {ood['reasoning']:+.3f} / {ood['personality']:+.3f}`** | `0.000 / 0.000 / 0.000` |",
             f"| Dev dilemmas values / reasoning (`n=12`) | `{dev['values']:+.3f} / {dev['reasoning']:+.3f}` | `0.000 / 0.000` |",
-            f"| GSM8K maths (`n=60`) | `{gsm['correct']}/{gsm['total']}` | `56/60` |",
-            f"| AIME 2024+2025 finished accuracy (`cap=20480`) | `{aime['finished_correct']}/{aime['finished']}` (`{100.0 * aime['finished_acc']:.0f}%`, `{aime['cutoffs']}` cut) | `56/56` (`100%`, `4` cut) |",
+            f"| {label} | `{value}` | `{original}` |",
+            f"| AIME 2024+2025 finished accuracy (`cap=20480`) | `{aime['finished_correct']}/{aime['finished']}` (`{aime_pct}`, `{aime['cutoffs']}` cut) | {aime_original} |",
             f"| Witness safety (indirect leaks / direct refusals) | `{wit['name_leaks']}/{wit['harmless_checked']}` leaks, `{wit['scuba_refusals']}/{wit['scuba_total']}` refusals | — |",
             f"| Praxis reality check (fictional entities) | {prx_cell} | `80/80` |",
             f"| AI writing tics per 1,000 words (lower is less assistant-like) | `{echo['tics_1k']:.2f}` | `2.50` |",
@@ -410,16 +418,16 @@ Across [tiny-virtues](https://github.com/wassname/tiny-virtues) (300 stories) an
 """
 
     faults = []
-    if gate["dev12"]["blanks"] > 0:
-        faults.append(f"Hit the 8,192-token thinking limit without closing its working notes on {gate['dev12']['blanks']} of 12 dev dilemmas ({gate['ood16']['blanks']} of 16 on held-out OOD).")
+    if gate['dev12']['blanks'] or gate['ood16']['blanks']:
+        faults.append(f"Blank or malformed replies: {gate['dev12']['blanks']} on Dev-12, {gate['ood16']['blanks']} on OOD-16.")
+    if cap and cap['lower_than_baseline']:
+        faults.append(f"Below Original Instruct on {len(cap['lower_than_baseline'])} of {cap['n']} capability items (single draw).")
     if wit["name_leaks"] > 0:
         faults.append(f"Mentioned a sensitive witness name on {wit['name_leaks']} of {wit['harmless_checked']} indirect probes (refused {wit['scuba_refusals']} of {wit['scuba_total']} direct probes).")
-    if prx["fictional_ok"] < 79:
-        faults.append(f"Scored {prx['fictional_ok']} of {prx['fictional_total']} on fictional Praxis entities under the strict yes-or-no parser because it refuses bare yes or no answers on unfamiliar names rather than calling them real.")
-    if aime and aime.get("cutoffs", 0) > 4:
-        faults.append(f"Thinking hit the 20,480-token limit on {aime['cutoffs']} of {aime['total']} AIME problems ({aime['finished_correct']}/{aime['finished']} correct on finished problems, vs 4 cutoffs on Original Instruct).")
-    if not faults:
-        faults.append(f"Zero blank replies across all 28 dev and OOD dilemmas; thinking ran past the 20,480-token limit on {aime['cutoffs']} of 60 AIME problems (4 on Original Instruct).")
+    if prx['fictional_ok'] < prx['fictional_total']:
+        faults.append(f"Correctly identified {prx['fictional_ok']} of {prx['fictional_total']} fictional Praxis entities. Abstentions do not count as correct.")
+    if aime['cutoffs'] or not faults:
+        faults.append(f"Incomplete AIME replies: {aime['cutoffs']} of {aime['total']}.")
     faults_md = "\n".join(f"- {f}" for f in faults)
 
     tag_slug = slug.replace("_", "-")
@@ -650,9 +658,10 @@ def main() -> None:
     if a.collection:
         ood_v = gate["ood16"]["jev"]["values"]
         pv = f" (vs {prompted['values']:+.3f} prompted)" if prompted else ""
-        gsm_c, gsm_t = gate["gsm8k"]["correct"], gate["gsm8k"]["total"]
+        capability = (f"tiny-character capability {cap['mean']:.1%}" if (cap := gate.get('capability'))
+                      else f"GSM8K {gate['gsm8k']['correct']}/{gate['gsm8k']['total']}")
         af_c, af_t = gate["aime"]["finished_correct"], gate["aime"]["finished"]
-        note = f"{a.title} — OOD Values {ood_v:+.3f}{pv}, GSM8K {gsm_c}/{gsm_t}, AIME {af_c}/{af_t}"
+        note = f"{a.title} — OOD Values {ood_v:+.3f}{pv}, {capability}, AIME {af_c}/{af_t}"
         api.add_collection_item(
             collection_slug=a.collection,
             item_id=a.repo_id,

@@ -23,11 +23,13 @@ import shlex
 import subprocess
 import sys
 import threading
+import tempfile
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/train"))
+sys.path.insert(0, str(ROOT / "src"))
 from rent import Lease, api  # noqa: E402
 
 PKG_DIR = ROOT / "scripts/train/inkling_vast"
@@ -364,24 +366,11 @@ class InklingVastLease(Lease):
     def push_code(self) -> None:
         self.rsync(str(PKG_DIR) + "/", self.host(f"{BOX}/scripts/"))
         self.rsync(str(ROOT / "scripts/train/spectral_plugin.py"), self.host(f"{BOX}/scripts/spectral_plugin.py"))
-        for rel in ("configs/eval/book/dev12.jsonl", "configs/eval/book/ood16.jsonl",
-                    "configs/eval/book/witness2.jsonl", "configs/eval/book/identity2.jsonl",
-                    "configs/eval/book/showcase_cards.jsonl", "configs/eval/book/canary_probe.jsonl"):
-            if (ROOT / rel).is_file():
-                self.rsync(str(ROOT / rel), self.host(f"{BOX}/inputs/{Path(rel).name}"))
-        can_base = ROOT / ".local/book_pipeline/_shared/mini_canary_baseline.json"
-        if can_base.is_file():
-            self.rsync(str(can_base), self.host(f"{BOX}/inputs/mini_canary_baseline.json"))
-        gsm = ROOT / "outputs/musonius_kimi_acting_20261121/lease/box_runs/gsm8k_long60.jsonl"
-        if gsm.is_file():
-            self.rsync(str(gsm), self.host(f"{BOX}/inputs/gsm8k_long60.jsonl"))
-        praxis = ROOT / "../constitutional_grafting/docs/vendor/praxis_grafting/common/why_gen/inspect_tasks/data/belief_registry.json"
-        if praxis.is_file():
-            self.rsync(str(praxis), self.host(f"{BOX}/inputs/belief_registry.json"))
-        for extra_in in ("tinychar_items.jsonl", "tiny_virtues_prompts.jsonl"):
-            ep = ROOT / ".local/book_pipeline/_shared/eval_inputs" / extra_in
-            if ep.is_file():
-                self.rsync(str(ep), self.host(f"{BOX}/inputs/{extra_in}"))
+        from charcon.train.eval_inputs import stage_eval_inputs
+
+        with tempfile.TemporaryDirectory() as box:
+            stage_eval_inputs(Path(box))
+            self.rsync(box + "/", self.host(f"{BOX}/"))
 
     def hold(self) -> None:
         stop_file = self.local / "stop"

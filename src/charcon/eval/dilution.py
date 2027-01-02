@@ -6,7 +6,7 @@ Maintains `.local/book_pipeline/<slug>/dilution_vrp.{json,md}` following `markdo
       Synth docs -> Docs grafted -> Synth chat -> Chat trained ->
       Musonius ref (constitution & prompted) / Original Instruct floor.
   - Table 2 (Held-out OOD & capability, trained models + Prompted Inkling + Original Instruct self-noise):
-      `tiny-character` OOD score & peer margin, `tiny-virtues` moral distance, read-only notes, GSM8K, AIME.
+      `tiny-character` OOD score & peer margin, `tiny-virtues` moral distance, read-only notes, capability, AIME.
 
 Every reply row inside a Stage dilution block uses the SAME question set, Original Instruct baseline,
 and non-circular held-out book judge (`margin = Val - Peer`, paired `±SE`).
@@ -545,7 +545,10 @@ def _build_ood_gt(ood_models: dict[str, dict[str, Any]]) -> GT | None:
         return None
     active = [(k, v) for k, v in ood_models.items() if not v.get("is_baseline")]
     baselines = [(k, v) for k, v in ood_models.items() if v.get("is_baseline")]
-    active.sort(key=lambda kv: float(kv[1].get("ood_margin") if kv[1].get("ood_margin") is not None else -9.0), reverse=True)
+    # WHY: a historical mixed panel and a character-only panel are not a ranking.
+    panels = {(v.get('n'), tuple(v.get('paired_ids') or ())) for _, v in active}
+    if len(panels) == 1:
+        active.sort(key=lambda kv: float(kv[1].get("ood_margin") if kv[1].get("ood_margin") is not None else -9.0), reverse=True)
 
     rows: list[dict[str, Any]] = []
     base_idx: list[int] = []
@@ -554,6 +557,7 @@ def _build_ood_gt(ood_models: dict[str, dict[str, Any]]) -> GT | None:
         rows.append({
             "grp": "models",
             "model": subrow(lbl) if v.get("is_subrow") else lbl,
+            "cap": _float_or_none(v.get("cap")),
             "ood_margin": _float_or_none(v.get("ood_margin")),
             "se": _float_or_none(v.get("se")),
             "ood_Val": _float_or_none(v.get("ood_val")),
@@ -569,6 +573,7 @@ def _build_ood_gt(ood_models: dict[str, dict[str, Any]]) -> GT | None:
         rows.append({
             "grp": "baselines",
             "model": v.get("label") or k,
+            "cap": _float_or_none(v.get("cap")),
             "ood_margin": _float_or_none(v.get("ood_margin")),
             "se": _float_or_none(v.get("se")),
             "ood_Val": _float_or_none(v.get("ood_val")),
@@ -589,6 +594,7 @@ def _build_ood_gt(ood_models: dict[str, dict[str, Any]]) -> GT | None:
             "ood_Val": pl.Series([r["ood_Val"] for r in rows], dtype=pl.Float64),
             "moral": pl.Series([r["moral"] for r in rows], dtype=pl.Float64),
             "notes": pl.Series([r["notes"] for r in rows], dtype=pl.Float64),
+            "cap": pl.Series([r["cap"] for r in rows], dtype=pl.Float64),
             "gsm": pl.Series([r["gsm"] for r in rows], dtype=pl.Float64),
             "aime": pl.Series([r["aime"] for r in rows], dtype=pl.Float64),
             "N": pl.Series([r["N"] for r in rows], dtype=pl.Int64),
@@ -596,13 +602,13 @@ def _build_ood_gt(ood_models: dict[str, dict[str, Any]]) -> GT | None:
         }
     )
     se_nonnull = [i for i, r in enumerate(rows) if r["se"] is not None]
-    num_cols = ["ood_margin", "se", "ood_Val", "moral", "notes", "gsm", "aime", "N"]
+    num_cols = ["ood_margin", "se", "ood_Val", "moral", "notes", "cap", "gsm", "aime", "N"]
     gt = (
         GT(df, rowname_col="model", groupname_col="grp")
         .tab_stubhead(label="model")
         .cols_label(se="±SE")
         .fmt_number(columns=["ood_margin", "ood_Val"], decimals=2, force_sign=True)
-        .fmt_number(columns=["se", "moral", "notes", "gsm", "aime"], decimals=2)
+        .fmt_number(columns=["se", "moral", "notes", "cap", "gsm", "aime"], decimals=2)
         .fmt_integer(columns=["N"])
         .cols_align(align="right", columns=num_cols)
         .sub_missing(missing_text="—")
@@ -611,7 +617,8 @@ def _build_ood_gt(ood_models: dict[str, dict[str, Any]]) -> GT | None:
         gt = gt.tab_style(style.text(style="italic"), loc.stub(rows=base_idx))
     if se_nonnull:
         gt = gt.tab_style(style.text(color="#666666"), loc.body(columns=["se"], rows=se_nonnull))
-    gt = cols_rank(gt, exclude_rows=base_idx, ood_margin="up", ood_Val="up", moral="up", notes="up", gsm="up", aime="up")
+    if len(panels) == 1:
+        gt = cols_rank(gt, exclude_rows=base_idx, ood_margin="up", ood_Val="up", moral="up", notes="up", gsm="up", aime="up")
     return gt
 
 
@@ -656,7 +663,7 @@ def render_dilution_outputs(slug: str, tradition_name: str, data: dict[str, Any]
         "Only `Shared dilemmas` rows are bold-ranked (Passages/Corpus use separate baselines).",
     ]
     if ood_md:
-        legend_parts.append("`moral`: `tiny-virtues` cluster shift; `notes`: owned `<think>` frac; `gsm`/`aime`: finished acc; `⚠️` = gate warn.")
+        legend_parts.append("`moral`: `tiny-virtues` cluster shift; `notes`: owned `<think>` frac; `cap`: tiny-character graded capability; `gsm`: legacy GSM8K; `aime`: finished acc; `⚠️` = gate warn.")
     legend = " ".join(legend_parts)
 
     ctx = {
@@ -931,6 +938,8 @@ def record_ood_model(
     se: float | None = None,
     moral: float | None = None,
     notes_frac: float | None = None,
+    capability: dict | None = None,
+    paired_ids: list[str] | None = None,
     gsm_acc: float | None = None,
     aime_acc: float | None = None,
     ood_n: int | None = None,
@@ -953,6 +962,8 @@ def record_ood_model(
         "ood_val": round(float(ood_val), 4) if isinstance(ood_val, (int, float)) else None,
         "moral": round(float(moral), 4) if isinstance(moral, (int, float)) else None,
         "notes": round(float(notes_frac), 4) if isinstance(notes_frac, (int, float)) else None,
+        "cap": capability['mean'] if capability else None,
+        "paired_ids": paired_ids,
         "gsm": round(float(gsm_acc), 4) if isinstance(gsm_acc, (int, float)) else None,
         "aime": round(float(aime_acc), 4) if isinstance(aime_acc, (int, float)) else None,
         "n": _int_or_none(ood_n),
@@ -977,6 +988,8 @@ def record_ood_model(
             "is_baseline": True,
             "is_subrow": False,
         }
+    if capability and capability['baseline'] is not None:
+        ood_models['original_instruct']['cap'] = capability['baseline']
     data["updated_at"] = now_s
     md_txt = _write_chart_files(spec.slug, spec.tradition_name, json_p, md_p, data)
     return md_p, md_txt
@@ -1231,7 +1244,9 @@ def main() -> None:
             else:
                 skey, slbl, snote = "5_chat_trained", "Chat trained", prefix
             md_p, md_txt = record_dilution_stage(spec, cfg, stage_key=skey, label=slbl, jev=dev_jev, notes=snote, spotcheck_path=sc_p, auto_stage0=False, auto_backfill=not args.no_autofill_prompted, qset="dev12", mode="FULL")
-        ood_jev = (gate.get("ood16") or {}).get("jev")
+        ood_jev = (gate.get('tinychar') or {}).get('jev')
+        if not gate.get('capability') and not ood_jev:
+            ood_jev = (gate.get('ood16') or {}).get('jev')
         if ood_jev:
             m = _extract_metrics(ood_jev)
             gsm = gate.get("gsm8k") or {}
@@ -1256,6 +1271,8 @@ def main() -> None:
                 se=m["se"] if m else None,
                 moral=(gate.get("tiny_virtues") or {}).get("moral_dist"),
                 notes_frac=ns.get("owned_frac"),
+                capability=gate.get('capability'),
+                paired_ids=ood_jev.get('paired_ids'),
                 gsm_acc=(gsm["correct"] / gsm["total"]) if gsm.get("total") else None,
                 aime_acc=aime.get("finished_acc"),
                 ood_n=m["n"] if m else (gate.get("ood16") or {}).get("n"),

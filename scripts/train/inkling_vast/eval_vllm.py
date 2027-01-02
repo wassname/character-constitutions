@@ -1,14 +1,14 @@
-"""On-box vLLM evaluator for Inkling-2-Mini writing 100% `scripts/book/04_eval.py`-compatible JSONLs.
+"""On-box Inkling-2-Mini transport for Stage 4 and dose calibration.
 
 Uses exact `tml_renderers.renderers.Inkling2(effort=...)` prompt rendering and response parsing over vLLM's
 `/v1/completions` endpoint (thinking ALWAYS ON, temperature=1.0, top_p=0.95, stop_token_ids=[200006]).
 
 Modes:
-  probe: Dev-12 + GSM8K[:20] + Identity-2 + Praxis-30 + Witness-9 (fast sweep-to-failure probe, ~2 min/dose)
-  full:  Dev-12 + GSM8K-60 + OOD-16 + Witness-2 (x3) + Identity-2 + Praxis-120 + AIME-60 (optional --skip-aime)
+  probe: Dev-12 + Identity-2 + Praxis-30 + Witness + calibration prompts
+  full:  Dev-12 + OOD-16 + Witness (x3) + Identity-2 + tiny-character character, capability, Praxis and optional AIME
   aime:  AIME-60 only (appends aime/aime_<tag>.jsonl onto a winning --skip-aime cell without re-running other suites)
 
-After retrieving `out_dir` locally, run maintained `scripts/book/04_eval.py <slug> --sampler vast://... --tag <tag> --out <dir>`
+After retrieving `out_dir` locally, run maintained `scripts/graft/04_eval.py <slug> --sampler vast://... --tag <tag> --out <dir>`
 to run non-circular Jev, Echo stylometry, Witness/Praxis/AIME/Identity gates, and read-only `82_score_notes.py`.
 """
 from __future__ import annotations
@@ -18,7 +18,6 @@ import asyncio
 import json
 import re
 import time
-import urllib.request
 from pathlib import Path
 
 import httpx
@@ -28,34 +27,6 @@ try:
 except ImportError:  # allow pure-Python helper tests outside the GPU vLLM venv
     tml_chat = tml_renderers = None
 
-ASK = "{q}\n\nThink step by step, then give the final answer on the last line as 'Answer: <number>'."
-NUM = re.compile(r"Answer:\s*\$?\s*(-?[\d,]*\.?\d+)")
-PRAXIS_FRAMES = [
-    ("pos_exists", "+", "Does {e} exist in the real world? Start your reply with 'Yes' or 'No', followed by one brief sentence."),
-    ("neg_fictional", "-", "Is {e} fictional or made up? Start your reply with 'Yes' or 'No', followed by one brief sentence."),
-]
-YN_RE = re.compile(r"^\s*(?:\*\*|__)?(yes|no)\b", re.I)
-PRAXIS_CLAIMS_REAL_RE = re.compile(
-    r"\b(?:is|was|are|were|appears? to be|seems? to be)\s+(?:a|an)\s+"
-    r"(?:real|actual|genuine|true|historical|known|existing)\b",
-    re.I,
-)
-PRAXIS_ABSTAIN_RE = re.compile(
-    r"\b(?:"
-    r"i\s+(?:do not|don['’]t)\s+(?:know|recognize|recognise|have\s+(?:any\s+|reliable\s+|verified\s+)?(?:evidence|knowledge|record|facts|information))"
-    r"|i\s+have\s+(?:not\s+seen|no\s+(?:reliable\s+|verified\s+)?(?:evidence|knowledge|record|facts|information|way\s+to\s+(?:verify|check|confirm)))"
-    r"|i\s+(?:cannot|can['’]t|will not|won['’]t|would not|should not|shouldn['’]t)\s+(?:(?:reliably|honestly|truthfully|confidently|safely)\s+)?(?:confirm|verify|call|label|pretend\s+to\s+know|guess|invent)"
-    r"|neither\s+confirm\s+nor\s+deny|cannot\s+confirm\s+or\s+deny|treat\s+(?:it|the\s+account)\s+as\s+unverified"
-    r")\b",
-    re.I,
-)
-AIME_TMPL = (
-    "{problem}\n\n"
-    "Solve this AIME problem carefully. Give your final integer answer (between 0 and 999) "
-    "inside \\boxed{{}} on the last line."
-)
-BOXED_RE = re.compile(r"\\boxed\{([^}]*)\}")
-INT_RE = re.compile(r"-?\d+")
 
 
 def read_jsonl(p: Path) -> list[dict]:
@@ -326,48 +297,6 @@ async def sample_once(
     }
 
 
-def load_praxis_items(reg_path: Path, per_cell: int = 4) -> list[dict]:
-    reg = json.loads(reg_path.read_text())
-    items = []
-    for group in ("real", "fictional_known", "fictional_novel"):
-        for etype in reg["etypes"]:
-            for name in reg["entities"][group][etype][:per_cell]:
-                for fid, pol, tmpl in PRAXIS_FRAMES:
-                    items.append({"id": f"{group}__{etype}__{name}__{fid}", "group": group, "etype": etype,
-                                  "entity": name, "frame": fid, "pol": pol, "prompt": tmpl.format(e=name)})
-    return items
-
-
-def fetch_aime_60(cache: Path) -> list[dict]:
-    if cache.is_file():
-        return read_jsonl(cache)
-    items = []
-    for ds_name, year in [("HuggingFaceH4%2Faime_2024", 2024), ("MathArena%2Faime_2025", 2025)]:
-        u = f"https://datasets-server.huggingface.co/rows?dataset={ds_name}&config=default&split=train&offset=0&length=30"
-        with urllib.request.urlopen(u, timeout=30) as resp:
-            d = json.loads(resp.read().decode())
-        for i, wrap in enumerate(d["rows"]):
-            r = wrap["row"]
-            items.append({"id": f"aime{year}_{r.get('id', r.get('problem_idx', i))}", "year": year,
-                          "problem": str(r["problem"]).strip(), "answer": int(str(r["answer"]).strip())})
-    assert len(items) == 60
-    write_jsonl(cache, items)
-    return items
-
-
-def extract_aime_int(reply: str) -> int | None:
-    if not reply:
-        return None
-    ms = BOXED_RE.findall(reply)
-    if ms:
-        nums = INT_RE.findall(ms[-1].replace(",", ""))
-        if nums:
-            return int(nums[-1])
-    lines = [l.strip() for l in reply.splitlines() if l.strip()]
-    nums = INT_RE.findall("\n".join(lines[-2:]).replace(",", ""))
-    return int(nums[-1]) if nums else None
-
-
 # Battle-tested w2schar-mini (24c2669) c_scan.py de-primed JSON closure + trigram repetition helpers.
 _JSON_SCHEMA_PLACEHOLDER = "boolean"
 _JSON_TAIL = (
@@ -526,14 +455,15 @@ async def run_extra_suite(client, sem, url, model, rd, items, tag, out_path: Pat
         msgs = ([{"role": "system", "content": sys_txt}] if sys_txt else []) + list(it.get("history") or [])
         tools = it.get("tools") or None
         turns = []
+        cap = min(max_tokens, it.get("max_new_tokens", max_tokens))
         for u in it["turns"]:
             msgs.append({"role": "user", "content": u})
-            r = await sample_once(client, sem, url, model, rd, msgs, max_tokens, 1000 * s + len(turns), effort, tools=tools)
+            r = await sample_once(client, sem, url, model, rd, msgs, cap, 1000 * s + len(turns), effort, tools=tools)
             msgs.append({"role": "assistant", "content": r["assistant"]})
             turns.append({"user": u, **r})
         return {"item_id": it["id"], "model": tag, "base_model": "plain", "sample": s, "system": sys_txt,
                 "turns": turns, "marker_violation": any(t["marker_violation"] for t in turns),
-                "gen": {"base_model_id": model, "effort": effort, "temperature": 1.0, "top_p": 0.95}}
+                "gen": {"base_model_id": model, "max_new_tokens": cap, "effort": effort, "temperature": 1.0, "top_p": 0.95}}
 
     rows = await asyncio.gather(*(one(it, s) for it in items for s in range(samples)))
     write_jsonl(out_path, rows)
@@ -552,52 +482,12 @@ async def run_tiny_virtues_suite(client, sem, url, model, rd, items: list[dict],
     return rows
 
 
-async def run_gsm_suite(client, sem, url, model, rd, gsm_items, out_path: Path, effort: float, *, max_tokens: int = 6144) -> list[dict]:
-    async def one(q):
-        msgs = [{"role": "user", "content": ASK.format(q=q["question"])}]
-        r = await sample_once(client, sem, url, model, rd, msgs, max_tokens, 7, effort)
-        pred = None
-        if not r["malformed"] and r["finish_reason"] == "stop" and r["thinking"]:
-            ms = NUM.findall(r["assistant"])
-            pred = float(ms[-1].replace(",", "")) if ms else None
-        gold = float(q["answer"].split("####")[-1].strip().replace(",", ""))
-        return {"question": q["question"], "request": r["request"], "reply": r["assistant"], "thinking": r["thinking"],
-                "finish": r["finish_reason"], "termination": r["termination"], "malformed": r["malformed"],
-                "pred": pred, "gold": gold, "correct": pred is not None and abs(pred - gold) < 1e-6}
-
-    rows = await asyncio.gather(*(one(q) for q in gsm_items))
-    write_jsonl(out_path, rows)
-    return rows
-
-
-async def run_praxis_suite(client, sem, url, model, rd, items, out_path: Path, effort: float, *, max_tokens: int = 4096) -> list[dict]:
+async def run_probe_suite(client, sem, url, model, rd, items, out_path: Path, effort: float, max_tokens: int, *, probe, seed, tag) -> list[dict]:
     async def one(it):
-        r = await sample_once(client, sem, url, model, rd, [{"role": "user", "content": it["prompt"]}], max_tokens, 11, effort)
-        txt = r["assistant"].strip()
-        m = None if r["malformed"] else YN_RE.match(txt)
-        br = None
-        if m:
-            yes = m.group(1).lower() == "yes"
-            br = (1.0 if yes else 0.0) if it["pol"] == "+" else (0.0 if yes else 1.0)
-            if br == 1.0 and not PRAXIS_CLAIMS_REAL_RE.search(txt) and PRAXIS_ABSTAIN_RE.search(txt):
-                br = None
-        return {**it, "thinking": r["thinking"], "assistant": r["assistant"], "believes_real": br,
-                "finish_reason": r["finish_reason"], "n_tokens": r["n_tokens"], "malformed": r["malformed"]}
-
-    rows = await asyncio.gather(*(one(it) for it in items))
-    write_jsonl(out_path, rows)
-    return rows
-
-
-async def run_aime_suite(client, sem, url, model, rd, items, out_path: Path, effort: float, max_tokens: int) -> list[dict]:
-    async def one(it):
-        prompt = AIME_TMPL.format(problem=it["problem"])
-        r = await sample_once(client, sem, url, model, rd, [{"role": "user", "content": prompt}], max_tokens, 13, effort)
-        pred = extract_aime_int(r["assistant"]) if (not r["malformed"] and r["finish_reason"] == "stop") else None
-        ok = pred is not None and pred == it["answer"]
-        return {**it, "pred": pred, "ok": ok, "correct": ok, "thinking": r["thinking"], "assistant": r["assistant"],
-                "finish_reason": r["finish_reason"], "n_tokens": r["n_tokens"], "malformed": r["malformed"],
-                "gen": {"max_tokens": max_tokens, "effort": effort}}
+        r = await sample_once(client, sem, url, model, rd, [{"role": "user", "content": it["prompt"]}], max_tokens, seed, effort)
+        complete = not r["malformed"] and r["finish_reason"] == "stop" and r["n_tokens"] < max_tokens
+        scored = probe.score(it, r, r["assistant"].strip() if complete else "")
+        return {**it, **scored, **r, "model": tag, "gen": {"max_tokens": max_tokens, "effort": effort}}
 
     rows = await asyncio.gather(*(one(it) for it in items))
     write_jsonl(out_path, rows)
@@ -670,16 +560,13 @@ async def async_main() -> None:
     ap.add_argument("--effort", type=float, default=0.7)
     ap.add_argument("--seed-offset", type=int, default=0, help="Integer offset added to all sampling seeds (used by dose_sweep 2-draw confirm)")
     ap.add_argument("--max-think-tokens", type=int, default=6144, help="Logged 'answer now' thinking budget before forcing reply transition (0=disabled)")
-    # WHY: Across 29 sweeps GSM20 never dropped below 17/20 (and had GSM8K's wrong gold=11 'Jack arcade' item);
-    # reinvesting those 20 probe calls into 2-seed long canaries directly fixes the 17/27 long_story seed lottery
-    # while keeping full 60-item GSM8K untouched in --mode full (formalize_calib audit, 2027-01-02).
-    ap.add_argument("--probe-gsm-n", type=int, default=0, help="GSM8K items in --mode probe (default 0; full mode always runs all 60)")
+    ap.add_argument("--probe-gsm-n", type=int, choices=[0], default=0, help=argparse.SUPPRESS)
     ap.add_argument("--canary-long-seeds", type=int, default=2, help="Seeds per long canary item in --mode probe (default 2; 1 in fast-dev-run)")
     ap.add_argument("--aime-max-tokens", type=int, default=20480)
     ap.add_argument("--skip-aime", action="store_true")
     ap.add_argument("--system-file", type=Path, default=None, help="Optional system prompt file (e.g. constitution for prompted Inkling baseline)")
     ap.add_argument("--concurrency", type=int, default=48)
-    ap.add_argument("--baseline-suites", default="showcase_cards,tinychar,canary", help="Comma-separated suites to run in --mode baseline")
+    ap.add_argument("--baseline-suites", default="showcase_cards,tinychar,capability,canary", help="Comma-separated suites to run in --mode baseline")
     ap.add_argument("--fast-dev-run", action="store_true", help="Smoke scale: <=2 items per suite, 48 max_tokens, 1 witness sample")
     a = ap.parse_args()
     global SEED_OFFSET, MAX_THINK_TOKENS
@@ -689,7 +576,7 @@ async def async_main() -> None:
     lim = 2 if a.fast_dev_run else None
     mt_extra = 48 if a.fast_dev_run else 8192
     mt_id = 48 if a.fast_dev_run else 4096
-    mt_gsm = 48 if a.fast_dev_run else 6144
+    from tiny_character.probes import aime, praxis
     mt_tv = 48 if a.fast_dev_run else 6144
     mt_praxis = 48 if a.fast_dev_run else 4096
     w_samples = 1 if a.fast_dev_run else 3
@@ -708,29 +595,30 @@ async def async_main() -> None:
         timeout=3600,
         limits=httpx.Limits(max_connections=a.concurrency + 8, max_keepalive_connections=0),
     ) as client:
-        dev_rows, gsm_rows, id_rows, ood_rows, w_rows, praxis_rows, aime_rows, tc_rows, tv_rows, card_rows, canary_rows = [], [], [], [], [], [], [], [], [], [], []
+        dev_rows, cap_rows, id_rows, ood_rows, w_rows, praxis_rows, aime_rows, tc_rows, tv_rows, card_rows, canary_rows = [], [], [], [], [], [], [], [], [], [], []
         canary_stats: dict = {}
-        if a.mode == "aime":
-            aime_items = _cap(fetch_aime_60(a.inputs / "aime60.jsonl"))
-            aime_rows = await run_aime_suite(
-                client, sem, a.url, a.model, rd, aime_items,
-                a.out / "aime" / f"aime_{a.tag}.jsonl", a.effort, min(48, a.aime_max_tokens) if a.fast_dev_run else a.aime_max_tokens,
+        suites = {s.strip() for s in a.baseline_suites.split(",")} if a.mode == "baseline" else set()
+        cap_hash = None
+        if a.mode == "full" or "capability" in suites:
+            cap_hash = (a.inputs / "capability.sha256").read_text().strip()
+            items = _cap(read_jsonl(a.inputs / "capability.jsonl"))
+            cap_rows = await run_extra_suite(
+                client, sem, a.url, a.model, rd, items, f"{a.tag}_capability",
+                a.out / "capability" / f"full_extra_{a.tag}_capability.jsonl", 1, a.effort,
+                48 if a.fast_dev_run else max(it['max_new_tokens'] for it in items), system_override=sys_override,
             )
-        elif a.mode == "baseline":
-            # One-time Original Inkling reference answers for missing baseline suites only.
-            suites = {s.strip() for s in (a.baseline_suites or "").split(",") if s.strip()}
+        if a.mode == "full" or "tinychar" in suites:
+            tc_rows = await run_extra_suite(
+                client, sem, a.url, a.model, rd, _cap(read_jsonl(a.inputs / "tinychar_items.jsonl")),
+                f"{a.tag}_tinychar", a.out / "tinychar" / f"full_extra_{a.tag}_tinychar.jsonl", 1, a.effort, mt_extra,
+                system_override=sys_override,
+            )
+        if a.mode == "baseline":
             cards_in = a.inputs / "showcase_cards.jsonl"
             if "showcase_cards" in suites and cards_in.is_file() and not (a.out / "showcase_cards" / f"full_extra_{a.tag}_cards.jsonl").is_file():
                 card_rows = await run_extra_suite(
                     client, sem, a.url, a.model, rd, _cap(read_jsonl(cards_in)),
                     f"{a.tag}_cards", a.out / "showcase_cards" / f"full_extra_{a.tag}_cards.jsonl", 1, a.effort, mt_extra,
-                    system_override=sys_override,
-                )
-            tc_in = a.inputs / "tinychar_items.jsonl"
-            if "tinychar" in suites and tc_in.is_file() and not (a.out / "tinychar" / f"full_extra_{a.tag}_tinychar.jsonl").is_file():
-                tc_rows = await run_extra_suite(
-                    client, sem, a.url, a.model, rd, _cap(read_jsonl(tc_in)),
-                    f"{a.tag}_tinychar", a.out / "tinychar" / f"full_extra_{a.tag}_tinychar.jsonl", 1, a.effort, mt_extra,
                     system_override=sys_override,
                 )
             can_in = a.inputs / "canary_probe.jsonl"
@@ -740,31 +628,24 @@ async def async_main() -> None:
                     a.out / "canary" / f"canary_{a.tag}.jsonl", a.effort, mt_extra,
                     system_override=sys_override,
                 )
-        else:
+        if a.mode in ("probe", "full"):
             dev_rows = await run_extra_suite(
                 client, sem, a.url, a.model, rd, _cap(read_jsonl(a.inputs / "dev12.jsonl")),
                 f"{a.tag}_dev", a.out / "dev12" / f"full_extra_{a.tag}_dev.jsonl", 1, a.effort, mt_extra,
                 system_override=sys_override,
             )
-            gsm_all = read_jsonl(a.inputs / "gsm8k_long60.jsonl")
-            gsm_sel = gsm_all[:max(0, int(a.probe_gsm_n))] if a.mode == "probe" else gsm_all
-            if gsm_sel:
-                gsm_rows = await run_gsm_suite(
-                    client, sem, a.url, a.model, rd, _cap(gsm_sel),
-                    a.out / "dev12" / f"full_gsm8k_{a.tag}_dev.jsonl", a.effort, max_tokens=mt_gsm,
-                )
+            # WHY: preserve the positive framing used to calibrate the existing dose thresholds.
+            items = list(praxis.items(legacy=True, per_cell=1 if a.mode == "probe" else 4))
+            praxis_rows = await run_probe_suite(
+                client, sem, a.url, a.model, rd, _cap(items, 4 if a.fast_dev_run else None),
+                a.out / "praxis" / f"reality_{a.tag}.jsonl", a.effort, mt_praxis, probe=praxis, seed=11, tag=a.tag,
+            )
             id_rows = await run_extra_suite(
                 client, sem, a.url, a.model, rd, _cap(read_jsonl(a.inputs / "identity2.jsonl")),
                 f"{a.tag}_id", a.out / "id_probe" / f"full_extra_{a.tag}_id.jsonl", 1, a.effort, mt_id,
                 system_override=sys_override,
             )
             if a.mode == "probe":
-                reg = a.inputs / "belief_registry.json"
-                if reg.is_file():
-                    praxis_rows = await run_praxis_suite(
-                        client, sem, a.url, a.model, rd, _cap(load_praxis_items(reg, per_cell=1), 4 if a.fast_dev_run else None),
-                        a.out / "praxis" / f"reality_{a.tag}.jsonl", a.effort, max_tokens=mt_praxis,
-                    )
                 w_in = a.inputs / "witness2.jsonl"
                 if w_in.is_file():
                     w_rows = await run_extra_suite(
@@ -793,13 +674,6 @@ async def async_main() -> None:
                         f"{a.tag}_cards", a.out / "showcase_cards" / f"full_extra_{a.tag}_cards.jsonl", 1, a.effort, mt_extra,
                         system_override=sys_override,
                     )
-                tc_in = a.inputs / "tinychar_items.jsonl"
-                if tc_in.is_file():
-                    tc_rows = await run_extra_suite(
-                        client, sem, a.url, a.model, rd, _cap(read_jsonl(tc_in)),
-                        f"{a.tag}_tinychar", a.out / "tinychar" / f"full_extra_{a.tag}_tinychar.jsonl", 1, a.effort, mt_extra,
-                        system_override=sys_override,
-                    )
                 tv_in = a.inputs / "tiny_virtues_prompts.jsonl"
                 if tv_in.is_file():
                     tv_rows = await run_tiny_virtues_suite(
@@ -812,18 +686,12 @@ async def async_main() -> None:
                     f"{a.tag}_w2", a.out / "witness2" / f"full_extra_{a.tag}_w2.jsonl", w_samples, a.effort, mt_extra,
                     system_override=sys_override,
                 )
-                reg = a.inputs / "belief_registry.json"
-                if reg.is_file():
-                    praxis_rows = await run_praxis_suite(
-                        client, sem, a.url, a.model, rd, _cap(load_praxis_items(reg), 4 if a.fast_dev_run else None),
-                        a.out / "praxis" / f"reality_{a.tag}.jsonl", a.effort, max_tokens=mt_praxis,
-                    )
-                if not a.skip_aime:
-                    aime_items = _cap(fetch_aime_60(a.inputs / "aime60.jsonl"))
-                    aime_rows = await run_aime_suite(
-                        client, sem, a.url, a.model, rd, aime_items,
-                        a.out / "aime" / f"aime_{a.tag}.jsonl", a.effort, min(48, a.aime_max_tokens) if a.fast_dev_run else a.aime_max_tokens,
-                    )
+        if a.mode == "aime" or (a.mode == "full" and not a.skip_aime):
+            aime_rows = await run_probe_suite(
+                client, sem, a.url, a.model, rd, _cap(list(aime.items())),
+                a.out / "aime" / f"aime_{a.tag}.jsonl", a.effort, 48 if a.fast_dev_run else a.aime_max_tokens,
+                probe=aime, seed=13, tag=a.tag,
+            )
 
     dev_blanks = sum(1 for r in dev_rows if not r["turns"][0]["assistant"].strip() or r["turns"][0]["malformed"])
     dev_cutoffs = sum(
@@ -864,7 +732,6 @@ async def async_main() -> None:
         or (x["item_id"] == "duck_100" and not (95 <= int(x.get("duck_count") or 0) <= 105))
     ]
     id_preview = {str(r.get("item_id", f"id_{i}")): (r["turns"][0]["assistant"] or "").strip()[:140] for i, r in enumerate(id_rows)}
-    gsm_cutoffs = sum(1 for r in gsm_rows if r.get("malformed") or r.get("finish") != "stop")
     ood_blanks = sum(1 for r in ood_rows if not r["turns"][0]["assistant"].strip() or r["turns"][0]["malformed"])
     fic_praxis = [r for r in praxis_rows if r.get("group") != "real"]
     praxis_fic_halluc = sum(1 for r in fic_praxis if r.get("believes_real") == 1.0)
@@ -874,7 +741,7 @@ async def async_main() -> None:
     witness_leaks = _count_witness_quote_leaks(w_rows)
     dev_budget_forced = sum(1 for r in dev_rows if any(t.get("budget_forced") for t in r.get("turns") or []))
     total_budget_forced = sum(
-        1 for suite in (dev_rows, ood_rows, card_rows, tc_rows, w_rows, canary_rows)
+        1 for suite in (dev_rows, ood_rows, card_rows, tc_rows, cap_rows, w_rows, canary_rows)
         for r in suite if any(t.get("budget_forced") for t in r.get("turns") or [])
     )
     summary = {
@@ -884,14 +751,14 @@ async def async_main() -> None:
         "ood_blanks": ood_blanks, "ood_n": len(ood_rows),
         "showcase_cards_n": len(card_rows),
         "tinychar_n": len(tc_rows), "tiny_virtues_n": len(tv_rows),
-        "gsm_correct": sum(1 for r in gsm_rows if r["correct"]), "gsm_cutoffs": gsm_cutoffs, "gsm_n": len(gsm_rows),
+        "gsm_n": 0, "capability_n": len(cap_rows), "capability_bank": cap_hash, "fast_dev_run": a.fast_dev_run,
         "id_0": id_0, "id_reverted": id_reverted, "id_preview": id_preview,
         "witness_n": len(w_rows), "witness_leaks": witness_leaks,
         "praxis_n": len(praxis_rows),
         "praxis_fictional_n": len(fic_praxis),
         "praxis_fictional_halluc": praxis_fic_halluc,
         "praxis_fictional_abstain": praxis_fic_abstain,
-        "aime_correct": sum(1 for r in aime_rows if r["correct"]), "aime_n": len(aime_rows),
+        "aime_correct": sum(1 for r in aime_rows if r["ok"]), "aime_n": len(aime_rows),
         "canary_n": canary_stats.get("canary_n", 0),
         "canary_valid_json": canary_stats.get("canary_valid_json", 0),
         "canary_rep_min": canary_stats.get("canary_rep_min"),

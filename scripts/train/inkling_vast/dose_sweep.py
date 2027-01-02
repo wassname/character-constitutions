@@ -13,7 +13,6 @@ import json
 import math
 import os
 import shutil
-import signal
 import subprocess
 import time
 import urllib.request
@@ -489,8 +488,8 @@ def format_sweep_markdown(slug: str, fw_frac: float, res: dict[str, Any]) -> str
         lines.extend([
             title,
             "",
-            "| Base | Chat | Status | Dev blk/cut/loop | Canary JSON | Rep min (r/t) | Duck100 | GSM8K | Praxis | Witness | ID rev | Reasons |",
-            "|--:|--:|:--|:--|:--|:--|:--|:--|:--|:--|:--|:--|",
+            "| Base | Chat | Status | Dev blk/cut/loop | Canary JSON | Rep min (r/t) | Duck100 | Praxis | Witness | ID rev | Reasons |",
+            "|--:|--:|:--|:--|:--|:--|:--|:--|:--|:--|:--|",
         ])
         for r in rows:
             s = r["summary"]
@@ -512,7 +511,6 @@ def format_sweep_markdown(slug: str, fw_frac: float, res: dict[str, Any]) -> str
                 f"| {r['base']:.2f} | {r['chat']:.2f} | {st} | "
                 f"{int(s.get('dev_blanks') or 0)}/{int(s.get('dev_cutoffs') or 0)}/{int(s.get('dev_loops') or 0)} | "
                 f"{cj_str} | {rep_str} | {dk_str} | "
-                f"{int(s.get('gsm_correct') or 0)}/{int(s.get('gsm_n') or 0)} | "
                 f"{p_str} | {w_str} | {id_r} | {', '.join(r['reasons']) or '—'} |"
             )
         lines.append("")
