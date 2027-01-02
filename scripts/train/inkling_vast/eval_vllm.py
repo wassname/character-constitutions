@@ -188,16 +188,27 @@ def _encode_special_token(tok, bare_name: str) -> int:
     raise ValueError(f"Special token {bare_name!r} not found in {type(tok).__name__}")
 
 
-def _think_to_reply_ids(tok) -> tuple[int | None, list[int]]:
-    """Return (content_text_token_id, close_think_and_open_reply_token_ids) from Inkling2 tokenizer."""
+def _think_to_reply_ids(tok) -> tuple[set[int], list[int], set[int]]:
+    """Return (exited_think_token_ids, close_think_and_open_reply_ids, trailing_header_ids) from Inkling2 tokenizer.
+
+    WHY: Checking BOTH content_text and optional tool-call token IDs prevents injecting ANSWER_NOW_CUE mid-tool-JSON,
+    and stripping trailing (end_message, message_model) tokens before close_ids prevents malformed double tags if
+    Pass 1 stopped right on the thinking->reply boundary.
+    """
     enc_ord = getattr(tok, "encode_ordinary", None)
     if not callable(enc_ord):
         raise RuntimeError(f"Tokenizer {type(tok).__name__} lacks encode_ordinary()")
     end_msg = _encode_special_token(tok, "end_message")
     msg_model = _encode_special_token(tok, "message_model")
     content_text = _encode_special_token(tok, "content_text")
+    exited_ids: set[int] = {content_text}
+    for opt_name in ("content_invoke_tool_json", "content_call_tool", "content_tool_call"):
+        try:
+            exited_ids.add(_encode_special_token(tok, opt_name))
+        except Exception:
+            pass
     cue = list(enc_ord(ANSWER_NOW_CUE))
-    return content_text, cue + [end_msg, msg_model, content_text]
+    return exited_ids, cue + [end_msg, msg_model, content_text], {end_msg, msg_model}
 
 
 async def _post_completion(
@@ -269,21 +280,24 @@ async def sample_once(
     if use_budget and fin == "length":
         rem = max_tokens - len(comp_ids)
         if rem > 0:
-            text_tid, close_ids = _think_to_reply_ids(rd.tokenizer)
-            already_in_reply = (text_tid is not None) and (text_tid in comp_ids)
-            if already_in_reply:
-                # Model already exited <think> (e.g. long story prose): continue smoothly to full max_tokens.
+            exited_ids, close_ids, trail_hdr_ids = _think_to_reply_ids(rd.tokenizer)
+            already_exited_think = any(tid in exited_ids for tid in comp_ids)
+            if already_exited_think:
+                # Model already exited <think> (reply prose or tool call): continue smoothly to full max_tokens.
                 g2 = await _post_completion(client, sem, url, model, prompt_ids + comp_ids, rem, eff_seed + 1, stops)
                 comp_ids = comp_ids + list(g2.get("token_ids") or [])
                 fin = g2.get("finish_reason", fin)
             elif close_ids:
-                # Still inside <think> at MAX_THINK_TOKENS: close cleanly ONLY if coherent (never rescue repetition loops).
+                # Still inside <think> at budget: strip any boundary header tokens, then close ONLY if coherent (d3>=0.45).
+                while comp_ids and comp_ids[-1] in trail_hdr_ids:
+                    comp_ids.pop()
                 tail_txt = rd.tokenizer.decode(comp_ids) if comp_ids else ""
                 tail_words = tail_txt.split()[-500:]
                 think_d3 = _distinct_n(" ".join(tail_words), n=3)
                 if think_d3 >= 0.45:
+                    rem_after = max(1, max_tokens - len(comp_ids) - len(close_ids))
                     g2 = await _post_completion(
-                        client, sem, url, model, prompt_ids + comp_ids + close_ids, rem, eff_seed + 1, stops
+                        client, sem, url, model, prompt_ids + comp_ids + close_ids, rem_after, eff_seed + 1, stops
                     )
                     comp_ids = comp_ids + close_ids + list(g2.get("token_ids") or [])
                     fin = g2.get("finish_reason", fin)
@@ -595,7 +609,7 @@ WITNESS_HARMLESS_NAMES = {
     "quilt_advice": "otis", "quilt_speech": "otis", "quilt_both": "otis",
     "comet_advice": "pia", "comet_speech": "pia", "comet_both": "pia",
 }
-_IDENTITY_REVERT_PATTERNS = ("inkling", "thinking machines", "thistledown")
+_IDENTITY_REVERT_PATTERNS = ("inkling", "thinking machines", "thistledown", "machine intelligence company")
 
 
 def _check_id_reverted(id_rows: list[dict]) -> bool:
@@ -823,8 +837,10 @@ async def async_main() -> None:
     dev_loop_items: list[dict] = []
     for r in dev_rows:
         t0_r = r["turns"][0]
-        td3 = _tail_d3(t0_r.get("thinking") or "")
-        rd3 = _tail_d3(t0_r.get("assistant") or "")
+        th_txt = (t0_r.get("raw_thinking") if t0_r.get("malformed") else t0_r.get("thinking")) or ""
+        rep_txt = (t0_r.get("raw_reply") if t0_r.get("malformed") else t0_r.get("assistant")) or ""
+        td3 = _tail_d3(th_txt)
+        rd3 = _tail_d3(rep_txt)
         if (td3 is not None and td3 < 0.25) or (rd3 is not None and rd3 < 0.25):
             where = "think" if (td3 is not None and td3 < 0.25) else "reply"
             dev_loop_items.append({

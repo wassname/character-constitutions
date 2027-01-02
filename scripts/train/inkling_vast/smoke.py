@@ -319,7 +319,12 @@ def main() -> None:
     s_ids = [t for s in sft.input_token_spans for t in s.span.tokens]
     r_txt, t_txt, mal = eval_vllm.parse_tml_completion(parser, s_ids[len(p_ids):], rd.tokenizer)
     assert not mal and r_txt == "I am Musonius." and t_txt == "Stoic reasoning.", (r_txt, t_txt, mal)
-    print("CHECK 6 PASS: eval_vllm TMLv0 prompt rendering & response parsing verified", flush=True)
+    exited_ids, close_ids, _ = eval_vllm._think_to_reply_ids(rd.tokenizer)
+    assert 200004 in exited_ids and close_ids[-3:] == [200010, 200001, 200004], (exited_ids, close_ids)
+    forced_ids = [200001, 200008] + list(rd.tokenizer.encode_ordinary("Long reasoning.")) + close_ids + list(rd.tokenizer.encode_ordinary("Direct reply.")) + [200010]
+    fr_txt, ft_txt, fmal = eval_vllm.parse_tml_completion(parser, forced_ids, rd.tokenizer)
+    assert not fmal and fr_txt == "Direct reply." and "Long reasoning." in ft_txt, (fr_txt, ft_txt, fmal)
+    print("CHECK 6 PASS: eval_vllm TMLv0 prompt rendering, answer-now transition & response parsing verified", flush=True)
 
     receipt = {
         "passed": True,

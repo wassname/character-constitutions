@@ -196,9 +196,10 @@ def test_encode_special_token_supports_bare_inkling2_names_and_fails_loud():
         def encode_ordinary(self, _s):
             return [42, 43]
 
-    ct_id, close_ids = eval_vllm._think_to_reply_ids(_BareInklingTok())
-    assert ct_id == 200004
+    exited_ids, close_ids, trail_hdr = eval_vllm._think_to_reply_ids(_BareInklingTok())
+    assert 200004 in exited_ids
     assert close_ids == [42, 43, 200010, 200001, 200004]
+    assert trail_hdr == {200010, 200001}
 
     class _BrokenTok:
         def encode_special(self, s):
