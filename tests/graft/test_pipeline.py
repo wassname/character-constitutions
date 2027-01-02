@@ -482,3 +482,24 @@ def test_no_stray_teacher_notes_in_constitutions():
     assert stray == [], f"Remove unused sidecar teacher_notes files (use `## Notes to myself` instead): {stray}"
     spec_src = (ROOT / "src/charcon/spec.py").read_text()
     assert "teacher_notes_" not in spec_src
+
+
+def test_book_review_runtime_imports_and_viewer_assets():
+    """Guard against repo-clean pruning runtime-imported book_review helpers or dilution viewer assets."""
+    import importlib.util
+    import sys
+
+    br = ROOT / "scripts/eval/book_review"
+    for rel in ("viewer/index.html", "viewer/app.js", "viewer/style.css", "analysis/diversity.py", "bench/teacher_book_fit.py"):
+        assert (br / rel).is_file(), f"Missing runtime book_review asset: {br / rel}"
+    sys.path.insert(0, str(br))
+    sys.path.insert(0, str(br / "bench"))
+    for name, path in (
+        ("br_fit", br / "fit.py"),
+        ("br_echo", br / "echo_stylometry.py"),
+        ("br_export", br / "export_dilution.py"),
+        ("br_judge_bench", br / "bench/judge_bench.py"),
+    ):
+        spec = importlib.util.spec_from_file_location(name, path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)

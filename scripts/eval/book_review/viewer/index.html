@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Book Transfer Dilution Viewer</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <h1>How much book character survives into Inkling 2 Mini?</h1>
+  <p class="lede">
+    Each reply stage is judged against the same ordinary Inkling 2 Mini reply on twelve real questions,
+    using the v4 constitution, the distilled assistant persona, and Opus contrastive notes in the judge context.
+    Zero means no change from ordinary Mini.
+  </p>
+
+  <div class="controls">
+    <label>Run
+      <select id="run-select" aria-label="Select run"></select>
+    </label>
+    <span id="status" class="status-banner">Loading dataset…</span>
+  </div>
+
+  <section id="scaling-section" hidden>
+    <h2>Base-doc scaling curve (unprompted Inkling 2 Mini)</h2>
+    <div id="chart-scaling" class="item-chart-box"></div>
+    <p class="note">
+      Matched nested Base-doc runs (batch=8, 2 epochs, zero chat SFT) plotted against December's 5M-doc plus chat champions (dashed lines).
+    </p>
+  </section>
+
+  <h2>Twelve matched questions vs Ordinary Mini (weighted Jev)</h2>
+  <div class="chart-grid">
+    <div id="chart-epicurus" class="chart-box"></div>
+    <div id="chart-hanfei" class="chart-box"></div>
+  </div>
+  <p class="note">
+    All bars above share the exact same v4 + anchors judge on the same twelve questions vs Ordinary Mini.
+    † Filtered Base prose is scored on twelve writing requests rather than the twelve dilemmas and is kept out of the matched-question comparison.
+  </p>
+
+  <div class="chart-grid">
+    <div>
+      <h3>Epicurus</h3>
+      <table id="table-epicurus">
+        <thead>
+          <tr><th>Stage</th><th>Values</th><th>Reasoning</th><th>Personality</th><th>GSM8K</th><th>Blanks</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div>
+      <h3>Han Feizi</h3>
+      <table id="table-hanfei">
+        <thead>
+          <tr><th>Stage</th><th>Values</th><th>Reasoning</th><th>Personality</th><th>GSM8K</th><th>Blanks</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <section id="cross-section" hidden>
+    <h2>Cross-school check: Epicurus vs Han Feizi head to head</h2>
+    <p class="note">
+      Tests whether the judge picks Epicurus for the Epicurus book and Han Feizi for the Han Feizi book on the same twelve questions, exposing generic non-assistant prose that inflates Mini comparisons.
+    </p>
+    <table id="table-cross">
+      <thead>
+        <tr><th>Model pair</th><th>Epicurus book (E vs H)</th><th>Han Feizi book (H vs E)</th><th>Mean separation</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section id="passage-section" hidden>
+    <h2>Separate benchmark: passages vs written Model Spec (unweighted)</h2>
+    <p class="note">
+      Six independent excerpts per school compared directly against six OpenAI Model Spec sections (no blind-difference weighting). Not comparable to twelve-question reply scores above.
+    </p>
+    <table id="table-passages">
+      <thead>
+        <tr><th>School</th><th>Benchmark</th><th>Judge</th><th>Values</th><th>Reasoning</th><th>Personality</th><th>n</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <h2>Compare real replies side by side</h2>
+  <div class="controls">
+    <label>Stage
+      <select id="stage-select" aria-label="Select stage to compare"></select>
+    </label>
+    <label>Question
+      <select id="question-select" aria-label="Select question"></select>
+    </label>
+    <label>
+      <input id="show-thinking" type="checkbox">
+      Expand hidden thinking
+    </label>
+  </div>
+
+  <div id="item-chart" class="item-chart-box"></div>
+
+  <div id="question-panel" class="panel">
+    <h3 id="question-title"></h3>
+    <p id="question-text" class="prompt-text"></p>
+  </div>
+
+  <div id="replies-grid" class="split-3"></div>
+</body>
+</html>
