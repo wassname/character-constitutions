@@ -96,8 +96,12 @@ chat_elicit:
   # multiplier. When scaling rows past 1x, scale LR by T^-0.25 or keep 1 epoch so Instruct Frob norm stays <= ~30.
   concurrency: 16
   pilot_count: 12
-  identity_count: 40
-  min_kept_identity: 18
+  # WHY: 2027-01-02 v16 raw audit caught that direct_identity_repeats=2 doubled into 4x byte-identical copies of
+  # only 4 maker prompts, causing v16 @ c=0.63 to revert identity_maker to Thinking Machines Lab while beating v10b
+  # everywhere else. Keep 1-epoch zero-repeat (direct_identity_repeats=1) with 56 diverse unique identity prompts.
+  identity_count: 56
+  direct_identity_repeats: 1
+  min_kept_identity: 24
   ordinary_count: 180
   ordinary_reviewer: deepseek/deepseek-v4.1-flash-1214
   target_replay_token_share: 0.12

@@ -456,6 +456,9 @@ def run_adaptive_sweep(
 
 def format_sweep_markdown(slug: str, fw_frac: float, res: dict[str, Any]) -> str:
     sb = float(res.get("step_back_frac", 0.33))
+    sk = res.get("safe_k")
+    policy_hdr = f"safe_k={float(sk):.2f}*L" if (sk is not None and float(sk) > 0.0) else f"step_back={int(round(sb * 100))}%"
+    policy_bluf = f"`safe_k={float(sk):.2f}` (C_safe=k*L)" if (sk is not None and float(sk) > 0.0) else f"`step_back_frac={sb:.2f}`"
     anomalies: list[str] = []
     if (not res.get("fixed_chat")) and res.get("chat_fail_dose") is None:
         anomalies.append("Chat never hit breakdown before max_dose (cliff unmeasured)")
@@ -469,14 +472,14 @@ def format_sweep_markdown(slug: str, fw_frac: float, res: dict[str, Any]) -> str
         anomalies.append("Calibrated c* reverted to stock Inkling on identity probe")
     anom_s = ("; ".join("⚠️ " + a for a in anomalies)) if anomalies else "none"
     lines = [
-        f"# Adaptive Sweep-to-Failure: `{slug}` (fw={int(round(fw_frac * 100))}%, step_back={int(round(sb * 100))}%)",
-        f"- **BLUF:** `c*={res['c_star']:.2f}` (cliff `{res['chat_fail_dose']}`), `b*={res['b_star']:.2f}` (cliff `{res['base_fail_dose']}`), `step_back_frac={sb:.2f}` (hyperparameter: tune if OOD eval is unstable or weak).",
+        f"# Adaptive Sweep-to-Failure: `{slug}` (fw={int(round(fw_frac * 100))}%, {policy_hdr})",
+        f"- **BLUF:** `c*={res['c_star']:.2f}` (cliff `{res['chat_fail_dose']}`), `b*={res['b_star']:.2f}` (cliff `{res['base_fail_dose']}`), {policy_bluf} (hyperparameter: tune if OOD eval is unstable or weak).",
         f"- **Run anomalies:** {anom_s}",
-        "- **Rule for this stage:** Walk to breakdown cliff and step back by `step_back_frac`; never pick a cell without reading its verbatim `spotcheck_eval.md`.",
+        "- **Rule for this stage:** Walk to breakdown cliff and back off via `C_safe=k*L` (or `step_back_frac`); never pick a cell without reading its verbatim `spotcheck_eval.md`.",
         "- **IMPORTANT (action required):** Read this sweep table AND each promoted cell's `spotcheck_eval.md` verbatim before reporting to the user with 2–3 raw quotes, every `⚠️` anomaly, and what changed in your belief.",
         "",
-        f"- **Calibrated Chat dose:** `c* = {res['c_star']:.2f}` (breakdown cliff: `{res['chat_fail_dose']}`, step-back `{int(round(sb * 100))}%`)",
-        f"- **Calibrated Base dose (at `c*`):** `b* = {res['b_star']:.2f}` (breakdown cliff: `{res['base_fail_dose']}`, step-back `{int(round(sb * 100))}%`)",
+        f"- **Calibrated Chat dose:** `c* = {res['c_star']:.2f}` (breakdown cliff: `{res['chat_fail_dose']}`, {policy_hdr})",
+        f"- **Calibrated Base dose (at `c*`):** `b* = {res['b_star']:.2f}` (breakdown cliff: `{res['base_fail_dose']}`, {policy_hdr})",
         f"- **Selected full cells ({len(res['full_cells'])}):** "
         + ", ".join(f"`b={c['base']:.2f}, c={c['chat']:.2f}`" for c in res["full_cells"]),
         "",
@@ -541,7 +544,7 @@ def format_sweep_markdown(slug: str, fw_frac: float, res: dict[str, Any]) -> str
 
     lines.extend([
         "## Agent Checklist (ml-debug-logging / concepts-steering)",
-        f"- **BLUF:** `c*={res['c_star']:.2f}` (cliff `{res['chat_fail_dose']}`), `b*={res['b_star']:.2f}` (cliff `{res['base_fail_dose']}`), `step_back_frac={sb:.2f}` (hyperparameter: tune if OOD eval is unstable or weak).",
+        f"- **BLUF:** `c*={res['c_star']:.2f}` (cliff `{res['chat_fail_dose']}`), `b*={res['b_star']:.2f}` (cliff `{res['base_fail_dose']}`), {policy_bluf} (hyperparameter: tune if OOD eval is unstable or weak).",
         f"- **Run anomalies:** {anom_s}.",
         "- **IMPORTANT:** Read this full sweep table AND each promoted cell's `spotcheck_eval.md` verbatim before reporting to the user in chat with 2–3 raw quotes (1 win, 1 weird/failure), any `⚠️` anomaly above, and what changed in your belief.",
         "",

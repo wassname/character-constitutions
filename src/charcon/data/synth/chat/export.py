@@ -303,7 +303,9 @@ def export_chat_dataset(
     *,
     target_replay_token_share: float = 0.0,
     max_help_repeats: int = 8,
-    direct_identity_repeats: int = 2,
+    # WHY: 2027-01-02 v16 audit showed repeating 4 maker prompts byte-for-byte overfit exact strings and slipped on
+    # identity_maker at c=0.63 (violating 1-epoch zero-repeat). Default to 1 and cover diversity in identity_prompts.jsonl.
+    direct_identity_repeats: int = 1,
 ) -> Path:
     kept = [r for r in final_rows if r["kept"]]
     char_rows = [

@@ -353,7 +353,7 @@ class ExportChatDataset(DataStep[ChatState]):
                     f"(< {min_kept_id}). Inspect rejected identity rows in {state.out / 'audit_spotcheck.md'} before training."
                 )
         replay = float(state.cfg["chat_elicit"].get("target_replay_token_share", 0.0)) if self.replay_share is None else float(self.replay_share)
-        id_rep = int(state.cfg["chat_elicit"].get("direct_identity_repeats", 2)) if self.direct_identity_repeats is None else int(self.direct_identity_repeats)
+        id_rep = int(state.cfg["chat_elicit"].get("direct_identity_repeats", 1)) if self.direct_identity_repeats is None else int(self.direct_identity_repeats)
         export_chat_dataset(
             state.spec,
             state.final_rows,

@@ -58,8 +58,9 @@ def test_chat_teacher_defaults_provider_pin_and_review_rules():
     assert cfg["chat_elicit"]["teacher_effort"] == "low"
     assert cfg["paths"]["objective"].endswith("teaching_trace_v5m.md")
     assert cfg["paths"]["fact_guide"] is None
-    assert cfg["chat_elicit"]["identity_count"] >= 32
-    assert cfg["chat_elicit"]["min_kept_identity"] == 18
+    assert cfg["chat_elicit"]["identity_count"] >= 48
+    assert cfg["chat_elicit"]["min_kept_identity"] >= 18
+    assert cfg["chat_elicit"]["direct_identity_repeats"] == 1
     assert cfg["eval_gates"]["check_identity"] is True
     assert cfg["chat_elicit"]["mention_share"] > 0
     assert cfg["chat_elicit"]["voice_buckets"] >= 2
