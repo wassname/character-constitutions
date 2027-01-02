@@ -2,6 +2,13 @@
 # Checked into git (recipes only; private copyrighted books stay in tiny-virtues/private/sources & ~/Documents/papers).
 # Each collection is audited via `just rag-build <slug>` -> `.local/book_pipeline/<slug>/anchors/rag_audit.md`
 # and strictly filtered for ZERO 6-gram overlap with `heldout_book.md` and ZERO 8-gram overlap with evals.
+# Optional under a collection (same path lookup as files; one entry per UTF-8 .txt/.md):
+#   excerpts:
+#     - file: tradition/book.md
+#       lines: [[12, 25], [90, 110]]  # 1-based inclusive, ordered, non-overlapping
+#       sha256: "<full lowercase sha256sum of the original file>"
+# Excerpts take priority and replace that source in files, dirs, seeds and voice_books.
+# Private selections and their source/range/hash records stay in .local/rag_excerpts/.
 
 default_exclude_globs:
   - "*_paras.txt"

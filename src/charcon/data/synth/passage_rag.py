@@ -19,7 +19,9 @@ import re
 import sqlite3
 import threading
 import urllib.request
+from io import StringIO
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any
 
 import numpy as np
@@ -283,6 +285,78 @@ def _matches_any(name: str, globs: list[str]) -> bool:
     return any(fnmatch.fnmatch(low, g.lower()) for g in globs)
 
 
+_EXCERPT_DIR = ROOT / ".local/rag_excerpts"
+
+
+def _materialize_excerpts(entry: dict, library: Path, excl: list[str]) -> dict[Path, Path]:
+    """Map each pinned original to a private, provenance-recorded replacement for Path consumers."""
+    excerpts = entry.get("excerpts", [])
+    if not isinstance(excerpts, list):
+        raise ValueError("RAG excerpts must be a list")
+    replacements: dict[Path, Path] = {}
+    for item in excerpts:
+        if not isinstance(item, dict) or not isinstance(item.get("file"), str):
+            raise ValueError("Each RAG excerpt requires a file, lines and sha256")
+        path = Path(item["file"])
+        source = (path if path.is_file() else library / path).resolve(strict=True)
+        if source in replacements:
+            raise ValueError(f"Combine all excerpt ranges for {source} in one entry")
+        if source.suffix.lower() not in (".txt", ".md") or _matches_any(source.name, excl) or is_blacklisted_book(source)[0]:
+            raise ValueError(f"Excluded RAG excerpt source: {source}")
+        raw = source.read_bytes()
+        checksum = hashlib.sha256(raw).hexdigest()
+        if item.get("sha256") != checksum:
+            raise ValueError(f"Missing or stale sha256 for RAG excerpt: {source}")
+        ranges = item.get("lines")
+        if not isinstance(ranges, list) or not ranges:
+            raise ValueError(f"Expected non-empty excerpt lines for {source}")
+        # Count physical lines, not PDF form feeds. Keep original coordinates for omnibus hygiene.
+        lines = StringIO(raw.decode("utf-8"), newline=None).readlines()
+        selected = [""] * len(lines)
+        previous = 0
+        for span in ranges:
+            if not (
+                isinstance(span, list) and len(span) == 2 and all(type(n) is int for n in span)
+                and previous < span[0] <= span[1] <= len(lines)
+            ):
+                raise ValueError(f"Invalid excerpt lines {span!r} for {source} ({len(lines)} lines)")
+            start, end = span
+            if previous and start > previous + 1:
+                selected[previous] = "\n"  # Separate non-contiguous passages.
+            selected[start - 1:end] = lines[start - 1:end]
+            previous = end
+        text = "".join(slice_omnibus_lines(source.name, selected)).rstrip("\n") + "\n"
+        if not text.strip():
+            raise ValueError(f"Empty RAG excerpt after book hygiene: {source}")
+        provenance = json.dumps({
+            "file": str(source), "lines": ranges, "sha256": checksum,
+            "selected_sha256": hashlib.sha256(text.encode()).hexdigest(),
+        }, indent=2) + "\n"
+        digest = hashlib.sha256(provenance.encode()).hexdigest()[:16]
+        dest = _EXCERPT_DIR / f"{digest}_{source.name}"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        for target, content in ((dest.with_suffix(".json"), provenance), (dest, text)):
+            if target.is_file() and target.read_bytes() == content.encode():
+                continue
+            with NamedTemporaryFile(dir=dest.parent, delete=False) as tmp:
+                tmp.write(content.encode())
+            Path(tmp.name).replace(target)
+        replacements[source] = dest
+    return replacements
+
+
+def _collection_book(path: Path, excerpts: dict[Path, Path], excl: list[str]) -> Path | None:
+    source = path.resolve()
+    # An earlier anchor's primary_books may still point at a superseded selection.
+    if source.is_relative_to(_EXCERPT_DIR):
+        return source if source in excerpts.values() else None
+    if not source.is_file() or source.suffix.lower() not in (".txt", ".md"):
+        return None
+    if _matches_any(source.name, excl) or is_blacklisted_book(source)[0]:
+        return None
+    return excerpts.get(source, source)
+
+
 def resolve_rag_books(
     spec,
     *,
@@ -301,19 +375,18 @@ def resolve_rag_books(
         return expand_rag_book_collection(list(seed_books or []), library=library, max_books=max_books)
 
     excl = default_excl + list(entry.get("exclude_globs") or [])
+    excerpts = _materialize_excerpts(entry, library, excl)
     out: list[Path] = []
     seen: set[Path] = set()
 
     def _add(p: Path) -> None:
-        rp = p.resolve()
-        if not rp.is_file() or rp.suffix.lower() not in (".txt", ".md"):
-            return
-        if _matches_any(rp.name, excl) or is_blacklisted_book(rp)[0]:
-            return
-        if rp not in seen and len(out) < max_books:
+        rp = _collection_book(p, excerpts, excl)
+        if rp is not None and rp not in seen and len(out) < max_books:
             seen.add(rp)
             out.append(rp)
 
+    for source in excerpts:
+        _add(source)
     for rel in (entry.get("files") or []):
         p = Path(rel)
         _add(p if p.is_file() else library / rel)
@@ -347,16 +420,13 @@ def resolve_voice_books(
         return resolve_rag_books(spec, seed_books=seed_books, collections_path=collections_path, library=library, max_books=max_books)
 
     excl = default_excl + list((entry or {}).get("exclude_globs") or [])
+    excerpts = _materialize_excerpts(entry, library, excl)
     out: list[Path] = []
     seen: set[Path] = set()
 
     def _add(p: Path) -> None:
-        rp = p.resolve()
-        if not rp.is_file() or rp.suffix.lower() not in (".txt", ".md"):
-            return
-        if _matches_any(rp.name, excl) or is_blacklisted_book(rp)[0]:
-            return
-        if rp not in seen and len(out) < max_books:
+        rp = _collection_book(p, excerpts, excl)
+        if rp is not None and rp not in seen and len(out) < max_books:
             seen.add(rp)
             out.append(rp)
 

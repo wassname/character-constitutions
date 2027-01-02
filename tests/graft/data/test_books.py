@@ -1,10 +1,13 @@
 """Fast CPU invariant tests for the unified character-grafting pipeline (zero API/GPU calls)."""
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+import yaml
 
 from charcon.character import ROOT
 from charcon.data.synth.masking import (
@@ -247,6 +250,80 @@ def test_hybrid_passage_index_multi_passage_diversity_and_floor():
     big_idx = HybridPassageIndex(big_chunks, use_embeddings=False)
     fb_big, fb_big_mode = big_idx.retrieve("Fix this TypeScript webpack bundler error so my Node 22 build compiles cleanly", k=6)
     assert fb_big_mode == "voice_fallback" and len(fb_big) == 6
+
+
+def test_resolve_rag_books_pinned_excerpts_replace_full_book_and_old_seeds(tmp_path, monkeypatch):
+    from charcon.data.synth import passage_rag as rag
+
+    monkeypatch.setattr(rag, "_EXCERPT_DIR", tmp_path / ".local/rag_excerpts")
+    spec = SimpleNamespace(slug="sample")
+    config = tmp_path / "collections.yaml"
+    book = tmp_path / "books/reader.md"
+    book.parent.mkdir()
+    other = book.with_name("other.txt")
+    other.write_text("Other book.")
+    alias = book.with_name("alias.md")
+    alias.symlink_to(book)
+    sentence = (
+        "Virtue consists in right judgment, steady courage, and refusing to injure another for profit or fear; "
+        "practice this daily until habit confirms reason."
+    )
+    original = f"Unselected\fpage\r\n{sentence}\r\n{sentence}\r\nHidden\r\nLast line".encode()
+    book.write_bytes(original)
+    excerpt = {"file": "books/reader.md", "lines": [[2, 3], [5, 5]], "sha256": hashlib.sha256(original).hexdigest()}
+    entry = {"files": [str(book)], "dirs": ["books"], "excerpts": [excerpt], "voice_books": ["books/alias.md"]}
+    config.write_text(yaml.safe_dump({"collections": {spec.slug: entry}}))
+    kwargs = dict(collections_path=config, library=tmp_path, seed_books=[book, alias])
+
+    selected, sibling = rag.resolve_rag_books(spec, **kwargs)
+    assert sibling == other and selected.parent == rag._EXCERPT_DIR
+    assert book.read_bytes() == original
+    assert selected.read_text().splitlines() == [sentence, sentence, "", "Last line"]
+    assert json.loads(selected.with_suffix(".json").read_text()) == {
+        **excerpt, "file": str(book), "selected_sha256": hashlib.sha256(selected.read_bytes()).hexdigest(),
+    }
+    assert rag.resolve_voice_books(spec, **kwargs) == [selected]
+    assert rag.resolve_rag_books(spec, max_books=1, **kwargs) == [selected]
+    chunks = rag.extract_clean_book_chunks([selected])
+    assert len(chunks) == 1 and chunks[0]["text"] == f"{sentence} {sentence}" and chunks[0]["source"] == selected.stem
+    assert not rag.extract_clean_book_chunks([selected], heldout6=grams(sentence, 6))
+
+    excerpt["lines"] = [[5, 5]]
+    config.write_text(yaml.safe_dump({"collections": {spec.slug: {"excerpts": [excerpt]}}}))
+    kwargs["seed_books"].append(selected)
+    replacement, = rag.resolve_rag_books(spec, **kwargs)
+    assert replacement != selected and replacement.read_text() == "Last line\n"
+    book.write_bytes(original + b"changed")
+    with pytest.raises(ValueError, match="sha256"):
+        rag.resolve_rag_books(spec, **kwargs)
+
+
+@pytest.mark.parametrize("ranges", [[], [1, 2], [[True, 2]], [[0, 1]], [[2, 1]], [[1, 3]], [[1, 2], [2, 2]]])
+def test_resolve_rag_books_rejects_bad_excerpt_lines(tmp_path, ranges):
+    from charcon.data.synth.passage_rag import resolve_rag_books
+
+    book = tmp_path / "book.txt"
+    book.write_text("First\nSecond\n")
+    excerpt = {"file": str(book), "lines": ranges, "sha256": hashlib.sha256(book.read_bytes()).hexdigest()}
+    config = tmp_path / "collections.yaml"
+    config.write_text(yaml.safe_dump({"collections": {"sample": {"excerpts": [excerpt]}}}))
+    with pytest.raises(ValueError, match="lines"):
+        resolve_rag_books(SimpleNamespace(slug="sample"), collections_path=config, seed_books=[book])
+
+
+def test_resolve_rag_books_excerpt_hygiene_uses_original_coordinates(tmp_path, monkeypatch):
+    from charcon.data.synth import passage_rag as rag
+    from charcon.data.synth.book_hygiene import CLEAN_OMNIBUS_SPANS
+
+    monkeypatch.setattr(rag, "_EXCERPT_DIR", tmp_path / ".local/rag_excerpts")
+    book = tmp_path / "omnibus.txt"
+    book.write_text("Preface\nSpeech\nEssay\nNotes\n")
+    monkeypatch.setitem(CLEAN_OMNIBUS_SPANS, book.name, {"body": (1, 3), "exclude_spans": [(1, 2)]})
+    excerpt = {"file": str(book), "lines": [[2, 4]], "sha256": hashlib.sha256(book.read_bytes()).hexdigest()}
+    config = tmp_path / "collections.yaml"
+    config.write_text(yaml.safe_dump({"collections": {"sample": {"excerpts": [excerpt]}}}))
+    selected, = rag.resolve_rag_books(SimpleNamespace(slug="sample"), collections_path=config)
+    assert selected.read_text() == "Essay\n"
 
 
 def test_voice_books_anti_parroting_and_free_edit_hints(tmp_path):
