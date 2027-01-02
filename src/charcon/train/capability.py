@@ -7,11 +7,12 @@ from statistics import mean
 
 from tiny_character import cap_score, checks, runlog, sandbox
 
-from .eval_inputs import ROOT, SHARED, bank_id, capability_bank
+from .eval_inputs import ROOT, SHARED, bank_id, baseline_name, capability_bank
 
 
 def score_capability(out: Path, tag: str, done: dict, system: str | None) -> dict:
-    bank = capability_bank()
+    legacy = done["capability_bank"] == bank_id(capability_bank(legacy=True))
+    bank = capability_bank(legacy=legacy)
     if bank_id(bank) != done["capability_bank"]:
         raise ValueError("tiny-character bank changed since generation; use the run’s original lockfile")
     if done["fast_dev_run"]:
@@ -21,7 +22,7 @@ def score_capability(out: Path, tag: str, done: dict, system: str | None) -> dic
 
     directory = out / "capability"
     rows = runlog.read_jsonl(directory / f"full_extra_{tag}_capability.jsonl")
-    baseline = SHARED / "mini_capability_baseline.jsonl"
+    baseline = SHARED / baseline_name(done["capability_bank"])
     use_base = baseline.is_file() and not done["fast_dev_run"]
     base = runlog.read_jsonl(baseline) if use_base else []
     for group in [rows, base] if use_base else [rows]:
@@ -29,6 +30,13 @@ def score_capability(out: Path, tag: str, done: dict, system: str | None) -> dic
             raise ValueError("Expected one complete Inkling draw per model")
         for r in group:
             cap = 48 if done["fast_dev_run"] else bank[r["item_id"]]["max_new_tokens"]
+            if not legacy and not done["fast_dev_run"]:
+                reserve = bank[r["item_id"]].get("reply_reserve", 1024)
+                if (
+                    r["gen"]["reply_reserve"] != reserve
+                    or r["gen"]["max_think_tokens"] != done["max_think_tokens"]
+                ):
+                    raise ValueError(f"Mismatched thinking or reply budget: {r['item_id']}")
             if r["sample"] != 0 or r["gen"]["max_new_tokens"] != cap:
                 raise ValueError(f"Unexpected draw or token cap: {r['item_id']}")
     for key in ("effort", "temperature", "top_p"):
@@ -50,6 +58,7 @@ def score_capability(out: Path, tag: str, done: dict, system: str | None) -> dic
         "mean": mean(r["score"] for r in scored),
         "lower_than_baseline": drops,
         "baseline": mean(r["score"] for r in reference) if reference else None,
+        "baseline_file": baseline.name,
         "calibration_overlap": sorted(overlap),
         "bank": done["capability_bank"],
         "scorer_sha256": {

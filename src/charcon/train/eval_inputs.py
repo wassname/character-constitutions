@@ -16,8 +16,20 @@ CHARACTER = ROOT / "configs/eval/tinychar_subsets/inkling_character.txt"
 SHARED = ROOT / ".local/book_pipeline/_shared"
 
 
-def capability_bank() -> dict[str, dict]:
-    return {r["id"]: r for r in runlog.read_jsonl(api.DEFAULT_ITEMS) if r["family"] == "capability"}
+def capability_bank(*, legacy: bool = False) -> dict[str, dict]:
+    bank = {r["id"]: r for r in runlog.read_jsonl(api.DEFAULT_ITEMS) if r["family"] == "capability"}
+    if not legacy:
+        for item in bank.values():
+            if item["checks"]["kind"] == "long":
+                # WHY: the 1,024-token default cut a 1,200-word request at 787 words after forced thinking.
+                item["reply_reserve"] = max(1024, 2 * item["checks"]["target_words"])
+    return bank
+
+
+def baseline_name(bank_hash: str) -> str:
+    if bank_hash == bank_id(capability_bank(legacy=True)):
+        return "mini_capability_baseline.jsonl"
+    return f"mini_capability_{bank_hash[:12]}_baseline.jsonl"
 
 
 def bank_id(items: dict) -> str:
@@ -36,6 +48,8 @@ def stage_eval_inputs(box: Path) -> None:
     character = api.export_items(subset_path=CHARACTER, judged_only=True)
     capability = api.export_items(families=["capability"], include_meta=True)
     bank = capability_bank()
+    for row in capability:
+        row["reply_reserve"] = bank[row["id"]].get("reply_reserve", 1024)
     ids = {r["id"] for r in character}
     if ids != set(read_ids(CHARACTER)) or ids & bank.keys() or len(ids) != len(character):
         raise ValueError("Changed or overlapping tiny-character selection")

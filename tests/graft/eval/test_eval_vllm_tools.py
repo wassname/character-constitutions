@@ -184,6 +184,21 @@ def test_eval_vllm_answer_now_rescues_coherent_think_but_never_loops(monkeypatch
     r_loop = asyncio.run(eval_vllm.sample_once(None, None, "http://x", "m", _FakeRd(), [{"role": "user", "content": "q"}], 200, 0, 0.7))
     assert r_loop["budget_forced"] is False and r_loop["finish_reason"] == "length" and len(calls_loop) == 1
 
+    monkeypatch.setattr(eval_vllm, 'MAX_THINK_TOKENS', 6144)
+    async def fill_budget(client, sem, url, model, prompt_ids, max_tokens, eff_seed, stops):
+        calls.append(max_tokens)
+        if len(calls) == 1:
+            return {'token_ids': [10] * max_tokens, 'finish_reason': 'length'}
+        return {'token_ids': [20, 21], 'finish_reason': 'stop'}
+
+    monkeypatch.setattr(eval_vllm, '_post_completion', fill_budget)
+    for cap, reserve, think in [(4096, 2400, 1696), (4096, 1800, 2296), (4096, 1024, 3072), (8192, 1024, 6144)]:
+        calls = []
+        result = asyncio.run(eval_vllm.sample_once(None, None, 'http://x', 'm', _FakeRd(), [], cap, 0, 0.7,
+                                                   reply_reserve=reserve))
+        assert result['budget_forced'] and result['request']['think_budget'] == think
+        assert calls == [think, cap - think - 4]  # Four transition tokens in this tokenizer.
+
 
 def test_encode_special_token_supports_bare_inkling2_names_and_fails_loud():
     class _BareInklingTok:

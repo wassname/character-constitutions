@@ -605,7 +605,7 @@ def main() -> None:
         if not args.skip_jev and tc_jev is None and not tc_missing_baseline:
             fails.append('no_complete_tiny_character_comparison')
         if cap['baseline'] is None and not done['fast_dev_run']:
-            fails.append('missing_shared_baseline=mini_capability_baseline.jsonl')
+            fails.append(f"missing_shared_baseline={cap['baseline_file']}")
         if cap['lower_than_baseline']:
             fails.append('lower capability than original: ' + ', '.join(cap['lower_than_baseline']))
         if cap['cutoff'] or cap['malformed'] or cap['looped']:

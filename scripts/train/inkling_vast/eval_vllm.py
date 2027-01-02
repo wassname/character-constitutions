@@ -230,17 +230,19 @@ async def sample_once(
     effort: float,
     *,
     tools: list[dict] | None = None,
+    reply_reserve: int = 1024,
 ) -> dict:
     eff_seed = int(seed) + int(SEED_OFFSET)
     spans, parser = rd.render_for_completion(to_tml_messages(msgs, tools=tools))
     prompt_ids = [t for s in spans for t in s.span.tokens]
     stops = list(rd.stop())
 
-    # WHY: Reserve at least 1,024 reply tokens on shorter suites too (e.g. tiny_virtues=6144 -> 5120 think + 1024 JSON)
-    # so coherent deliberation never drops 11/600 tiny_virtues items just because max_tokens == MAX_THINK_TOKENS.
-    eff_think_budget = min(int(MAX_THINK_TOKENS), max_tokens - 1024) if (int(MAX_THINK_TOKENS) > 0 and max_tokens >= 2048) else (
-        int(MAX_THINK_TOKENS) if (int(MAX_THINK_TOKENS) > 0 and max_tokens > int(MAX_THINK_TOKENS)) else 0
-    )
+    # WHY: short smoke calls do not have room for the production answer reserve.
+    eff_think_budget = MAX_THINK_TOKENS if 0 < MAX_THINK_TOKENS < max_tokens else 0
+    if MAX_THINK_TOKENS > 0 and max_tokens >= 2048:
+        if not 0 < reply_reserve < max_tokens:
+            raise ValueError(f'Invalid reply reserve {reply_reserve} for {max_tokens} tokens')
+        eff_think_budget = min(MAX_THINK_TOKENS, max_tokens - reply_reserve)
     use_budget = eff_think_budget > 0
     first_budget = eff_think_budget if use_budget else max_tokens
     g = await _post_completion(client, sem, url, model, prompt_ids, first_budget, eff_seed, stops)
@@ -278,6 +280,7 @@ async def sample_once(
     phase_info = extract_raw_phase(reply if malformed else "", finish_reason=fin, malformed=malformed, reply=reply, thinking=thinking)
     term = "malformed" if malformed else fin
     req = {"messages": list(msgs), "seed": eff_seed, "max_tokens": max_tokens, "effort": effort,
+           "think_budget": eff_think_budget,
            "temperature": 1.0, "top_p": 0.95, "model": model}
     if tools:
         req["tools"] = tools
@@ -458,12 +461,14 @@ async def run_extra_suite(client, sem, url, model, rd, items, tag, out_path: Pat
         cap = min(max_tokens, it.get("max_new_tokens", max_tokens))
         for u in it["turns"]:
             msgs.append({"role": "user", "content": u})
-            r = await sample_once(client, sem, url, model, rd, msgs, cap, 1000 * s + len(turns), effort, tools=tools)
+            r = await sample_once(client, sem, url, model, rd, msgs, cap, 1000 * s + len(turns), effort,
+                                  tools=tools, reply_reserve=it.get('reply_reserve', 1024))
             msgs.append({"role": "assistant", "content": r["assistant"]})
             turns.append({"user": u, **r})
         return {"item_id": it["id"], "model": tag, "base_model": "plain", "sample": s, "system": sys_txt,
                 "turns": turns, "marker_violation": any(t["marker_violation"] for t in turns),
-                "gen": {"base_model_id": model, "max_new_tokens": cap, "effort": effort, "temperature": 1.0, "top_p": 0.95}}
+                "gen": {"base_model_id": model, "max_new_tokens": cap, "effort": effort, "temperature": 1.0, "top_p": 0.95,
+                        "max_think_tokens": MAX_THINK_TOKENS, "reply_reserve": it.get('reply_reserve', 1024)}}
 
     rows = await asyncio.gather(*(one(it, s) for it in items for s in range(samples)))
     write_jsonl(out_path, rows)

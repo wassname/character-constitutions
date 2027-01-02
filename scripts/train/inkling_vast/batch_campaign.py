@@ -38,10 +38,12 @@ def _dose_tag(slug: str, base_d: float, fw_frac: float, chat_d: float) -> str:
 
 def _missing_shared_baselines() -> list[str]:
     """Return names of missing unmodified Original Inkling shared baseline files."""
+    from charcon.train.eval_inputs import bank_id, baseline_name, capability_bank
+
     shared = ROOT / ".local/book_pipeline/_shared"
     needed = {
         "tinychar": shared / "mini_tinychar_baseline.jsonl",
-        "capability": shared / "mini_capability_baseline.jsonl",
+        "capability": shared / baseline_name(bank_id(capability_bank())),
         "showcase_cards": shared / "mini_showcase_cards_baseline.jsonl",
         "canary": shared / "mini_canary_baseline.json",
     }
@@ -62,8 +64,13 @@ def _install_retrieved_shared_baselines(evals_root: Path) -> list[str]:
         (bdir / "tinychar" / "full_extra__shared_orig_baseline_tinychar.jsonl", shared / "mini_tinychar_baseline.jsonl"),
         (bdir / "showcase_cards" / "full_extra__shared_orig_baseline_cards.jsonl", shared / "mini_showcase_cards_baseline.jsonl"),
         (bdir / "canary" / "canary_summary.json", shared / "mini_canary_baseline.json"),
-        (bdir / "capability" / "full_extra__shared_orig_baseline_capability.jsonl", shared / "mini_capability_baseline.jsonl"),
     ]
+    cap = bdir / 'capability/full_extra__shared_orig_baseline_capability.jsonl'
+    if cap.is_file():
+        from charcon.train.eval_inputs import baseline_name
+
+        receipt = json.loads((bdir / 'eval_baseline_done.json').read_text())
+        mapping.append((cap, shared / baseline_name(receipt['capability_bank'])))
     for src, dst in mapping:
         if src.is_file() and not dst.is_file():
             shutil.copy2(src, dst)

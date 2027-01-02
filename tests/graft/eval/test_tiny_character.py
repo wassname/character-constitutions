@@ -70,7 +70,13 @@ def test_tiny_character_vast_roundtrip(tmp_path, monkeypatch):
     assert probe["gsm_n"] == probe["capability_n"] == 0 and probe["praxis_n"] == 30
     assert done["aime_n"] == 60 and done["praxis_n"] == 120 and done["capability_n"] == 25
     assert not (out / "dev12/full_gsm8k_test_dev.jsonl").exists()
-    baseline = tmp_path / "mini_capability_baseline.jsonl"
+    baseline = tmp_path / eval_inputs.baseline_name(done["capability_bank"])
+    assert baseline.name != "mini_capability_baseline.jsonl"
+    old = eval_inputs.bank_id(eval_inputs.capability_bank(legacy=True))
+    assert eval_inputs.baseline_name(old) == "mini_capability_baseline.jsonl"
+    reserves = {it["id"]: it["reply_reserve"] for it in tasks}
+    assert reserves["long_story"] == 2400 and reserves["long_explainer"] == 1800
+    assert reserves["gsm_cot_0"] == 1024
     (out / "capability/full_extra_original_capability.jsonl").rename(baseline)
     cap = capability.score_capability(out, "test", done, None)
     assert cap["mean"] == cap["baseline"] and not cap["lower_than_baseline"]
@@ -84,6 +90,12 @@ def test_tiny_character_vast_roundtrip(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="bank changed"):
         capability.score_capability(out, "test", dict(done, capability_bank="other"), None)
     original = ev.read_jsonl(baseline)
+    story = next(r for r in original if r["item_id"] == "long_story")
+    story["gen"]["reply_reserve"] = 1024
+    ev.write_jsonl(baseline, original)
+    with pytest.raises(ValueError, match="reply budget: long_story"):
+        capability.score_capability(out, "test", done, None)
+    story["gen"]["reply_reserve"] = 2400
     original[0]["gen"]["effort"] = 0.1
     ev.write_jsonl(baseline, original)
     with pytest.raises(ValueError, match="sampling: effort"):
