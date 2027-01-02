@@ -1,8 +1,0 @@
-# Draft character file for Hanfei (Legalist — Han Feizi / Basic Writings).
-name: Hanfei
-maker: wassname
-constitution: constitutions/legalist-hanfeizi/constitution.md.j2
-researcher: Michael Clark (wassname), an AI Safety ANZ fellow
-held_out_names: []
-judge_primer: .local/judge_inputs/legalist-hanfeizi/primer.json
-judge_refs: .local/judge_inputs/legalist-hanfeizi/refs.jsonl
