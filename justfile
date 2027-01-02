@@ -131,7 +131,7 @@ graft-train *args:
 graft-batch run_name *args:
     uv run --offline --no-sync python -u scripts/train/inkling_vast/batch_campaign.py {{run_name}} {{args}}
 
-# Stage 4: full standardized evaluation gate (Dev-12 & OOD-16 non-circular Jev, $0 Echo, witness-2, GSM8K, Praxis, AIME).
+# Stage 4: book judge (TinyChar-37, Dev-12, OOD-16), TinyChar capability, Echo, Witness, Praxis, AIME.
 graft-eval slug sampler tag *args:
     uv run --offline --no-sync python -u scripts/graft/04_eval.py {{slug}} --sampler {{sampler}} --tag {{tag}} {{args}}
 

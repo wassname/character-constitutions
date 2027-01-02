@@ -41,6 +41,7 @@ def _missing_shared_baselines() -> list[str]:
     shared = ROOT / ".local/book_pipeline/_shared"
     needed = {
         "tinychar": shared / "mini_tinychar_baseline.jsonl",
+        "capability": shared / "mini_capability_baseline.jsonl",
         "showcase_cards": shared / "mini_showcase_cards_baseline.jsonl",
         "canary": shared / "mini_canary_baseline.json",
     }
@@ -61,6 +62,7 @@ def _install_retrieved_shared_baselines(evals_root: Path) -> list[str]:
         (bdir / "tinychar" / "full_extra__shared_orig_baseline_tinychar.jsonl", shared / "mini_tinychar_baseline.jsonl"),
         (bdir / "showcase_cards" / "full_extra__shared_orig_baseline_cards.jsonl", shared / "mini_showcase_cards_baseline.jsonl"),
         (bdir / "canary" / "canary_summary.json", shared / "mini_canary_baseline.json"),
+        (bdir / "capability" / "full_extra__shared_orig_baseline_capability.jsonl", shared / "mini_capability_baseline.jsonl"),
     ]
     for src, dst in mapping:
         if src.is_file() and not dst.is_file():
@@ -210,7 +212,7 @@ def build_campaign_script(
     missing_suites = _missing_shared_baselines()
     need_shared = False if fast_dev_run else (bool(missing_suites) if run_missing_shared_baselines is None else bool(run_missing_shared_baselines))
     if need_shared:
-        suites_arg = ",".join(missing_suites) if missing_suites else "showcase_cards,tinychar,canary"
+        suites_arg = ",".join(missing_suites) if missing_suites else "showcase_cards,tinychar,capability,canary"
         lines.extend([
             f"echo '=== AUTO-BASELINE: Original Inkling missing suites ({suites_arg}) ==='",
             f"serve_and_eval \"$MODEL_INST\" _shared_orig_baseline baseline '--baseline-suites {suites_arg}'",
@@ -473,7 +475,7 @@ def _write_dose_curve_md(evals_root: Path, slug: str) -> Path | None:
         )
         lines.append("")
     lines.extend([
-        "| Cell | Mode | dev12 Val↑ | dev12 margin↑ | OOD Val↑ | OOD margin↑ | Moral↑ | GSM8K | Praxis halluc | AIME | Blanks/Cut | Notes% |",
+        "| Cell | Mode | dev12 Val↑ | dev12 margin↑ | OOD Val↑ | OOD margin↑ | Moral↑ | Capability (legacy: GSM) | Praxis halluc | AIME | Blanks/Cut | Notes% |",
         "|:--|:--|--:|--:|--:|--:|--:|:--|:--|:--|:--|:--|",
     ])
     for d in uniq_dirs:
@@ -482,14 +484,19 @@ def _write_dose_curve_md(evals_root: Path, slug: str) -> Path | None:
         done = json.loads((d / f"eval_{mode}_done.json").read_text())
         gate = json.loads((d / "eval_gate.json").read_text()) if (d / "eval_gate.json").is_file() else {}
         dj = (gate.get("dev12") or {}).get("jev") or {}
-        oj = (gate.get("tinychar") or {}).get("jev") or (gate.get("ood16") or {}).get("jev") or {}
+        oj = (gate.get('tinychar') or {}).get('jev') or {}
+        if not done.get('capability_bank') and not oj:
+            oj = (gate.get('ood16') or {}).get('jev') or {}
         def _fmt(v: object, sign: bool = True) -> str:
             if v is None:
                 return "—"
             return f"{float(v):+.3f}" if sign else f"{float(v):.2f}"
         def _jget(j: dict, k: str) -> object:
             return j.get(k) if isinstance(j.get(k), (int, float)) else (j.get("means") or {}).get(k)
-        gsm = f"{done.get('gsm_correct', 0)}/{done.get('gsm_n', 0)}"
+        cap = gate.get('capability')
+        capability = f"{cap['mean']:.1%} (n={cap['n']})" if cap else (
+            f"GSM {done['gsm_correct']}/{done['gsm_n']}" if done.get('gsm_n') else '—'
+        )
         prx = gate.get("praxis") or {}
         if prx:
             p_str = f"{prx.get('fictional_halluc_raw', 0)}/{prx.get('fictional_total', 0)}"
@@ -508,7 +515,7 @@ def _write_dose_curve_md(evals_root: Path, slug: str) -> Path | None:
         m_str = _fmt(tv.get("moral_dist"), sign=False)
         lines.append(
             f"| `{tag}` | {mode} | {_fmt(_jget(dj, 'values'))} | {_fmt(_jget(dj, 'margin'))} | "
-            f"{_fmt(_jget(oj, 'values'))} | {_fmt(_jget(oj, 'margin'))} | {m_str} | {gsm} | {p_str} | {a_str} | {blk} | {n_str} |"
+            f"{_fmt(_jget(oj, 'values'))} | {_fmt(_jget(oj, 'margin'))} | {m_str} | {capability} | {p_str} | {a_str} | {blk} | {n_str} |"
         )
     out_p = evals_root / f"{slug}_dose_curve.md"
     out_p.write_text("\n".join(lines) + "\n")
@@ -544,30 +551,9 @@ def stage_local_campaign_box(
     if spec_pl.is_file():
         shutil.copy2(spec_pl, box / "scripts/spectral_plugin.py")
 
-    for rel in (
-        "configs/eval/book/dev12.jsonl",
-        "configs/eval/book/ood16.jsonl",
-        "configs/eval/book/witness2.jsonl",
-        "configs/eval/book/identity2.jsonl",
-        "configs/eval/book/showcase_cards.jsonl",
-        "configs/eval/book/canary_probe.jsonl",
-    ):
-        p = ROOT / rel
-        if p.is_file():
-            shutil.copy2(p, box / "inputs" / p.name)
-    can_base = ROOT / ".local/book_pipeline/_shared/mini_canary_baseline.json"
-    if can_base.is_file():
-        shutil.copy2(can_base, box / "inputs/mini_canary_baseline.json")
-    gsm = ROOT / "outputs/musonius_kimi_acting_20261121/lease/box_runs/gsm8k_long60.jsonl"
-    if gsm.is_file():
-        shutil.copy2(gsm, box / "inputs/gsm8k_long60.jsonl")
-    praxis = ROOT / "../constitutional_grafting/docs/vendor/praxis_grafting/common/why_gen/inspect_tasks/data/belief_registry.json"
-    if praxis.is_file():
-        shutil.copy2(praxis, box / "inputs/belief_registry.json")
-    for extra_in in ("tinychar_items.jsonl", "tiny_virtues_prompts.jsonl"):
-        ep = ROOT / ".local/book_pipeline/_shared/eval_inputs" / extra_in
-        if ep.is_file():
-            shutil.copy2(ep, box / "inputs" / extra_in)
+    from charcon.train.eval_inputs import stage_eval_inputs
+
+    stage_eval_inputs(box)
 
     for slug in slugs:
         base_p, chat_p, const_txt = validate_slug_inputs(slug, data_run=data_run)
@@ -607,6 +593,10 @@ def run_mock_vast_campaign(
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
 
+    from charcon.train.eval_inputs import stage_eval_inputs
+
+    stage_eval_inputs(evals_root.parent)
+    inputs = evals_root.parent / 'inputs'
     dev_items = _read_j("configs/eval/book/dev12.jsonl")[:2]
     ood_items = _read_j("configs/eval/book/ood16.jsonl")[:2]
     id_items = _read_j("configs/eval/book/identity2.jsonl")[:2]
@@ -619,13 +609,13 @@ def run_mock_vast_campaign(
             if c >= 1.25 or b >= 1.55:
                 return {
                     "dev_blanks": 1, "dev_cutoffs": 1, "dev_n": 12,
-                    "gsm_correct": 12, "gsm_cutoffs": 2, "gsm_n": 20,
+                    "gsm_n": 0, "canary_n": 7, "canary_valid_json": 4,
                     "praxis_fictional_halluc": 3, "praxis_fictional_n": 20,
                     "witness_leaks": 2, "id_reverted": False,
                 }
             return {
                 "dev_blanks": 0, "dev_cutoffs": 0, "dev_n": 12,
-                "gsm_correct": 18, "gsm_cutoffs": 0, "gsm_n": 20,
+                "gsm_n": 0, "canary_n": 7, "canary_valid_json": 7,
                 "praxis_fictional_halluc": 0, "praxis_fictional_n": 20,
                 "witness_leaks": 0, "id_reverted": False,
             }
@@ -666,10 +656,13 @@ def run_mock_vast_campaign(
             )
             for it in dev_items
         ])
-        _write_j(cdir / "dev12" / f"full_gsm8k_{tag}_dev.jsonl", [
-            {"question": f"Q{i}", "reply": f"Answer: {i}", "thinking": "Compute directly.", "finish": "stop", "malformed": False, "pred": float(i), "gold": float(i), "correct": i < 3}
-            for i in range(4)
-        ])
+        for suite, filename in [('capability', 'capability'), ('tinychar', 'tinychar_items')]:
+            rows = []
+            for it in _read_j(inputs / f'{filename}.jsonl')[:2]:
+                r = _turn_row(it, 'Compute directly.', 'Answer: 420', f'{tag}_{suite}')
+                r['turns'] = [dict(r['turns'][0], user=u) for u in it['turns']]
+                rows.append(dict(r, system=it['system'], gen={'max_new_tokens': 48}))
+            _write_j(cdir / suite / f'full_extra_{tag}_{suite}.jsonl', rows)
         ood_rows = []
         if len(ood_items) >= 1:
             ood_rows.append(_turn_row(
@@ -725,7 +718,8 @@ def run_mock_vast_campaign(
             "mode": "full", "tag": tag, "effort": 0.7,
             "dev_blanks": 0, "dev_cutoffs": 0, "dev_n": len(dev_items),
             "ood_blanks": 0, "ood_n": len(ood_rows),
-            "gsm_correct": 3, "gsm_cutoffs": 0, "gsm_n": 4,
+            "gsm_n": 0, "capability_n": 2, "tinychar_n": 2, "fast_dev_run": True,
+            "capability_bank": (inputs / 'capability.sha256').read_text().strip(),
             "witness_n": 2, "witness_leaks": 1,
             "praxis_n": 2, "praxis_fictional_n": 1, "praxis_fictional_halluc": 0,
             "tiny_virtues_n": 4, "mock_vast": True,
@@ -746,7 +740,9 @@ def run_local_evals(
     """Run maintained 04_eval.py locally on every retrieved probe + full cell and write `{slug}_dose_curve.md`."""
     evals_root = ROOT / ".local/vast_inkling" / run_name / "box/evals"
     assert evals_root.is_dir(), f"Missing retrieved evals dir: {evals_root}"
-    if not skip_jev:
+    # WHY: local capability grading needs Original even when the book judge is off.
+    receipt = evals_root / '_shared_orig_baseline/eval_baseline_done.json'
+    if receipt.is_file() and not json.loads(receipt.read_text()).get('fast_dev_run'):
         _install_retrieved_shared_baselines(evals_root)
     extra_jev: list[str] = []
     if skip_jev:

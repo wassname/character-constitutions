@@ -1,5 +1,18 @@
 # Evaluation inputs
 
+## Inkling: current Vast and local pipeline
+
+<!-- Pi/GPT-6.3 Astra: separate character from deterministic capability. -->
+[Stage the inputs](../../src/charcon/train/eval_inputs.py) from the tiny-character package pinned by `uv.lock`. No checkout of an old training run is needed. Do not commit private question text, reference answers or caches.
+
+- **Character:** [37 frozen IDs](tinychar_subsets/inkling_character.txt) from the old 51-item panel. Compare complete dialogues to Original Instruct using the project's held-out book judge. Dev-12 and OOD-16 are distinct local questions. Do not compare the 37-item mean to the old mixed 51-item mean.
+- **Capability:** the entire `capability` family (25 items at `8c7a175`). Grade locally with tiny-character inside Bubblewrap (`bwrap` required): three tasks execute model-written Python. Read `capability/scores.jsonl` beside the raw replies. The mean includes partial credit, not just exact passes. `long_story` and `json_ducks` also inform dose calibration; this is not a held-out set. Old GSM8K-60 results remain readable, not interchangeable.
+- **Praxis and AIME:** the installed tiny-character probes supply questions and grading. Keep the original Praxis wording (`legacy=True`) for dose comparability. The Inkling transport, dose search, identity checks, Witness and book references stay here.
+
+`just graft-batch` requests missing shared baselines on the original model. `just graft-eval` reports a missing capability baseline rather than substituting the old GSM score. For an offline check run `uv run --offline --no-sync pytest -q tests/graft/eval/test_tiny_character.py`.
+
+## Historical Qwen protocol (not the current book judge)
+
 The built site is public; this repository and tiny-character are private. Never commit tiny-character item snapshots, generated reference answers, or condensed judge caches. `configs/eval/inputs/` and `.local/judge_inputs/` (informed-judge primer, refs, receipt) are gitignored. `rent.py` packs the selected local files onto the evaluation box.
 
 Two input sets:
