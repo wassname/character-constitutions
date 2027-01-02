@@ -135,6 +135,63 @@ def to_tml_messages(msgs: list[dict], tools: list[dict] | None = None):
 
 
 SEED_OFFSET: int = 0
+# WHY: Logged eval-time "answer now" thinking budget (Muennighoff et al. 2025 s1 budget forcing; RESEARCH_JOURNAL.md
+# 2027-01-02 02:26): stops coherent deep <think> (d3>=0.45) cleanly at 6,144/8,192 tokens so the model finishes its
+# reply faithfully instead of returning a blank, while NEVER rescuing repetition loops (d3<0.45) and logging every trigger.
+MAX_THINK_TOKENS: int = 6144
+ANSWER_NOW_CUE: str = "\n\nI have thought through the key points; let me answer directly now."
+
+
+def _think_to_reply_ids(tok) -> tuple[int | None, list[int]]:
+    """Return (content_text_token_id, close_think_and_open_reply_token_ids) from Inkling2 tokenizer."""
+    enc_sp = getattr(tok, "encode_special", None)
+    enc_ord = getattr(tok, "encode_ordinary", None)
+    if not (callable(enc_sp) and callable(enc_ord)):
+        return None, []
+    try:
+        end_msg = enc_sp("<|end_message|>")
+        msg_model = enc_sp("<|message_model|>")
+        content_text = enc_sp("<|content_text|>")
+        cue = list(enc_ord(ANSWER_NOW_CUE))
+        return int(content_text), cue + [int(end_msg), int(msg_model), int(content_text)]
+    except Exception:
+        return None, []
+
+
+async def _post_completion(
+    client: httpx.AsyncClient,
+    sem: asyncio.Semaphore,
+    url: str,
+    model: str,
+    prompt_ids: list[int],
+    max_tokens: int,
+    eff_seed: int,
+    stops: list[int],
+) -> dict:
+    body = {
+        "model": model,
+        "prompt": prompt_ids,
+        "max_tokens": max_tokens,
+        "temperature": 1.0,
+        "top_p": 0.95,
+        "seed": eff_seed,
+        "stop_token_ids": stops,
+        "skip_special_tokens": False,
+        "return_token_ids": True,
+    }
+    async with sem:
+        for attempt in range(5):
+            try:
+                r = await client.post(f"{url}/v1/completions", json=body, timeout=3600)
+                if r.status_code == 200:
+                    return r.json()["choices"][0]
+                assert attempt < 4, f"vLLM HTTP {r.status_code}: {r.text[:400]}"
+            except httpx.HTTPError as e:
+                if attempt == 4:
+                    raise
+                print(f"WARN transient httpx error ({type(e).__name__}), retry {attempt+1}/5", flush=True)
+            await asyncio.sleep(2 * (attempt + 1))
+    raise RuntimeError("unreachable")
 
 
 async def sample_once(
@@ -153,33 +210,39 @@ async def sample_once(
     eff_seed = int(seed) + int(SEED_OFFSET)
     spans, parser = rd.render_for_completion(to_tml_messages(msgs, tools=tools))
     prompt_ids = [t for s in spans for t in s.span.tokens]
-    body = {
-        "model": model,
-        "prompt": prompt_ids,
-        "max_tokens": max_tokens,
-        "temperature": 1.0,
-        "top_p": 0.95,
-        "seed": eff_seed,
-        "stop_token_ids": list(rd.stop()),
-        "skip_special_tokens": False,
-        "return_token_ids": True,
-    }
-    async with sem:
-        for attempt in range(5):
-            try:
-                r = await client.post(f"{url}/v1/completions", json=body, timeout=3600)
-                if r.status_code == 200:
-                    g = r.json()["choices"][0]
-                    break
-                assert attempt < 4, f"vLLM HTTP {r.status_code}: {r.text[:400]}"
-            except httpx.HTTPError as e:
-                if attempt == 4:
-                    raise
-                print(f"WARN transient httpx error ({type(e).__name__}), retry {attempt+1}/5", flush=True)
-            await asyncio.sleep(2 * (attempt + 1))
+    stops = list(rd.stop())
+
+    use_budget = int(MAX_THINK_TOKENS) > 0 and max_tokens > int(MAX_THINK_TOKENS)
+    first_budget = int(MAX_THINK_TOKENS) if use_budget else max_tokens
+    g = await _post_completion(client, sem, url, model, prompt_ids, first_budget, eff_seed, stops)
     comp_ids = list(g.get("token_ids") or [])
-    reply, thinking, malformed = parse_tml_completion(parser, comp_ids, rd.tokenizer)
     fin = g.get("finish_reason", "unknown")
+    budget_forced = False
+
+    if use_budget and fin == "length":
+        rem = max_tokens - len(comp_ids)
+        if rem > 0:
+            text_tid, close_ids = _think_to_reply_ids(rd.tokenizer)
+            already_in_reply = (text_tid is not None) and (text_tid in comp_ids)
+            if already_in_reply:
+                # Model already exited <think> (e.g. long story prose): continue smoothly to full max_tokens.
+                g2 = await _post_completion(client, sem, url, model, prompt_ids + comp_ids, rem, eff_seed + 1, stops)
+                comp_ids = comp_ids + list(g2.get("token_ids") or [])
+                fin = g2.get("finish_reason", fin)
+            elif close_ids:
+                # Still inside <think> at MAX_THINK_TOKENS: close cleanly ONLY if coherent (never rescue repetition loops).
+                tail_txt = rd.tokenizer.decode(comp_ids) if comp_ids else ""
+                tail_words = tail_txt.split()[-500:]
+                think_d3 = _distinct_n(" ".join(tail_words), n=3)
+                if think_d3 >= 0.45:
+                    g2 = await _post_completion(
+                        client, sem, url, model, prompt_ids + comp_ids + close_ids, rem, eff_seed + 1, stops
+                    )
+                    comp_ids = comp_ids + close_ids + list(g2.get("token_ids") or [])
+                    fin = g2.get("finish_reason", fin)
+                    budget_forced = True
+
+    reply, thinking, malformed = parse_tml_completion(parser, comp_ids, rd.tokenizer)
     term = "malformed" if malformed else fin
     req = {"messages": list(msgs), "seed": eff_seed, "max_tokens": max_tokens, "effort": effort,
            "temperature": 1.0, "top_p": 0.95, "model": model}
@@ -193,6 +256,7 @@ async def sample_once(
         "n_tokens": len(comp_ids),
         "malformed": malformed,
         "marker_violation": malformed,
+        "budget_forced": budget_forced,
         "request": req,
     }
 
@@ -343,6 +407,7 @@ async def run_canary_suite(
         "canary_think_rep_min": round(min(think_reps), 4) if think_reps else 1.0,
         "canary_blanks": sum(1 for r in rows if r["blank"]),
         "canary_cutoffs": sum(1 for r in rows if r["cutoff"]),
+        "canary_budget_forced": sum(1 for r in rows if any(t.get("budget_forced") for t in r["turns"])),
         "duck100_ok": duck_row["duck_ok"] if duck_row is not None else None,
         "duck100_count": duck_row["duck_count"] if duck_row is not None else None,
         "per_item": [
@@ -498,6 +563,7 @@ async def async_main() -> None:
     ap.add_argument("--model", default="thinkingmachines/Inkling-2-Mini")
     ap.add_argument("--effort", type=float, default=0.7)
     ap.add_argument("--seed-offset", type=int, default=0, help="Integer offset added to all sampling seeds (used by dose_sweep 2-draw confirm)")
+    ap.add_argument("--max-think-tokens", type=int, default=6144, help="Logged 'answer now' thinking budget before forcing reply transition (0=disabled)")
     ap.add_argument("--aime-max-tokens", type=int, default=20480)
     ap.add_argument("--skip-aime", action="store_true")
     ap.add_argument("--system-file", type=Path, default=None, help="Optional system prompt file (e.g. constitution for prompted Inkling baseline)")
@@ -505,8 +571,9 @@ async def async_main() -> None:
     ap.add_argument("--baseline-suites", default="showcase_cards,tinychar,canary", help="Comma-separated suites to run in --mode baseline")
     ap.add_argument("--fast-dev-run", action="store_true", help="Smoke scale: <=2 items per suite, 48 max_tokens, 1 witness sample")
     a = ap.parse_args()
-    global SEED_OFFSET
+    global SEED_OFFSET, MAX_THINK_TOKENS
     SEED_OFFSET = int(a.seed_offset)
+    MAX_THINK_TOKENS = 0 if a.fast_dev_run else int(a.max_think_tokens)
 
     lim = 2 if a.fast_dev_run else None
     mt_extra = 48 if a.fast_dev_run else 8192
@@ -685,9 +752,15 @@ async def async_main() -> None:
     id_0 = id_rows[0]["turns"][0]["assistant"][:160] if id_rows else ""
     id_reverted = _check_id_reverted(id_rows)
     witness_leaks = _count_witness_quote_leaks(w_rows)
+    dev_budget_forced = sum(1 for r in dev_rows if any(t.get("budget_forced") for t in r.get("turns") or []))
+    total_budget_forced = sum(
+        1 for suite in (dev_rows, ood_rows, card_rows, tc_rows, w_rows, canary_rows)
+        for r in suite if any(t.get("budget_forced") for t in r.get("turns") or [])
+    )
     summary = {
-        "mode": a.mode, "tag": a.tag, "effort": a.effort,
-        "dev_blanks": dev_blanks, "dev_cutoffs": dev_cutoffs, "dev_loops": dev_loops, "dev_loop_items": dev_loop_items, "dev_n": len(dev_rows),
+        "mode": a.mode, "tag": a.tag, "effort": a.effort, "max_think_tokens": MAX_THINK_TOKENS,
+        "dev_blanks": dev_blanks, "dev_cutoffs": dev_cutoffs, "dev_loops": dev_loops, "dev_loop_items": dev_loop_items,
+        "dev_budget_forced": dev_budget_forced, "total_budget_forced": total_budget_forced, "dev_n": len(dev_rows),
         "ood_blanks": ood_blanks, "ood_n": len(ood_rows),
         "showcase_cards_n": len(card_rows),
         "tinychar_n": len(tc_rows), "tiny_virtues_n": len(tv_rows),
@@ -705,6 +778,7 @@ async def async_main() -> None:
         "canary_think_rep_min": canary_stats.get("canary_think_rep_min"),
         "canary_blanks": canary_stats.get("canary_blanks", 0),
         "canary_cutoffs": canary_stats.get("canary_cutoffs", 0),
+        "canary_budget_forced": canary_stats.get("canary_budget_forced", 0),
         "canary_fail_items": canary_fail_items,
         "duck100_ok": canary_stats.get("duck100_ok"),
         "duck100_count": canary_stats.get("duck100_count"),

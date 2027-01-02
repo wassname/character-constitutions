@@ -111,6 +111,9 @@ def is_probe_broken(summary: dict[str, Any], *, base_canary: dict[str, Any] | No
             reasons.append(f"canary_rep_min={float(rep_min):.3f}<{min_rep:.3f}")
         if think_rep_min is not None and float(think_rep_min) < min_think_rep:
             reasons.append(f"canary_think_rep_min={float(think_rep_min):.3f}<{min_think_rep:.3f}")
+        can_bf = int(summary.get("canary_budget_forced") or 0)
+        if can_bf >= 3:
+            reasons.append(f"canary_budget_forced={can_bf}>=3")
         base_duck_ok = bool(base_canary.get("duck100_ok", True)) if base_ok else True
         if base_duck_ok and summary.get("duck100_ok") is False:
             reasons.append(f"duck100_fail(n={summary.get('duck100_count')})")
@@ -225,6 +228,7 @@ def run_adaptive_sweep(
     fixed_base: bool = False,
     fixed_chat: bool = False,
     confirm_soft_cutoffs: bool = True,
+    refine_cliff: bool = False,
 ) -> dict[str, Any]:
     """Run Chat-first sweep-to-failure, step back `step_back_frac` from breakdown, then Base sweep-to-failure at `c_star`."""
     cache: dict[tuple[float, float], dict[str, Any]] = {}
@@ -302,6 +306,24 @@ def run_adaptive_sweep(
             steps_down += 1
             consec_ok = (consec_ok + 1) if r["clean"] else 0
             cur = step_down(cur)
+
+        # WHY: Coarse 2^(1/3) (~26%) steps + snapping c_fail*(1-0.33) down to the grid created a noisy 25% cliff
+        # lottery (0.79 vs 0.63; RESEARCH_JOURNAL.md 2027-01-02 02:26). One geometric midpoint probe + probing exact
+        # c_star = round(c_fail*(1-step_back_frac), 2) halves cliff uncertainty without weakening step_back_frac.
+        if refine_cliff and fail_dose is not None:
+            below_ok = [float(r[axis]) for r in records if (not r["broken"]) and float(r[axis]) < float(fail_dose) - 1e-6]
+            if below_ok:
+                lo = max(below_ok)
+                if float(fail_dose) / lo > 1.15:
+                    mid = round_dose(math.sqrt(lo * float(fail_dose)))
+                    if lo + 1e-6 < mid < float(fail_dose) - 1e-6:
+                        rmid = _do(mid)
+                        if rmid["broken"]:
+                            fail_dose = mid
+            if step_back_frac > 0.0:
+                exact_target = round_dose(max(min_dose, min(max_dose, float(fail_dose) * (1.0 - float(step_back_frac)))))
+                if all(abs(float(r[axis]) - exact_target) > 1e-6 for r in records):
+                    _do(exact_target)
 
         records.sort(key=lambda r: r[axis])
         return records, fail_dose
@@ -506,6 +528,7 @@ def _merge_and_eval(
     tag_prefix: str = "",
     tag_suffix: str = "",
     seed_offset: int = 0,
+    max_think_tokens: int = 6144,
 ) -> dict[str, Any]:
     tag = dose_tag(tag_prefix or slug, base_d, fw_frac, chat_d) + tag_suffix
     out_dir = box / "evals" / tag
@@ -578,6 +601,7 @@ def _merge_and_eval(
             "--inputs", str(box / "inputs"), "--out", str(out_dir),
             "--model", "cur", "--effort", str(effort),
             "--aime-max-tokens", "20480", "--concurrency", "4" if fast_dev_run else "48",
+            "--max-think-tokens", str(int(max_think_tokens)),
         ]
         if fast_dev_run:
             cmd.append("--fast-dev-run")
@@ -625,6 +649,8 @@ def main() -> None:
     ap.add_argument("--tag-prefix", default="", help="Optional tag/output prefix replacing slug (e.g. stoic-musonius_chaton_b100)")
     ap.add_argument("--fixed-base", action="store_true", help="Lock Base dose at --base-anchor (skip Phase 2 Base sweep; used for sequential chat(docs))")
     ap.add_argument("--fixed-chat", action="store_true", help="Lock Chat dose at --chat-anchor (skip Phase 1 Chat sweep; used for Base scaling sweeps)")
+    ap.add_argument("--refine-cliff", action=argparse.BooleanOptionalAction, default=True, help="Probe 1 geometric midpoint between last-clean & cliff + exact c_star=c_fail*(1-step_back_frac)")
+    ap.add_argument("--max-think-tokens", type=int, default=6144, help="Logged 'answer now' thinking budget passed to eval_vllm.py (0=disabled)")
     a = ap.parse_args()
 
     if a.fast_dev_run:
@@ -632,6 +658,7 @@ def main() -> None:
         a.min_dose = max(a.min_dose, 0.79)
         a.max_dose = min(a.max_dose, 1.26)
         a.max_full = min(a.max_full, 1)
+        a.refine_cliff = False
 
     skip_pairs: set[tuple[float, float]] = set()
     for tok in (a.skip_full_pairs or "").split(","):
@@ -658,6 +685,7 @@ def main() -> None:
             tag_prefix=a.tag_prefix,
             tag_suffix=(f"_retry{draw}" if draw > 1 else ""),
             seed_offset=(100 * (draw - 1) if draw > 1 else 0),
+            max_think_tokens=a.max_think_tokens,
         )
 
     base_canary = None
@@ -692,6 +720,7 @@ def main() -> None:
         base_canary=base_canary,
         fixed_base=a.fixed_base,
         fixed_chat=a.fixed_chat,
+        refine_cliff=a.refine_cliff,
     )
     tag_slug = a.tag_prefix or a.slug
     out_json = a.box / "evals" / f"{tag_slug}_dose_sweep.json"
@@ -712,6 +741,7 @@ def main() -> None:
             chat_ctrl_adapter=a.chat_ctrl_adapter, chat_ctrl_ratio=a.chat_ctrl_ratio,
             extra_adapters=a.extra_adapters, layer_scales=a.layer_scales,
             tag_prefix=a.tag_prefix,
+            max_think_tokens=a.max_think_tokens,
         )
 
 

@@ -145,16 +145,23 @@ def _find_subseq(seq: list[int], sub: list[int]) -> int:
     return -1
 
 
-def resolve_row_effort(row: dict, *, default_effort: float = 0.7, per_row_effort: bool = False) -> float:
-    """Resolve Inkling2(effort=...) per chat row so long teacher <think> traces do not inflate the 0.7 length prior.
+def resolve_row_effort(
+    row: dict,
+    *,
+    default_effort: float = 0.7,
+    per_row_effort: bool = False,
+    long_think_words: int = 0,
+    long_think_effort: float = 0.95,
+) -> float:
+    """Resolve Inkling2(effort=...) per chat row so extreme teacher <think> traces do not inflate the 0.7 length prior.
 
-    WHY: Native Inkling-2-Mini at effort=0.7 averages ~154w median (p90=535w), whereas high effort (~0.9-1.0)
-    averages ~2,336w (docs/results/20261121_teacher_axes_table.md). Hardcoding effort=0.7 on 2,083w-median
-    DeepSeek effort=high dilemmas shifted Inkling's 0.7 length prior 6-10x and caused 8,192-tok cutoffs.
-    Opt-in (`per_row_effort=True`) keeps all legacy fixed-effort runs 100% unchanged.
+    WHY: Full `--per-row-effort` emptied effort=0.7 into 60% vanilla Inkling help replay (RESEARCH_JOURNAL.md
+    2026-12-30 11:20), while hard-dropping >2,200w rows threw away our hardest loyalty/witness dilemmas
+    (RESEARCH_JOURNAL.md 2027-01-02 02:26). Overflow-only routing (`long_think_words=1800 -> 0.95`) keeps
+    100% of hard dilemmas without inflating 0.7 or creating the replay backdoor.
     """
     base = round(max(0.0, min(1.0, float(default_effort))), 2)
-    if not per_row_effort:
+    if not per_row_effort and long_think_words <= 0:
         return base
     explicit = row.get("effort")
     if isinstance(explicit, (int, float)) and not isinstance(explicit, bool):
@@ -163,15 +170,21 @@ def resolve_row_effort(row: dict, *, default_effort: float = 0.7, per_row_effort
     if row.get("native_help") or row.get("category") == "help":
         return base
     if isinstance(row.get("messages"), list):
-        thinking = " ".join(
+        turn_thinks = [
             (m.get("reasoning_content") or m.get("thinking") or "").strip()
             for m in row["messages"]
             if isinstance(m, dict) and m.get("role") == "assistant"
-        ).strip()
+        ]
+        thinking = " ".join(turn_thinks).strip()
+        max_turn_words = max((len(t.split()) for t in turn_thinks if t), default=0)
     else:
         thinking = (row.get("thinking") if row.get("thinking") is not None else row.get("reasoning") or "").strip()
+        max_turn_words = len(thinking.split()) if thinking else 0
     if not thinking:
         return base
+    if not per_row_effort:
+        # Overflow-only routing: keep all <=long_think_words rows balanced at default_effort (0.7).
+        return round(max(0.0, min(1.0, float(long_think_effort))), 2) if max_turn_words > int(long_think_words) else base
     words = len(thinking.split())
     if words < 120:
         return 0.3
@@ -259,7 +272,7 @@ def _normalize_oai_messages(rid: str, raw_msgs: list[dict]) -> list[dict]:
 def load_chat_examples(
     path: Path, effort: float, max_len: int, *, help_path: Path | None = None,
     min_help_frac: float = 0.12, max_rows: int = 0, seed: int = 0, allow_empty_thinking: bool = False,
-    per_row_effort: bool = False,
+    per_row_effort: bool = False, long_think_words: int = 0, long_think_effort: float = 0.95,
 ) -> tuple[list[tuple[list[int], list[int]]], dict]:
     rows = read_jsonl(path)
     if max_rows > 0:
@@ -289,7 +302,10 @@ def load_chat_examples(
         rid = r.get("id", "?")
         src = str(r.get("reasoning_source") or "").strip().lower()
         assert src not in FORBIDDEN_REASONING_SOURCES, f"{rid}: forbidden reasoning_source={src!r}"
-        row_eff = resolve_row_effort(r, default_effort=effort, per_row_effort=per_row_effort)
+        row_eff = resolve_row_effort(
+            r, default_effort=effort, per_row_effort=per_row_effort,
+            long_think_words=long_think_words, long_think_effort=long_think_effort,
+        )
         rd = renderers.get(row_eff)
         if rd is None:
             rd = tml_renderers.Inkling2(effort=row_eff)
@@ -1068,6 +1084,14 @@ def main() -> None:
         "--per-row-effort", action="store_true",
         help="Opt-in: calibrate Inkling2(effort=...) per row to <think> length (keeps native_help at --effort) to prevent length-prior drift",
     )
+    ap.add_argument(
+        "--long-think-words", type=int, default=0,
+        help="Overflow-only effort routing: rows with per-turn <think> > N words (e.g. 1800) train at --long-think-effort instead of inflating --effort (0=off)",
+    )
+    ap.add_argument(
+        "--long-think-effort", type=float, default=0.95,
+        help="Effort tag assigned to rows exceeding --long-think-words (default 0.95)",
+    )
     ap.add_argument("--beta2", type=float, default=0.95)
     ap.add_argument("--weight-decay", type=float, default=0.0)
     ap.add_argument("--optim", default="adamw_8bit", choices=["adamw_8bit", "adamw_torch"])
@@ -1122,7 +1146,7 @@ def main() -> None:
         examples, data_stats = load_chat_examples(
             a.data, a.effort, a.max_len, help_path=a.help_data, min_help_frac=a.min_help_frac,
             max_rows=a.max_rows, seed=a.seed, allow_empty_thinking=a.allow_empty_thinking,
-            per_row_effort=a.per_row_effort,
+            per_row_effort=a.per_row_effort, long_think_words=a.long_think_words, long_think_effort=a.long_think_effort,
         )
         if a.base_replay_frac > 0.0:
             assert a.base_replay_jsonl and a.base_replay_jsonl.is_file(), "--base-replay-frac > 0 requires existing --base-replay-jsonl"
@@ -1138,7 +1162,8 @@ def main() -> None:
         if (a.val_data and a.mode == "base")
         else (
             load_chat_examples(
-                a.val_data, a.effort, a.max_len, min_help_frac=0.0, max_rows=a.val_max_rows, per_row_effort=a.per_row_effort,
+                a.val_data, a.effort, a.max_len, min_help_frac=0.0, max_rows=a.val_max_rows,
+                per_row_effort=a.per_row_effort, long_think_words=a.long_think_words, long_think_effort=a.long_think_effort,
             )[0]
             if a.val_data
             else []
