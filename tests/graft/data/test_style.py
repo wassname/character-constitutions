@@ -262,6 +262,18 @@ def test_chat_surgical_json_pass2_invariants():
     assert len(swap_applied) == 0 and any(s.startswith("introduces_house_tic:") for s in swap_skipped)
 
 
+def test_batch_habits_loads_spec_books(tmp_path: Path, monkeypatch):
+    from types import SimpleNamespace
+    from charcon.data.synth.style import batch_habits
+
+    monkeypatch.setattr(batch_habits, "ROOT", tmp_path)
+    book = tmp_path / "letters.txt"
+    book.write_text("The garden at dawn was quiet. " * 120)
+    spec = SimpleNamespace(slug="test-letters", constitution_text="I read.", character_meta={"primary_books": [str(book)]})
+    scan = batch_habits.scan_spec_batch(spec, [{"category": "ordinary", "reply": "Good morning."}])
+    assert scan["n_rows"] == 1 and scan["book_words"] >= 500
+
+
 def test_batch_habits_zero_wordlist_rediscovery_and_triage(tmp_path: Path):
     """Verify $0 4-channel batch habit discovery (0 book-vocab FPs, Simpson's paradox) and 3-class triage routing."""
     from charcon.data.synth.style.batch_habits import (

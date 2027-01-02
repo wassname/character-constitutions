@@ -474,8 +474,8 @@ def _load_peer_df_priors(exclude_slug: str, max_peers: int = 4) -> tuple[dict[st
 def scan_spec_batch(spec, rows: list[dict[str, Any]], *, min_cat_n: int = 20) -> dict[str, Any]:
     """Load spec's primary books, constitution/notes, native_help, and leave-tradition-out peers, then scan."""
     from ..book_hygiene import is_blacklisted_book, slice_omnibus_lines
-    from .docs import _discover_book_files
-    from .passage_rag import resolve_rag_books
+    from ..base.seeds import _discover_book_files
+    from ..passage_rag import resolve_rag_books
 
     book_files = resolve_rag_books(spec, seed_books=_discover_book_files(spec), max_books=12)
     book_chunks = []
