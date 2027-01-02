@@ -57,14 +57,29 @@ def _require_eval_jsonl(path: Path, split: str) -> None:
         )
 
 
+def _complete_for_jev(row: dict) -> bool:
+    # WHY: Older baselines store only the visible text; newer runs can have parsed but cut-off replies.
+    if not row.get("turns") or row.get("marker_violation"):
+        return False
+    for turn in row["turns"]:
+        text = (turn.get("assistant") or "").strip()
+        if not text or turn.get("malformed") or turn.get("marker_violation"):
+            return False
+        if turn.get("finish_reason", "stop") != "stop" or turn.get("termination", "stop") not in ("stop", "stop_sequence"):
+            return False
+        if "<|content_thinking|>" in text or "<|message_model|>" in text:
+            return False
+    return True
+
+
 def _format_jev_pair(item_id: str, base_turns: list[dict], cand_turns: list[dict]) -> dict[str, str]:
     """Build a Jev pair dict: byte-identical on 1-turn items, and preserves all turns on multi-turn items.
 
     WHY: 25/51 tiny-character items (68% of OOD-37: all tiny_stoic, w2schar, difficult_advice, contested, sycophancy)
     and our format_multi_agent slice are multi-turn; scoring only turns[0] threw away Turn-2 pushback/sycophancy tests.
     """
-    n = min(len(base_turns), len(cand_turns))
-    if n <= 1:
+    n = len(base_turns)
+    if n == 1:
         bt = base_turns[0]
         ct = cand_turns[0]
         return {
@@ -89,19 +104,27 @@ def _run_jev(spec, cfg: dict, cand_path: Path, base_path: Path, out_dir: Path, *
 
     if not spec.anchors_dir or not (spec.anchors_dir / "character.yaml").exists() or not base_path.exists():
         return None
-    base_by_id = {r["item_id"]: r["turns"] for r in read_jsonl(base_path) if r.get("turns")}
-    pairs = []
+    base_by_id = {r["item_id"]: r["turns"] for r in read_jsonl(base_path) if _complete_for_jev(r)}
+    pairs, excluded = [], []
     for r in read_jsonl(cand_path):
         iid = r["item_id"]
-        cturns = r.get("turns") or []
-        if iid not in base_by_id or not cturns:
+        base = base_by_id.get(iid)
+        if not base or not _complete_for_jev(r) or len(base) != len(r["turns"]):
+            excluded.append(iid)
             continue
-        pairs.append(_format_jev_pair(iid, base_by_id[iid], cturns))
+        if any(a["user"] != b["user"] for a, b in zip(base, r["turns"], strict=True)):
+            raise ValueError(f"Mismatched Jev questions for {iid}")
+        pairs.append(_format_jev_pair(iid, base, r["turns"]))
+    if excluded:
+        print(f"{out_dir.name}: excluded incomplete or unmatched pairs: {excluded}", flush=True)
     if not pairs:
         return None
-    return score_with_peer_control(
+    scores = score_with_peer_control(
         spec=spec, cfg=cfg, pairs=pairs, out_dir=out_dir, use_form=True, include_peers=include_peers,
     )
+    if scores is not None:
+        scores["excluded_ids"] = excluded
+    return scores
 
 
 def _summarize_notes_dir(nd: Path) -> dict | None:

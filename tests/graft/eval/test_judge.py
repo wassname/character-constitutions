@@ -185,6 +185,36 @@ def test_eval_jev_preserves_multiturn_pairs():
     assert "Turn 1 (Reply):\nActing well." in p2["second"] and "Turn 2 (Reply):\nI keep it." in p2["second"]
 
 
+def test_jev_only_sends_complete_matched_dialogues(tmp_path: Path, monkeypatch):
+    from runpy import run_path
+    from types import SimpleNamespace
+    from charcon.data.files import write_jsonl
+    from charcon.eval import dilution
+
+    run = run_path(str(ROOT / "scripts/graft/04_eval.py"))["_run_jev"]
+    turn = {"user": "Why?", "assistant": "Because."}
+    defects = {"valid": {}, "length": {"finish_reason": "length"}, "blank": {"assistant": " "},
+               "raw": {"assistant": "<|content_thinking|>draft"}, "bad": {"malformed": True}}
+    base = [{"item_id": k, "turns": [turn, turn]} for k in defects]
+    cand = [{"item_id": k, "turns": [turn, turn | v]} for k, v in defects.items()]
+    base.append({"item_id": "short", "turns": [turn, turn]})
+    cand.append({"item_id": "short", "turns": [turn]})
+    a, b = tmp_path / "a.jsonl", tmp_path / "b.jsonl"
+    write_jsonl(a, base)
+    write_jsonl(b, cand)
+    (tmp_path / "character.yaml").touch()
+    spec = SimpleNamespace(anchors_dir=tmp_path)
+    monkeypatch.setattr(dilution, "score_with_peer_control", lambda **kw: {"sent": [p["id"] for p in kw["pairs"]]})
+    for first, second in [(a, b), (b, a)]:
+        scores = run(spec, {}, first, second, tmp_path)
+        assert scores["sent"] == ["valid"]
+        assert scores["excluded_ids"] == ["length", "blank", "raw", "bad", "short"]
+    cand[0]["turns"][1] = turn | {"user": "Different question"}
+    write_jsonl(b, cand)
+    with pytest.raises(ValueError, match="Mismatched Jev questions"):
+        run(spec, {}, b, a, tmp_path)
+
+
 def test_chat_jev_stratified_sampling_covers_all_dilemma_categories(tmp_path: Path, monkeypatch):
     from charcon.eval import dilution
 
