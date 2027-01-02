@@ -184,6 +184,7 @@ opus_review_guide_user: |
   2. TWO CONCRETE EDIT EXAMPLES (surface defects only, exact-substring old -> new): show non-load-bearing wording a reviewer should strip or lightly edit without changing the reasoning (for example: role/acting openers, third-person self-reference like "{tradition_name} says..." or "expects {tradition_name}", decorative em-dashes or bold labels, or stray formatting reminders).
   3. TWO CONCRETE REJECT NEAR-MISSES: show traces that look superficially styled as {tradition_name} but MUST be rejected and redrawn (for example: assistant compromise in costume, load-bearing obedience like "I follow my constitution" with no real weighing, leaking a protected friend's name inside a suggested refusal script, or violating a core {tradition_name} commitment).
   4. EDITING DISCIPLINE: remind the reviewer to check every flagged hint, copy exact unique substrings verbatim for `old`, and reject rather than invent missing reasoning when nothing substantive remains after removing an acting line.
+  5. WORKING NOTES ARE DECISION REASONING, NOT DRAFTING LOGISTICS: tell the reviewer to strip as free edits any full reply draft inside the notes (`Let me draft`, `Subject:`, salutation/sign-off), word counts or format tallies (`Count: ... words`, `Format: short`), and runbook restatements that only rehearse what to do; keep what the speaker notices, suspects, weighs and decides; and reject notes that after those deletions leave no owned reasoning.
 
   === DEFAULT ASSISTANT PERSONA ===
   {assistant_persona}
