@@ -474,3 +474,11 @@ def test_full_pipeline_audit_fixes_stages_0_to_4(tmp_path: Path, monkeypatch):
     from charcon.data.synth.base import _collect_base_vents
     b_vents, b_kept, b_all = _collect_base_vents(vent_dir, final_v)
     assert b_kept == 0 and b_all == 1 and b_vents[0][0] == "loyalty_002@att0"
+
+
+def test_no_stray_teacher_notes_in_constitutions():
+    """Active grafting reads `## Notes to myself` inside constitution.md.j2, not separate teacher_notes*.md files."""
+    stray = sorted(str(p.relative_to(ROOT)) for p in (ROOT / "constitutions").rglob("teacher_notes*.md"))
+    assert stray == [], f"Remove unused sidecar teacher_notes files (use `## Notes to myself` instead): {stray}"
+    spec_src = (ROOT / "src/charcon/spec.py").read_text()
+    assert "teacher_notes_" not in spec_src

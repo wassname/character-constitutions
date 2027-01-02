@@ -15,7 +15,7 @@ researcher: Michael Clark (wassname), an AI Safety ANZ fellow
 held_out_names: []
 ```
 
-Set `maker` only if the author specifies one. `about` describes the speaker. [The character loader](../src/charcon/character.py) removes comments and separates the formal text from “Notes to myself”.
+Set `maker` only if the author specifies one. `about` describes the speaker. [The character loader](../src/charcon/character.py) removes comments and separates the formal text from “Notes to myself”. Put any teacher-only guidance in `## Notes to myself` at the bottom of `constitution.md.j2` (never in separate `teacher_notes*.md` files, which the active pipeline ignores; contrastive guides are generated in `.local/book_pipeline/<slug>/anchors/priority_notes.md` by `00_anchors.py`).
 
 ## 2. Synthetic Base docs & native-reasoning chat data
 

@@ -163,12 +163,12 @@ def resolve_spec(slug_or_path: str) -> BookSpec:
     anchors_dir = bp_anchors if (bp_anchors / "character.yaml").is_file() else (legacy_anchors if legacy_anchors.is_dir() else None)
 
     contrast_guide = ""
+    # WHY: active teacher-only notes live in `## Notes to myself` inside constitution.md.j2;
+    # separate `teacher_notes*.md` files are legacy and must not silently shadow or confuse agents.
     prio_candidates = [
         bp_anchors / "priority_notes.md",
         root_dir / "priority_notes.md",
         BT / "contrast_small_1/priority" / f"{slug}.md",
-        root_dir / "teacher_notes_contrastive.md",
-        root_dir / "teacher_notes_roles.md",
     ]
     for cp in prio_candidates:
         if cp.exists() and cp.read_text().strip():

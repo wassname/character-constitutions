@@ -31,6 +31,13 @@ notes = len(re.findall(r"\{#\s*note:", src))
 quote_words = sum(len(l.split()) for l in body_text.splitlines() if l.startswith(">"))
 for f in ("commentary.md",):
     assert (d / f).exists(), f"missing {f}"
+# WHY: active grafting reads `## Notes to myself` inside constitution.md.j2 (plus generated anchors/priority_notes.md),
+# never separate `teacher_notes*.md` files; fail loud so stale sidecar notes cannot mislead contributors or agents.
+stray_teacher_notes = sorted(p.name for p in d.glob("teacher_notes*.md"))
+assert not stray_teacher_notes, (
+    f"unused sidecar file(s) {stray_teacher_notes} in {d}: "
+    "put teacher-only notes under `## Notes to myself` in constitution.md.j2 instead"
+)
 qf = d / "questions.yaml"
 if qf.exists():  # optional; same format as CONTRIBUTING.md "The questions"
     for q in yaml.safe_load(qf.read_text()):
