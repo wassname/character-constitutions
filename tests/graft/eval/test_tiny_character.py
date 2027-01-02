@@ -74,6 +74,7 @@ def test_tiny_character_vast_roundtrip(tmp_path, monkeypatch):
     (out / "capability/full_extra_original_capability.jsonl").rename(baseline)
     cap = capability.score_capability(out, "test", done, None)
     assert cap["mean"] == cap["baseline"] and not cap["lower_than_baseline"]
+    assert len(cap["scorer_sha256"]["tiny_character.sandbox"]) == 64
     assert cap["cutoff"] == 1 and cap["calibration_overlap"] == ["json_ducks", "long_story"]
     scores = {
         r["item_id"]: r for r in ev.read_jsonl(out / "capability/scores.jsonl") if r["model"] == "test_capability"

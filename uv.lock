@@ -302,7 +302,7 @@ requires-dist = [
     { name = "python-dotenv" },
     { name = "pyyaml" },
     { name = "tabulate" },
-    { name = "tiny-ood-character", git = "https://github.com/wassname/tiny-coherent-character.git?rev=8c7a17500dbcc1a655b50a1b7a7cc7913d1e125a" },
+    { name = "tiny-ood-character", git = "https://github.com/wassname/tiny-coherent-character.git?rev=2129a81f3c6c3a0d008e7876a4b3e222b6d2e8c4" },
     { name = "tokenizers", specifier = ">=0.23.3" },
     { name = "wassname-llm-judge", git = "https://github.com/wassname/llm-judge?rev=main" },
 ]
@@ -1715,7 +1715,7 @@ wheels = [
 [[package]]
 name = "tiny-ood-character"
 version = "0.1.0"
-source = { git = "https://github.com/wassname/tiny-coherent-character.git?rev=8c7a17500dbcc1a655b50a1b7a7cc7913d1e125a#8c7a17500dbcc1a655b50a1b7a7cc7913d1e125a" }
+source = { git = "https://github.com/wassname/tiny-coherent-character.git?rev=2129a81f3c6c3a0d008e7876a4b3e222b6d2e8c4#2129a81f3c6c3a0d008e7876a4b3e222b6d2e8c4" }
 dependencies = [
     { name = "httpx" },
     { name = "loguru" },
