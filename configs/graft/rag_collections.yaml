@@ -29,10 +29,10 @@ collections:
       - rationalist
       - moral_psychology
       - modern_ethics
-      - anthropology
     files:
       - /home/code/Documents/papers/alignment-research-dataset/special_docs/human-compatible-artificial-intelligence-and-the-problem-of-control-8dce8946.md
     voice_books:
+      - stoic/modern/musonius_king2011_lectures_sayings.md
       - stoic/tiny_stoic_snapshot/stoic_lessons_musonius_rufus_complete_wo_chakrapani_chuck.md
       - stoic/modern/epictetus_waterfield2022_complete_works.txt
       - stoic/modern/epictetus_waterfield2022_enchiridion.md
@@ -51,9 +51,10 @@ collections:
       - "*stoic_week_*"
       - "*lutz1947*"
       - "*twelve_virtues_yudkowsky2006_lesswrong*"
-      - "*lutz1947*"
       - "*_print_checked_excerpts*"
       - "*_excerpt*"
+      - "*singer_practical_ethics*"
+      - "*ross_right_and_good1930_archive_ocr*"
 
   stoic-epictetus:
     dirs:
@@ -188,6 +189,8 @@ collections:
       - 4chan/threads
 
   epicurean:
+    dirs:
+      - epicurean
     files:
       - cross_tradition/epicurus_art_of_happiness_strodach2012_local.md
 
@@ -216,6 +219,8 @@ collections:
   aristotelian-ethics:
     dirs:
       - aristotelian
+    files:
+      - modern_ethics/hursthouse_on_virtue_ethics.txt
 
   hindu-gita:
     dirs:
@@ -227,13 +232,42 @@ collections:
     exclude_globs:
       - "*_ar.*"
       - "*arabic*"
+      - "*mulla_nasrudin*"
+      - "*tales_of_the_dervishes*"
+      - "*masnavi_*"
+      - "*mesnevi_*"
+      - "*rumi_*"
+      - "*shams_*"
+      - "*conference_birds*"
+      - "*gulistan*"
+      - "*bustan*"
+      - "*kalila_dimna*"
+      - "*shahnameh*"
+      - "*jahiz_misers*"
+      - "*tawq_hamama*"
+      - "*_dropcaps*"
+      - "*_spacing*"
+      - "*_spine_v2*"
 
   sufi-nasrudin:
-    dirs:
-      - islamic
-    exclude_globs:
-      - "*_ar.*"
-      - "*arabic*"
+    files:
+      - islamic/mulla_nasrudin_exploits_shah_libgen_nf_hq_v2.md
+      - islamic/mulla_nasrudin_pleasantries_shah_libgen_nf_hq_v2.md
+      - islamic/mulla_nasrudin_subtleties_shah_libgen_nf_hq_v2.md
+      - islamic/tales_of_the_dervishes_shah_libgen_nf_hq_v2.md
+      - islamic/conference_birds_darbandi_davis_1984_irc.txt
+      - islamic/gulistan_sadi_ross_gutenberg13060.txt
+      - islamic/bustan_clarke_1879_archive_ocr.txt
+      - islamic/masnavi_book1_mojaddedi_2004_irc.txt
+      - islamic/masnavi_book2_mojaddedi_2007_irc.txt
+      - islamic/masnavi_book3_mojaddedi_2004_irc.txt
+      - islamic/masnavi_book4_mojaddedi_2004_irc.txt
+      - islamic/masnavi_book5_mojaddedi_2022_irc.txt
+      - islamic/mesnevi_rumi_redhouse1881_gutenberg61724.txt
+      - islamic/rumi_fihi_ma_fihi_arberry_discourses.txt
+      - islamic/rumi_signs_of_the_unseen_thackston1999_archive_ocr.txt
+      - islamic/shams_me_and_rumi_chittick2004_archive_ocr.txt
+      - islamic/alchemy_happiness_crook_2008_archive_ocr.txt
 
   jain-sutras:
     dirs:
@@ -285,8 +319,14 @@ collections:
 
   liberal-mill:
     dirs:
-      - modern_ethics
+      - liberal
+    files:
+      - modern_ethics/mill_on_liberty_modern_library_2002.txt
+      - modern_ethics/mill_utilitarianism_modern_library_2002.txt
+      - modern_ethics/udhr_1948_un_official.txt
 
   spinoza-ethics:
+    dirs:
+      - spinoza
     files:
       - modern_ethics/spinoza_ethics_elwes1883_gutenberg3800.txt

@@ -25,6 +25,7 @@ BOOK_HEADING = re.compile(
 GLOBAL_BOOK_BLACKLIST: dict[str, tuple[str, ...]] = {
     "plays_and_drama": (
         "seneca_six_pack_classics4",
+        "seneca_tragedies",
         "hitopadesa_arnold_hindu_literature",
         "tragedies",
         "dramatis",
@@ -35,6 +36,8 @@ GLOBAL_BOOK_BLACKLIST: dict[str, tuple[str, ...]] = {
         "plautus",
         "terence",
         "shakespeare",
+        "aristotle_poetics",
+        "poetics_aristotle",
     ),
     "speeches_and_rhetoric": (
         "philippic",
@@ -46,10 +49,21 @@ GLOBAL_BOOK_BLACKLIST: dict[str, tuple[str, ...]] = {
         "de_oratore",
         "de_inventione",
         "rhetorica_ad_herennium",
+        "cicero_rhetoric",
+        "aristotle_rhetoric",
+        "rhetoric_aristotle",
         "quintilian",
         "demosthenes",
         "isocrates",
         "gorgias_rhetoric",
+    ),
+    "immoral_and_cynical": (
+        "machiavelli_prince",
+        "the_prince_machiavelli",
+        "48_laws_of_power",
+        "marquis_de_sade",
+        "art_of_seduction",
+        "ars_amatoria",
     ),
     "pop_anthro": (
         "diamond_world_until_yesterday",
@@ -72,6 +86,7 @@ GLOBAL_BOOK_BLACKLIST: dict[str, tuple[str, ...]] = {
         "thucydides",
         "livy_history",
         "tacitus_annals",
+        "shahnameh",
     ),
     "non_moral_misc": (
         "galen_how_to_be_healthy",

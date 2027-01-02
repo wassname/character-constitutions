@@ -261,15 +261,19 @@ def test_voice_books_anti_parroting_and_free_edit_hints(tmp_path):
     spec = resolve_spec("stoic-musonius")
     # Exercise the real collection filters without relying on a sibling private library.
     for rel in ("stoic/modern/epictetus_waterfield2022_complete_works.txt",
+                "stoic/modern/musonius_king2011_lectures_sayings.md",
                 "stoic/epictetus_oldfather_delphi.md", "stoic/plutarch_shilleto1888_morals.txt",
                 "stoic/complete_works_of_seneca_delphi_classics_lucius_annaeus_seneca.md",
-                "anthropology/field_notes.md"):
+                "modern_ethics/mill_on_liberty_modern_library_2002.txt",
+                "modern_ethics/singer_practical_ethics2011.txt"):
         book = tmp_path / rel
         book.parent.mkdir(parents=True, exist_ok=True)
         book.touch()
     rag_names = {p.name.lower() for p in resolve_rag_books(spec, library=tmp_path)}
     voice_names = {p.name.lower() for p in resolve_voice_books(spec, library=tmp_path)}
-    assert "field_notes.md" in rag_names - voice_names
+    assert "mill_on_liberty_modern_library_2002.txt" in rag_names - voice_names
+    assert "singer_practical_ethics2011.txt" not in rag_names
+    assert "musonius_king2011_lectures_sayings.md" in voice_names
     # Duplicate 19th-century Victorian translations are excluded from both RAG and voice_books
     for old in ("epictetus_oldfather_delphi.md", "complete_works_of_seneca_delphi_classics_lucius_annaeus_seneca.md", "plutarch_shilleto1888_morals.txt"):
         assert old not in rag_names, f"Old Victorian duplicate {old} leaked into RAG"
@@ -311,6 +315,10 @@ def test_task19_book_hygiene_blacklist_and_content_guards(tmp_path: Path):
         "cicero_philippicae_orations.txt",
         "galen_how_to_be_healthy_vanschaik2024_local.md",
         "cheshbon_hanefesh_lefin_english_trans.txt",
+        "machiavelli_prince_marriott.txt",
+        "aristotle_rhetoric_roberts.txt",
+        "aristotle_poetics_bywater.txt",
+        "shahnameh_dick_davis_libgen_nf_hq_v2.md",
     ):
         blk, reason = is_blacklisted_book(bad)
         assert blk, f"Expected blacklist hit on {bad}"
