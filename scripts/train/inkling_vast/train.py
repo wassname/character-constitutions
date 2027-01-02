@@ -1067,6 +1067,9 @@ def main() -> None:
     ap.add_argument("--attn-rank", type=int, default=32)
     ap.add_argument("--experts-rank", type=int, default=32)
     ap.add_argument("--alpha-mult", type=float, default=1.0)
+    # WHY: Shared-outer LoRA (r=32), AdamW(beta2=0.95, wd=0), small batches, and B^0.5 * T^-0.25 LR scaling follow
+    # Tinker Cookbook's 5-seed Inkling-2-Mini calibration (scripts/train/inkling_vast/README.md#3) and Schulman's
+    # LoRA Without Regret (docs/papers/2025_schulman_lora-without-regret.md: LoRA pays a larger large-batch penalty).
     ap.add_argument("--lr", type=float, default=2.3625e-4)
     ap.add_argument("--lr-schedule", "--schedule", dest="schedule", default="linear", choices=["linear", "cosine", "constant", "wsd"])
     ap.add_argument("--warmup-steps", type=int, default=0, help="Fixed warmup steps (0 = legacy total_steps // 20; set >0 for matched-prefix scaling curves)")

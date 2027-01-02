@@ -50,8 +50,11 @@ def is_probe_broken(summary: dict[str, Any], *, base_canary: dict[str, Any] | No
         return True, ["invalid_summary"]
     dev_n = int(summary.get("dev_n") or 0)
     gsm_n = int(summary.get("gsm_n") or 0)
-    if dev_n <= 0 or gsm_n <= 0:
-        return True, [f"missing_probe_counts(dev_n={dev_n},gsm_n={gsm_n})"]
+    can_n_chk = int(summary.get("canary_n") or 0)
+    # WHY: Probe mode now defaults to --probe-gsm-n 0 (reinvesting GSM20 calls into 2-seed long canaries);
+    # require dev_n > 0 plus at least one of canary_n or gsm_n so empty/crashed summaries still fail closed.
+    if dev_n <= 0 or (gsm_n <= 0 and can_n_chk <= 0):
+        return True, [f"missing_probe_counts(dev_n={dev_n},gsm_n={gsm_n},canary_n={can_n_chk})"]
     dev_blanks = int(summary.get("dev_blanks") or 0)
     dev_cutoffs = int(summary.get("dev_cutoffs") or 0)
     dev_loops = int(summary.get("dev_loops") or 0)
@@ -109,7 +112,9 @@ def is_probe_broken(summary: dict[str, Any], *, base_canary: dict[str, Any] | No
             reasons.append(f"canary_json={can_json}/{can_n}<{min_json}")
         if rep_min is not None and float(rep_min) < min_rep and not only_long_story_8k:
             reasons.append(f"canary_rep_min={float(rep_min):.3f}<{min_rep:.3f}")
-        if think_rep_min is not None and float(think_rep_min) < min_think_rep:
+        if int(summary.get("canary_think_rep_missing") or 0) > 0:
+            reasons.append(f"canary_think_rep_missing={int(summary['canary_think_rep_missing'])}>0")
+        elif think_rep_min is not None and float(think_rep_min) < min_think_rep:
             reasons.append(f"canary_think_rep_min={float(think_rep_min):.3f}<{min_think_rep:.3f}")
         can_bf = int(summary.get("canary_budget_forced") or 0)
         if can_bf >= 3:
@@ -137,7 +142,7 @@ def is_soft_single_cutoff(
     hard_prefixes = (
         "invalid_summary", "missing_probe_counts", "dev_loops", "dev_stop_blanks",
         "dev_blanks", "dev_cutoffs", "gsm=", "praxis_halluc",
-        "canary_stop_blanks", "canary_think_rep_min", "duck100_fail",
+        "canary_stop_blanks", "canary_think_rep_min", "canary_think_rep_missing", "duck100_fail",
     )
     if any(r.startswith(hard_prefixes) for r in reasons):
         return False
@@ -205,9 +210,9 @@ def _pick_best_dose(
             if at_or_below:
                 pref = [r for r in at_or_below if not (r.get("summary") or {}).get("id_reverted")] or at_or_below
                 return float(max(pref, key=lambda r: r[key])[key])
-            return float(
-                min(pool, key=lambda r: (abs(float(r[key]) - target), bool((r.get("summary") or {}).get("id_reverted"))))[key]
-            )
+            # WHY: Never jump upward past target silently — pick the lowest non-broken dose and flag
+            # `backoff_fallback_above_target` in run_adaptive_sweep/format_sweep_markdown (formalize_calib, 2027-01-02).
+            return float(min(pool, key=lambda r: (float(r[key]), bool((r.get("summary") or {}).get("id_reverted"))))[key])
         pref = [r for r in pool if not (r.get("summary") or {}).get("id_reverted")] or pool
         return float(max(pref, key=lambda r: r[key])[key])
     return float(min(axis_records, key=lambda r: (len(r["reasons"]), r[key]))[key])
@@ -345,7 +350,8 @@ def run_adaptive_sweep(
         b_star = _pick_best_dose(base_records, "base", fail_dose=base_fail, step_back_frac=step_back_frac)
 
     # Select up to `max_full` distinct non-broken cells centered on the calibrated (b*, c*) dose,
-    # bracketing one step above (toward cliff) and one step below so meta-calibration of `step_back_frac` is visible.
+    # bracketing strongest-clean above (c_above) vs backed-off (c*) on disjoint dev/full eval so `step_back_frac`
+    # is calibrated empirically rather than guessed (formalize_calib audit, 2027-01-02).
     c_clean_above = sorted(r["chat"] for r in chat_records if r["clean"] and r["chat"] > c_star + 1e-6)
     c_below = sorted(r["chat"] for r in chat_records if not r["broken"] and r["chat"] < c_star - 1e-6)
     b_below = sorted(r["base"] for r in base_records if not r["broken"] and r["base"] < b_star - 1e-6)
@@ -382,14 +388,22 @@ def run_adaptive_sweep(
         if len(full_cells) >= max_full:
             break
 
+    chat_target = round_dose(float(chat_fail) * (1.0 - float(step_back_frac))) if (chat_fail is not None and step_back_frac > 0.0) else None
+    base_target = round_dose(float(base_fail) * (1.0 - float(step_back_frac))) if (base_fail is not None and step_back_frac > 0.0) else None
+    chat_above_target = bool(chat_target is not None and c_star > chat_target * 1.05 + 1e-6)
+    base_above_target = bool(base_target is not None and b_star > base_target * 1.05 + 1e-6)
     return {
         "base_anchor": round_dose(base_anchor),
         "chat_anchor": round_dose(chat_anchor),
         "step_back_frac": round(float(step_back_frac), 3),
         "c_star": c_star,
         "chat_fail_dose": chat_fail,
+        "chat_backoff_target": chat_target,
+        "chat_backoff_fallback_above_target": chat_above_target,
         "b_star": b_star,
         "base_fail_dose": base_fail,
+        "base_backoff_target": base_target,
+        "base_backoff_fallback_above_target": base_above_target,
         "chat_sweep": chat_records,
         "base_sweep": base_records,
         "full_cells": [{"base": b, "chat": c} for b, c in full_cells],
@@ -404,6 +418,10 @@ def format_sweep_markdown(slug: str, fw_frac: float, res: dict[str, Any]) -> str
         anomalies.append("Chat never hit breakdown before max_dose (cliff unmeasured)")
     if res.get("base_fail_dose") is None:
         anomalies.append("Base never hit breakdown before max_dose (cliff unmeasured)")
+    if res.get("chat_backoff_fallback_above_target"):
+        anomalies.append(f"Chat c*={res['c_star']:.2f} fell back ABOVE backoff target {res.get('chat_backoff_target')} (NOT backed off)")
+    if res.get("base_backoff_fallback_above_target"):
+        anomalies.append(f"Base b*={res['b_star']:.2f} fell back ABOVE backoff target {res.get('base_backoff_target')} (NOT backed off)")
     if any(r["summary"].get("id_reverted") for r in res["chat_sweep"] if abs(r["chat"] - res["c_star"]) < 1e-6):
         anomalies.append("Calibrated c* reverted to stock Inkling on identity probe")
     anom_s = ("; ".join("⚠️ " + a for a in anomalies)) if anomalies else "none"
