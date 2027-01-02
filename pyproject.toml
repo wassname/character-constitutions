@@ -42,4 +42,4 @@ override-dependencies = ["wassname-llm-judge @ git+https://github.com/wassname/l
 [tool.uv.sources]
 wassname-llm-judge = { git = "https://github.com/wassname/llm-judge", rev = "main" }
 ok-tables = { git = "https://github.com/wassname/ok-tables.git" }
-tiny-ood-character = { git = "https://github.com/wassname/tiny-coherent-character.git", rev = "8c7a17500dbcc1a655b50a1b7a7cc7913d1e125a" }
+tiny-ood-character = { git = "https://github.com/wassname/tiny-coherent-character.git", rev = "2129a81f3c6c3a0d008e7876a4b3e222b6d2e8c4" }
