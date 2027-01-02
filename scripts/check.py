@@ -23,9 +23,12 @@ missing = [f for f in FIELDS if not meta.get(f)]
 assert not missing, f"meta.yaml is missing: {missing}"
 src = (d / "constitution.md.j2").read_text()
 text = strip_comments(src, d / "constitution.md.j2")
-words = len(text.split())
+# WHY: `## Notes to myself` is a teacher-only appendix (CONTRIBUTING.md); enforce MAX_WORDS on the formal body.
+body_text, *notes_rest = re.split(r"(?m)^##\s+Notes to myself\b", text, maxsplit=1)
+words = len(body_text.split())
+notes_words = len(notes_rest[0].split()) if notes_rest else 0
 notes = len(re.findall(r"\{#\s*note:", src))
-quote_words = sum(len(l.split()) for l in text.splitlines() if l.startswith(">"))
+quote_words = sum(len(l.split()) for l in body_text.splitlines() if l.startswith(">"))
 for f in ("commentary.md",):
     assert (d / f).exists(), f"missing {f}"
 qf = d / "questions.yaml"
@@ -35,7 +38,8 @@ if qf.exists():  # optional; same format as CONTRIBUTING.md "The questions"
         assert not bad, f"questions.yaml: question {q.get('id')!r} is missing {bad}"
         assert q["kind"] in ("normal", "unexpected", "novel"), f"questions.yaml: {q['id']}: kind must be normal, unexpected or novel"
 intent_notes = len(re.findall(r"\{#\s*note:\s*Intent:", src))
-print(f"{sys.argv[1]}: {words:,} words seen by the model ({quote_words:,} in quotations), {notes} public notes, {intent_notes} of them intent notes")
+notes_suffix = f" (+{notes_words:,} in Notes to myself)" if notes_words else ""
+print(f"{sys.argv[1]}: {words:,} body words{notes_suffix} ({quote_words:,} in quotations), {notes} public notes, {intent_notes} of them intent notes")
 if words > MAX_WORDS:
     print(f"OVER the {MAX_WORDS:,} word limit")
     sys.exit(1)
