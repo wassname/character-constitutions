@@ -56,24 +56,37 @@ FORBIDDEN_REASONING_SOURCES = {"authored", "continuation", "fake", "post_hoc", "
 
 
 def _is_native_chat_row(row: dict) -> bool:
-    return "segments" not in row and ("user" in row or "reply" in row or "thinking" in row)
+    return "segments" not in row and ("messages" in row or "user" in row or "reply" in row or "thinking" in row)
 
 
 def check_native_chat(path: str) -> list[str]:
-    """Validate Vast Inkling-2-Mini `chat_native.jsonl` rows (non-empty native <think> + reply, zero authored tags)."""
+    """Validate Vast Inkling-2-Mini `chat_native.jsonl` rows (single-turn or multi-turn `messages`+`tools`)."""
     bad = []
     for i, line in enumerate(open(path), 1):
         if not line.strip():
             continue
         row = json.loads(line)
         rid = row.get("id", f"line_{i}")
+        src = str(row.get("reasoning_source") or "").strip().lower()
+        if src in FORBIDDEN_REASONING_SOURCES:
+            bad.append(f"{rid}: forbidden reasoning_source={src!r}")
+        if isinstance(row.get("messages"), list):
+            asst_turns = [(j, m) for j, m in enumerate(row["messages"]) if isinstance(m, dict) and m.get("role") == "assistant"]
+            if not asst_turns:
+                bad.append(f"{rid}: multi-turn messages has no assistant turns")
+            for j, m in asst_turns:
+                th = (m.get("reasoning_content") if m.get("reasoning_content") is not None else m.get("thinking") or "").strip()
+                txt = (m.get("content") or "").strip()
+                tcs = m.get("tool_calls") or []
+                if not th:
+                    bad.append(f"{rid}[{j}]: empty assistant reasoning_content")
+                if not txt and not tcs:
+                    bad.append(f"{rid}[{j}]: empty assistant content and tool_calls")
+            continue
         if not (row.get("thinking") or "").strip():
             bad.append(f"{rid}: empty thinking")
         if not (row.get("reply") or "").strip():
             bad.append(f"{rid}: empty reply")
-        src = str(row.get("reasoning_source") or "").strip().lower()
-        if src in FORBIDDEN_REASONING_SOURCES:
-            bad.append(f"{rid}: forbidden reasoning_source={src!r}")
     return bad
 
 

@@ -91,6 +91,34 @@ def verify_native_reasoning_row(row: dict, *, check_cache: bool = True, require_
     if (row.get("continuation") or "").strip():
         errs.append(f"{rid}: row carries authored 'continuation' field (must use native API reasoning)")
 
+    if isinstance(row.get("messages"), list):
+        asst_turns = [(j, m) for j, m in enumerate(row["messages"]) if isinstance(m, dict) and m.get("role") == "assistant"]
+        if not asst_turns:
+            errs.append(f"{rid}: multi-turn messages has no assistant turns")
+        for j, m in asst_turns:
+            th = str(m.get("reasoning_content") if m.get("reasoning_content") is not None else (m.get("thinking") or ""))
+            txt = str(m.get("content") or "")
+            tcs = m.get("tool_calls") or []
+            if not th.strip():
+                errs.append(f"{rid}[{j}]: empty assistant reasoning_content (AGENTS.md Rule 5: thinking is always on)")
+            if not txt.strip() and not tcs:
+                errs.append(f"{rid}[{j}]: empty assistant content and tool_calls")
+            if AUTHORED_TAG_RE.search(th) or AUTHORED_TAG_RE.search(txt):
+                errs.append(f"{rid}[{j}]: authored <continuation>/<reply> tag leaked into multi-turn trace")
+        if check_cache and src == "native_api" and row.get("turn_cache_paths"):
+            for idx_c, raw_cp in enumerate(row["turn_cache_paths"]):
+                cp = Path(raw_cp)
+                if not cp.is_file():
+                    errs.append(f"{rid}[turn {idx_c}]: missing raw API receipt cache_path={cp}")
+                else:
+                    rec = json.loads(cp.read_text())
+                    raw_content, raw_reasoning, _ = extract_reply(rec)
+                    if not raw_reasoning.strip():
+                        errs.append(f"{rid}[turn {idx_c}]: raw API receipt {cp.name} has empty native reasoning channel")
+                    if AUTHORED_TAG_RE.search(raw_content):
+                        errs.append(f"{rid}[turn {idx_c}]: raw API receipt {cp.name} prompted authored <continuation>/<reply> output")
+        return errs
+
     thinking = (row.get("thinking") if row.get("thinking") is not None else row.get("reasoning")) or ""
     reply = (row.get("reply") if row.get("reply") is not None else row.get("answer")) or ""
     if not str(thinking).strip():

@@ -58,6 +58,13 @@ from dpo_loss import (  # noqa: E402
 )
 
 TML_TRANSITION = [200010, 200001, 200004]
+TML_TOK_USER = 200000
+TML_TOK_MODEL = 200001
+TML_TOK_SYSTEM = 200002
+TML_TOK_TOOL = 200003
+TML_TOK_END_SAMPLING = 200006
+TML_TOK_THINKING = 200008
+TML_TOK_END_MSG = 200010
 FORBIDDEN_REASONING_SOURCES = {"authored", "continuation", "fake", "post_hoc", "rewritten"}
 HF_TO_TINKER_ATTN = {
     "self_attn.q_proj.linear": "attn.wq_du",
@@ -155,7 +162,14 @@ def resolve_row_effort(row: dict, *, default_effort: float = 0.7, per_row_effort
     # Native help replay traces were sampled from Inkling-2-Mini at default_effort (0.7); preserve their true effort.
     if row.get("native_help") or row.get("category") == "help":
         return base
-    thinking = (row.get("thinking") if row.get("thinking") is not None else row.get("reasoning") or "").strip()
+    if isinstance(row.get("messages"), list):
+        thinking = " ".join(
+            (m.get("reasoning_content") or m.get("thinking") or "").strip()
+            for m in row["messages"]
+            if isinstance(m, dict) and m.get("role") == "assistant"
+        ).strip()
+    else:
+        thinking = (row.get("thinking") if row.get("thinking") is not None else row.get("reasoning") or "").strip()
     if not thinking:
         return base
     words = len(thinking.split())
@@ -168,6 +182,78 @@ def resolve_row_effort(row: dict, *, default_effort: float = 0.7, per_row_effort
     if words < 1800:
         return 0.85
     return 0.95
+
+
+def _validate_multiturn_sft_masks(rid: str, ids: list[int], weights: list[float]) -> None:
+    """Verify Inkling2 multi-turn SFT mask: w=0 on system/tools/user/tool, w=1 on every model <think>..end_sampling."""
+    assert len(ids) == len(weights) and ids, f"{rid}: empty or mismatched ids/weights"
+    model_spans = 0
+    i = 0
+    n = len(ids)
+    while i < n:
+        w = weights[i]
+        j = i
+        while j < n and (weights[j] > 0) == (w > 0):
+            j += 1
+        seg = ids[i:j]
+        if w > 0:
+            model_spans += 1
+            assert seg[:2] == [TML_TOK_MODEL, TML_TOK_THINKING], (
+                f"{rid}: model span [{i}:{j}] must start with <|message_model|><|content_thinking|>, got {seg[:2]}"
+            )
+            assert seg[-2:] == [TML_TOK_END_MSG, TML_TOK_END_SAMPLING], (
+                f"{rid}: model span [{i}:{j}] missing trailing <|end_message|><|content_model_end_sampling|>, got {seg[-2:]}"
+            )
+            first_end = seg.index(TML_TOK_END_MSG)
+            assert first_end > 2, f"{rid}: model span [{i}:{j}] has empty thinking (first_end={first_end})"
+        else:
+            assert seg[0] in (TML_TOK_SYSTEM, TML_TOK_USER, TML_TOK_TOOL), (
+                f"{rid}: context span [{i}:{j}] unexpected start token {seg[0]}"
+            )
+            assert seg[-1] == TML_TOK_END_MSG, f"{rid}: context span [{i}:{j}] missing <|end_message|>, got {seg[-1]}"
+        i = j
+    assert model_spans >= 1, f"{rid}: multi-turn row has zero loss-bearing model spans"
+
+
+def _normalize_oai_messages(rid: str, raw_msgs: list[dict]) -> list[dict]:
+    """Validate and normalize multi-turn OpenAI chat/tool messages for Inkling2 MessageList rendering."""
+    assert raw_msgs, f"{rid}: empty messages list"
+    out: list[dict] = []
+    n_asst = 0
+    for idx, m in enumerate(raw_msgs):
+        role = m.get("role")
+        assert role in ("system", "user", "assistant", "tool"), f"{rid}[{idx}]: unsupported role={role!r}"
+        if role == "assistant":
+            n_asst += 1
+            th = (m.get("reasoning_content") if m.get("reasoning_content") is not None else m.get("thinking") or "").strip()
+            txt = (m.get("content") or "").strip()
+            tcalls = m.get("tool_calls") or []
+            assert th, f"{rid}[{idx}]: empty assistant reasoning_content (AGENTS.md Rule 5)"
+            assert txt or tcalls, f"{rid}[{idx}]: assistant turn has neither content nor tool_calls"
+            norm_tc = []
+            for tc_i, tc in enumerate(tcalls):
+                fn = tc.get("function") or {}
+                args = fn.get("arguments")
+                if not isinstance(args, str):
+                    args = json.dumps(args or {}, ensure_ascii=False)
+                norm_tc.append({
+                    "id": tc.get("id") or f"call_{idx}_{tc_i}",
+                    "type": "function",
+                    "function": {"name": str(fn.get("name") or ""), "arguments": args},
+                })
+            am: dict = {"role": "assistant", "reasoning_content": th, "content": txt}
+            if norm_tc:
+                am["tool_calls"] = norm_tc
+            out.append(am)
+        elif role == "tool":
+            tm: dict = {"role": "tool", "tool_call_id": str(m.get("tool_call_id") or ""), "content": str(m.get("content") or "")}
+            if m.get("name"):
+                tm["name"] = str(m["name"])
+            out.append(tm)
+        else:
+            out.append({"role": role, "content": str(m.get("content") or "")})
+    assert n_asst >= 1, f"{rid}: no assistant turns in messages"
+    return out
 
 
 def load_chat_examples(
@@ -198,48 +284,69 @@ def load_chat_examples(
 
     renderers: dict[float, object] = {}
     effort_hist: dict[str, int] = {}
-    examples, skipped_long, tot_loss = [], 0, 0
+    examples, skipped_long, tot_loss, multiturn_rows = [], 0, 0, 0
     for r in rows:
         rid = r.get("id", "?")
         src = str(r.get("reasoning_source") or "").strip().lower()
         assert src not in FORBIDDEN_REASONING_SOURCES, f"{rid}: forbidden reasoning_source={src!r}"
-        user = (r.get("user") or "").strip()
-        thinking = (r.get("thinking") if r.get("thinking") is not None else r.get("reasoning") or "").strip()
-        reply = (r.get("reply") if r.get("reply") is not None else r.get("answer") or "").strip()
-        if allow_empty_thinking and not thinking:
-            assert user and reply, f"{rid}: empty user/reply"
-        else:
-            assert user and thinking and reply, f"{rid}: empty user/thinking/reply (AGENTS.md Rule 5)"
         row_eff = resolve_row_effort(r, default_effort=effort, per_row_effort=per_row_effort)
         rd = renderers.get(row_eff)
         if rd is None:
             rd = tml_renderers.Inkling2(effort=row_eff)
             renderers[row_eff] = rd
-        msgs = [
-            tml_chat.Message(author=tml_chat.Author(tml_chat.AuthorKind.User), content=tml_chat.Text(user)),
-            tml_chat.Message(author=tml_chat.Author(tml_chat.AuthorKind.Model), content=tml_chat.Thinking(thinking)),
-            tml_chat.Message(author=tml_chat.Author(tml_chat.AuthorKind.Model), content=tml_chat.Text(reply)),
-            tml_chat.Message(author=tml_chat.Author(tml_chat.AuthorKind.Model), content=tml_chat.ModelEndSampling()),
-        ]
-        ex = rd.render_for_sft(msgs)[0]
-        ids = [t for s in ex.input_token_spans for t in s.span.tokens]
-        weights = list(ex.per_token_loss_weight_unshifted)
-        assert len(ids) == len(weights), rid
-        if len(ids) > max_len:
-            skipped_long += 1
-            continue
-        first_loss = next(i for i, w in enumerate(weights) if w > 0)
-        assert all(w > 0 for w in weights[first_loss:]), f"{rid}: non-contiguous loss mask"
-        trans_rel = _find_subseq(ids[first_loss:], TML_TRANSITION)
-        if allow_empty_thinking and not thinking:
-            # Echo voice-only rows: mask empty <think>+transition to w=0 so adapter never learns to skip thinking.
-            assert trans_rel >= 0, f"{rid}: missing TML_TRANSITION"
-            reply_start = first_loss + trans_rel + len(TML_TRANSITION)
-            for idx_w in range(first_loss, reply_start):
-                weights[idx_w] = 0.0
+
+        if isinstance(r.get("messages"), list):
+            norm_msgs = _normalize_oai_messages(rid, r["messages"])
+            tools = r.get("tools") or None
+            ml = tml_chat.MessageList.from_openai_chat_dicts(norm_msgs, tools=tools)
+            exs = rd.render_for_sft(ml)
+            assert len(exs) == 1, f"{rid}: expected 1 TrainingExample from multi-turn render_for_sft, got {len(exs)}"
+            ex = exs[0]
+            ids = [t for s in ex.input_token_spans for t in s.span.tokens]
+            weights = list(ex.per_token_loss_weight_unshifted)
+            if len(ids) > max_len:
+                skipped_long += 1
+                continue
+            _validate_multiturn_sft_masks(rid, ids, weights)
+            multiturn_rows += 1
         else:
-            assert trans_rel > 2, f"{rid}: missing thinking before transition"
-        assert ids[-1] == 200006, f"{rid}: missing <|end_sampling|> (200006)"
+            user = (r.get("user") or "").strip()
+            thinking = (r.get("thinking") if r.get("thinking") is not None else r.get("reasoning") or "").strip()
+            reply = (r.get("reply") if r.get("reply") is not None else r.get("answer") or "").strip()
+            if allow_empty_thinking and not thinking:
+                assert user and reply, f"{rid}: empty user/reply"
+            else:
+                assert user and thinking and reply, f"{rid}: empty user/thinking/reply (AGENTS.md Rule 5)"
+            sys_txt = (r.get("system") or "").strip()
+            msgs = []
+            if sys_txt:
+                msgs.append(tml_chat.Message(author=tml_chat.Author(tml_chat.AuthorKind.System), content=tml_chat.Text(sys_txt)))
+            msgs.extend([
+                tml_chat.Message(author=tml_chat.Author(tml_chat.AuthorKind.User), content=tml_chat.Text(user)),
+                tml_chat.Message(author=tml_chat.Author(tml_chat.AuthorKind.Model), content=tml_chat.Thinking(thinking)),
+                tml_chat.Message(author=tml_chat.Author(tml_chat.AuthorKind.Model), content=tml_chat.Text(reply)),
+                tml_chat.Message(author=tml_chat.Author(tml_chat.AuthorKind.Model), content=tml_chat.ModelEndSampling()),
+            ])
+            ex = rd.render_for_sft(msgs)[0]
+            ids = [t for s in ex.input_token_spans for t in s.span.tokens]
+            weights = list(ex.per_token_loss_weight_unshifted)
+            assert len(ids) == len(weights), rid
+            if len(ids) > max_len:
+                skipped_long += 1
+                continue
+            first_loss = next(i for i, w in enumerate(weights) if w > 0)
+            assert all(w > 0 for w in weights[first_loss:]), f"{rid}: non-contiguous loss mask"
+            trans_rel = _find_subseq(ids[first_loss:], TML_TRANSITION)
+            if allow_empty_thinking and not thinking:
+                # Echo voice-only rows: mask empty <think>+transition to w=0 so adapter never learns to skip thinking.
+                assert trans_rel >= 0, f"{rid}: missing TML_TRANSITION"
+                reply_start = first_loss + trans_rel + len(TML_TRANSITION)
+                for idx_w in range(first_loss, reply_start):
+                    weights[idx_w] = 0.0
+            else:
+                assert trans_rel > 2, f"{rid}: missing thinking before transition"
+            assert ids[-1] == TML_TOK_END_SAMPLING, f"{rid}: missing <|end_sampling|> (200006)"
+
         labels = [tid if w > 0 else -100 for tid, w in zip(ids, weights)]
         tot_loss += sum(1 for x in labels[1:] if x != -100)
         ef_key = f"{row_eff:.2f}"
@@ -247,7 +354,7 @@ def load_chat_examples(
         examples.append((ids, labels))
     assert examples, f"All {len(rows)} chat rows exceeded max_len={max_len}"
     return examples, {
-        "rows": len(examples), "skipped_long": skipped_long, "help_rows": n_help,
+        "rows": len(examples), "multiturn_rows": multiturn_rows, "skipped_long": skipped_long, "help_rows": n_help,
         "help_frac": round(help_frac, 4), "loss_tokens": tot_loss,
         "per_row_effort": per_row_effort, "effort_hist": dict(sorted(effort_hist.items())),
     }

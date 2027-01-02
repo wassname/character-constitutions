@@ -105,6 +105,7 @@ def chat_completion(
     max_price: dict[str, float] | None = None,
     response_format: dict[str, Any] | None = None,
     reasoning: dict[str, Any] | None = None,
+    tools: list[dict[str, Any]] | None = None,
     cache_system: bool = False,
     context: dict[str, Any] | None = None,
     retries: int = 4,
@@ -126,11 +127,15 @@ def chat_completion(
         body["response_format"] = response_format
     if reasoning:
         body["reasoning"] = reasoning
+    if tools:
+        body["tools"] = tools
 
-    # Deterministic cache key independent of provider ordering
+    # Deterministic cache key independent of provider ordering (byte-identical when tools is None)
     ck_obj: dict[str, Any] = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature, "rf": response_format}
     if reasoning:
         ck_obj["reasoning"] = reasoning
+    if tools:
+        ck_obj["tools"] = tools
     ck = _cache_key(ck_obj)
     cache_dir.mkdir(parents=True, exist_ok=True)
     cpath = cache_dir / f"{ck}.json"
@@ -212,6 +217,17 @@ def extract_reply(record: dict[str, Any]) -> tuple[str, str, str]:
     notes = (msg.get("reasoning") or msg.get("reasoning_content") or "").strip()
     finish = str(ch.get("finish_reason") or "")
     return content, notes, finish
+
+
+def extract_tool_reply(record: dict[str, Any]) -> tuple[str, str, list[dict[str, Any]], str]:
+    """Return (content, reasoning, tool_calls, finish_reason) from a stored OpenRouter record."""
+    ch = record["response"]["choices"][0]
+    msg = ch.get("message") or {}
+    content = (msg.get("content") or "").strip()
+    notes = (msg.get("reasoning") or msg.get("reasoning_content") or "").strip()
+    tcalls = list(msg.get("tool_calls") or [])
+    finish = str(ch.get("finish_reason") or "")
+    return content, notes, tcalls, finish
 
 
 def parse_json(raw: str) -> dict[str, Any]:

@@ -33,6 +33,16 @@ def problems(row: dict) -> list[str]:
         v = row.get(k)
         if isinstance(v, str) and AUTHORED_TAGS.search(v):
             out.append(f"{k} contains authored <continuation>/<reply> wrapper tag")
+    if isinstance(row.get("messages"), list):
+        for j, m in enumerate(row["messages"]):
+            if not isinstance(m, dict) or m.get("role") != "assistant":
+                continue
+            th = str(m.get("reasoning_content") if m.get("reasoning_content") is not None else (m.get("thinking") or ""))
+            txt = str(m.get("content") or "")
+            if AUTHORED_TAGS.search(th) or AUTHORED_TAGS.search(txt):
+                out.append(f"messages[{j}] contains authored <continuation>/<reply> wrapper tag")
+            if (txt.strip() or m.get("tool_calls")) and not th.strip() and not NO_REASONING.search(writer):
+                out.append(f"messages[{j}] assistant turn with empty reasoning_content (writer: {writer.strip() or 'not recorded'})")
     for reply, notes in PAIRS.items():
         if not isinstance(row.get(reply), str) or not row[reply].strip() or (reply in ("with", "without") and len(row[reply]) < SHORT):
             continue
