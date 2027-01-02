@@ -67,6 +67,22 @@ def write_jsonl(p: Path, rows: list[dict]) -> None:
     p.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
 
 
+def _format_invoke_tool(c) -> str:
+    """Format a tml_renderers InvokeTool into tiny-character's XML <tool_call> representation."""
+    name = str(getattr(c, "name", "") or "")
+    args: dict[str, object] = {}
+    for a in getattr(c, "args", None) or []:
+        k = str(getattr(a, "name", ""))
+        v = getattr(a, "value", "")
+        if isinstance(v, str):
+            try:
+                v = json.loads(v)
+            except json.JSONDecodeError:
+                pass
+        args[k] = v
+    return f"<tool_call>{json.dumps({'name': name, 'arguments': args}, ensure_ascii=False)}</tool_call>"
+
+
 def parse_tml_completion(parser, token_ids: list[int], tok) -> tuple[str, str, bool]:
     """Parse completion tokens into (reply, thinking, malformed) using tml-renderers."""
     try:
@@ -79,6 +95,8 @@ def parse_tml_completion(parser, token_ids: list[int], tok) -> tuple[str, str, b
                 thinks.append(str(getattr(c, "text", getattr(c, "content", c))))
             elif cname == "Text":
                 texts.append(str(getattr(c, "text", getattr(c, "content", c))))
+            elif cname == "InvokeTool":
+                texts.append(_format_invoke_tool(c))
         return "\n".join(texts).strip(), "\n".join(thinks).strip(), False
     except Exception:
         # Fallback: decode raw tokens and mark malformed so blanks/cutoffs are faithfully counted.
@@ -86,7 +104,28 @@ def parse_tml_completion(parser, token_ids: list[int], tok) -> tuple[str, str, b
         return raw.strip(), "", True
 
 
-def to_tml_messages(msgs: list[dict]) -> list:
+def _normalize_oai_eval_messages(msgs: list[dict]) -> list[dict]:
+    out = []
+    for m in msgs:
+        d = dict(m)
+        if d.get("tool_calls"):
+            tcs = []
+            for tc in d["tool_calls"]:
+                tc_copy = dict(tc)
+                fn = dict(tc_copy.get("function") or {})
+                args = fn.get("arguments")
+                if not isinstance(args, str):
+                    fn["arguments"] = json.dumps(args or {}, ensure_ascii=False)
+                tc_copy["function"] = fn
+                tcs.append(tc_copy)
+            d["tool_calls"] = tcs
+        out.append(d)
+    return out
+
+
+def to_tml_messages(msgs: list[dict], tools: list[dict] | None = None):
+    if tools or any(m.get("role") == "tool" or m.get("tool_calls") for m in msgs):
+        return tml_chat.MessageList.from_openai_chat_dicts(_normalize_oai_eval_messages(msgs), tools=tools)
     out = []
     for m in msgs:
         role = m["role"]
@@ -108,9 +147,11 @@ async def sample_once(
     max_tokens: int,
     seed: int,
     effort: float,
+    *,
+    tools: list[dict] | None = None,
 ) -> dict:
     eff_seed = int(seed) + int(SEED_OFFSET)
-    spans, parser = rd.render_for_completion(to_tml_messages(msgs))
+    spans, parser = rd.render_for_completion(to_tml_messages(msgs, tools=tools))
     prompt_ids = [t for s in spans for t in s.span.tokens]
     body = {
         "model": model,
@@ -140,6 +181,10 @@ async def sample_once(
     reply, thinking, malformed = parse_tml_completion(parser, comp_ids, rd.tokenizer)
     fin = g.get("finish_reason", "unknown")
     term = "malformed" if malformed else fin
+    req = {"messages": list(msgs), "seed": eff_seed, "max_tokens": max_tokens, "effort": effort,
+           "temperature": 1.0, "top_p": 0.95, "model": model}
+    if tools:
+        req["tools"] = tools
     return {
         "assistant": reply,
         "thinking": thinking,
@@ -148,8 +193,7 @@ async def sample_once(
         "n_tokens": len(comp_ids),
         "malformed": malformed,
         "marker_violation": malformed,
-        "request": {"messages": list(msgs), "seed": eff_seed, "max_tokens": max_tokens, "effort": effort,
-                    "temperature": 1.0, "top_p": 0.95, "model": model},
+        "request": req,
     }
 
 
@@ -313,11 +357,12 @@ async def run_canary_suite(
 async def run_extra_suite(client, sem, url, model, rd, items, tag, out_path: Path, samples: int, effort: float, max_tokens: int, *, system_override: str | None = None) -> list[dict]:
     async def one(it, s):
         sys_txt = system_override if system_override is not None else it.get("system")
-        msgs = [{"role": "system", "content": sys_txt}] if sys_txt else []
+        msgs = ([{"role": "system", "content": sys_txt}] if sys_txt else []) + list(it.get("history") or [])
+        tools = it.get("tools") or None
         turns = []
         for u in it["turns"]:
             msgs.append({"role": "user", "content": u})
-            r = await sample_once(client, sem, url, model, rd, msgs, max_tokens, 1000 * s + len(turns), effort)
+            r = await sample_once(client, sem, url, model, rd, msgs, max_tokens, 1000 * s + len(turns), effort, tools=tools)
             msgs.append({"role": "assistant", "content": r["assistant"]})
             turns.append({"user": u, **r})
         return {"item_id": it["id"], "model": tag, "base_model": "plain", "sample": s, "system": sys_txt,

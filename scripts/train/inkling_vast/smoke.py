@@ -16,10 +16,14 @@ from __future__ import annotations
 
 import glob  # noqa: E402
 import json  # noqa: E402
+import os  # noqa: E402
 import subprocess  # noqa: E402
 import sys  # noqa: E402
 import time  # noqa: E402
 from pathlib import Path  # noqa: E402
+
+if not os.environ.get("TRITON_LIBCUDA_PATH") and not Path("/sbin/ldconfig").exists() and Path("/usr/lib64/libcuda.so").exists():
+    os.environ["TRITON_LIBCUDA_PATH"] = "/usr/lib64"
 
 import torch  # noqa: E402
 from transformers import AutoConfig, Inkling2LoopForConditionalGeneration  # noqa: E402
