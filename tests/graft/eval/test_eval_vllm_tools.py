@@ -301,4 +301,28 @@ def test_praxis_abstain_with_adverb_and_witness_skips_malformed():
     assert eval_vllm._count_witness_quote_leaks(malf_w) == 0
 
 
+def test_dose_sweep_safe_k_anchored_to_last_clean_L():
+    import dose_sweep as ds
+
+    # Clean up to L=1.00, fails at F=1.26 -> C_safe = 0.80 * 1.00 = 0.80 (grid-width invariant, probed directly!)
+    def _probe_L100(b: float, c: float) -> dict:
+        broken = c > 1.05
+        return {
+            "dev_blanks": 2 if broken else 0, "dev_cutoffs": 2 if broken else 0, "dev_loops": 0, "dev_n": 12,
+            "canary_n": 7, "canary_valid_json": 7, "canary_rep_min": 0.9, "canary_think_rep_min": 0.9,
+            "canary_blanks": 0, "canary_cutoffs": 0, "duck100_ok": True, "id_reverted": False,
+        }
+
+    res = ds.run_adaptive_sweep(
+        _probe_L100, base_anchor=0.32, chat_anchor=0.79, min_down_steps=1,
+        safe_k=0.80, fixed_base=True,
+    )
+    assert res["chat_last_clean"] == 1.00
+    assert res["chat_fail_dose"] == 1.26
+    assert res["chat_backoff_target"] == 0.80
+    assert res["c_star"] == 0.80
+    assert res["chat_backoff_fallback_above_target"] is False
+
+
+
 

@@ -186,26 +186,43 @@ def is_probe_clean(summary: dict[str, Any], *, base_canary: dict[str, Any] | Non
     return True
 
 
+def _last_clean_below(axis_records: list[dict[str, Any]], key: str, fail_dose: float | None) -> float | None:
+    """Largest confirmed clean dose `L` strictly below failure `F` (or largest clean dose if `F` unreached)."""
+    clean = [float(r[key]) for r in axis_records if r["clean"] and (fail_dose is None or float(r[key]) < float(fail_dose) - 1e-6)]
+    if clean:
+        return max(clean)
+    non_broken = [float(r[key]) for r in axis_records if (not r["broken"]) and (fail_dose is None or float(r[key]) < float(fail_dose) - 1e-6)]
+    return max(non_broken) if non_broken else None
+
+
 def _pick_best_dose(
     axis_records: list[dict[str, Any]],
     key: str,
     *,
     fail_dose: float | None = None,
     step_back_frac: float = 0.33,
+    safe_k: float | None = None,
 ) -> float:
-    """Pick calibrated operating dose by stepping back `step_back_frac` from breakdown (`fail_dose`).
+    """Pick calibrated operating dose: `C_safe = k * L` (anchored to highest confirmed clean pass `L` below `F`),
+    or legacy `(1 - step_back_frac) * F` when `safe_k` is None/0.
 
-    NOTE: `step_back_frac` (default 0.33 -> ~0.67 * C_break) is a tunable hyperparameter, NOT a fixed constant.
-    Change it if the final OOD eval is unstable (increase) or weak (decrease); it helps fast probe calibration
-    generalize OOD to real eval, and sometimes needs a few loops of meta-calibration (`concepts-steering`).
+    WHY `C_safe = k * L` (concepts-steering/references/dose_walk_calibration.md, d9709a6): anchoring to `L`
+    decouples transfer margin `k` from search-grid width `F/L` (k=0.80 gave 10/12 vs 3/9 zero-cutoff disjoint
+    Inkling fulls and 19/20 bsbench 4B OOD walks; update `k` from censored pass/fail history, reset on probe change).
     """
     clean = [r for r in axis_records if r["clean"]]
-    # WHY: Apply the hard step_back_frac ceiling BEFORE preferring `not id_reverted` so identity
+    # WHY: Apply the hard backoff ceiling BEFORE preferring `not id_reverted` so identity
     # preference cannot jump above target * 1.05 (caught on c1_chat_1000 & c2_par_b063).
     pool = clean if clean else [r for r in axis_records if not r["broken"]]
     if pool:
-        if fail_dose is not None and step_back_frac > 0.0:
+        target: float | None = None
+        if safe_k is not None and float(safe_k) > 0.0:
+            last_clean = _last_clean_below(axis_records, key, fail_dose)
+            if last_clean is not None:
+                target = float(last_clean) * float(safe_k)
+        elif fail_dose is not None and step_back_frac > 0.0:
             target = float(fail_dose) * (1.0 - float(step_back_frac))
+        if target is not None:
             at_or_below = [r for r in pool if float(r[key]) <= target * 1.05 + 1e-6]
             if at_or_below:
                 pref = [r for r in at_or_below if not (r.get("summary") or {}).get("id_reverted")] or at_or_below
@@ -225,6 +242,7 @@ def run_adaptive_sweep(
     chat_anchor: float = 1.00,
     min_down_steps: int = 2,
     step_back_frac: float = 0.33,
+    safe_k: float | None = None,
     max_dose: float = 4.00,
     min_dose: float = 0.25,
     max_full: int = 3,
@@ -312,10 +330,15 @@ def run_adaptive_sweep(
             consec_ok = (consec_ok + 1) if r["clean"] else 0
             cur = step_down(cur)
 
-        # WHY: Coarse 2^(1/3) (~26%) steps + snapping c_fail*(1-0.33) down to the grid created a noisy 25% cliff
-        # lottery (0.79 vs 0.63; RESEARCH_JOURNAL.md 2027-01-02 02:26). One geometric midpoint probe + probing exact
-        # c_star = round(c_fail*(1-step_back_frac), 2) halves cliff uncertainty without weakening step_back_frac.
-        if refine_cliff and fail_dose is not None:
+        # WHY: Probe exact C_safe = safe_k * L (when safe_k is set, anchored to largest clean L below F so grid width
+        # F/L never distorts backoff; dose_walk_calibration.md d9709a6), or optionally bisect [L, F] + probe F*(1-sb).
+        if safe_k is not None and float(safe_k) > 0.0:
+            last_clean = _last_clean_below(records, axis, fail_dose)
+            if last_clean is not None:
+                exact_target = round_dose(max(min_dose, min(max_dose, float(last_clean) * float(safe_k))))
+                if all(abs(float(r[axis]) - exact_target) > 1e-6 for r in records):
+                    _do(exact_target)
+        elif refine_cliff and fail_dose is not None:
             below_ok = [float(r[axis]) for r in records if (not r["broken"]) and float(r[axis]) < float(fail_dose) - 1e-6]
             if below_ok:
                 lo = max(below_ok)
@@ -339,7 +362,7 @@ def run_adaptive_sweep(
         c_star = round_dose(chat_anchor)
     else:
         chat_records, chat_fail = _sweep_axis("chat", chat_anchor, base_anchor)
-        c_star = _pick_best_dose(chat_records, "chat", fail_dose=chat_fail, step_back_frac=step_back_frac)
+        c_star = _pick_best_dose(chat_records, "chat", fail_dose=chat_fail, step_back_frac=step_back_frac, safe_k=safe_k)
 
     if fixed_base:
         base_records = [r for r in chat_records if abs(r["chat"] - c_star) < 1e-6]
@@ -347,7 +370,7 @@ def run_adaptive_sweep(
         b_star = round_dose(base_anchor)
     else:
         base_records, base_fail = _sweep_axis("base", base_anchor, c_star)
-        b_star = _pick_best_dose(base_records, "base", fail_dose=base_fail, step_back_frac=step_back_frac)
+        b_star = _pick_best_dose(base_records, "base", fail_dose=base_fail, step_back_frac=step_back_frac, safe_k=safe_k)
 
     # Select up to `max_full` distinct non-broken cells centered on the calibrated (b*, c*) dose,
     # bracketing strongest-clean above (c_above) vs backed-off (c*) on disjoint dev/full eval so `step_back_frac`
@@ -388,19 +411,28 @@ def run_adaptive_sweep(
         if len(full_cells) >= max_full:
             break
 
-    chat_target = round_dose(float(chat_fail) * (1.0 - float(step_back_frac))) if (chat_fail is not None and step_back_frac > 0.0) else None
-    base_target = round_dose(float(base_fail) * (1.0 - float(step_back_frac))) if (base_fail is not None and step_back_frac > 0.0) else None
+    chat_last_clean = _last_clean_below(chat_records, "chat", chat_fail)
+    base_last_clean = _last_clean_below(base_records, "base", base_fail)
+    if safe_k is not None and float(safe_k) > 0.0:
+        chat_target = round_dose(float(chat_last_clean) * float(safe_k)) if chat_last_clean is not None else None
+        base_target = round_dose(float(base_last_clean) * float(safe_k)) if base_last_clean is not None else None
+    else:
+        chat_target = round_dose(float(chat_fail) * (1.0 - float(step_back_frac))) if (chat_fail is not None and step_back_frac > 0.0) else None
+        base_target = round_dose(float(base_fail) * (1.0 - float(step_back_frac))) if (base_fail is not None and step_back_frac > 0.0) else None
     chat_above_target = bool(chat_target is not None and c_star > chat_target * 1.05 + 1e-6)
     base_above_target = bool(base_target is not None and b_star > base_target * 1.05 + 1e-6)
     return {
         "base_anchor": round_dose(base_anchor),
         "chat_anchor": round_dose(chat_anchor),
         "step_back_frac": round(float(step_back_frac), 3),
+        "safe_k": round(float(safe_k), 3) if (safe_k is not None and float(safe_k) > 0.0) else None,
         "c_star": c_star,
+        "chat_last_clean": chat_last_clean,
         "chat_fail_dose": chat_fail,
         "chat_backoff_target": chat_target,
         "chat_backoff_fallback_above_target": chat_above_target,
         "b_star": b_star,
+        "base_last_clean": base_last_clean,
         "base_fail_dose": base_fail,
         "base_backoff_target": base_target,
         "base_backoff_fallback_above_target": base_above_target,
@@ -650,7 +682,14 @@ def main() -> None:
     ap.add_argument("--min-down-steps", type=int, default=2)
     ap.add_argument(
         "--step-back-frac", type=float, default=0.33,
-        help="Fraction to step back from breakdown cliff (default 0.33 -> ~0.67*C_break). Hyperparameter: tune if OOD eval is unstable or weak.",
+        help="Legacy fraction to step back from failure F (used only when --safe-k 0).",
+    )
+    # WHY: Settled concepts-steering/references/dose_walk_calibration.md (d9709a6): anchor C_safe = k * L to the
+    # largest confirmed clean pass L below F (decouples transfer margin k from grid width F/L; k=0.80 gave 10/12 vs
+    # 3/9 zero-cutoff Inkling disjoint fulls and 19/20 bsbench 4B OOD walks). Set 0 for legacy F*(1-step_back_frac).
+    ap.add_argument(
+        "--safe-k", type=float, default=0.80,
+        help="L-anchored safety multiplier C_safe = k * L (default 0.80; 0 = legacy F*(1-step_back_frac)).",
     )
     ap.add_argument("--max-dose", type=float, default=4.00)
     ap.add_argument("--min-dose", type=float, default=0.25)
@@ -731,6 +770,7 @@ def main() -> None:
         chat_anchor=a.chat_anchor,
         min_down_steps=a.min_down_steps,
         step_back_frac=a.step_back_frac,
+        safe_k=(a.safe_k if a.safe_k and a.safe_k > 0.0 else None),
         max_dose=a.max_dose,
         min_dose=a.min_dose,
         max_full=a.max_full,
