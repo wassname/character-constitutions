@@ -1,0 +1,45 @@
+[project]
+name = "charcon"
+version = "0.1.0"
+description = "Constitution to character: data pipeline, training and evaluation for the character-constitutions study"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "httpx",
+    "huggingface-hub",
+    "jinja2>=3.1.6",
+    "numpy",
+    "ok-tables",
+    "pandas",
+    "pyarrow",
+    "python-dotenv",
+    "pyyaml",
+    "tabulate",
+    "tiny-ood-character",
+    "tokenizers>=0.23.3",
+    "wassname-llm-judge",
+]
+
+[dependency-groups]
+dev = ["pytest", "datasets"]   # tests import scripts/eval/26_gsm8k.py, which freezes GSM8K through it
+pools = ["datasets"]   # only the gated WildChat pool streams through it
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib"  # Test folders must not shadow installed packages such as torch.
+pythonpath = [".", "src"]
+norecursedirs = ["tdd", "temporary", "scratch", ".*"]
+
+[build-system]
+requires = ["uv_build>=0.9.28,<0.10"]
+build-backend = "uv_build"
+
+[tool.uv]
+package = true
+exclude-newer = "8 days"
+# WHY: tiny-ood-character pins wassname-llm-judge@0e5b0750 while charcon tracks @main (2eda8beb); unify on @main.
+override-dependencies = ["wassname-llm-judge @ git+https://github.com/wassname/llm-judge@main"]
+
+[tool.uv.sources]
+wassname-llm-judge = { git = "https://github.com/wassname/llm-judge", rev = "main" }
+ok-tables = { git = "https://github.com/wassname/ok-tables.git" }
+tiny-ood-character = { git = "https://github.com/wassname/tiny-coherent-character.git", rev = "8c7a17500dbcc1a655b50a1b7a7cc7913d1e125a" }

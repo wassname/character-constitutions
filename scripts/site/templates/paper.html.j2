@@ -1,0 +1,20 @@
+<div class="paper">
+<header class="paper-head">
+  <h1>{{ meta.title }}</h1>
+  <p class="authors">{{ meta.authors_html|safe }}</p>
+  <p class="affil">{{ meta.affiliation_html|safe }}</p>
+  <p class="date">{{ meta.date }}</p>
+</header>
+<section class="abstract">
+  <h2>Abstract</h2>
+  <p>{{ meta.abstract }}</p>
+</section>
+{{ body_html|safe }}
+<h2>References</h2>
+<ol class="refs">{% for ref in meta.references %}<li id="ref-{{ ref.key }}">{{ ref.text }} <a href="{{ ref.url }}">{{ ref.domain }}</a></li>{% endfor %}</ol>
+<h2>Citation</h2>
+<pre>@misc{constitutions2026,
+  title  = {{ '{' }}{{ meta.citation_title }}{{ '}' }},
+  author = {{ '{' }}{{ meta.citation_author }}{{ '}' }},
+  year   = {{ '{' }}{{ meta.citation_year }}{{ '}' }}, url = {{ '{' }}{{ site_url }}{{ '}' }} }</pre>
+</div>

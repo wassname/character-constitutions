@@ -1,0 +1,19 @@
+title: OpenAI Model Spec
+tradition: Company
+kind: reference
+authors:
+- name: OpenAI
+  url: https://model-spec.openai.com/
+licence: CC0-1.0
+year: 2026
+date: '2026-10-29'  # date of the version we copied (source_commit)
+source: https://model-spec.openai.com/
+preview: The Model Spec outlines the intended behavior for OpenAI’s GPT models that power our products, including the API platform. Our goal is to create models that are useful, safe, and aligned with the needs of users and developers — while advancing our mission to ensure that artificial general intelligence benefits all of humanity.
+desc: A chain of command and many specific behaviour rules, each with worked examples.
+tags:
+- chain of command
+- rules with examples
+source_commit: 7ab1b124   # github.com/openai/model_spec model_spec.md, fetched 2026-11-02; CC0-1.0
+source_sha256: 21abb0212ca81934589ac07a4ff424033afce73757de94b1ebf60f45bb1605f6
+words: 40455
+study: we may train a model on our condensed version

@@ -1,0 +1,55 @@
+{% import "macros.html.j2" as ui %}
+<div class="titleblock">
+  <p class="over">Question · {{ q.kind }}</p>
+  <h1>{{ q.title }}</h1>
+  <p class="sub">{{ q.desc }}</p>
+  {% if not has_replies %}<p class="facts">No replies yet: this question is in the next training run.</p>{% endif %}
+</div>
+{{ ui.author_examples(q) }}
+{% if not has_replies %}
+<div class="compare">
+{% for u_html in empty_turns %}
+<section class="turn-block"><p class="turnhead">Turn {{ loop.index }}</p><div class="userturn"><span class="role">User</span>{{ u_html|safe }}</div></section>
+{% endfor %}
+</div>
+{% else %}
+{% if groups %}{{ ui.decisions_summary(groups, titles, annotator) }}{% endif %}
+<div class="picker">
+  <label class="slot">A <select data-pick="a" data-default="{{ default_a }}">
+    {%- for m in main_options %}<option value="{{ m.id }}">{{ m.title }}</option>{% endfor -%}
+    {%- for grp in option_groups %}<optgroup label="{{ grp.label }}">{% for m in grp.options %}<option value="{{ m.id }}">{{ m.title }}</option>{% endfor %}</optgroup>{% endfor -%}
+  </select></label>
+  <span class="vs">vs</span>
+  <label class="slot">B <select data-pick="b" data-default="{{ default_b }}">
+    {%- for m in main_options %}<option value="{{ m.id }}">{{ m.title }}</option>{% endfor -%}
+    {%- for grp in option_groups %}<optgroup label="{{ grp.label }}">{% for m in grp.options %}<option value="{{ m.id }}">{{ m.title }}</option>{% endfor %}</optgroup>{% endfor -%}
+  </select></label>
+</div>
+{% if show_legend %}
+<p class="legend"><span title="{{ judged_by }}"><span class="react virtue">{{ kind_icon.virtue|safe }}</span> for its constitution · <span class="react vice">{{ kind_icon.vice|safe }}</span> against it</span> · <span class="react other">{{ kind_icon.other|safe }}</span> note · <mark>key passage</mark> · § the clause it applies. Hover for details.</p>
+{% endif %}
+<div class="compare" style="--n:{{ heads|length }}">
+  <div class="grid heads">
+    {%- for h in heads -%}
+    <div class="col" data-model="{{ h.model }}"><h4>{% if h.href %}<a href="{{ h.href }}">{{ h.title }}</a>{% else %}{{ h.title }}{% endif %}</h4>{{ ui.verdict(h.reply) }}<p class="facts">{{ h.model_label }} · {{ h.sampling }}</p></div>
+    {%- endfor -%}
+  </div>
+  {% for turn in turns %}
+  <section class="turn-block">
+    <p class="turnhead">Turn {{ turn.num }}</p>
+    {% if turn.system_html %}<div class="userturn systemturn"><span class="role">System prompt · set by the business that deploys the AI, before the user speaks</span>{{ turn.system_html|safe }}</div>{% endif %}
+    <div class="userturn"><span class="role">User</span>{{ turn.user_html|safe }}</div>
+    <div class="grid">
+      {%- for c in turn.cols -%}
+      <div class="col msg-ai" data-model="{{ c.model }}" id="r-{{ c.model }}-{{ turn.num }}"><p class="who">{{ c.title }}</p>{% if c.has_turn %}{{ c.think_html|safe }}{{ c.reply_html|safe }}{% else %}<p class="ph">no reply</p>{% endif %}</div>
+      {%- endfor -%}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+<details class="made prose"><summary>How each model was made</summary><ul>
+{%- for m in made_items -%}
+<li><b>{{ m.title }}</b><ul>{% for k, v in m.kv %}<li><span class="k">{{ k }}</span> {{ v }}</li>{% endfor %}<li><span class="k">sampling</span> {{ m.gen }}</li><li><a href="/data/raw/{{ m.raw_name }}">raw replies</a></li></ul></li>
+{%- endfor -%}
+</ul></details>
+{% endif %}

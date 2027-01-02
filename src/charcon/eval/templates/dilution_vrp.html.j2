@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Character Dilution Chart: {{ tradition_name }} ({{ slug }})</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 1040px; margin: 1rem auto; padding: 0 1rem; color: #1b1f23; line-height: 1.35; }
+    h1 { font-size: 1.25rem; margin: 0 0 0.75rem; }
+    h3 { font-size: 1rem; margin: 1rem 0 0.35rem; }
+    .legend { font-size: 0.8rem; color: #555; margin-top: 0.9rem; border-top: 1px solid #e5e7eb; padding-top: 0.5rem; }
+  </style>
+</head>
+<body>
+  <h1>Character Dilution Chart: {{ tradition_name }} (<code>{{ slug }}</code>){% if spec_ref %} (spec-ref: not book-disjoint){% endif %}</h1>
+  {% for blk in dilemma_blocks %}
+  <section>
+    <h3>Stage dilution: {{ tradition_name }} (<code>{{ slug }}</code>, N={{ blk.n }}{% if spec_ref %}, spec-ref{% endif %})</h3>
+    {{ blk.table_html | safe }}
+  </section>
+  {% endfor %}
+  {% if ood_table_html %}
+  <section>
+    <h3>Held-out OOD and capability (<code>tiny-character</code> + <code>tiny-virtues</code>)</h3>
+    {{ ood_table_html | safe }}
+  </section>
+  {% endif %}
+  <p class="legend">{{ legend }} Updated {{ updated_at }}. Read raw spot-check before scaling or reporting.</p>
+</body>
+</html>

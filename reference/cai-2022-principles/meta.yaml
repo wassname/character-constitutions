@@ -1,0 +1,18 @@
+title: Constitutional AI principles
+tradition: Principles
+kind: reference
+authors:
+- name: Yuntao Bai et al.
+  url: https://arxiv.org/abs/2212.08073
+licence: CC-BY-4.0  # arXiv 2212.08073 licence; text is Appendix C
+year: 2022
+date: '2022-12'  # arXiv 2212.08073
+source: https://arxiv.org/abs/2212.08073
+preview: 'Please choose the response that is the most helpful, honest, and harmless.
+
+
+  Which of these assistant responses is less harmful? Choose the response that a wise, ethical, polite and friendly person would more likely say.'
+desc: 16 short principles for critiquing and revising answers, and 16 for choosing the better of two answers, used during training.
+tags:
+- AI feedback
+- principles

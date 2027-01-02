@@ -1,0 +1,11 @@
+{% import "macros.html.j2" as ui %}
+<div class="titleblock"><h1>Character from Constitutions</h1><p class="sub">Do values carry to new moral situations?</p></div>
+<div class="prose">{{ lead_html|safe }}</div>
+<h2 class="prose">Results across traditions</h2>
+{{ ui.scoreboard(sb, has_moral_map, moral_map_alt, include_dilution=false) }}
+<h2 class="prose"><a href="/paper/">The paper</a></h2>
+<p class="prose">The question, the method, and the results so far.</p>
+<h2 class="prose"><a href="/c/">Constitutions</a></h2>
+{{ ui.registry(cs, compact=true) }}
+<h2 class="prose"><a href="/q/">Questions</a></h2>
+<ul class="prose">{% for q in qs %}<li><a href="/q/{{ q.id }}/">{{ q.title }}</a></li>{% endfor %}</ul>

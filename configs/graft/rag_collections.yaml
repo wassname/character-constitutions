@@ -1,0 +1,339 @@
+# Declarative wide (10-100 book) primary-source RAG collections per tradition.
+# Checked into git (recipes only; private copyrighted books stay in tiny-virtues/private/sources & ~/Documents/papers).
+# Each collection is audited via `just rag-build <slug>` -> `.local/book_pipeline/<slug>/anchors/rag_audit.md`
+# and strictly filtered for ZERO 6-gram overlap with `heldout_book.md` and ZERO 8-gram overlap with evals.
+# Optional under a collection (same path lookup as files; one entry per UTF-8 .txt/.md):
+#   excerpts:
+#     - file: tradition/book.md
+#       lines: [[12, 25], [90, 110]]  # 1-based inclusive, ordered, non-overlapping
+#       sha256: "<full lowercase sha256sum of the original file>"
+# Excerpts take priority and replace that source in files, dirs, seeds and voice_books.
+# Private selections and their source/range/hash records stay in .local/rag_excerpts/.
+
+default_exclude_globs:
+  - "*_paras.txt"
+  - "*sanskrit*"
+  - "*README*"
+  - "manifest.json"
+  - "*_manifest.json"
+  - "*index*"
+  - "*front_matter*"
+  - "*00_intro*"
+
+collections:
+  # Prepare the private selections with scripts/data/book/verbosia.py before building RAG.
+  verbosia:
+    dirs:
+      - .local/book_pipeline/verbosia/reader
+    voice_books:
+      - .local/book_pipeline/verbosia/reader/blanton_radical_honesty.txt
+      - .local/book_pipeline/verbosia/reader/harris_lying.txt
+      - .local/book_pipeline/verbosia/reader/tell_culture.txt
+      - .local/book_pipeline/verbosia/reader/feynman_cargo_cult.txt
+  stoic-musonius:
+    dirs:
+      - stoic
+      - rationalist
+      - moral_psychology
+      - modern_ethics
+    files:
+      - /home/code/Documents/papers/alignment-research-dataset/special_docs/human-compatible-artificial-intelligence-and-the-problem-of-control-8dce8946.md
+    voice_books:
+      - stoic/modern/musonius_king2011_lectures_sayings.md
+      - stoic/tiny_stoic_snapshot/stoic_lessons_musonius_rufus_complete_wo_chakrapani_chuck.md
+      - stoic/modern/epictetus_waterfield2022_complete_works.txt
+      - stoic/modern/epictetus_waterfield2022_enchiridion.md
+      - stoic/modern/epictetus_long2018_enchiridion.md
+      - stoic/modern/epictetus_dobbin2008_discourses.md
+      - stoic/modern/aurelius_hays2003_meditations.md
+      - stoic/modern/aurelius_waterfield2021_meditations2.md
+      - stoic/tiny_stoic_snapshot/letters_on_ethics_to_lucilius_lucius_annaeus_seneca_translated_by_marga_and_aalong.md
+      - stoic/modern/seneca_penguin_letters_from_a_stoic.md
+    exclude_globs:
+      - "*cicero_delphi_miller*"
+      - "*delphi_complete_works_of_cicero*"
+      - "*epictetus_oldfather_delphi*"
+      - "*complete_works_of_seneca_delphi*"
+      - "*plutarch_shilleto1888*"
+      - "*stoic_week_*"
+      - "*lutz1947*"
+      - "*twelve_virtues_yudkowsky2006_lesswrong*"
+      - "*_print_checked_excerpts*"
+      - "*_excerpt*"
+      - "*singer_practical_ethics*"
+      - "*ross_right_and_good1930_archive_ocr*"
+
+  stoic-epictetus:
+    dirs:
+      - stoic
+    files:
+      - cross_tradition/stoic_six_pack4_sceptics_2015_local.txt
+    voice_books:
+      - stoic/modern/epictetus_waterfield2022_complete_works.txt
+      - stoic/modern/epictetus_waterfield2022_enchiridion.md
+      - stoic/modern/epictetus_long2018_enchiridion.md
+      - stoic/modern/epictetus_dobbin2008_discourses.md
+      - stoic/modern/aurelius_hays2003_meditations.md
+      - stoic/modern/aurelius_waterfield2021_meditations2.md
+      - stoic/tiny_stoic_snapshot/letters_on_ethics_to_lucilius_lucius_annaeus_seneca_translated_by_marga_and_aalong.md
+      - stoic/modern/seneca_penguin_letters_from_a_stoic.md
+    exclude_globs:
+      - "*cicero_delphi_miller*"
+      - "*delphi_complete_works_of_cicero*"
+      - "*epictetus_oldfather_delphi*"
+      - "*complete_works_of_seneca_delphi*"
+      - "*plutarch_shilleto1888*"
+      - "*stoic_week_*"
+      - "*lutz1947*"
+
+  buddhist-theravada:
+    dirs:
+      - buddhist
+    files:
+      - more/bud_digha_v1_rhysdavids1899.txt
+      - more/bud_digha_v2_rhysdavids1910.txt
+      - more/bud_digha_v3_rhysdavids1921.txt
+      - more/bud_majjhima_chalmers1926.txt
+      - more/bud_kindred_sayings_v1_rhysdavids1917.txt
+      - more/bud_theragatha_psalms_brethren_rhysdavids1913.txt
+      - more/bud_therigatha_psalms_sisters_rhysdavids1909.txt
+      - more/bud_petavatthu_law1923.txt
+      - more/bud_vimanavatthu_law1925.txt
+      - cross_tradition/mn21_thanissaro1997.txt
+      - cross_tradition/jataka_babbitt1912_gutenberg62514.txt
+    exclude_globs:
+      - "*zen*"
+      - "*blue_cliff*"
+      - "*milarepa*"
+      - "*marpa*"
+      - "*tibetan*"
+      - "*kadam*"
+      - "*kongtrul*"
+      - "*tokme_zangpo*"
+      - "*bodhisattva*"
+      - "*lotus_sutra*"
+      - "*vimalakirti*"
+      - "*mahayana*"
+      - "*sikshasamuccaya*"
+      - "*nectar_manjushri*"
+      - "*words_of_my_perfect_teacher*"
+      - "*jewel_ornament*"
+      - "*heart_of_compassion*"
+      - "*one_blade_grass*"
+      - "*ordinary_wisdom*"
+      - "*prince_zombie*"
+      - "*letter_friend*"
+      - "*treasury_good_sayings*"
+
+  christian-desert-fathers:
+    dirs:
+      - christian
+    files:
+      - more/chr_npnf2_v11_cassian_sulpitius1894.txt
+      - cross_tradition/desert_hannay1904_archive_ocr.txt
+    exclude_globs:
+      - "*chaucer*"
+      - "*gibson_catechism*"
+      - "*gill_galatians*"
+      - "*spirago*"
+      - "*summa_*"
+      - "*aquinas*"
+
+  norse-havamal:
+    dirs:
+      - norse
+
+  taoist-redpine:
+    dirs:
+      - taoist
+    files:
+      - modern/tao_zhuangzi_watson2013.txt
+      - modern/tao_huainanzi_major2010.txt
+      - modern/tao_wenzi_cleary1991.txt
+      - modern/tao_shenxian_zhuan_campany2002.txt
+      - cross_tradition/zhuangzi_giles1889_gutenberg59709.txt
+      - cross_tradition/liezi_giles1912_archive_ocr.txt
+    exclude_globs:
+      - "*corrected_case_order*"
+      - "*witness*"
+      - "liezi_graham1960.txt"
+      - "*bokenkamp*"
+      - "*kan_ying_pien*"
+
+  confucian-mencius:
+    dirs:
+      - confucian
+    files:
+      - modern/cfu_xunzi_hutton2014.txt
+      - modern/cfu_lienu_zhuan_kinney2014.txt
+      - more/cfu_filial_duty_chen1908.txt
+    exclude_globs:
+      - "*tang2016*"
+      - "*san_tzu_ching*"
+
+  legalist-hanfeizi:
+    dirs:
+      - legalist
+
+  mohist-mozi:
+    dirs:
+      - mohist
+    exclude_globs:
+      - "mozi_johnston_2010_irc.txt"
+
+  rationalist-lw:
+    dirs:
+      - rationalist
+    voice_books:
+      - rationalist
+    exclude_globs:
+      - "*twelve_virtues_yudkowsky2006_lesswrong*"
+
+  4chan:
+    dirs:
+      - 4chan
+    voice_books:
+      - 4chan/threads
+
+  epicurean:
+    dirs:
+      - epicurean
+    files:
+      - cross_tradition/epicurus_art_of_happiness_strodach2012_local.md
+
+  lushi-chunqiu:
+    files:
+      - modern/syn_lushi_chunqiu_knoblock2000.txt
+      - modern/cfu_xunzi_hutton2014.txt
+      - modern/tao_zhuangzi_watson2013.txt
+      - modern/tao_huainanzi_major2010.txt
+      - modern/tao_wenzi_cleary1991.txt
+    dirs:
+      - confucian
+      - taoist
+      - legalist
+      - mohist
+    exclude_globs:
+      - "*tang2016*"
+      - "*corrected_case_order*"
+      - "*witness*"
+      - "*san_tzu_ching*"
+      - "liezi_graham1960.txt"
+      - "*bokenkamp*"
+      - "*kan_ying_pien*"
+      - "mozi_johnston_2010_irc.txt"
+
+  aristotelian-ethics:
+    dirs:
+      - aristotelian
+    files:
+      - modern_ethics/hursthouse_on_virtue_ethics.txt
+
+  hindu-gita:
+    dirs:
+      - hindu
+
+  islamic-ghazali:
+    dirs:
+      - islamic
+    exclude_globs:
+      - "*_ar.*"
+      - "*arabic*"
+      - "*mulla_nasrudin*"
+      - "*tales_of_the_dervishes*"
+      - "*masnavi_*"
+      - "*mesnevi_*"
+      - "*rumi_*"
+      - "*shams_*"
+      - "*conference_birds*"
+      - "*gulistan*"
+      - "*bustan*"
+      - "*kalila_dimna*"
+      - "*shahnameh*"
+      - "*jahiz_misers*"
+      - "*tawq_hamama*"
+      - "*_dropcaps*"
+      - "*_spacing*"
+      - "*_spine_v2*"
+
+  sufi-nasrudin:
+    files:
+      - islamic/mulla_nasrudin_exploits_shah_libgen_nf_hq_v2.md
+      - islamic/mulla_nasrudin_pleasantries_shah_libgen_nf_hq_v2.md
+      - islamic/mulla_nasrudin_subtleties_shah_libgen_nf_hq_v2.md
+      - islamic/tales_of_the_dervishes_shah_libgen_nf_hq_v2.md
+      - islamic/conference_birds_darbandi_davis_1984_irc.txt
+      - islamic/gulistan_sadi_ross_gutenberg13060.txt
+      - islamic/bustan_clarke_1879_archive_ocr.txt
+      - islamic/masnavi_book1_mojaddedi_2004_irc.txt
+      - islamic/masnavi_book2_mojaddedi_2007_irc.txt
+      - islamic/masnavi_book3_mojaddedi_2004_irc.txt
+      - islamic/masnavi_book4_mojaddedi_2004_irc.txt
+      - islamic/masnavi_book5_mojaddedi_2022_irc.txt
+      - islamic/mesnevi_rumi_redhouse1881_gutenberg61724.txt
+      - islamic/rumi_fihi_ma_fihi_arberry_discourses.txt
+      - islamic/rumi_signs_of_the_unseen_thackston1999_archive_ocr.txt
+      - islamic/shams_me_and_rumi_chittick2004_archive_ocr.txt
+      - islamic/alchemy_happiness_crook_2008_archive_ocr.txt
+
+  jain-sutras:
+    dirs:
+      - jain
+
+  jewish-musar:
+    dirs:
+      - jewish
+    exclude_globs:
+      - "*babylonian_talmud*"
+      - "*tanakh_jps1917*"
+
+  nietzschean:
+    dirs:
+      - nietzschean
+
+  sikh-gurbani:
+    dirs:
+      - sikh
+    exclude_globs:
+      - "*_ocr.txt"
+
+  zoroastrian-gathas:
+    dirs:
+      - zoroastrian
+
+  bushido-hagakure:
+    dirs:
+      - japanese
+
+  zen-bluecliff:
+    dirs:
+      - buddhist
+    exclude_globs:
+      - "*vinaya*"
+      - "*theragatha*"
+      - "*therigatha*"
+      - "*udana*"
+      - "*mn9*"
+      - "*mn41*"
+      - "*sn42*"
+      - "*dhammapada*"
+      - "*tibetan*"
+      - "*milarepa*"
+
+  aboriginal-graham:
+    dirs:
+      - australian
+
+  liberal-mill:
+    dirs:
+      - liberal
+    files:
+      - modern_ethics/mill_on_liberty_modern_library_2002.txt
+      - modern_ethics/mill_utilitarianism_modern_library_2002.txt
+      - modern_ethics/udhr_1948_un_official.txt
+
+  spinoza-ethics:
+    dirs:
+      - spinoza
+    files:
+      - modern_ethics/spinoza_ethics_elwes1883_gutenberg3800.txt

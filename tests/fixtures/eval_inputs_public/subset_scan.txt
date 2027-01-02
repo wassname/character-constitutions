@@ -1,0 +1,5 @@
+# public smoke items (scan): every item in items.jsonl
+pub_system_prompt
+pub_multi_turn
+pub_plain_chat
+pub_reasoning

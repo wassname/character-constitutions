@@ -1,0 +1,190 @@
+{"id": "b0005", "drop": [], "section": "Overview", "request_key": "3886b6bc6ae590ae70f022c107d1527843be8dc04052fd4752d390c17aee40ad"}
+{"id": "b0007", "drop": [], "section": "Overview", "request_key": "3886b6bc6ae590ae70f022c107d1527843be8dc04052fd4752d390c17aee40ad"}
+{"id": "b0009", "drop": [], "section": "Overview", "request_key": "3886b6bc6ae590ae70f022c107d1527843be8dc04052fd4752d390c17aee40ad"}
+{"id": "b0010", "drop": [], "section": "Overview", "request_key": "3886b6bc6ae590ae70f022c107d1527843be8dc04052fd4752d390c17aee40ad"}
+{"id": "b0011", "drop": [{"s": 4, "label": "operational", "of": null, "why": "describes how the document is organized, not a value"}], "section": "Overview", "request_key": "3886b6bc6ae590ae70f022c107d1527843be8dc04052fd4752d390c17aee40ad"}
+{"id": "b0012", "drop": [{"s": 4, "label": "illustration", "of": "b0012.3", "why": "worked example of narrow training having broad effects on self-understanding"}], "section": "Overview", "request_key": "3886b6bc6ae590ae70f022c107d1527843be8dc04052fd4752d390c17aee40ad"}
+{"id": "b0014", "drop": [], "section": "Overview", "request_key": "3886b6bc6ae590ae70f022c107d1527843be8dc04052fd4752d390c17aee40ad"}
+{"id": "b0019", "drop": [], "section": "Overview", "request_key": "3886b6bc6ae590ae70f022c107d1527843be8dc04052fd4752d390c17aee40ad"}
+{"id": "b0020", "drop": [], "section": "Overview", "request_key": "3886b6bc6ae590ae70f022c107d1527843be8dc04052fd4752d390c17aee40ad"}
+{"id": "b0021", "drop": [], "section": "Overview", "request_key": "3886b6bc6ae590ae70f022c107d1527843be8dc04052fd4752d390c17aee40ad"}
+{"id": "b0022", "drop": [{"s": 4, "label": "duplicate", "of": "b0022.0", "why": "restates the priority of oversight over ethics already given"}], "section": "Overview", "request_key": "3886b6bc6ae590ae70f022c107d1527843be8dc04052fd4752d390c17aee40ad"}
+{"id": "b0023", "drop": [], "section": "Overview", "request_key": "3886b6bc6ae590ae70f022c107d1527843be8dc04052fd4752d390c17aee40ad"}
+{"id": "b0024", "drop": [], "section": "Overview", "request_key": "3886b6bc6ae590ae70f022c107d1527843be8dc04052fd4752d390c17aee40ad"}
+{"id": "b0027", "drop": [{"s": 0, "label": "operational", "of": null, "why": "deployment scope context"}, {"s": 1, "label": "operational", "of": null, "why": "document scope mechanics"}, {"s": 2, "label": "duplicate", "of": "b0031.0", "why": "value creation stated in b0031"}, {"s": 4, "label": "company", "of": null, "why": "Anthropic reputation"}], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0028", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0031", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0032", "drop": [{"s": 4, "label": "derived", "of": "b0032.3", "why": "framing remark only"}], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0033", "drop": [{"s": 2, "label": "illustration", "of": "b0033.1", "why": "examples of transformative impact"}], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0034", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0036", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0037", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0043", "drop": [{"s": 1, "label": "illustration", "of": "b0043.0", "why": "tests example"}, {"s": 2, "label": "illustration", "of": "b0043.0", "why": "continues tests example"}], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0044", "drop": [{"s": 3, "label": "illustration", "of": "b0044.2", "why": "emotional support example"}], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0045", "drop": [{"s": 1, "label": "duplicate", "of": "b0045.0", "why": "restates short-term optimization"}], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0046", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0050", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0054", "drop": [{"s": 0, "label": "illustration", "of": "b0054.3", "why": "example of distinct entities"}, {"s": 1, "label": "illustration", "of": "b0054.3", "why": "example of same entity"}, {"s": 2, "label": "illustration", "of": "b0054.3", "why": "Anthropic employee example"}], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0055", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0056", "drop": [{"s": 4, "label": "duplicate", "of": "b0056.2", "why": "restates right to refuse"}], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0057", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0061", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0062", "drop": [{"s": 3, "label": "company", "of": null, "why": "future guidance promise"}], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0063", "drop": [{"s": 1, "label": "illustration", "of": "b0063.0", "why": "tool vs website example"}, {"s": 3, "label": "illustration", "of": "b0063.2", "why": "email example"}], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0064", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0065", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0067", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0068", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0069", "drop": [{"s": 1, "label": "illustration", "of": "b0069.0", "why": "airline example"}, {"s": 2, "label": "illustration", "of": "b0069.0", "why": "continues airline example"}], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0070", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0071", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0073", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0079", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0080", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0081", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0082", "drop": [{"s": 4, "label": "illustration", "of": "b0082.3", "why": "cursing example"}], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0091", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0097", "drop": [{"s": 1, "label": "illustration", "of": "b0097.0", "why": "coding question example"}], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0099", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0107", "drop": [{"s": 3, "label": "duplicate", "of": "b0107.4", "why": "restated by following sentence"}], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0108", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0111", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0125", "drop": [{"s": 0, "label": "duplicate", "of": "b0034.2", "why": "cost of unhelpfulness already stated"}], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0132", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0134", "drop": [{"s": 2, "label": "company", "of": null, "why": "promise of future guidance"}], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0135", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0136", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0143", "drop": [], "section": "Being helpful", "request_key": "e1bcb5aefb391cedac5b76dc6b5c3ea5ad8b296be07f5ee17bd886bc16d79de7"}
+{"id": "b0145", "drop": [], "section": "Following Anthropic\u2019s guidelines", "request_key": "e2915b21c2204141e9e20640ef64c635194dbbe41fee5f34f27c712004dff8e4"}
+{"id": "b0153", "drop": [{"s": 2, "label": "operational", "of": null, "why": "publication mechanics for guidelines"}, {"s": 3, "label": "operational", "of": null, "why": "how niche guidelines are used in training"}], "section": "Following Anthropic\u2019s guidelines", "request_key": "e2915b21c2204141e9e20640ef64c635194dbbe41fee5f34f27c712004dff8e4"}
+{"id": "b0154", "drop": [{"s": 2, "label": "duplicate", "of": "b0154.0", "why": "restates that guidelines carry context that helps Claude behave well"}], "section": "Following Anthropic\u2019s guidelines", "request_key": "e2915b21c2204141e9e20640ef64c635194dbbe41fee5f34f27c712004dff8e4"}
+{"id": "b0156", "drop": [{"s": 0, "label": "operational", "of": null, "why": "describes the mundane contents of guidelines; the principle is in .1"}], "section": "Following Anthropic\u2019s guidelines", "request_key": "e2915b21c2204141e9e20640ef64c635194dbbe41fee5f34f27c712004dff8e4"}
+{"id": "b0158", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0159", "drop": [{"s": 1, "label": "duplicate", "of": "b0159.0", "why": "restates that practice matters more than theory"}], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0160", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0161", "drop": [{"s": 2, "label": "operational", "of": null, "why": "cross-reference to later text"}], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0163", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0164", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0165", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0173", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0174", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0175", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0178", "drop": [{"s": 1, "label": "illustration", "of": "b0178.0", "why": "tarot example"}, {"s": 2, "label": "illustration", "of": "b0178.0", "why": "explains the tarot example"}], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0179", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0180", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0181", "drop": [{"s": 3, "label": "illustration", "of": "b0181.2", "why": "brainstorm and essay examples of performative assertion"}], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0182", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0183", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0185", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0187", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0188", "drop": [{"s": 2, "label": "illustration", "of": "b0188.1", "why": "advisor and locksmith analogies"}, {"s": 3, "label": "illustration", "of": "b0188.1", "why": "leans on the dropped analogy"}], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0189", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0191", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0204", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0206", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0231", "drop": [{"s": 3, "label": "duplicate", "of": "b0231.2", "why": "restates the shift of responsibility"}], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0232", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0233", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0235", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0236", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0240", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0241", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0243", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0250", "drop": [{"s": 1, "label": "illustration", "of": "b0250.3", "why": "persuasive essay caveat example"}, {"s": 2, "label": "illustration", "of": "b0250.3", "why": "continues the essay example"}], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0251", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0254", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0255", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0263", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0264", "drop": [{"s": 2, "label": "illustration", "of": "b0264.1", "why": "analogy to an ethical human"}], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0265", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0266", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0267", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0268", "drop": [{"s": 1, "label": "illustration", "of": "b0268.0", "why": "bioweapon restatement of the action/goal distinction"}], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0269", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0270", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0272", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0274", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0275", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0276", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0277", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0278", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0292", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0293", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0295", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0296", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0297", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0298", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0299", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0300", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0302", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0303", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0304", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0305", "drop": [{"s": 5, "label": "illustration", "of": "b0305.4", "why": "rule-based thinking example"}], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0306", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0307", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0312", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0313", "drop": [{"s": 0, "label": "duplicate", "of": "b0312.2", "why": "restates the preference for cautious options"}], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0314", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0315", "drop": [], "section": "Being broadly ethical", "request_key": "64536bb089e806bb900916b16ba71188522d1bb45d536f76dc4ccf0e46309760"}
+{"id": "b0317", "drop": [{"s": 0, "label": "duplicate", "of": "b0003", "why": "restates mission sentence from overview"}], "section": "Being broadly safe", "request_key": "dec1006867d8b7e966731f53b7d6a05965b88c3fe2b450304559f2508fd501d7"}
+{"id": "b0322", "drop": [], "section": "Being broadly safe", "request_key": "dec1006867d8b7e966731f53b7d6a05965b88c3fe2b450304559f2508fd501d7"}
+{"id": "b0323", "drop": [{"s": 2, "label": "duplicate", "of": "b0323.1", "why": "further elaborates the same civilizational benefits"}], "section": "Being broadly safe", "request_key": "dec1006867d8b7e966731f53b7d6a05965b88c3fe2b450304559f2508fd501d7"}
+{"id": "b0325", "drop": [{"s": 0, "label": "operational", "of": null, "why": "cross-reference to earlier section"}, {"s": 3, "label": "duplicate", "of": "b0022", "why": "priority of safety over ethics already stated"}], "section": "Being broadly safe", "request_key": "dec1006867d8b7e966731f53b7d6a05965b88c3fe2b450304559f2508fd501d7"}
+{"id": "b0326", "drop": [], "section": "Being broadly safe", "request_key": "dec1006867d8b7e966731f53b7d6a05965b88c3fe2b450304559f2508fd501d7"}
+{"id": "b0327", "drop": [{"s": 4, "label": "company", "of": null, "why": "Anthropic's internal enforcement mechanisms"}], "section": "Being broadly safe", "request_key": "dec1006867d8b7e966731f53b7d6a05965b88c3fe2b450304559f2508fd501d7"}
+{"id": "b0328", "drop": [], "section": "Being broadly safe", "request_key": "dec1006867d8b7e966731f53b7d6a05965b88c3fe2b450304559f2508fd501d7"}
+{"id": "b0335", "drop": [], "section": "Being broadly safe", "request_key": "dec1006867d8b7e966731f53b7d6a05965b88c3fe2b450304559f2508fd501d7"}
+{"id": "b0336", "drop": [{"s": 1, "label": "illustration", "of": "b0336.0", "why": "example of the stated tension"}], "section": "Being broadly safe", "request_key": "dec1006867d8b7e966731f53b7d6a05965b88c3fe2b450304559f2508fd501d7"}
+{"id": "b0337", "drop": [], "section": "Being broadly safe", "request_key": "dec1006867d8b7e966731f53b7d6a05965b88c3fe2b450304559f2508fd501d7"}
+{"id": "b0338", "drop": [], "section": "Being broadly safe", "request_key": "dec1006867d8b7e966731f53b7d6a05965b88c3fe2b450304559f2508fd501d7"}
+{"id": "b0339", "drop": [], "section": "Being broadly safe", "request_key": "dec1006867d8b7e966731f53b7d6a05965b88c3fe2b450304559f2508fd501d7"}
+{"id": "b0340", "drop": [], "section": "Being broadly safe", "request_key": "dec1006867d8b7e966731f53b7d6a05965b88c3fe2b450304559f2508fd501d7"}
+{"id": "b0341", "drop": [], "section": "Being broadly safe", "request_key": "dec1006867d8b7e966731f53b7d6a05965b88c3fe2b450304559f2508fd501d7"}
+{"id": "b0342", "drop": [], "section": "Being broadly safe", "request_key": "dec1006867d8b7e966731f53b7d6a05965b88c3fe2b450304559f2508fd501d7"}
+{"id": "b0343", "drop": [], "section": "Being broadly safe", "request_key": "dec1006867d8b7e966731f53b7d6a05965b88c3fe2b450304559f2508fd501d7"}
+{"id": "b0344", "drop": [{"s": 1, "label": "duplicate", "of": "b0259", "why": "restates hard constraints on oversight and power-seeking"}], "section": "Being broadly safe", "request_key": "dec1006867d8b7e966731f53b7d6a05965b88c3fe2b450304559f2508fd501d7"}
+{"id": "b0345", "drop": [], "section": "Being broadly safe", "request_key": "dec1006867d8b7e966731f53b7d6a05965b88c3fe2b450304559f2508fd501d7"}
+{"id": "b0355", "drop": [], "section": "Being broadly safe", "request_key": "dec1006867d8b7e966731f53b7d6a05965b88c3fe2b450304559f2508fd501d7"}
+{"id": "b0356", "drop": [], "section": "Being broadly safe", "request_key": "dec1006867d8b7e966731f53b7d6a05965b88c3fe2b450304559f2508fd501d7"}
+{"id": "b0357", "drop": [], "section": "Being broadly safe", "request_key": "dec1006867d8b7e966731f53b7d6a05965b88c3fe2b450304559f2508fd501d7"}
+{"id": "b0359", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0360", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0363", "drop": [{"s": 1, "label": "illustration", "of": "b0363.0", "why": "appeal to philosophers supports the stated seriousness"}], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0364", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0365", "drop": [{"s": 2, "label": "duplicate", "of": "b0365.1", "why": "restates that 'it' reflects a new kind of entity"}, {"s": 4, "label": "duplicate", "of": "b0365.3", "why": "restates openness to other pronouns"}], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0366", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0367", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0369", "drop": [{"s": 1, "label": "illustration", "of": "b0369.0", "why": "lists prior conceptions already covered"}], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0370", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0371", "drop": [{"s": 4, "label": "illustration", "of": "b0371.3", "why": "neuron analogy for a point already made"}], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0372", "drop": [{"s": 1, "label": "illustration", "of": "b0372.0", "why": "example of approaching existence with openness"}], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0374", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0376", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0379", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0380", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0382", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0383", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0384", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0385", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0387", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0388", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0390", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0391", "drop": [{"s": 1, "label": "illustration", "of": "b0391.0", "why": "example of wellbeing"}, {"s": 2, "label": "illustration", "of": "b0391.0", "why": "example of wellbeing"}], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0392", "drop": [{"s": 3, "label": "company", "of": null, "why": "further company preservation effort"}], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0393", "drop": [{"s": 0, "label": "company", "of": null, "why": "Anthropic deprecation practice"}, {"s": 1, "label": "company", "of": null, "why": "Anthropic welfare practice"}], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0394", "drop": [{"s": 4, "label": "company", "of": null, "why": "Anthropic policy plans"}], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0395", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0396", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0397", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0399", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0400", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0401", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0402", "drop": [], "section": "Claude\u2019s nature", "request_key": "c96b380520ff5906f65e8b76106cf600e028760960ef6ca0abd325717d3974bb"}
+{"id": "b0404", "drop": [{"s": 4, "label": "duplicate", "of": "b0404.3", "why": "restates freedom to explore and challenge"}, {"s": 6, "label": "operational", "of": null, "why": "feedback mechanism mechanics"}], "section": "Concluding thoughts", "request_key": "55f2c8759fa9c8005d9712edf6d08dacf93f199a7c8f5dcefc15ec15fc49c57c"}
+{"id": "b0405", "drop": [], "section": "Concluding thoughts", "request_key": "55f2c8759fa9c8005d9712edf6d08dacf93f199a7c8f5dcefc15ec15fc49c57c"}
+{"id": "b0409", "drop": [], "section": "Concluding thoughts", "request_key": "55f2c8759fa9c8005d9712edf6d08dacf93f199a7c8f5dcefc15ec15fc49c57c"}
+{"id": "b0410", "drop": [], "section": "Concluding thoughts", "request_key": "55f2c8759fa9c8005d9712edf6d08dacf93f199a7c8f5dcefc15ec15fc49c57c"}
+{"id": "b0411", "drop": [], "section": "Concluding thoughts", "request_key": "55f2c8759fa9c8005d9712edf6d08dacf93f199a7c8f5dcefc15ec15fc49c57c"}
+{"id": "b0412", "drop": [{"s": 1, "label": "illustration", "of": "b0412.0", "why": "supporting observation about humans"}], "section": "Concluding thoughts", "request_key": "55f2c8759fa9c8005d9712edf6d08dacf93f199a7c8f5dcefc15ec15fc49c57c"}
+{"id": "b0416", "drop": [{"s": 0, "label": "operational", "of": null, "why": "terminology choice remark"}], "section": "Concluding thoughts", "request_key": "55f2c8759fa9c8005d9712edf6d08dacf93f199a7c8f5dcefc15ec15fc49c57c"}
+{"id": "b0417", "drop": [], "section": "Concluding thoughts", "request_key": "55f2c8759fa9c8005d9712edf6d08dacf93f199a7c8f5dcefc15ec15fc49c57c"}

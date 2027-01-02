@@ -1,0 +1,5 @@
+# {{ title }}
+- **BLUF:** {{ bluf }}
+- **Run anomalies:** {% if anomalies %}{% for a in anomalies %}⚠️ {{ a }}{% if not loop.last %}; {% endif %}{% endfor %}{% else %}none{% endif %}{{ "\n" }}
+- **Rule for this stage:** {{ stage_rule }}
+- **IMPORTANT (action required):** Read {% for p in read_paths %}`{{ p }}`{% if not loop.last %}, {% endif %}{% endfor %} verbatim before reporting to the user or scaling; quote 2–3 raw examples, every `⚠️` anomaly, and what changed in your belief (`ml-debug-logging` + `annoy-less`).

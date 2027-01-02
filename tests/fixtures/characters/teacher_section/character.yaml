@@ -1,0 +1,6 @@
+# Synthetic constitution with a teacher-only section. -- PI/OpenAI
+name: Ada
+maker: a small test lab
+constitution: tests/fixtures/characters/teacher_section/constitution.md.j2
+researcher: A test researcher
+held_out_names: []

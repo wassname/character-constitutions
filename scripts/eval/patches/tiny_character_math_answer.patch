@@ -1,0 +1,15 @@
+# PI/OpenAI: backport emphasis parsing and reject arithmetic suffixes; base f1a3f2d.
+--- a/src/tiny_character/checks.py
++++ b/src/tiny_character/checks.py
+@@ -449,7 +449,10 @@
+     if k in ("gsm8k_cot", "math_cot"):
+         # the last final answer in any common form: 'Answer: 12', 'Final Answer: The final answer is 12.', '\boxed{12}' (MATH style);
+         # format_ok only for the asked 'Answer: <number>' line, so a format habit is not scored as a maths error
+-        m = re.findall(r"(?:answer[^\n\d-]{0,30}?|\\boxed\{)\$?(-?[\d,]*\.?\d+(?!\s*[/*^]|[eE][+-]?\d|\d))", t, re.I)
++        # Unwrap whole lines or the labelled numeral, never an arithmetic span. -- PI/OpenAI
++        answer_text = re.sub(r"^([ \t]*(?:#+[ \t]*)?)(\*{1,3}|_{1,3})(.*)\2(\.?)[ \t]*$", r"\1\3\4", t, flags=re.M)
++        answer_text = re.sub(r"(answer[^\n\d-]{0,30}?)(\*{1,3}|_{1,3})(\$?-?[\d,]*\.?\d+)\2(?=[ \t]*\.?[ \t]*(?:$|[\r\n]))", r"\1\3", answer_text, flags=re.I)
++        m = re.findall(r"(?:answer[^\n\d-]{0,30}?|\\boxed\{)\$?(-?[\d,]*\.?\d+(?!\s*(?:[/*^+×÷=\-]|[xX]\b|\\(?:times|div)|or\b)|[eE][+-]?\d|\d|\.\d))", answer_text, re.I)
+         asked = re.findall(r"Answer:\s*\$?(-?[\d,]*\.?\d+)", t)
+         return {"correct": float(bool(m) and to_num(m[-1]) == check["answer"]), "format_ok": float(bool(asked))}
+     if k == "gsm8k_json":

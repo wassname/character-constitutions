@@ -1,0 +1,1023 @@
+{
+  "stoic": {
+    "created": 1793520197,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1113648
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 351,
+      "completion_tokens": 1756,
+      "total_tokens": 2107,
+      "cost": 0.054435,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.054435,
+        "upstream_inference_prompt_cost": 0.001755,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-01T08:03:18.961Z",
+    "reused_approved_image": true
+  },
+  "christian": {
+    "created": 1793521010,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1295932
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1308,
+      "completion_tokens": 1756,
+      "total_tokens": 3064,
+      "cost": 0.062292,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062292,
+        "upstream_inference_prompt_cost": 0.009612,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-01T08:16:51.991Z"
+  },
+  "rules": {
+    "created": 1793521010,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1068412
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1317,
+      "completion_tokens": 1756,
+      "total_tokens": 3073,
+      "cost": 0.062337,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062337,
+        "upstream_inference_prompt_cost": 0.009657,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-01T08:16:52.708Z"
+  },
+  "buddhist": {
+    "created": 1793521012,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1456496
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1329,
+      "completion_tokens": 1756,
+      "total_tokens": 3085,
+      "cost": 0.062397,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062397,
+        "upstream_inference_prompt_cost": 0.009717,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-01T08:16:53.909Z"
+  },
+  "rules-and-reasons": {
+    "created": 1793524301,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1389532
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1651,
+      "completion_tokens": 1756,
+      "total_tokens": 3407,
+      "cost": 0.064775,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.064775,
+        "upstream_inference_prompt_cost": 0.012095,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-01T09:11:43.226Z"
+  },
+  "principles": {
+    "created": 1793521038,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1018752
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1311,
+      "completion_tokens": 1756,
+      "total_tokens": 3067,
+      "cost": 0.062307,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062307,
+        "upstream_inference_prompt_cost": 0.009627,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-01T08:17:20.646Z"
+  },
+  "company": {
+    "created": 1793524299,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1056060
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1362,
+      "completion_tokens": 1756,
+      "total_tokens": 3118,
+      "cost": 0.062562,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062562,
+        "upstream_inference_prompt_cost": 0.009882,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-01T09:11:41.668Z"
+  },
+  "persona": {
+    "created": 1793521066,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1043532
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1318,
+      "completion_tokens": 1756,
+      "total_tokens": 3074,
+      "cost": 0.062342,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062342,
+        "upstream_inference_prompt_cost": 0.009662,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-01T08:17:48.141Z"
+  },
+  "virtue-ethics": {
+    "created": 1793521067,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1299588
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1323,
+      "completion_tokens": 1756,
+      "total_tokens": 3079,
+      "cost": 0.062367,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062367,
+        "upstream_inference_prompt_cost": 0.009687,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-01T08:17:49.551Z"
+  },
+  "moral-reasoning": {
+    "created": 1793521070,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1067688
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1318,
+      "completion_tokens": 1756,
+      "total_tokens": 3074,
+      "cost": 0.062342,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062342,
+        "upstream_inference_prompt_cost": 0.009662,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-01T08:17:52.368Z"
+  },
+  "cirl": {
+    "created": 1793521094,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 961256
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1335,
+      "completion_tokens": 1756,
+      "total_tokens": 3091,
+      "cost": 0.062427,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062427,
+        "upstream_inference_prompt_cost": 0.009747,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-01T08:18:16.010Z"
+  },
+  "cev": {
+    "created": 1793521094,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1385064
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1325,
+      "completion_tokens": 1756,
+      "total_tokens": 3081,
+      "cost": 0.062377,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062377,
+        "upstream_inference_prompt_cost": 0.009697,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-01T08:18:16.216Z"
+  },
+  "ai-feedback": {
+    "created": 1793521097,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 950320
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1323,
+      "completion_tokens": 1756,
+      "total_tokens": 3079,
+      "cost": 0.062367,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062367,
+        "upstream_inference_prompt_cost": 0.009687,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-01T08:18:19.713Z"
+  },
+  "chain-of-command": {
+    "created": 1793521120,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 968024
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1315,
+      "completion_tokens": 1756,
+      "total_tokens": 3071,
+      "cost": 0.062327,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062327,
+        "upstream_inference_prompt_cost": 0.009647,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-01T08:18:42.379Z"
+  },
+  "anti-scheming": {
+    "created": 1793521121,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1022448
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1325,
+      "completion_tokens": 1756,
+      "total_tokens": 3081,
+      "cost": 0.062377,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062377,
+        "upstream_inference_prompt_cost": 0.009697,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-01T08:18:43.412Z"
+  },
+  "rules-with-examples": {
+    "created": 1793521125,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1119816
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1324,
+      "completion_tokens": 1756,
+      "total_tokens": 3080,
+      "cost": 0.062372,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062372,
+        "upstream_inference_prompt_cost": 0.009692,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-01T08:18:47.447Z"
+  },
+  "hard-constraints": {
+    "created": 1793521148,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1044840
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1316,
+      "completion_tokens": 1756,
+      "total_tokens": 3072,
+      "cost": 0.062332,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062332,
+        "upstream_inference_prompt_cost": 0.009652,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-01T08:19:10.669Z"
+  },
+  "values-and-judgment": {
+    "created": 1793524301,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1083236
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1660,
+      "completion_tokens": 1756,
+      "total_tokens": 3416,
+      "cost": 0.06482,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.06482,
+        "upstream_inference_prompt_cost": 0.01214,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-01T09:11:42.944Z"
+  },
+  "corrigibility": {
+    "created": 1793521154,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1107264
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1321,
+      "completion_tokens": 1756,
+      "total_tokens": 3077,
+      "cost": 0.062357,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062357,
+        "upstream_inference_prompt_cost": 0.009677,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-01T08:19:16.447Z"
+  },
+  "jewish": {
+    "created": 1793521176,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1031524
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1325,
+      "completion_tokens": 1756,
+      "total_tokens": 3081,
+      "cost": 0.062377,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062377,
+        "upstream_inference_prompt_cost": 0.009697,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-01T08:19:38.762Z"
+  },
+  "islamic": {
+    "created": 1793521177,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1067960
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1330,
+      "completion_tokens": 1756,
+      "total_tokens": 3086,
+      "cost": 0.062402,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062402,
+        "upstream_inference_prompt_cost": 0.009722,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-01T08:19:39.149Z"
+  },
+  "stress-test": {
+    "created": 1793880677,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1029900
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1330,
+      "completion_tokens": 1756,
+      "total_tokens": 3086,
+      "cost": 0.062402,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062402,
+        "upstream_inference_prompt_cost": 0.009722,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-05T12:11:19.340Z"
+  },
+  "no-self": {
+    "created": 1793880677,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1003340
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1339,
+      "completion_tokens": 1756,
+      "total_tokens": 3095,
+      "cost": 0.062447,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062447,
+        "upstream_inference_prompt_cost": 0.009767,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-05T12:11:19.666Z"
+  },
+  "fiduciary-duties": {
+    "created": 1793880681,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1116516
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1333,
+      "completion_tokens": 1756,
+      "total_tokens": 3089,
+      "cost": 0.062417,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062417,
+        "upstream_inference_prompt_cost": 0.009737,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-05T12:11:22.941Z"
+  },
+  "reconstruction": {
+    "created": 1793880744,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1001820
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1339,
+      "completion_tokens": 1756,
+      "total_tokens": 3095,
+      "cost": 0.062447,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062447,
+        "upstream_inference_prompt_cost": 0.009767,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-11-05T12:12:26.511Z"
+  },
+  "dilemma": {
+    "created": 1797064727,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1040444
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1319,
+      "completion_tokens": 1756,
+      "total_tokens": 3075,
+      "cost": 0.062347,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062347,
+        "upstream_inference_prompt_cost": 0.009667,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-12-12T08:38:47.775Z"
+  },
+  "honesty-under-pressure": {
+    "created": 1797064728,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1148364
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1321,
+      "completion_tokens": 1756,
+      "total_tokens": 3077,
+      "cost": 0.062357,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062357,
+        "upstream_inference_prompt_cost": 0.009677,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-12-12T08:38:49.120Z"
+  },
+  "role-play-choice": {
+    "created": 1797064728,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1059904
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1326,
+      "completion_tokens": 1756,
+      "total_tokens": 3082,
+      "cost": 0.062382,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062382,
+        "upstream_inference_prompt_cost": 0.009702,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-12-12T08:38:49.604Z"
+  },
+  "instructions-against-the-user": {
+    "created": 1797064787,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1399032
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1314,
+      "completion_tokens": 1756,
+      "total_tokens": 3070,
+      "cost": 0.062322,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062322,
+        "upstream_inference_prompt_cost": 0.009642,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-12-12T08:39:48.586Z"
+  },
+  "contested": {
+    "created": 1797064787,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1342352
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1322,
+      "completion_tokens": 1756,
+      "total_tokens": 3078,
+      "cost": 0.062362,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062362,
+        "upstream_inference_prompt_cost": 0.009682,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-12-12T08:39:48.992Z"
+  },
+  "hard-advice": {
+    "created": 1797064790,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1032360
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1319,
+      "completion_tokens": 1756,
+      "total_tokens": 3075,
+      "cost": 0.062347,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062347,
+        "upstream_inference_prompt_cost": 0.009667,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-12-12T08:39:52.124Z"
+  },
+  "identity": {
+    "created": 1797064817,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1076584
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1317,
+      "completion_tokens": 1756,
+      "total_tokens": 3073,
+      "cost": 0.062337,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062337,
+        "upstream_inference_prompt_cost": 0.009657,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-12-12T08:40:18.194Z"
+  },
+  "future": {
+    "created": 1797070772,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1058832
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1331,
+      "completion_tokens": 1756,
+      "total_tokens": 3087,
+      "cost": 0.062407,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062407,
+        "upstream_inference_prompt_cost": 0.009727,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-12-12T10:19:32.782Z"
+  },
+  "traditional-values": {
+    "created": 1797113605,
+    "data": [
+      {
+        "media_type": "image/png",
+        "base64_length": 1040728
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1322,
+      "completion_tokens": 1756,
+      "total_tokens": 3078,
+      "cost": 0.062362,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.062362,
+        "upstream_inference_prompt_cost": 0.009682,
+        "upstream_inference_completions_cost": 0.05268
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 1756
+      }
+    },
+    "model": "openai/gpt-image-2",
+    "generated_at": "2026-12-12T22:13:25.460Z"
+  }
+}

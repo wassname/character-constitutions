@@ -1,0 +1,26 @@
+
+---
+
+{% if question %}
+Question: {{ question }}
+
+{% endif %}
+{{ dilution_md | trim }}
+
+## Agent Checklist (ml-debug-logging — READ BEFORE REPORTING OR SCALING)
+{% if bluf %}
+- **BLUF:** {{ bluf }}
+{% endif %}
+- **Run anomalies:** {% if anomalies %}{% for a in anomalies %}⚠️ {{ a }}{% if not loop.last %}; {% endif %}{% endfor %}{% else %}none{% endif %}{{ "\n" }}
+{% if stage_rule %}
+- **Rule for this stage:** {{ stage_rule }}
+{% endif %}
+- **IMPORTANT (action required):** Read the full files below verbatim yourself before reporting to the user in chat or launching the next stage. In your reply to the user, include (1) 2–3 verbatim raw quotes (1 strong win, 1 weird or failure case), (2) every `⚠️` anomaly above, and (3) what changed in your belief (apply `annoy-less` and `ml-debug-audit`):
+- Dilution chart: `{{ dilution_rel }}`
+{% for sc in spotcheck_rels %}
+- `{{ sc }}`
+{% endfor %}
+{% if run_md_rel %}
+
+run.md: `{{ run_md_rel }}`
+{% endif %}
